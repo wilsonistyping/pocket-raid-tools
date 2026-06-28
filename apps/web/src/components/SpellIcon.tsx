@@ -16,16 +16,20 @@ interface Props {
 /**
  * A WoW spell/class icon from the Wowhead CDN, degrading to a colored badge (first letter
  * of the title) when the slug is absent or the image fails to load.
+ *
+ * The art is wrapped in a square clip and zoomed slightly (`spell-icon-art`) so the icon's
+ * own rounded/beveled border art is cropped away — leaving a clean square edge that suits
+ * the angular design (DESIGN.md §1).
  */
 export function SpellIcon({ slug, size = 22, title, fallbackColor = '#3a4150', className }: Props) {
   const [broken, setBroken] = useState(false);
-  const style = { width: size, height: size } as const;
+  const wrapStyle = { width: size, height: size } as const;
 
   if (!slug || broken) {
     return (
       <span
         className={`spell-icon spell-icon--fallback ${className ?? ''}`}
-        style={{ ...style, background: fallbackColor }}
+        style={{ ...wrapStyle, background: fallbackColor }}
         title={title}
         aria-label={title}
       >
@@ -35,17 +39,15 @@ export function SpellIcon({ slug, size = 22, title, fallbackColor = '#3a4150', c
   }
 
   return (
-    <img
-      className={`spell-icon ${className ?? ''}`}
-      style={style}
-      src={iconUrl(slug)}
-      width={size}
-      height={size}
-      alt={title ?? ''}
-      title={title}
-      loading="lazy"
-      draggable={false}
-      onError={() => setBroken(true)}
-    />
+    <span className={`spell-icon ${className ?? ''}`} style={wrapStyle} title={title}>
+      <img
+        className="spell-icon-art"
+        src={iconUrl(slug)}
+        alt={title ?? ''}
+        loading="lazy"
+        draggable={false}
+        onError={() => setBroken(true)}
+      />
+    </span>
   );
 }

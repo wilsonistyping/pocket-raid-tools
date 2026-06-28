@@ -414,9 +414,18 @@ button:disabled {
 /* ---- Spell icon ------------------------------------------------------ */
 .spell-icon {
   display: inline-block;
+  position: relative;
+  overflow: hidden; /* clip the zoomed art to a clean square edge */
   border-radius: var(--radius);
-  object-fit: cover;
   vertical-align: middle;
+  flex: 0 0 auto;
+}
+.spell-icon-art {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transform: scale(1.08); /* crop the icon's own beveled border (DESIGN.md §1) */
 }
 .spell-icon--fallback {
   display: inline-flex;
