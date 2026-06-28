@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react';
 import type { CooldownUse, PhaseMarker } from '@raid/core';
-import { CATEGORY_META } from '../categories.js';
 import { mmss } from '../format.js';
 
 export interface TimelineRow {
@@ -64,7 +63,21 @@ export function Timeline({ rows, maxMs, axisPhases, selectedUseKey, onSelectUse 
       </div>
 
       {/* Rows */}
-      {rows.map((row) => (
+      {rows.map((row) => {
+        // Per-row cast counts so repeated abilities get a "#n" in the tooltip.
+        const castTotals = new Map<string, number>();
+        for (const u of row.uses) {
+          const k = `${row.id}:${u.abilityId}`;
+          castTotals.set(k, (castTotals.get(k) ?? 0) + 1);
+        }
+        const seen = new Map<string, number>();
+        const castOrdinals = row.uses.map((u) => {
+          const k = `${row.id}:${u.abilityId}`;
+          const n = (seen.get(k) ?? 0) + 1;
+          seen.set(k, n);
+          return n;
+        });
+        return (
         <div className="tl-row" key={row.id}>
           <div
             className="tl-label"
@@ -115,36 +128,51 @@ export function Timeline({ rows, maxMs, axisPhases, selectedUseKey, onSelectUse 
               </div>
             ))}
             {/* cast icons */}
-            {row.uses.map((u) => {
+            {row.uses.map((u, i) => {
               const key = useKey(u);
               const selected = selectedUseKey === key;
+              const total = castTotals.get(`${row.id}:${u.abilityId}`) ?? 1;
+              const ord = castOrdinals[i] ?? 1;
+              const endMs = u.durationMs ? u.offsetMs + u.durationMs : null;
               return (
                 <button
                   type="button"
                   key={key}
                   className={`tl-cast${selected ? ' is-selected' : ''}`}
                   style={{ left: `${pct(u.offsetMs, maxMs)}%` }}
-                  title={`${u.abilityName} — ${mmss(u.offsetMs)} (${CATEGORY_META[u.category].label})`}
                   onClick={() => onSelectUse?.(u)}
                 >
                   {u.icon ? (
-                    <img
-                      className="tl-cast-img"
-                      src={`https://wow.zamimg.com/images/wow/icons/large/${u.icon}.jpg`}
-                      alt=""
-                      draggable={false}
-                    />
+                    <span className="tl-cast-img">
+                      <img
+                        className="tl-cast-art"
+                        src={`https://wow.zamimg.com/images/wow/icons/large/${u.icon}.jpg`}
+                        alt=""
+                        draggable={false}
+                      />
+                    </span>
                   ) : (
                     <span className="tl-cast-img tl-cast-fallback" />
                   )}
                   <span className="tl-cast-time">{mmss(u.offsetMs)}</span>
+                  {/* concise hover tooltip — name (+ occurrence) and active window */}
+                  <span className="tl-tip" role="tooltip">
+                    <span className="tl-tip-name">
+                      {u.abilityName}
+                      {total > 1 ? ` #${ord}` : ''}
+                    </span>
+                    <span className="tl-tip-time">
+                      {endMs != null ? `${mmss(u.offsetMs)} – ${mmss(endMs)}` : mmss(u.offsetMs)}
+                    </span>
+                  </span>
                 </button>
               );
             })}
             {row.uses.length === 0 && <div className="tl-empty">no tracked casts</div>}
           </div>
         </div>
-      ))}
+        );
+      })}
     </div>
   );
 }

@@ -624,6 +624,36 @@ button:disabled {
 .tl-cast.is-selected .tl-cast-img {
   outline: 2px solid #fff;
 }
+
+/* Concise hover tooltip on a cast marker (replaces the old detail drawer). */
+.tl-tip {
+  position: absolute;
+  bottom: calc(100% + 5px);
+  left: 0;
+  z-index: 30;
+  display: none;
+  flex-direction: column;
+  gap: 1px;
+  padding: 4px 7px;
+  white-space: nowrap;
+  background: var(--bg-elev2);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+}
+.tl-cast:hover .tl-tip {
+  display: flex;
+}
+.tl-tip-name {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text);
+}
+.tl-tip-time {
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
 .tl-empty {
   position: absolute;
   left: 10px;

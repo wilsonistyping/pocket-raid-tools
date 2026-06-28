@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CooldownUse, EncounterCooldownTimeline, ReportMeta, Role } from '@raid/core';
 import { api } from './api.js';
-import { CATEGORY_META } from './categories.js';
 import { RosterSidebar, type RosterMember } from './components/RosterSidebar.js';
 import { PlayerHeader, type TrackedAbility } from './components/PlayerHeader.js';
 import { SpellFilter } from './components/SpellFilter.js';
@@ -272,14 +271,6 @@ export function App() {
     void loadReport(reportCode);
   }
 
-  // Context for the detail drawer.
-  const useContext = useMemo(() => {
-    if (!selectedUse || !timeline) return null;
-    const pull = timeline.pulls.find((p) => p.pullId === selectedUse.pullId);
-    const player = pull?.players.find((p) => p.actorId === selectedUse.actorId);
-    return { pullLabel: pull?.label ?? '', playerName: player?.name ?? '', playerClass: player?.class };
-  }, [selectedUse, timeline]);
-
   const difficulty = report?.encounters
     .find((e) => e.encounterID === selectedEncounterId)
     ?.pulls[0]?.difficulty;
@@ -398,35 +389,6 @@ export function App() {
           )}
         </main>
       </div>
-
-      {selectedUse && useContext && (
-        <div className="drawer">
-          <button className="drawer-close" onClick={() => setSelectedUse(null)} title="Close">
-            ×
-          </button>
-          <div className="drawer-head">
-            <SpellIcon slug={selectedUse.icon} size={44} title={selectedUse.abilityName} fallbackColor={CATEGORY_META[selectedUse.category].color} />
-            <div>
-              <div className="drawer-title">{selectedUse.abilityName}</div>
-              <span className="pill">{CATEGORY_META[selectedUse.category].label}</span>
-            </div>
-          </div>
-          <dl className="drawer-meta">
-            <dt>Player</dt>
-            <dd style={{ color: classColor(useContext.playerClass) }}>{useContext.playerName}</dd>
-            <dt>Pull</dt>
-            <dd>{useContext.pullLabel}</dd>
-            <dt>Cast at</dt>
-            <dd>{mmss(selectedUse.offsetMs)}</dd>
-            {selectedUse.durationMs ? (
-              <>
-                <dt>Window</dt>
-                <dd>{Math.round(selectedUse.durationMs / 1000)}s</dd>
-              </>
-            ) : null}
-          </dl>
-        </div>
-      )}
     </div>
   );
 }
