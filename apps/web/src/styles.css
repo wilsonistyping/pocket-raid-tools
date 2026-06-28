@@ -1297,6 +1297,108 @@ button:disabled {
   color: var(--danger);
 }
 
+/* ---- Interactive Wowhead spell tooltip (filter lanes, comments.md #14) ---- */
+.spell-tip {
+  position: fixed;
+  z-index: 55; /* above page chrome, below the right-click menu (60) */
+  max-width: 360px;
+  background: var(--bg-elev2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6);
+  padding: 8px 10px;
+  cursor: pointer;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text);
+}
+/* Invisible hover bridge spanning the icon→tooltip gap, so the cursor can cross into the box
+   without the hover dropping (the "slippery tooltip" fix). Height must match GAP in SpellTooltip.tsx. */
+.spell-tip::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 8px;
+}
+.spell-tip--below::before {
+  top: -8px;
+}
+.spell-tip--above::before {
+  bottom: -8px;
+}
+.spell-tip-note {
+  color: var(--muted);
+}
+/* Wowhead's tooltip markup is a self-contained table; lay it out and inherit our typography. */
+.spell-tip-body table {
+  border-collapse: collapse;
+  width: 100%;
+}
+.spell-tip-body td,
+.spell-tip-body th {
+  padding: 0;
+  vertical-align: top;
+  text-align: left;
+  font-weight: inherit;
+}
+.spell-tip-body th {
+  text-align: right;
+  color: var(--muted);
+  padding-left: 12px;
+  white-space: nowrap;
+}
+.spell-tip-body img {
+  vertical-align: middle;
+}
+/* Inner links are inert — a click anywhere opens the canonical page via the box handler. */
+.spell-tip-body a {
+  pointer-events: none;
+  color: inherit;
+  text-decoration: none;
+}
+.spell-tip-body .whtt-name,
+.spell-tip-body b.whtt-name {
+  color: var(--accent);
+  font-size: 13px;
+}
+.spell-tip-body .wowhead-tooltip-requirements {
+  color: var(--muted-dim);
+  font-size: 11px;
+}
+/* WoW quality colors that may appear inside the description (data) — chrome stays grayscale. */
+.spell-tip-body .q,
+.spell-tip-body .q1 {
+  color: var(--text);
+}
+.spell-tip-body .q0 {
+  color: #9d9d9d;
+}
+.spell-tip-body .q2 {
+  color: #1eff00;
+}
+.spell-tip-body .q3 {
+  color: #0070dd;
+}
+.spell-tip-body .q4 {
+  color: #a335ee;
+}
+.spell-tip-body .q5 {
+  color: #ff8000;
+}
+.spell-tip-body .q6 {
+  color: #e6cc80;
+}
+.spell-tip-foot {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-soft);
+  color: var(--muted-dim);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
 /* ---- Taxonomy editor (M1.5) ----------------------------------------- */
 .modal-backdrop {
   position: fixed;

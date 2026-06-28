@@ -5,6 +5,7 @@ import type {
   ReportMeta,
   AbilityDef,
   SpellCandidate,
+  SpellTooltip,
 } from '@raid/core';
 
 const BASE = (import.meta.env.VITE_API_BASE as string | undefined) ?? 'http://localhost:8787';
@@ -63,6 +64,8 @@ export const api = {
   abilities: () => get<AbilityDef[]>('/api/abilities'),
   // M1.5 taxonomy editor: search a trusted spell DB (Wowhead) by name or id, then add.
   searchSpells: (q: string) => get<SpellCandidate[]>(`/api/spells/search?q=${encodeURIComponent(q)}`),
+  // Rich Wowhead tooltip HTML for the interactive filter-lane tooltip (comments.md #14).
+  spellTooltip: (id: number) => get<SpellTooltip>(`/api/spells/${id}/tooltip`),
   saveAbility: (def: AbilityDef) => send<AbilityDef>('PUT', `/api/abilities/${def.id}`, def),
   deleteAbility: (id: number) => send<{ deleted: boolean }>('DELETE', `/api/abilities/${id}`),
 };

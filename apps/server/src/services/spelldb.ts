@@ -1,4 +1,4 @@
-import type { SpellCandidate } from '@raid/core';
+import type { SpellCandidate, SpellTooltip } from '@raid/core';
 import { getCache, setCache } from '../cache/db.js';
 
 /**
@@ -48,6 +48,30 @@ export async function lookupSpell(id: number): Promise<SpellCandidate | null> {
     const data = JSON.parse(body) as { name?: string; icon?: string; tooltip?: string };
     if (data?.name) {
       result = { id, name: data.name, icon: data.icon || undefined };
+    }
+  } catch {
+    // network/parse failure → treat as not found, but don't cache the miss
+    return null;
+  }
+  setCache(key, JSON.stringify(result));
+  return result;
+}
+
+/**
+ * Resolve a spell's rich Wowhead tooltip HTML by id (comments.md #14). Same endpoint as
+ * {@link lookupSpell}, but keeps the `tooltip` markup for the interactive filter-lane tooltip.
+ * Cached; null if not found.
+ */
+export async function lookupSpellTooltip(id: number): Promise<SpellTooltip | null> {
+  const key = `wh:tooltip:${id}`;
+  const cached = getCache(key);
+  if (cached != null) return JSON.parse(cached) as SpellTooltip | null;
+  let result: SpellTooltip | null = null;
+  try {
+    const body = await fetchText(`https://nether.wowhead.com/tooltip/spell/${id}?dataEnv=1&locale=0`);
+    const data = JSON.parse(body) as { name?: string; icon?: string; tooltip?: string };
+    if (data?.name && data.tooltip) {
+      result = { id, name: data.name, icon: data.icon || undefined, tooltip: data.tooltip };
     }
   } catch {
     // network/parse failure → treat as not found, but don't cache the miss

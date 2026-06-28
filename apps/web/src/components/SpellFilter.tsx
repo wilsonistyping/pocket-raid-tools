@@ -1,15 +1,8 @@
-import { useEffect } from 'react';
 import type { LaneKind } from '@raid/core';
 import { SpellIcon } from './SpellIcon.js';
+import { useSpellTooltip } from './SpellTooltip.js';
 import { CATEGORY_META } from '../categories.js';
 import type { TrackedAbility } from './PlayerHeader.js';
-
-/** Wowhead's power.js, loaded in index.html; re-scans `[data-wowhead]` nodes on demand. */
-declare global {
-  interface Window {
-    $WowheadPower?: { refreshLinks?: () => void };
-  }
-}
 
 interface Props {
   /** Distinct abilities in scope (a player's kit, or a pull's casts), grouped by lane. */
@@ -49,10 +42,7 @@ export function SpellFilter({
   onAbilityMenu,
   onLaneMenu,
 }: Props) {
-  // Re-scan for Wowhead tooltips whenever the ability set changes (icons are added/swapped).
-  useEffect(() => {
-    window.$WowheadPower?.refreshLinks?.();
-  }, [abilities]);
+  const { anchorProps, tooltip } = useSpellTooltip();
 
   return (
     <div className="ph-lanes">
@@ -99,8 +89,8 @@ export function SpellFilter({
                           }
                         : undefined
                     }
-                    // Hover shows the live Wowhead tooltip, linking to the spell (comments.md #12).
-                    data-wowhead={`spell=${a.abilityId}`}
+                    // Hover shows the interactive Wowhead tooltip (comments.md #14).
+                    {...anchorProps(a.abilityId)}
                     aria-label={a.abilityName}
                   >
                     <SpellIcon
@@ -115,6 +105,7 @@ export function SpellFilter({
           </div>
         );
       })}
+      {tooltip}
     </div>
   );
 }

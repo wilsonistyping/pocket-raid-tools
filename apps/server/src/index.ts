@@ -9,7 +9,7 @@ import { verifyAuth } from './wcl/auth.js';
 import { getReportMeta } from './services/report.js';
 import { getEncounterCooldowns } from './services/cooldowns.js';
 import { getEncounterDeaths, getDeathDetail } from './services/deaths.js';
-import { searchSpells, lookupSpell } from './services/spelldb.js';
+import { searchSpells, lookupSpell, lookupSpellTooltip } from './services/spelldb.js';
 
 const VALID_CATEGORIES = new Set(Object.keys(CATEGORY_TO_LANE) as AbilityCategory[]);
 
@@ -166,6 +166,19 @@ app.get('/api/spells/:id', async (c) => {
     const spell = await lookupSpell(id);
     if (!spell) return c.json({ error: `No spell found for id ${id}` }, 404);
     return c.json(spell);
+  } catch (err) {
+    return fail(c, err);
+  }
+});
+
+// The rich Wowhead tooltip HTML for a spell, for the interactive filter-lane tooltip (comments.md #14).
+app.get('/api/spells/:id/tooltip', async (c) => {
+  const id = Number(c.req.param('id'));
+  if (!Number.isFinite(id) || id <= 0) return c.json({ error: 'id must be a positive number' }, 400);
+  try {
+    const tip = await lookupSpellTooltip(id);
+    if (!tip) return c.json({ error: `No tooltip found for spell ${id}` }, 404);
+    return c.json(tip);
   } catch (err) {
     return fail(c, err);
   }

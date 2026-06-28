@@ -69,6 +69,15 @@ export interface SpellCandidate {
   description?: string;
 }
 
+/** A spell's rich Wowhead tooltip, rendered in the interactive filter-lane tooltip (comments.md #14). */
+export interface SpellTooltip {
+  id: number; // in-game spellID
+  name: string;
+  icon?: string;
+  /** Wowhead's tooltip HTML (a self-contained `<table>` block) — injected into the floating tooltip. */
+  tooltip: string;
+}
+
 /** A combat role, used to group the roster (tanks / healers / dps). */
 export type Role = 'tank' | 'healer' | 'dps';
 
