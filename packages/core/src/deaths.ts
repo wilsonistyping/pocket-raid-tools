@@ -188,13 +188,6 @@ function cheapSignals(kb: KillingBlow | undefined, windowTotal: number): Prevent
   return out;
 }
 
-/** Provisional rollup from cheap signals only (refined once the detail tier runs). */
-function provisionalRollup(signals: PreventabilitySignal[]): Preventability {
-  if (signals.some((s) => s.code === 'massive_overkill')) return 'unlikely';
-  if (signals.some((s) => s.code === 'chip_death')) return 'partly';
-  return 'unknown';
-}
-
 function fmt(n: number): string {
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
   if (n >= 1_000) return `${Math.round(n / 1_000)}k`;
@@ -202,14 +195,200 @@ function fmt(n: number): string {
 }
 
 // ---------------------------------------------------------------------------
+// Survival audit (shared by both tiers)
+// ---------------------------------------------------------------------------
+
+/**
+ * Compute the survival audit (defenses + signals + preventability) for one death.
+ *
+ * Crucially this works from the **cast stream + taxonomy alone**, so the *list tier* produces a
+ * real, filterable preventability — no buffs query needed. The reasoning is sound without auras
+ * because a personal defensive that is *off cooldown* is necessarily *not currently active* (a
+ * defensive's buff duration ≤ its cooldown). The detail tier passes `active` (from auras) only to
+ * *display* currently-active tools and add the `defensive_active_still_died` note; it never changes
+ * the available-but-unused verdict.
+ */
+function survivalAudit(opts: {
+  death: DeathReport;
+  deathTs: number;
+  victimCasts: CooldownUse[];
+  externalsOnVictim: CooldownUse[];
+  kit: AbilityDef[];
+  cheap: PreventabilitySignal[];
+  active?: Map<number, { sourceID?: number; startTs: number }>;
+  actorName?: (id: number) => string | undefined;
+}): { defenses: DefenseUse[]; signals: PreventabilitySignal[]; preventability: Preventability } {
+  const { death, deathTs } = opts;
+  const deathOffset = death.offsetMs;
+  const active = opts.active ?? new Map<number, { sourceID?: number; startTs: number }>();
+  const actorName = opts.actorName ?? (() => undefined);
+
+  const defenses: DefenseUse[] = [];
+  const seen = new Set<number>();
+
+  // Currently-active tools from auras (detail tier only).
+  for (const [id, info] of active) {
+    const def = opts.kit.find((k) => k.id === id);
+    if (!def) continue; // only taxonomy-known defensive buffs are relevant
+    const kind = DEFENSE_KIND[def.category];
+    if (!kind) continue;
+    seen.add(id);
+    const isExternal = kind === 'external' && info.sourceID != null && info.sourceID !== death.actorId;
+    defenses.push({
+      abilityId: id,
+      name: def.name,
+      icon: def.icon,
+      kind,
+      state: 'active',
+      fromActorName: isExternal ? actorName(info.sourceID!) : undefined,
+      remainingMs: def.durationSec != null ? Math.max(0, info.startTs + def.durationSec * 1000 - deathTs) : undefined,
+    });
+  }
+
+  // Externals received via targeted casts active at death (works in both tiers).
+  for (const c of opts.externalsOnVictim) {
+    if (seen.has(c.abilityId)) continue;
+    const end = c.durationMs != null ? c.offsetMs + c.durationMs : c.offsetMs;
+    if (c.offsetMs <= deathOffset && deathOffset <= end) {
+      seen.add(c.abilityId);
+      defenses.push({
+        abilityId: c.abilityId,
+        name: c.abilityName,
+        icon: c.icon,
+        kind: 'external',
+        state: 'active',
+        fromActorName: c.actorId !== death.actorId ? actorName(c.actorId) : undefined,
+        remainingMs: c.durationMs != null ? Math.max(0, end - deathOffset) : undefined,
+      });
+    }
+  }
+
+  // Available-but-unused personal/immunity kit (victim's own class), off cooldown and not active.
+  const personalKit = opts.kit.filter(
+    (k) => (k.category === 'defensive_personal' || k.category === 'immunity') && k.class === death.class,
+  );
+  const castsById = new Map<number, number[]>();
+  for (const c of opts.victimCasts) {
+    const list = castsById.get(c.abilityId);
+    if (list) list.push(c.offsetMs);
+    else castsById.set(c.abilityId, [c.offsetMs]);
+  }
+  for (const def of personalKit) {
+    if (active.has(def.id)) continue;
+    if (def.cooldownSec == null) continue; // no cooldown known → can't reason → stays "unknown"
+    const casts = (castsById.get(def.id) ?? []).filter((o) => o <= deathOffset).sort((a, b) => a - b);
+    const lastUse = casts.length ? casts[casts.length - 1]! : undefined;
+    const offCd = lastUse == null || deathOffset - lastUse >= def.cooldownSec * 1000;
+    if (offCd) {
+      defenses.push({
+        abilityId: def.id,
+        name: def.name,
+        icon: def.icon,
+        kind: DEFENSE_KIND[def.category]!,
+        state: 'available_unused',
+        sinceLastUseMs: lastUse != null ? deathOffset - lastUse : undefined,
+      });
+    }
+  }
+
+  // Signals = the cheap (table) signals + the survival-audit ones.
+  const signals: PreventabilitySignal[] = [...opts.cheap];
+  const availablePersonal = defenses.filter((d) => d.state === 'available_unused' && d.kind === 'personal');
+  const availableImmunity = defenses.filter((d) => d.state === 'available_unused' && d.kind === 'immunity');
+  const activePersonal = defenses.filter((d) => d.state === 'active' && (d.kind === 'personal' || d.kind === 'immunity'));
+  const externalActive = defenses.some((d) => d.kind === 'external' && d.state === 'active');
+
+  for (const d of availablePersonal) {
+    signals.push({
+      code: 'personal_defensive_unused',
+      severity: 'warn',
+      label: `${d.name} was available`,
+      detail:
+        d.sinceLastUseMs != null
+          ? `Off cooldown — last used ${Math.round(d.sinceLastUseMs / 1000)}s before death.`
+          : `Off cooldown — not used this pull.`,
+    });
+  }
+  for (const d of availableImmunity) {
+    signals.push({
+      code: 'immunity_available',
+      severity: 'warn',
+      label: `${d.name} (immunity) was available`,
+      detail: `An immunity was off cooldown and unused.`,
+    });
+  }
+  if (activePersonal.length > 0) {
+    signals.push({
+      code: 'defensive_active_still_died',
+      severity: 'info',
+      label: `Defensive was active`,
+      detail: `${activePersonal.map((d) => d.name).join(', ')} active at death — the damage exceeded it.`,
+    });
+  }
+  if (!externalActive) {
+    signals.push({
+      code: 'no_external',
+      severity: 'info',
+      label: 'No external received',
+      detail: `No external defensive (e.g. Pain Suppression / Sacrifice) was on the victim at death.`,
+    });
+  }
+
+  // Honest about coverage: with no tracked personal defensives for the class, don't pass a verdict.
+  const kitEmpty = personalKit.length === 0;
+  if (kitEmpty) {
+    signals.push({
+      code: 'limited_taxonomy',
+      severity: 'info',
+      label: `Limited taxonomy coverage`,
+      detail: `No tracked personal defensives for ${death.class ?? 'this class'} — preventability can't be assessed.`,
+    });
+  }
+
+  const preventability = rollup({
+    kitEmpty,
+    hasAvailablePersonal: availablePersonal.length > 0 || availableImmunity.length > 0,
+    massiveOverkill: signals.some((s) => s.code === 'massive_overkill'),
+    chip: signals.some((s) => s.code === 'chip_death'),
+    noExternal: !externalActive,
+  });
+
+  return { defenses, signals, preventability };
+}
+
+function rollup(f: {
+  kitEmpty: boolean;
+  hasAvailablePersonal: boolean;
+  massiveOverkill: boolean;
+  chip: boolean;
+  noExternal: boolean;
+}): Preventability {
+  if (f.kitEmpty) return 'unknown'; // can't assess the victim's personal tools
+  // A "massive overkill" hit dealt ≥2× the player's remaining HP, so even a personal defensive
+  // (≤50% DR) wouldn't have saved them — having one available makes it only *partly* on the player.
+  if (f.massiveOverkill) return f.hasAvailablePersonal ? 'partly' : 'unlikely';
+  if (f.hasAvailablePersonal) return 'likely'; // had a personal tool off cooldown on a survivable hit
+  if (f.chip || f.noExternal) return 'partly'; // shared responsibility (healing/externals/pacing)
+  return 'unlikely';
+}
+
+// ---------------------------------------------------------------------------
 // List tier
 // ---------------------------------------------------------------------------
 
-/** Build the encounter death list from per-fight WCL Deaths-table entries. */
+/**
+ * Build the encounter death list from per-fight WCL Deaths-table entries plus the (cached) cast
+ * stream. Computes the real, filterable preventability from casts + taxonomy; the detail tier later
+ * refines active-defense display and the pre-death damage window.
+ */
 export function buildDeathList(args: {
   encounter: EncounterGroup;
   actors: Actor[];
   entriesByFight: Map<number, WclDeathEntry[]>;
+  /** All tracked casts per pull (for available-unused + external reasoning). */
+  castsByFight: Map<number, CooldownUse[]>;
+  /** Full defense kit (class-agnostic); survivalAudit filters personal tools to the victim's class. */
+  kit: AbilityDef[];
   roleMap?: Map<number, Role>;
 }): EncounterDeaths {
   const actorMap = new Map(args.actors.map((a) => [a.id, a]));
@@ -219,32 +398,42 @@ export function buildDeathList(args: {
   const deaths: DeathReport[] = [];
   for (const fight of args.encounter.pulls) {
     const entries = args.entriesByFight.get(fight.id) ?? [];
+    const casts = args.castsByFight.get(fight.id) ?? [];
     for (const e of entries) {
       const offsetMs = Math.max(0, e.timestamp - fight.startTime);
       const kb = resolveKillingBlow(e);
-      const breakdown = damageBreakdown(e);
-      const signals = cheapSignals(kb, e.damage?.total ?? 0);
-      const actor = actorMap.get(e.id);
-      deaths.push({
+      const base: DeathReport = {
         key: deathKey(fight.id, e.id, offsetMs),
         pullId: fight.id,
         pullNumber: pullNumberById.get(fight.id) ?? 0,
         actorId: e.id,
-        name: e.name ?? actor?.name ?? `#${e.id}`,
-        class: actor?.subType ?? e.type,
+        name: e.name ?? actorMap.get(e.id)?.name ?? `#${e.id}`,
+        class: actorMap.get(e.id)?.subType ?? e.type,
         role: args.roleMap?.get(e.id),
         offsetMs,
         phase: phaseAt(fight.phaseTransitions, fight.startTime, e.timestamp),
         killingBlow: kb,
-        damageBreakdown: breakdown,
+        damageBreakdown: damageBreakdown(e),
         // Baseline pre-death sequence from the table's embedded lethal events (always present);
         // the detail tier enriches this with the wider DamageTaken window.
         recentDamage: lethalDamage(e, fight.startTime, e.timestamp, actorName),
         defenses: [],
-        signals,
-        preventability: provisionalRollup(signals),
+        signals: [],
+        preventability: 'unknown',
         detailed: false,
+      };
+      const audit = survivalAudit({
+        death: base,
+        deathTs: e.timestamp,
+        victimCasts: casts.filter((c) => c.actorId === e.id),
+        externalsOnVictim: casts.filter(
+          (c) => c.category === 'defensive_external' && c.targetId === e.id && c.actorId !== e.id,
+        ),
+        kit: args.kit,
+        cheap: cheapSignals(kb, e.damage?.total ?? 0),
+        actorName,
       });
+      deaths.push({ ...base, signals: audit.signals, preventability: audit.preventability });
     }
   }
 
@@ -284,9 +473,10 @@ function activeBuffsAt(buffEvents: WclEvent[], deathTs: number): Map<number, { s
 }
 
 /**
- * Enrich one `DeathReport` with the pre-death damage sequence, active/available survival tools,
- * and the full preventability rollup. Inputs are prepared by the server (events already scoped
- * to this death's window; casts already filtered).
+ * Enrich one `DeathReport` with the pre-death damage sequence and the buff-refined survival audit.
+ * The available-but-unused verdict already came from the list tier (casts + taxonomy); here the
+ * aura window adds currently-active tools, the `defensive_active_still_died` note, and the wider
+ * damage window. Inputs are prepared by the server (events scoped to this death; casts filtered).
  */
 export function buildDeathDetail(args: {
   death: DeathReport;
@@ -296,12 +486,11 @@ export function buildDeathDetail(args: {
   buffEvents: WclEvent[]; // Buffs on the victim from fight start to death
   victimCasts: CooldownUse[]; // the victim's own tracked casts this pull
   externalsOnVictim: CooldownUse[]; // external casts targeting the victim this pull
-  kit: AbilityDef[]; // taxonomy entries for the victim's class (defensive-kind only)
+  kit: AbilityDef[]; // full defense kit (class-agnostic)
   resolveAbility: (id: number) => AbilityDef | { name?: string; icon?: string } | undefined;
   actorName: (id: number) => string | undefined;
 }): DeathReport {
   const { death, fightStart, deathTs } = args;
-  const deathOffset = death.offsetMs;
 
   // --- Pre-death damage sequence ---
   // The wider DamageTaken window (richer); falls back to the list-tier baseline (the table's
@@ -311,9 +500,8 @@ export function buildDeathDetail(args: {
     .filter((e) => typeof e.amount === 'number' && e.abilityGameID != null)
     .map((e) => {
       const meta = e.abilityGameID != null ? args.resolveAbility(e.abilityGameID) : undefined;
-      const offsetMs = Math.max(0, e.timestamp - fightStart);
       return {
-        offsetMs,
+        offsetMs: Math.max(0, e.timestamp - fightStart),
         msBeforeDeath: Math.max(0, deathTs - e.timestamp),
         abilityId: e.abilityGameID!,
         abilityName: meta?.name ?? `#${e.abilityGameID}`,
@@ -332,165 +520,25 @@ export function buildDeathDetail(args: {
   windowed.sort((a, b) => a.offsetMs - b.offsetMs);
   const recentDamage = windowed.length ? windowed : death.recentDamage;
 
-  // --- Active survival tools (from auras) ---
-  const active = activeBuffsAt(args.buffEvents, deathTs);
-  const defenses: DefenseUse[] = [];
-  const seen = new Set<number>();
-  for (const [id, info] of active) {
-    const def = args.kit.find((k) => k.id === id);
-    if (!def) continue; // only taxonomy-known defensive buffs are relevant
-    const kind = DEFENSE_KIND[def.category];
-    if (!kind) continue;
-    seen.add(id);
-    const isExternal = kind === 'external' && info.sourceID != null && info.sourceID !== death.actorId;
-    defenses.push({
-      abilityId: id,
-      name: def.name,
-      icon: def.icon,
-      kind,
-      state: 'active',
-      fromActorName: isExternal ? args.actorName(info.sourceID!) : undefined,
-      remainingMs:
-        def.durationSec != null ? Math.max(0, info.startTs + def.durationSec * 1000 - deathTs) : undefined,
-    });
-  }
-
-  // Externals received via targeted casts (a second signal beyond auras).
-  for (const c of args.externalsOnVictim) {
-    if (seen.has(c.abilityId)) continue;
-    const end = c.durationMs != null ? c.offsetMs + c.durationMs : c.offsetMs;
-    if (c.offsetMs <= deathOffset && deathOffset <= end) {
-      seen.add(c.abilityId);
-      defenses.push({
-        abilityId: c.abilityId,
-        name: c.abilityName,
-        icon: c.icon,
-        kind: 'external',
-        state: 'active',
-        fromActorName: c.actorId !== death.actorId ? args.actorName(c.actorId) : undefined,
-        remainingMs: c.durationMs != null ? Math.max(0, end - deathOffset) : undefined,
-      });
-    }
-  }
-
-  // --- Available-but-unused personal tools ---
-  // Personal/immunity kit the victim could have pressed: off cooldown (or never used) and not
-  // active. Restricted to the victim's own class — `args.kit` is class-agnostic (so externals
-  // cast by other classes still resolve above), but "you had X available" must be the victim's.
-  const personalKit = args.kit.filter(
-    (k) =>
-      (k.category === 'defensive_personal' || k.category === 'immunity') && k.class === death.class,
-  );
-  const castsById = new Map<number, number[]>();
-  for (const c of args.victimCasts) {
-    const list = castsById.get(c.abilityId);
-    if (list) list.push(c.offsetMs);
-    else castsById.set(c.abilityId, [c.offsetMs]);
-  }
-  for (const def of personalKit) {
-    if (active.has(def.id)) continue; // currently active → handled above
-    if (def.cooldownSec == null) continue; // cannot reason without a cooldown → stays "unknown"
-    const casts = (castsById.get(def.id) ?? []).filter((o) => o <= deathOffset).sort((a, b) => a - b);
-    const lastUse = casts.length ? casts[casts.length - 1]! : undefined;
-    const offCd = lastUse == null || deathOffset - lastUse >= def.cooldownSec * 1000;
-    if (offCd) {
-      defenses.push({
-        abilityId: def.id,
-        name: def.name,
-        icon: def.icon,
-        kind: DEFENSE_KIND[def.category]!,
-        state: 'available_unused',
-        sinceLastUseMs: lastUse != null ? deathOffset - lastUse : undefined,
-      });
-    }
-  }
-
-  // --- Signals (full) ---
-  // Keep the cheap signals (overkill/chip) and add the survival-audit ones.
-  const signals: PreventabilitySignal[] = death.signals.filter(
-    (s) => s.code === 'massive_overkill' || s.code === 'chip_death',
-  );
-  const availablePersonal = defenses.filter(
-    (d) => d.state === 'available_unused' && d.kind === 'personal',
-  );
-  const availableImmunity = defenses.filter(
-    (d) => d.state === 'available_unused' && d.kind === 'immunity',
-  );
-  const activePersonal = defenses.filter(
-    (d) => d.state === 'active' && (d.kind === 'personal' || d.kind === 'immunity'),
-  );
-  const externalActive = defenses.some((d) => d.kind === 'external' && d.state === 'active');
-
-  for (const d of availablePersonal) {
-    signals.push({
-      code: 'personal_defensive_unused',
-      severity: 'warn',
-      label: `${d.name} was available`,
-      detail: d.sinceLastUseMs != null
-        ? `Off cooldown — last used ${Math.round(d.sinceLastUseMs / 1000)}s before death.`
-        : `Off cooldown — not used this pull.`,
-    });
-  }
-  for (const d of availableImmunity) {
-    signals.push({
-      code: 'immunity_available',
-      severity: 'warn',
-      label: `${d.name} (immunity) was available`,
-      detail: `An immunity was off cooldown and unused.`,
-    });
-  }
-  if (activePersonal.length > 0) {
-    signals.push({
-      code: 'defensive_active_still_died',
-      severity: 'info',
-      label: `Defensive was active`,
-      detail: `${activePersonal.map((d) => d.name).join(', ')} active at death — the damage exceeded it.`,
-    });
-  }
-  if (!externalActive) {
-    signals.push({
-      code: 'no_external',
-      severity: 'info',
-      label: 'No external received',
-      detail: `No external defensive (e.g. Pain Suppression / Sacrifice) was on the victim at death.`,
-    });
-  }
-
-  // We can only assess personal-tool preventability if the victim's class has tracked personal
-  // defensives. With none, stay honest: report `unknown` rather than a false verdict (SPEC §5).
-  const kitEmpty = personalKit.length === 0;
-  if (kitEmpty) {
-    signals.push({
-      code: 'limited_taxonomy',
-      severity: 'info',
-      label: `Limited taxonomy coverage`,
-      detail: `No tracked personal defensives for ${death.class ?? 'this class'} — preventability can't be assessed.`,
-    });
-  }
-
-  const preventability = rollup({
-    kitEmpty,
-    hasAvailablePersonal: availablePersonal.length > 0 || availableImmunity.length > 0,
-    massiveOverkill: signals.some((s) => s.code === 'massive_overkill'),
-    chip: signals.some((s) => s.code === 'chip_death'),
-    noExternal: !externalActive,
+  const audit = survivalAudit({
+    death,
+    deathTs,
+    victimCasts: args.victimCasts,
+    externalsOnVictim: args.externalsOnVictim,
+    kit: args.kit,
+    cheap: death.signals.filter((s) => s.code === 'massive_overkill' || s.code === 'chip_death'),
+    active: activeBuffsAt(args.buffEvents, deathTs),
+    actorName: args.actorName,
   });
 
-  return { ...death, recentDamage, defenses, signals, preventability, detailed: true };
-}
-
-function rollup(f: {
-  kitEmpty: boolean;
-  hasAvailablePersonal: boolean;
-  massiveOverkill: boolean;
-  chip: boolean;
-  noExternal: boolean;
-}): Preventability {
-  if (f.kitEmpty) return 'unknown'; // can't assess the victim's personal tools
-  if (f.hasAvailablePersonal) return 'likely'; // had a personal tool off cooldown
-  if (f.massiveOverkill) return 'unlikely'; // one-shot with no available personal tool
-  if (f.chip || f.noExternal) return 'partly'; // shared responsibility (healing/externals/pacing)
-  return 'unlikely';
+  return {
+    ...death,
+    recentDamage,
+    defenses: audit.defenses,
+    signals: audit.signals,
+    preventability: audit.preventability,
+    detailed: true,
+  };
 }
 
 /** The defense kinds derived from taxonomy categories (for the server to pre-filter the kit). */

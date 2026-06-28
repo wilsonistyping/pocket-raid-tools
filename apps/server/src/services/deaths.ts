@@ -5,7 +5,16 @@ import {
   isDefenseCategory,
   PRE_DEATH_WINDOW_MS,
 } from '@raid/core';
-import type { WclEvent, WclDeathEntry, EncounterDeaths, DeathReport, AbilityDef } from '@raid/core';
+import type {
+  WclEvent,
+  WclDeathEntry,
+  EncounterGroup,
+  CooldownUse,
+  AbilityResolver,
+  EncounterDeaths,
+  DeathReport,
+  AbilityDef,
+} from '@raid/core';
 import { wclRequest } from '../wcl/client.js';
 import { DEATHS_TABLE_QUERY, TARGET_EVENTS_QUERY } from '../wcl/queries.js';
 import { loadAbilityMap } from '../cache/db.js';
@@ -69,10 +78,47 @@ async function fetchTargetEvents(
 }
 
 /**
- * M2 list tier: every death of an encounter with killing blow, overkill, phase, damage
- * breakdown, and the cheap (table-only) preventability signals. The Deaths table is queried
- * per-fight (the all-fights table caps its entry count) and each fight's table is cached, so
- * the detail tier reuses it for free.
+ * The encounter's tracked casts, normalized per pull. Reuses the *exact* all-fights Casts query
+ * the cooldown view issues, so it's a cache hit whenever cooldowns were loaded — and cached for
+ * the deaths view otherwise. Used for available-but-unused + external reasoning.
+ */
+async function loadCastsByFight(
+  code: string,
+  encounter: EncounterGroup,
+  resolve: AbilityResolver,
+  abilityIds: number[],
+  cache: boolean,
+): Promise<Map<number, CooldownUse[]>> {
+  const filter = abilityIds.length ? `ability.id in (${abilityIds.join(', ')})` : null;
+  const start = Math.min(...encounter.pulls.map((f) => f.startTime));
+  const end = Math.max(...encounter.pulls.map((f) => f.endTime));
+  const castEvents = await fetchEvents(
+    code,
+    encounter.pulls.map((f) => f.id),
+    start,
+    end,
+    'Casts',
+    filter,
+    cache,
+  );
+  const byFight = new Map<number, CooldownUse[]>();
+  for (const fight of encounter.pulls) {
+    byFight.set(
+      fight.id,
+      normalizeCasts(
+        castEvents.filter((e) => e.fight === fight.id),
+        { pullId: fight.id, pullStart: fight.startTime, resolve },
+      ),
+    );
+  }
+  return byFight;
+}
+
+/**
+ * M2 list tier: every death of an encounter with killing blow, overkill, phase, damage breakdown,
+ * and a real (filterable) preventability — computed from the Deaths table + the cached cast stream
+ * + taxonomy. The Deaths table is queried per-fight (the all-fights table caps its entry count) and
+ * each fight's table is cached, so the detail tier reuses it for free.
  */
 export async function getEncounterDeaths(
   code: string,
@@ -85,7 +131,14 @@ export async function getEncounterDeaths(
   if (!encounter) throw new Error(`Encounter ${encounterID} not found in report ${code}`);
 
   const fightIDs = encounter.pulls.map((f) => f.id);
-  const roleMap = await getRoleMap(code, fightIDs, cache);
+  const abilityMap = loadAbilityMap();
+  const resolve = makeAbilityResolver(meta, abilityMap);
+  const kit = [...abilityMap.values()].filter((d) => isDefenseCategory(d.category));
+
+  const [roleMap, castsByFight] = await Promise.all([
+    getRoleMap(code, fightIDs, cache),
+    loadCastsByFight(code, encounter, resolve, [...abilityMap.keys()], cache),
+  ]);
 
   const entriesByFight = new Map<number, WclDeathEntry[]>();
   await mapLimit(encounter.pulls, 6, async (fight) => {
@@ -97,7 +150,7 @@ export async function getEncounterDeaths(
     entriesByFight.set(fight.id, res.reportData.report?.table?.data?.entries ?? []);
   });
 
-  return buildDeathList({ encounter, actors: meta.actors, entriesByFight, roleMap });
+  return buildDeathList({ encounter, actors: meta.actors, entriesByFight, castsByFight, kit, roleMap });
 }
 
 /**
@@ -136,22 +189,14 @@ export async function getDeathDetail(
   const actorNameMap = new Map(meta.actors.map((a) => [a.id, a.name]));
   const actorName = (id: number) => actorNameMap.get(id);
 
-  // Per-death windows (new queries, cached).
-  const [damageEvents, buffEvents] = await Promise.all([
+  // Per-death windows (new queries, cached) + the reused all-fights cast stream (cache hit).
+  const [damageEvents, buffEvents, castsByFight] = await Promise.all([
     fetchTargetEvents(code, [fight.id], windowStart, deathTs, 'DamageTaken', 'Enemies', death.actorId, cache),
     fetchTargetEvents(code, [fight.id], fight.startTime, deathTs, 'Buffs', 'Friendlies', death.actorId, cache),
+    loadCastsByFight(code, encounter, resolve, [...abilityMap.keys()], cache),
   ]);
 
-  // Reuse the all-fights tracked-cast stream (identical query to the cooldown view → cache hit).
-  const ids = [...abilityMap.keys()];
-  const filter = ids.length ? `ability.id in (${ids.join(', ')})` : null;
-  const start = Math.min(...encounter.pulls.map((f) => f.startTime));
-  const end = Math.max(...encounter.pulls.map((f) => f.endTime));
-  const castEvents = await fetchEvents(code, encounter.pulls.map((f) => f.id), start, end, 'Casts', filter, cache);
-  const uses = normalizeCasts(
-    castEvents.filter((e) => e.fight === fight.id),
-    { pullId: fight.id, pullStart: fight.startTime, resolve },
-  );
+  const uses = castsByFight.get(fight.id) ?? [];
   const victimCasts = uses.filter((u) => u.actorId === death.actorId);
   const externalsOnVictim = uses.filter(
     (u) => u.category === 'defensive_external' && u.targetId === death.actorId && u.actorId !== death.actorId,
