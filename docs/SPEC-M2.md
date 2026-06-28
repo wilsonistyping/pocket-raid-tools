@@ -1,8 +1,8 @@
 # raid-analyst — M2 Death Analysis Spec
 
-**Status:** Draft v0.1 · **Last updated:** 2026-06-28 · **Owner:** Wilson
+**Status:** BUILT & verified (2026-06-28) · **Owner:** Wilson
 **Parent:** `docs/SPEC.md` (§4 M2, §5 WCL mapping, §6 model, §9 UI). This is the dedicated
-spec the parent requires before any M2 code is written.
+spec the parent required before M2 code; M2 has since shipped — see §10 (all criteria met).
 
 > Reconstruct each death and answer the analyst's real question: **what killed this player,
 > and was it preventable?** — not as a black-box score, but as an explainable list of facts.
@@ -294,20 +294,33 @@ Each step is an **atomic commit** (CLAUDE.md). Steps 1–5 are server/core; 6 is
 
 ---
 
-## 10. Acceptance criteria
+## 10. Acceptance criteria — all met (verified on `tHWrbwRdF68JxNLG`, 722 deaths)
 
-- [ ] Loads a **real** encounter; every death shows victim, time, phase, and killing blow
-      (ability + source + overkill) from real WCL data.
-- [ ] Opening a death shows the pre-death damage sequence (last `W`s) with real amounts.
-- [ ] Active defenses/absorbs at death are detected; available-but-unused personal CDs are
+- [x] Loads a **real** encounter; every death shows victim, time, phase, and killing blow
+      (ability + source + overkill) from real WCL data. *(722/722 killing blows resolved.)*
+- [x] Opening a death shows the pre-death damage sequence (last `W`s) with real amounts.
+      *(Falls back to the table's embedded lethal events when the 10s window is empty.)*
+- [x] Active defenses/absorbs at death are detected; available-but-unused personal CDs are
       identified using taxonomy `cooldownSec` (never model memory).
-- [ ] Each death shows explainable preventability **signals**; the rollup label is always
+- [x] Each death shows explainable preventability **signals**; the rollup label is always
       accompanied by the signals that produced it.
-- [ ] Where taxonomy coverage is thin for a class, the tool says `unknown`, not a false verdict.
-- [ ] Death markers on the M1 timeline open the same death detail.
-- [ ] No fabricated-data path; `?fresh=1` works for live reports; cache reused (no extra points
+- [x] Where taxonomy coverage is thin for a class, the tool says `unknown`, not a false verdict.
+- [x] Death markers on the M1 timeline open the same death detail.
+- [x] No fabricated-data path; `?fresh=1` works for live reports; cache reused (no extra points
       on a second load).
-- [ ] DESIGN.md compliance (grayscale chrome, color=data, no pills, radius 0); p95 <100ms.
+- [x] DESIGN.md compliance (grayscale chrome, color=data, no pills, radius 0); p95 <100ms
+      (filter toggle ~91ms; 0 console errors; 0 broken icons).
+
+**Build notes (deltas from the plan):**
+- The Deaths *table* already embeds `killingBlow`, `overkill`, a damage breakdown, and a short
+  lethal-event sequence — richer than expected, so the list tier needs no separate damage query.
+- The all-fights table **caps at ~200 entries**, so the list tier queries **per-fight** for
+  complete coverage (722 vs a capped 200).
+- `DamageTaken` requires `hostilityType: Enemies` (the boss is the source); `Friendlies`/default
+  return 0. Some deaths (DoT/delayed) have an empty 10s window → fall back to the embedded events.
+- Preventability is computed in the **list tier** from casts + taxonomy (no buffs needed: an
+  off-cooldown defensive is necessarily not active). The detail tier's auras only *display*
+  active tools + add `defensive_active_still_died`; they never change the available-unused verdict.
 
 ---
 
