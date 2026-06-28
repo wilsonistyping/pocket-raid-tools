@@ -15,6 +15,11 @@ export const REPORT_QUERY = /* GraphQL */ `
             subType
             petOwner
           }
+          abilities {
+            gameID
+            name
+            icon
+          }
         }
         fights {
           id

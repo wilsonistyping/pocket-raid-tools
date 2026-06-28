@@ -24,18 +24,23 @@ async function fetchEvents(
   end: number,
   dataType: 'Casts' | 'Deaths',
   filter: string | null,
+  cache: boolean,
 ): Promise<WclEvent[]> {
   const all: WclEvent[] = [];
   let cursor = start;
   for (let page = 0; page < 200; page++) {
-    const data = await wclRequest<EventsQueryResult>(EVENTS_QUERY, {
-      code,
-      start: cursor,
-      end,
-      fightIDs,
-      dataType,
-      filter,
-    });
+    const data = await wclRequest<EventsQueryResult>(
+      EVENTS_QUERY,
+      {
+        code,
+        start: cursor,
+        end,
+        fightIDs,
+        dataType,
+        filter,
+      },
+      { cache },
+    );
     const events = data.reportData.report?.events;
     if (!events) break;
     all.push(...events.data);
@@ -60,10 +65,18 @@ interface RawPlayer {
 }
 
 /** Map actorId -> role from WCL playerDetails for a set of fights. */
-async function getRoleMap(code: string, fightIDs: number[]): Promise<Map<number, Role>> {
+async function getRoleMap(
+  code: string,
+  fightIDs: number[],
+  cache: boolean,
+): Promise<Map<number, Role>> {
   const map = new Map<number, Role>();
   try {
-    const res = await wclRequest<PlayerDetailsResult>(PLAYER_DETAILS_QUERY, { code, fightIDs });
+    const res = await wclRequest<PlayerDetailsResult>(
+      PLAYER_DETAILS_QUERY,
+      { code, fightIDs },
+      { cache },
+    );
     const pd = res.reportData.report?.playerDetails?.data?.playerDetails;
     for (const p of pd?.tanks ?? []) map.set(p.id, 'tank');
     for (const p of pd?.healers ?? []) map.set(p.id, 'healer');
@@ -93,8 +106,11 @@ function groupByFight(events: WclEvent[]): Map<number, WclEvent[]> {
 export async function getEncounterCooldowns(
   code: string,
   encounterID: number,
+  opts: { fresh?: boolean } = {},
 ): Promise<EncounterCooldownTimeline> {
-  const meta = await getReportMeta(code);
+  // For an in-progress (live) report, `fresh` bypasses the cache so newly-uploaded pulls show.
+  const cache = !opts.fresh;
+  const meta = await getReportMeta(code, { cache });
   const encounter = meta.encounters.find((e) => e.encounterID === encounterID);
   if (!encounter) {
     throw new Error(`Encounter ${encounterID} not found in report ${code}`);
@@ -104,14 +120,25 @@ export async function getEncounterCooldowns(
   const ids = [...abilityMap.keys()];
   const filter = ids.length ? `ability.id in (${ids.join(', ')})` : null;
 
+  // WCL's masterData carries the report's current ability names/icons; prefer them over the
+  // seed cosmetics so icons stay accurate per-patch (spec §7) without per-slug guesswork.
+  const wclAbility = new Map(meta.abilities.map((a) => [a.gameID, a]));
+  const resolve = (id: number) => {
+    const def = abilityMap.get(id);
+    if (!def) return undefined;
+    const live = wclAbility.get(id);
+    if (!live) return def;
+    return { ...def, name: live.name ?? def.name, icon: live.icon ?? def.icon };
+  };
+
   const fightIDs = encounter.pulls.map((f) => f.id);
   const start = Math.min(...encounter.pulls.map((f) => f.startTime));
   const end = Math.max(...encounter.pulls.map((f) => f.endTime));
 
   const [castEvents, deathEvents, roleMap] = await Promise.all([
-    fetchEvents(code, fightIDs, start, end, 'Casts', filter),
-    fetchEvents(code, fightIDs, start, end, 'Deaths', null),
-    getRoleMap(code, fightIDs),
+    fetchEvents(code, fightIDs, start, end, 'Casts', filter, cache),
+    fetchEvents(code, fightIDs, start, end, 'Deaths', null, cache),
+    getRoleMap(code, fightIDs, cache),
   ]);
 
   const eventsByPull = groupByFight(castEvents);
@@ -133,7 +160,7 @@ export async function getEncounterCooldowns(
     encounter,
     meta.actors,
     eventsByPull,
-    (id) => abilityMap.get(id),
+    resolve,
     { roleMap, deathsByPull },
   );
 }

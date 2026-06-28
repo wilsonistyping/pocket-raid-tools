@@ -23,11 +23,12 @@ async function get<T>(path: string): Promise<T> {
 }
 
 export const api = {
-  demoCooldowns: () => get<EncounterCooldownTimeline>('/api/demo/cooldowns'),
   report: (code: string) => get<ReportMeta>(`/api/reports/${encodeURIComponent(code)}`),
-  encounterCooldowns: (code: string, encounterID: number) =>
+  encounterCooldowns: (code: string, encounterID: number, opts: { fresh?: boolean } = {}) =>
     get<EncounterCooldownTimeline>(
-      `/api/reports/${encodeURIComponent(code)}/encounters/${encounterID}/cooldowns`,
+      `/api/reports/${encodeURIComponent(code)}/encounters/${encounterID}/cooldowns${
+        opts.fresh ? '?fresh=1' : ''
+      }`,
     ),
   abilities: () => get<AbilityDef[]>('/api/abilities'),
 };

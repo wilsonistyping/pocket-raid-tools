@@ -7,7 +7,6 @@ import { allAbilities } from './cache/db.js';
 import { verifyAuth } from './wcl/auth.js';
 import { getReportMeta } from './services/report.js';
 import { getEncounterCooldowns } from './services/cooldowns.js';
-import { buildDemoCooldowns } from './services/demo.js';
 
 const app = new Hono();
 app.use('*', cors());
@@ -34,9 +33,6 @@ app.get('/api/health/wcl', async (c) => {
 // The editable defensive/cooldown/utility taxonomy.
 app.get('/api/abilities', (c) => c.json(allAbilities()));
 
-// Sample timeline (no WCL credentials required) for UI development/preview.
-app.get('/api/demo/cooldowns', (c) => c.json(buildDemoCooldowns()));
-
 // Report metadata: actors + encounters (each with its pulls).
 app.get('/api/reports/:code', async (c) => {
   try {
@@ -53,8 +49,11 @@ app.get('/api/reports/:code/encounters/:encounterID/cooldowns', async (c) => {
   if (!Number.isFinite(encounterID)) {
     return c.json({ error: 'encounterID must be a number' }, 400);
   }
+  // `?fresh=1` bypasses the cache for an in-progress (live) report.
+  const freshParam = c.req.query('fresh');
+  const fresh = freshParam === '1' || freshParam === 'true';
   try {
-    return c.json(await getEncounterCooldowns(code, encounterID));
+    return c.json(await getEncounterCooldowns(code, encounterID, { fresh }));
   } catch (err) {
     return fail(c, err);
   }

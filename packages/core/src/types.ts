@@ -98,6 +98,14 @@ export interface EncounterGroup {
   pulls: Fight[];
 }
 
+/** An ability as named/iconed by WCL itself (always current for the report's patch). */
+export interface ReportAbility {
+  gameID: number;
+  name?: string;
+  /** Icon slug without file extension, ready for the Wowhead CDN. */
+  icon?: string;
+}
+
 export interface ReportMeta {
   code: string;
   title: string;
@@ -105,6 +113,8 @@ export interface ReportMeta {
   startTime: number;
   endTime: number;
   actors: Actor[];
+  /** Ability names/icons straight from WCL masterData — current, overrides seed cosmetics. */
+  abilities: ReportAbility[];
   encounters: EncounterGroup[];
 }
 

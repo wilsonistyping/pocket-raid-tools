@@ -1,0 +1,57 @@
+import type { Role } from '@raid/core';
+import { SpellIcon } from './SpellIcon.js';
+import { classColor, classIconSlug, classLabel, ROLE_GROUPS } from '../wow.js';
+
+export interface RosterMember {
+  actorId: number;
+  name: string;
+  class?: string;
+  role?: Role;
+}
+
+interface Props {
+  members: RosterMember[];
+  selectedActorId: number | null;
+  onSelect: (actorId: number) => void;
+}
+
+/**
+ * Consistency-style roster: grouped Tanks / Healers / DPS, class-colored names with class
+ * icons. Selecting a player drives the across-pulls timeline.
+ */
+export function RosterSidebar({ members, selectedActorId, onSelect }: Props) {
+  return (
+    <aside className="roster">
+      {ROLE_GROUPS.map((group) => {
+        const inGroup = members
+          .filter((m) => m.role === group.role)
+          .sort((a, b) => a.name.localeCompare(b.name));
+        if (inGroup.length === 0) return null;
+        return (
+          <div className="roster-group" key={group.role}>
+            <div className="roster-group-label">{group.label}</div>
+            {inGroup.map((m) => {
+              const color = classColor(m.class);
+              const active = m.actorId === selectedActorId;
+              return (
+                <button
+                  key={m.actorId}
+                  className={`roster-row${active ? ' is-active' : ''}`}
+                  style={active ? { borderLeftColor: color } : undefined}
+                  onClick={() => onSelect(m.actorId)}
+                  title={`${m.name} — ${classLabel(m.class)}`}
+                >
+                  <SpellIcon slug={classIconSlug(m.class)} size={20} title={m.class} fallbackColor={color} />
+                  <span className="roster-name" style={{ color }}>
+                    {m.name}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        );
+      })}
+      {members.length === 0 && <div className="roster-empty">No players</div>}
+    </aside>
+  );
+}

@@ -22,9 +22,16 @@ db.exec(`
     category TEXT NOT NULL,
     class TEXT,
     cooldown_sec INTEGER,
-    duration_sec INTEGER
+    duration_sec INTEGER,
+    icon TEXT
   );
 `);
+
+// Migration: DBs created before icons were persisted lack the `icon` column.
+const abilityCols = db.prepare('PRAGMA table_info(abilities)').all() as Array<{ name: string }>;
+if (!abilityCols.some((c) => c.name === 'icon')) {
+  db.exec('ALTER TABLE abilities ADD COLUMN icon TEXT');
+}
 
 // ---- Generic immutable-response cache ------------------------------------
 const getCacheStmt = db.prepare('SELECT value FROM cache WHERE key = ?');
@@ -49,6 +56,7 @@ interface AbilityRow {
   class: string | null;
   cooldown_sec: number | null;
   duration_sec: number | null;
+  icon: string | null;
 }
 
 function rowToDef(r: AbilityRow): AbilityDef {
@@ -59,18 +67,20 @@ function rowToDef(r: AbilityRow): AbilityDef {
     class: r.class ?? undefined,
     cooldownSec: r.cooldown_sec ?? undefined,
     durationSec: r.duration_sec ?? undefined,
+    icon: r.icon ?? undefined,
   };
 }
 
 const upsertAbilityStmt = db.prepare(
-  `INSERT INTO abilities (id, name, category, class, cooldown_sec, duration_sec)
-   VALUES (@id, @name, @category, @class, @cooldown_sec, @duration_sec)
+  `INSERT INTO abilities (id, name, category, class, cooldown_sec, duration_sec, icon)
+   VALUES (@id, @name, @category, @class, @cooldown_sec, @duration_sec, @icon)
    ON CONFLICT(id) DO UPDATE SET
      name = excluded.name,
      category = excluded.category,
      class = excluded.class,
      cooldown_sec = excluded.cooldown_sec,
-     duration_sec = excluded.duration_sec`,
+     duration_sec = excluded.duration_sec,
+     icon = excluded.icon`,
 );
 
 export function upsertAbility(d: AbilityDef): void {
@@ -81,6 +91,7 @@ export function upsertAbility(d: AbilityDef): void {
     class: d.class ?? null,
     cooldown_sec: d.cooldownSec ?? null,
     duration_sec: d.durationSec ?? null,
+    icon: d.icon ?? null,
   });
 }
 
@@ -91,6 +102,16 @@ if (abilityCount === 0) {
     for (const d of defs) upsertAbility(d);
   });
   seed(SEED_ABILITIES);
+} else {
+  // Backfill icons for DBs seeded before the icon column existed (only fills blanks,
+  // so runtime edits to other fields are preserved).
+  const backfillIconStmt = db.prepare(
+    "UPDATE abilities SET icon = @icon WHERE id = @id AND (icon IS NULL OR icon = '')",
+  );
+  const backfill = db.transaction((defs: AbilityDef[]) => {
+    for (const d of defs) if (d.icon) backfillIconStmt.run({ id: d.id, icon: d.icon });
+  });
+  backfill(SEED_ABILITIES);
 }
 
 export function loadAbilityMap(): Map<number, AbilityDef> {

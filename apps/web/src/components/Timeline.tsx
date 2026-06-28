@@ -1,22 +1,30 @@
-import type { CooldownUse } from '@raid/core';
+import type { ReactNode } from 'react';
+import type { CooldownUse, PhaseMarker } from '@raid/core';
 import { CATEGORY_META } from '../categories.js';
 import { mmss } from '../format.js';
 
 export interface TimelineRow {
   id: string | number;
-  label: string;
-  sublabel?: string;
-  /** Length of this pull/row in ms; the area beyond it is shaded as "not in fight". */
+  /** Rich, caller-built label (pull info, or class-colored player name). */
+  labelMain: ReactNode;
+  labelSub?: ReactNode;
+  /** Length of this row's pull in ms; area beyond is shaded "not in fight". */
   durationMs: number;
   uses: CooldownUse[];
-  /** Optional left-edge accent color (e.g. green for a kill pull). */
+  /** ms offsets of deaths to mark on this row. */
+  deaths?: number[];
+  /** Phase transitions to draw as vertical lines on this row. */
+  phases?: PhaseMarker[];
+  /** Optional left-edge accent (e.g. green for a kill pull). */
   accent?: string;
 }
 
 interface Props {
   rows: TimelineRow[];
-  /** Common time axis maximum (ms) shared by all rows so they align. */
+  /** Shared time-axis maximum (ms) so every row aligns. */
   maxMs: number;
+  /** Labeled phase ticks for the axis header (used in by-pull mode). */
+  axisPhases?: PhaseMarker[];
   selectedUseKey?: string | null;
   onSelectUse?: (use: CooldownUse) => void;
 }
@@ -32,7 +40,7 @@ function pct(ms: number, maxMs: number): number {
   return Math.min(100, Math.max(0, (ms / maxMs) * 100));
 }
 
-export function Timeline({ rows, maxMs, selectedUseKey, onSelectUse }: Props) {
+export function Timeline({ rows, maxMs, axisPhases, selectedUseKey, onSelectUse }: Props) {
   const ticks: number[] = [];
   for (let t = 0; t <= maxMs; t += TICK_SEC * 1000) ticks.push(t);
 
@@ -47,15 +55,23 @@ export function Timeline({ rows, maxMs, selectedUseKey, onSelectUse }: Props) {
               <span>{mmss(t)}</span>
             </div>
           ))}
+          {axisPhases?.map((ph, i) => (
+            <div key={`ap-${i}`} className="tl-phase-axis" style={{ left: `${pct(ph.offsetMs, maxMs)}%` }}>
+              <span>{ph.name}</span>
+            </div>
+          ))}
         </div>
       </div>
 
       {/* Rows */}
       {rows.map((row) => (
         <div className="tl-row" key={row.id}>
-          <div className="tl-label" style={row.accent ? { borderLeftColor: row.accent } : undefined}>
-            <span className="tl-label-main">{row.label}</span>
-            {row.sublabel && <span className="tl-label-sub">{row.sublabel}</span>}
+          <div
+            className="tl-label"
+            style={row.accent ? { borderLeftColor: row.accent } : undefined}
+          >
+            <span className="tl-label-main">{row.labelMain}</span>
+            {row.labelSub != null && <span className="tl-label-sub">{row.labelSub}</span>}
           </div>
           <div className="tl-track">
             {/* gridlines */}
@@ -70,7 +86,16 @@ export function Timeline({ rows, maxMs, selectedUseKey, onSelectUse }: Props) {
                 title={`Pull ended at ${mmss(row.durationMs)}`}
               />
             )}
-            {/* duration windows (faint bars behind markers) */}
+            {/* phase lines */}
+            {row.phases?.map((ph, i) => (
+              <div
+                key={`ph-${i}`}
+                className="tl-phase"
+                style={{ left: `${pct(ph.offsetMs, maxMs)}%` }}
+                title={`${ph.name} — ${mmss(ph.offsetMs)}`}
+              />
+            ))}
+            {/* duration windows (faint bars behind icons) */}
             {row.uses.map((u) =>
               u.durationMs ? (
                 <div
@@ -84,22 +109,39 @@ export function Timeline({ rows, maxMs, selectedUseKey, onSelectUse }: Props) {
                 />
               ) : null,
             )}
-            {/* markers */}
+            {/* death markers */}
+            {row.deaths?.map((d, i) => (
+              <div key={`d-${i}`} className="tl-death" style={{ left: `${pct(d, maxMs)}%` }} title={`Died at ${mmss(d)}`}>
+                <span className="tl-skull">💀</span>
+              </div>
+            ))}
+            {/* cast icons */}
             {row.uses.map((u) => {
               const key = useKey(u);
               const selected = selectedUseKey === key;
+              const color = CATEGORY_META[u.category].color;
               return (
                 <button
                   type="button"
                   key={key}
-                  className={`tl-marker${selected ? ' is-selected' : ''}`}
-                  style={{
-                    left: `${pct(u.offsetMs, maxMs)}%`,
-                    backgroundColor: CATEGORY_META[u.category].color,
-                  }}
+                  className={`tl-cast${selected ? ' is-selected' : ''}`}
+                  style={{ left: `${pct(u.offsetMs, maxMs)}%` }}
                   title={`${u.abilityName} — ${mmss(u.offsetMs)} (${CATEGORY_META[u.category].label})`}
                   onClick={() => onSelectUse?.(u)}
-                />
+                >
+                  {u.icon ? (
+                    <img
+                      className="tl-cast-img"
+                      style={{ borderColor: color }}
+                      src={`https://wow.zamimg.com/images/wow/icons/large/${u.icon}.jpg`}
+                      alt=""
+                      draggable={false}
+                    />
+                  ) : (
+                    <span className="tl-cast-img tl-cast-fallback" style={{ background: color, borderColor: color }} />
+                  )}
+                  <span className="tl-cast-time">{mmss(u.offsetMs)}</span>
+                </button>
               );
             })}
             {row.uses.length === 0 && <div className="tl-empty">no tracked casts</div>}
