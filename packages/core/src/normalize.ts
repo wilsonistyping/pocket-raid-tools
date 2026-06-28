@@ -70,6 +70,9 @@ export function normalizeCasts(
       offsetMs: Math.max(0, e.timestamp - opts.pullStart),
       durationMs: def.durationSec != null ? def.durationSec * 1000 : undefined,
       icon: def.icon,
+      // Retain the target for externals (e.g. Pain Suppression on an ally) so M2 can
+      // attribute who received a defensive; harmless for self-casts (target == source).
+      targetId: e.targetID ?? undefined,
     });
   }
   out.sort((a, b) => a.offsetMs - b.offsetMs);

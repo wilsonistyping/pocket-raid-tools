@@ -170,6 +170,12 @@ export interface CooldownUse {
   durationMs?: number;
   /** WoW icon slug for rendering. */
   icon?: string;
+  /**
+   * Target actor id for a *targeted* cast (e.g. an external like Pain Suppression cast on an
+   * ally). Absent / equal to the caster for self-casts. M2 uses this to attribute externals
+   * received by a dying player.
+   */
+  targetId?: number;
 }
 
 /** One player's uses within a single pull. */
@@ -206,4 +212,120 @@ export interface EncounterCooldownTimeline {
   encounterID: number;
   encounterName: string;
   pulls: TimelinePull[];
+}
+
+// ---------------------------------------------------------------------------
+// M2 — death analysis (see docs/SPEC-M2.md)
+// ---------------------------------------------------------------------------
+
+/** The fatal hit, from the WCL Deaths table's killingBlow + the lethal event. */
+export interface KillingBlow {
+  abilityId: number;
+  abilityName: string;
+  icon?: string;
+  /** Boss/add that dealt it. */
+  sourceName?: string;
+  /** Damage of the lethal hit, when resolvable from the death-window events. */
+  amount?: number;
+  /** How far past 0 hp the blow landed — a burst-size signal. */
+  overkill?: number;
+}
+
+/** One ability's contribution to the damage that killed the player (death-window aggregate). */
+export interface DamageSourceEntry {
+  abilityId: number;
+  abilityName: string;
+  icon?: string;
+  sourceName?: string;
+  /** Total damage this ability dealt the victim in the death window. */
+  total: number;
+}
+
+/** One entry in the pre-death damage sequence (detail tier, from DamageTaken events). */
+export interface DamageTakenEntry {
+  /** ms from pull start (consistent with CooldownUse.offsetMs). */
+  offsetMs: number;
+  /** ms before the death — convenience for the pre-death strip. */
+  msBeforeDeath: number;
+  abilityId: number;
+  abilityName: string;
+  icon?: string;
+  sourceName?: string;
+  amount: number;
+  unmitigated?: number;
+  absorbed?: number;
+  overkill?: number;
+}
+
+/** How a survival tool relates to the death. */
+export type DefenseKind = 'personal' | 'external' | 'immunity' | 'raid_cd' | 'absorb';
+
+/** A survival tool that was active at death, or available-but-unused. */
+export interface DefenseUse {
+  abilityId: number;
+  name: string;
+  icon?: string;
+  kind: DefenseKind;
+  /** `active` = up at the moment of death; `available_unused` = off cooldown and not used. */
+  state: 'active' | 'available_unused';
+  /** For active externals: who cast it on the victim. */
+  fromActorName?: string;
+  /** For active tools: ms of buff remaining at death (when the duration is known). */
+  remainingMs?: number;
+  /** For available_unused: ms since the victim last used it this pull (undefined = never). */
+  sinceLastUseMs?: number;
+}
+
+/** An explainable preventability finding — a fact, never a black-box score. */
+export type SignalSeverity = 'info' | 'warn' | 'crit';
+export interface PreventabilitySignal {
+  /** Stable key, e.g. 'personal_defensive_unused'. */
+  code: string;
+  severity: SignalSeverity;
+  /** Short human label ("Shield Wall was available"). */
+  label: string;
+  /** One-line elaboration with the numbers. */
+  detail?: string;
+}
+
+/** Transparent rollup of the signals. `unknown` when data/taxonomy coverage is insufficient. */
+export type Preventability = 'likely' | 'partly' | 'unlikely' | 'unknown';
+
+/** A reconstructed death. List tier fills identity/killing-blow/cheap signals; detail tier the rest. */
+export interface DeathReport {
+  /** Stable id: `${pullId}:${actorId}:${offsetMs}`. */
+  key: string;
+  pullId: number;
+  pullNumber: number;
+  actorId: number;
+  name: string;
+  class?: string;
+  role?: Role;
+  /** Death time from pull start. */
+  offsetMs: number;
+  /** Phase label at death (from phaseTransitions), e.g. "P2". */
+  phase?: string;
+  killingBlow?: KillingBlow;
+  /** Top damage sources in the death window (list tier). */
+  damageBreakdown: DamageSourceEntry[];
+  /** Pre-death damage sequence (detail tier; empty until the detail call). */
+  recentDamage: DamageTakenEntry[];
+  /** Active + available-but-unused survival tools (detail tier; empty until the detail call). */
+  defenses: DefenseUse[];
+  signals: PreventabilitySignal[];
+  preventability: Preventability;
+  /** True once the detail tier has populated recentDamage/defenses/full signals. */
+  detailed: boolean;
+}
+
+/** List-tier payload: every death of an encounter, chronological. */
+export interface EncounterDeaths {
+  encounterID: number;
+  encounterName: string;
+  deaths: DeathReport[];
+  /**
+   * Total deaths WCL reported for the encounter. Equals `deaths.length` under normal coverage;
+   * if a query cap ever drops some, the UI surfaces the gap (spec: no silent truncation).
+   */
+  totalDeaths: number;
 }
