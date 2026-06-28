@@ -316,50 +316,13 @@ button:disabled {
   padding: 6px 9px;
   max-width: 260px;
 }
-.filters {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  flex-wrap: wrap;
-}
-.lane-toggles {
-  display: inline-flex;
-  gap: 6px;
-}
-.lane-toggle {
-  opacity: 0.5;
-  font-weight: 600;
-  padding: 6px 12px;
-}
-.lane-toggle.is-on {
-  opacity: 1;
-  border-color: #39424f;
-  background: var(--bg-elev2);
-}
-.cat-chips {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 5px;
-}
-.cat-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 11px;
-  padding: 4px 9px;
-  border-radius: 999px;
-  background: transparent;
-}
-.cat-chip.is-off {
-  opacity: 0.34;
-  text-decoration: line-through;
-}
-.swatch {
-  width: 9px;
-  height: 9px;
-  border-radius: 3px;
-  display: inline-block;
+/* By-pull spell-selection filter card (across-pulls uses the player header). */
+.filter-card {
+  padding: 8px 14px;
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  margin-bottom: 10px;
 }
 
 /* ---- Player header --------------------------------------------------- */
@@ -406,6 +369,17 @@ button:disabled {
   text-transform: uppercase;
   letter-spacing: 0.1em;
   color: var(--muted-dim);
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+.ph-lane-label:hover {
+  color: var(--muted);
+}
+.ph-lane-label.is-off {
+  text-decoration: line-through;
+  opacity: 0.6;
 }
 .ph-lane-icons {
   display: inline-flex;

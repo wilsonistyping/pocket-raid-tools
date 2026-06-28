@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { AbilityCategory, CooldownUse, EncounterCooldownTimeline, ReportMeta, Role } from '@raid/core';
+import type { CooldownUse, EncounterCooldownTimeline, ReportMeta, Role } from '@raid/core';
 import { api } from './api.js';
-import { ALL_CATEGORIES, CATEGORY_META, LANES } from './categories.js';
+import { CATEGORY_META } from './categories.js';
 import { RosterSidebar, type RosterMember } from './components/RosterSidebar.js';
 import { PlayerHeader, type TrackedAbility } from './components/PlayerHeader.js';
+import { SpellFilter } from './components/SpellFilter.js';
 import { SpellIcon } from './components/SpellIcon.js';
 import { Timeline, useKey, type TimelineRow } from './components/Timeline.js';
 import { mmss } from './format.js';
@@ -34,7 +35,6 @@ export function App() {
   const [view, setView] = useState<ViewMode>('acrossPulls');
   const [selectedPullIdx, setSelectedPullIdx] = useState(0);
   const [selectedActorId, setSelectedActorId] = useState<number | null>(null);
-  const [enabled, setEnabled] = useState<Set<AbilityCategory>>(new Set(ALL_CATEGORIES));
   const [hiddenAbilities, setHiddenAbilities] = useState<Set<number>>(new Set());
   const [selectedUse, setSelectedUse] = useState<CooldownUse | null>(null);
 
@@ -169,7 +169,7 @@ export function App() {
 
   const rows: TimelineRow[] = useMemo(() => {
     if (!timeline) return [];
-    const pass = (u: CooldownUse) => enabled.has(u.category) && !hiddenAbilities.has(u.abilityId);
+    const pass = (u: CooldownUse) => !hiddenAbilities.has(u.abilityId);
 
     if (view === 'byPull') {
       const pull = timeline.pulls[selectedPullIdx] ?? timeline.pulls[0];
@@ -223,32 +223,46 @@ export function App() {
         accent: pull.kill ? '#48d17a' : undefined,
       };
     });
-  }, [timeline, view, selectedPullIdx, selectedActorId, enabled, hiddenAbilities]);
+  }, [timeline, view, selectedPullIdx, selectedActorId, hiddenAbilities]);
 
   const selectedPull = timeline?.pulls[selectedPullIdx] ?? null;
   const axisMax = view === 'byPull' ? (selectedPull?.durationMs ?? maxMs) : maxMs;
   const axisPhases = view === 'byPull' ? selectedPull?.phases : undefined;
 
-  // ---- Filter handlers ----------------------------------------------------
-  function toggleCategory(cat: AbilityCategory) {
-    setEnabled((prev) => {
-      const next = new Set(prev);
-      next.has(cat) ? next.delete(cat) : next.add(cat);
-      return next;
-    });
-  }
-  function toggleLane(categories: AbilityCategory[]) {
-    setEnabled((prev) => {
-      const next = new Set(prev);
-      const allOn = categories.every((c) => next.has(c));
-      for (const c of categories) (allOn ? next.delete(c) : next.add(c));
-      return next;
-    });
-  }
+  // Distinct abilities cast in the selected pull (the by-pull spell-selection filter).
+  const pullAbilities = useMemo<TrackedAbility[]>(() => {
+    if (!selectedPull) return [];
+    const map = new Map<number, TrackedAbility>();
+    for (const p of selectedPull.players) {
+      for (const u of p.uses) {
+        if (!map.has(u.abilityId)) {
+          map.set(u.abilityId, {
+            abilityId: u.abilityId,
+            abilityName: u.abilityName,
+            category: u.category,
+            lane: u.lane,
+            icon: u.icon,
+          });
+        }
+      }
+    }
+    return [...map.values()].sort(
+      (a, b) => a.lane.localeCompare(b.lane) || a.abilityName.localeCompare(b.abilityName),
+    );
+  }, [selectedPull]);
+
+  // ---- Filter handlers (per-ability; lanes toggle a whole group) ----------
   function toggleAbility(abilityId: number) {
     setHiddenAbilities((prev) => {
       const next = new Set(prev);
       next.has(abilityId) ? next.delete(abilityId) : next.add(abilityId);
+      return next;
+    });
+  }
+  function toggleLane(abilityIds: number[], makeVisible: boolean) {
+    setHiddenAbilities((prev) => {
+      const next = new Set(prev);
+      for (const id of abilityIds) (makeVisible ? next.delete(id) : next.add(id));
       return next;
     });
   }
@@ -348,36 +362,6 @@ export function App() {
                 </select>
               </label>
             )}
-
-            <div className="filters">
-              <div className="lane-toggles">
-                {LANES.map((lane) => {
-                  const allOn = lane.categories.length > 0 && lane.categories.every((c) => enabled.has(c));
-                  return (
-                    <button
-                      key={lane.kind}
-                      className={`lane-toggle${allOn ? ' is-on' : ''}`}
-                      onClick={() => toggleLane(lane.categories)}
-                    >
-                      {lane.label}
-                    </button>
-                  );
-                })}
-              </div>
-              <div className="cat-chips">
-                {ALL_CATEGORIES.map((cat) => (
-                  <button
-                    key={cat}
-                    className={`cat-chip${enabled.has(cat) ? '' : ' is-off'}`}
-                    onClick={() => toggleCategory(cat)}
-                    title={CATEGORY_META[cat].label}
-                  >
-                    <span className="swatch" style={{ backgroundColor: CATEGORY_META[cat].color }} />
-                    {CATEGORY_META[cat].label}
-                  </button>
-                ))}
-              </div>
-            </div>
           </div>
 
           {view === 'acrossPulls' && selectedMember && (
@@ -386,7 +370,19 @@ export function App() {
               abilities={playerAbilities}
               hiddenAbilities={hiddenAbilities}
               onToggleAbility={toggleAbility}
+              onToggleLane={toggleLane}
             />
+          )}
+
+          {view === 'byPull' && pullAbilities.length > 0 && (
+            <div className="filter-card">
+              <SpellFilter
+                abilities={pullAbilities}
+                hidden={hiddenAbilities}
+                onToggleAbility={toggleAbility}
+                onToggleLane={toggleLane}
+              />
+            </div>
           )}
 
           {timeline ? (

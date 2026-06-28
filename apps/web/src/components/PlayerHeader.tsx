@@ -1,6 +1,6 @@
 import type { AbilityCategory, LaneKind } from '@raid/core';
 import { SpellIcon } from './SpellIcon.js';
-import { CATEGORY_META } from '../categories.js';
+import { SpellFilter } from './SpellFilter.js';
 import { classColor, classIconSlug, classLabel } from '../wow.js';
 import type { RosterMember } from './RosterSidebar.js';
 
@@ -18,21 +18,16 @@ interface Props {
   abilities: TrackedAbility[];
   hiddenAbilities: Set<number>;
   onToggleAbility: (abilityId: number) => void;
+  onToggleLane: (abilityIds: number[], makeVisible: boolean) => void;
 }
-
-const LANE_ORDER: Array<{ kind: LaneKind; label: string }> = [
-  { kind: 'defensive', label: 'Defensive' },
-  { kind: 'offensive', label: 'Offensive' },
-  { kind: 'utility', label: 'Utility' },
-];
 
 const ROLE_LABEL: Record<string, string> = { tank: 'Tank', healer: 'Healer', dps: 'DPS' };
 
 /**
- * Consistency-style selected-player header: identity + the player's tracked kit grouped by
- * lane. Each ability icon doubles as a per-ability filter (dimmed = hidden on the timeline).
+ * Consistency-style selected-player header: identity + the player's tracked kit as a
+ * Lorrgs-style spell-selection filter (icons grouped by lane; each toggles its visibility).
  */
-export function PlayerHeader({ member, abilities, hiddenAbilities, onToggleAbility }: Props) {
+export function PlayerHeader({ member, abilities, hiddenAbilities, onToggleAbility, onToggleLane }: Props) {
   const color = classColor(member.class);
   return (
     <div className="player-header">
@@ -50,37 +45,12 @@ export function PlayerHeader({ member, abilities, hiddenAbilities, onToggleAbili
         </div>
       </div>
 
-      <div className="ph-lanes">
-        {LANE_ORDER.map(({ kind, label }) => {
-          const inLane = abilities.filter((a) => a.lane === kind);
-          if (inLane.length === 0) return null;
-          return (
-            <div className="ph-lane" key={kind}>
-              <span className="ph-lane-label">{label}</span>
-              <div className="ph-lane-icons">
-                {inLane.map((a) => {
-                  const hidden = hiddenAbilities.has(a.abilityId);
-                  return (
-                    <button
-                      key={a.abilityId}
-                      className={`ph-ability${hidden ? ' is-off' : ''}`}
-                      onClick={() => onToggleAbility(a.abilityId)}
-                      title={`${a.abilityName}${hidden ? ' (hidden)' : ''}`}
-                    >
-                      <SpellIcon
-                        slug={a.icon}
-                        size={26}
-                        title={a.abilityName}
-                        fallbackColor={CATEGORY_META[a.category].color}
-                      />
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          );
-        })}
-      </div>
+      <SpellFilter
+        abilities={abilities}
+        hidden={hiddenAbilities}
+        onToggleAbility={onToggleAbility}
+        onToggleLane={onToggleLane}
+      />
     </div>
   );
 }
