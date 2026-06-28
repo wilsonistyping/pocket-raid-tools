@@ -408,9 +408,7 @@ export function App() {
             <SpellIcon slug={selectedUse.icon} size={44} title={selectedUse.abilityName} fallbackColor={CATEGORY_META[selectedUse.category].color} />
             <div>
               <div className="drawer-title">{selectedUse.abilityName}</div>
-              <span className="pill" style={{ backgroundColor: CATEGORY_META[selectedUse.category].color }}>
-                {CATEGORY_META[selectedUse.category].label}
-              </span>
+              <span className="pill">{CATEGORY_META[selectedUse.category].label}</span>
             </div>
           </div>
           <dl className="drawer-meta">

@@ -95,7 +95,7 @@ export function Timeline({ rows, maxMs, axisPhases, selectedUseKey, onSelectUse 
                 title={`${ph.name} — ${mmss(ph.offsetMs)}`}
               />
             ))}
-            {/* duration windows (faint bars behind icons) */}
+            {/* duration windows (faint neutral bars behind icons) */}
             {row.uses.map((u) =>
               u.durationMs ? (
                 <div
@@ -104,7 +104,6 @@ export function Timeline({ rows, maxMs, axisPhases, selectedUseKey, onSelectUse 
                   style={{
                     left: `${pct(u.offsetMs, maxMs)}%`,
                     width: `${pct(u.durationMs, maxMs)}%`,
-                    backgroundColor: CATEGORY_META[u.category].color,
                   }}
                 />
               ) : null,
@@ -119,7 +118,6 @@ export function Timeline({ rows, maxMs, axisPhases, selectedUseKey, onSelectUse 
             {row.uses.map((u) => {
               const key = useKey(u);
               const selected = selectedUseKey === key;
-              const color = CATEGORY_META[u.category].color;
               return (
                 <button
                   type="button"
@@ -132,13 +130,12 @@ export function Timeline({ rows, maxMs, axisPhases, selectedUseKey, onSelectUse 
                   {u.icon ? (
                     <img
                       className="tl-cast-img"
-                      style={{ borderColor: color }}
                       src={`https://wow.zamimg.com/images/wow/icons/large/${u.icon}.jpg`}
                       alt=""
                       draggable={false}
                     />
                   ) : (
-                    <span className="tl-cast-img tl-cast-fallback" style={{ background: color, borderColor: color }} />
+                    <span className="tl-cast-img tl-cast-fallback" />
                   )}
                   <span className="tl-cast-time">{mmss(u.offsetMs)}</span>
                 </button>

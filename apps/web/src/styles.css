@@ -2,17 +2,26 @@
   --bg: #060709;
   --bg-elev: #0b0c0e;
   --bg-elev2: #101113;
+  --surface-3: #1b1e23; /* raised / selected chrome surface (one shade up) */
   --bg-track: #0a0b0d;
   --bg-track-alt: #080809;
   --border: #1c1f24;
   --border-soft: #141619;
+  --border-strong: #2f343c;
   --text: #e7eaf0;
   --muted: #868d99;
   --muted-dim: #565c66;
-  --accent: #c265e0;
-  --accent-dim: rgba(194, 101, 224, 0.15);
-  --green: #48d17a;
-  --danger: #ff5c6c;
+
+  /* Chrome is GRAYSCALE — hierarchy comes from shade/elevation, never a hue accent.
+     Color is reserved for data: class identity, spell icons, phases (green), deaths (red). */
+  --accent: #c9ccd2; /* light neutral: active borders, focus, brand mark */
+  --accent-dim: rgba(255, 255, 255, 0.08); /* subtle active-surface tint */
+  --ink: #0a0b0d; /* dark text on a light/inverted fill */
+
+  --green: #48d17a; /* phases, kills (data) */
+  --danger: #ff5c6c; /* deaths (data) */
+
+  --radius: 0px; /* sharp, angular — no rounding anywhere */
   font-synthesis: none;
 }
 
@@ -34,7 +43,7 @@
 }
 *::-webkit-scrollbar-thumb {
   background: rgba(255, 255, 255, 0.1);
-  border-radius: 6px;
+  border-radius: var(--radius);
 }
 *::-webkit-scrollbar-thumb:hover {
   background: rgba(255, 255, 255, 0.22);
@@ -90,7 +99,6 @@ input {
   color: var(--accent);
   font-size: 15px;
   letter-spacing: -2px;
-  filter: drop-shadow(0 0 6px rgba(194, 101, 224, 0.5));
 }
 .brand-name {
   font-weight: 700;
@@ -104,7 +112,7 @@ input {
   letter-spacing: 0.12em;
   padding: 2px 7px;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius);
 }
 .report-form {
   display: flex;
@@ -114,7 +122,7 @@ input {
 .report-form input {
   background: var(--bg);
   border: 1px solid var(--border);
-  border-radius: 7px;
+  border-radius: var(--radius);
   padding: 7px 11px;
   min-width: 280px;
   outline: none;
@@ -127,7 +135,7 @@ input {
 button {
   background: var(--bg-elev2);
   border: 1px solid var(--border);
-  border-radius: 7px;
+  border-radius: var(--radius);
   padding: 7px 12px;
   cursor: pointer;
   transition: border-color 0.12s, background 0.12s, color 0.12s;
@@ -174,7 +182,7 @@ button:disabled {
 }
 .chip {
   padding: 5px 11px;
-  border-radius: 999px;
+  border-radius: var(--radius);
   font-size: 12px;
   white-space: nowrap;
 }
@@ -198,7 +206,7 @@ button:disabled {
   padding: 5px 18px;
   background: var(--bg-elev2);
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius);
   box-shadow: 0 1px 0 rgba(255, 255, 255, 0.03) inset;
 }
 .ctx-meta {
@@ -248,7 +256,7 @@ button:disabled {
   background: transparent;
   border: none;
   border-left: 3px solid transparent;
-  border-radius: 6px;
+  border-radius: var(--radius);
   padding: 4px 8px;
   margin-bottom: 1px;
 }
@@ -256,7 +264,7 @@ button:disabled {
   background: var(--bg-elev2);
 }
 .roster-row.is-active {
-  background: var(--bg-elev2);
+  background: var(--surface-3);
   border-left-color: var(--accent);
 }
 .roster-name {
@@ -289,19 +297,20 @@ button:disabled {
 .seg {
   display: inline-flex;
   border: 1px solid var(--border);
-  border-radius: 7px;
+  border-radius: var(--radius);
   overflow: hidden;
 }
 .seg button {
   border: none;
-  border-radius: 0;
+  border-radius: var(--radius);
   background: transparent;
   padding: 7px 14px;
 }
 .seg button.is-active {
-  background: var(--accent);
-  color: #1a0c24;
+  background: var(--surface-3);
+  color: var(--text);
   font-weight: 700;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 .picker {
   display: inline-flex;
@@ -312,7 +321,7 @@ button:disabled {
 .picker select {
   background: var(--bg-elev2);
   border: 1px solid var(--border);
-  border-radius: 7px;
+  border-radius: var(--radius);
   padding: 6px 9px;
   max-width: 260px;
 }
@@ -321,7 +330,7 @@ button:disabled {
   padding: 8px 14px;
   background: var(--bg-elev);
   border: 1px solid var(--border);
-  border-radius: 9px;
+  border-radius: var(--radius);
   margin-bottom: 10px;
 }
 
@@ -334,7 +343,7 @@ button:disabled {
   padding: 9px 14px;
   background: var(--bg-elev);
   border: 1px solid var(--border);
-  border-radius: 9px;
+  border-radius: var(--radius);
   margin-bottom: 10px;
 }
 .ph-identity {
@@ -389,11 +398,11 @@ button:disabled {
   background: none;
   border: none;
   padding: 0;
-  border-radius: 7px;
+  border-radius: var(--radius);
   line-height: 0;
 }
 .ph-ability .spell-icon {
-  border-radius: 6px;
+  border-radius: var(--radius);
 }
 .ph-ability.is-off {
   opacity: 0.3;
@@ -403,7 +412,7 @@ button:disabled {
 /* ---- Spell icon ------------------------------------------------------ */
 .spell-icon {
   display: inline-block;
-  border-radius: 4px;
+  border-radius: var(--radius);
   object-fit: cover;
   vertical-align: middle;
 }
@@ -419,7 +428,7 @@ button:disabled {
 /* ---- Timeline -------------------------------------------------------- */
 .timeline {
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius);
   overflow: hidden;
   background: var(--bg-elev);
 }
@@ -533,8 +542,8 @@ button:disabled {
   top: 50%;
   transform: translateY(-50%);
   height: 12px;
-  border-radius: 3px;
-  opacity: 0.2;
+  border-radius: var(--radius);
+  background: rgba(255, 255, 255, 0.09);
   min-width: 2px;
   z-index: 1;
 }
@@ -571,13 +580,14 @@ button:disabled {
 .tl-cast-img {
   width: 22px;
   height: 22px;
-  border-radius: 4px;
+  border-radius: var(--radius);
   border: 1px solid rgba(0, 0, 0, 0.6);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
   flex: 0 0 auto;
 }
 .tl-cast-fallback {
   display: inline-block;
+  background: #2a2e35;
 }
 .tl-cast-time {
   font-size: 9.5px;
@@ -629,7 +639,7 @@ button:disabled {
 /* ---- Banner ---------------------------------------------------------- */
 .banner {
   padding: 11px 14px;
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--bg-elev);
   border: 1px solid var(--border);
   margin: 10px 16px;
@@ -648,7 +658,7 @@ button:disabled {
   width: 270px;
   background: var(--bg-elev2);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius);
   padding: 16px;
   box-shadow: 0 18px 40px rgba(0, 0, 0, 0.5);
   z-index: 20;
@@ -678,7 +688,7 @@ button:disabled {
   margin-bottom: 14px;
 }
 .drawer-head .spell-icon {
-  border-radius: 7px;
+  border-radius: var(--radius);
 }
 .drawer-title {
   font-size: 15px;
@@ -687,10 +697,12 @@ button:disabled {
 }
 .pill {
   font-size: 10px;
-  padding: 3px 9px;
-  border-radius: 999px;
-  color: #15100a;
-  font-weight: 700;
+  padding: 3px 8px;
+  border: 1px solid var(--border-strong);
+  color: var(--muted);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
 }
 .drawer-meta {
   display: grid;
