@@ -19,6 +19,9 @@ build/
 data/
 .cache/
 
+# local notes / scratch (personal async feedback channel; includes screenshots)
+comments/
+
 # logs
 *.log
 npm-debug.log*
