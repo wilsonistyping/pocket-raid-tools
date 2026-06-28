@@ -290,6 +290,24 @@ button:disabled {
   color: var(--muted);
   padding: 12px;
 }
+/* "Everyone" entry (Deaths section): a square grayscale glyph in place of a class icon. */
+.roster-all-ic {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  background: var(--bg-elev2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1;
+}
+.roster-all .roster-name {
+  color: var(--text);
+}
 
 /* ---- Pull rail (by-pull section) ------------------------------------- */
 .pull-rail-head {
@@ -410,6 +428,108 @@ button:disabled {
   border-radius: var(--radius);
   padding: 6px 9px;
   max-width: 260px;
+}
+
+/* Icon-aware select (deaths "Killed by"): a trigger button + popover list, since a native <option>
+   can't render a spell icon. Grayscale chrome, square; the popover is an overlay so it carries a
+   shadow (DESIGN.md §6). */
+.iconselect {
+  position: relative;
+  display: inline-block;
+}
+.iconselect-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 158px;
+  max-width: 260px;
+  padding: 5px 8px;
+  background: var(--bg-elev2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+  text-align: left;
+}
+.iconselect-trigger:hover {
+  border-color: var(--border-strong);
+}
+.iconselect-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.iconselect-any {
+  color: var(--muted);
+}
+/* Multi-select trigger: a tight cluster of the selected abilities' icons before the count label. */
+.iconselect-trigicons {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+}
+.iconselect-count {
+  flex: none;
+  color: var(--muted-dim);
+  font-variant-numeric: tabular-nums;
+}
+.iconselect-caret {
+  flex: none;
+  color: var(--muted);
+  font-size: 9px;
+  line-height: 1;
+}
+.iconselect-menu {
+  position: absolute;
+  z-index: 55;
+  top: calc(100% + 3px);
+  left: 0;
+  min-width: 100%;
+  max-width: 320px;
+  max-height: 300px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+  background: var(--bg-elev2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+}
+.iconselect-opt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  /* No left/vertical padding: the square icon is flush to the edge and the row height equals the
+     icon edge (OPT_ICON in AbilitySelect.tsx). Right padding keeps the count off the border. */
+  padding: 0 10px 0 0;
+  background: none;
+  border: none;
+  border-radius: var(--radius);
+  color: var(--text);
+  text-align: left;
+}
+.iconselect-opt:hover {
+  background: var(--surface-3);
+  border-color: transparent;
+}
+.iconselect-opt.is-active {
+  background: var(--surface-3);
+}
+.iconselect-noicon {
+  width: 28px;
+  height: 28px;
+  flex: none;
+}
+/* Multi-select tick on the right of a selected row (grayscale; the row also gets is-active bg). */
+.iconselect-check {
+  flex: none;
+  width: 12px;
+  text-align: center;
+  font-size: 11px;
+  color: var(--text);
 }
 /* By-pull section header: which pull is shown (the rail picks it). */
 .bypull-head {
@@ -998,6 +1118,13 @@ button:disabled {
 .prev-unlikely {
   color: var(--muted-dim);
 }
+/* No-fault: a curated exemption, not a weak verdict — dim like unlikely, but a dotted
+   underline marks it as annotated (hover for the per-encounter reason). */
+.prev-nofault {
+  color: var(--muted-dim);
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+}
 .prev-unknown {
   color: var(--muted-dim);
   font-style: italic;
@@ -1017,19 +1144,64 @@ button:disabled {
   padding: 6px 10px;
   font-size: 12px;
 }
-.deaths-cutoff {
-  width: 52px;
-  background: var(--bg-elev2);
+/* Number stepper: the native bright-white spinners are hidden and replaced by grayscale ▴/▾
+   buttons (DESIGN.md: grayscale chrome, square surfaces, no browser-default arrows). */
+.stepper {
+  display: inline-flex;
+  align-items: stretch;
+  height: 30px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 6px 8px;
-  color: var(--text);
-  outline: none;
-  font-variant-numeric: tabular-nums;
+  background: var(--bg-elev2);
 }
-.deaths-cutoff:focus {
+.stepper:focus-within {
   border-color: var(--accent);
   box-shadow: 0 0 0 2px var(--accent-dim);
+}
+.deaths-cutoff {
+  width: 40px;
+  border: none;
+  background: transparent;
+  padding: 0 7px;
+  color: var(--text);
+  outline: none;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.deaths-cutoff::-webkit-outer-spin-button,
+.deaths-cutoff::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.deaths-cutoff[type='number'] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+.stepper-btns {
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--border);
+}
+.stepper-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1 1 0;
+  width: 18px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 9px;
+  line-height: 1;
+  cursor: pointer;
+}
+.stepper-btn:first-child {
+  border-bottom: 1px solid var(--border);
+}
+.stepper-btn:hover {
+  background: var(--surface-3);
+  color: var(--text);
 }
 .deaths-count {
   margin-left: auto;

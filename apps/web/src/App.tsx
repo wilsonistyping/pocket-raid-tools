@@ -519,7 +519,15 @@ export function App() {
             <button className={section === 'byPull' ? 'is-active' : ''} onClick={() => setSection('byPull')}>
               By pull
             </button>
-            <button className={section === 'deaths' ? 'is-active' : ''} onClick={() => setSection('deaths')}>
+            <button
+              className={section === 'deaths' ? 'is-active' : ''}
+              onClick={() => {
+                // Default the deaths list to the player you were just looking at; only on entry,
+                // so an explicit "Everyone" pick isn't clobbered by re-clicking the active tab.
+                if (section !== 'deaths') setDeathPlayer(selectedActorId);
+                setSection('deaths');
+              }}
+            >
               Deaths
             </button>
           </div>
@@ -557,10 +565,17 @@ export function App() {
         ) : (
           <RosterSidebar
             members={roster}
-            selectedActorId={selectedActorId}
+            // In Deaths the rail selects the list's player filter (with an "Everyone" entry);
+            // elsewhere it selects the across-pulls timeline player.
+            selectedActorId={section === 'deaths' ? deathPlayer : selectedActorId}
+            allOption={section === 'deaths'}
             onSelect={(id) => {
-              setSelectedActorId(id);
-              if (section === 'deaths') setDeathPlayer(id);
+              if (section === 'deaths') {
+                setDeathPlayer(id);
+                if (id != null) setSelectedActorId(id); // keep By-player in sync for the next switch
+              } else if (id != null) {
+                setSelectedActorId(id);
+              }
             }}
           />
         )}
@@ -653,9 +668,7 @@ export function App() {
               deaths={deaths?.deaths ?? null}
               loading={deathsLoading}
               error={deathsError}
-              roster={roster}
               playerFilter={deathPlayer}
-              onPlayerFilter={setDeathPlayer}
               selectedDeathKey={selectedDeathKey}
               onSelectDeath={openDeath}
             />

@@ -1,15 +1,15 @@
 import { useMemo, useState } from 'react';
 import type { DeathReport, Preventability } from '@raid/core';
 import { SpellIcon } from './SpellIcon.js';
+import { AbilitySelect } from './AbilitySelect.js';
 import { classColor, playerIconSlug } from '../wow.js';
 import { mmss } from '../format.js';
-import type { RosterMember } from './RosterSidebar.js';
 import { PREVENTABILITY_META } from './DeathDrawer.js';
 
 /** How many rows to render before truncating (with a visible note — no silent cap). */
 const MAX_ROWS = 250;
 
-const PREV_ORDER: Preventability[] = ['likely', 'partly', 'unlikely', 'unknown'];
+const PREV_ORDER: Preventability[] = ['likely', 'partly', 'unlikely', 'no_fault', 'unknown'];
 
 function fmt(n: number | undefined): string {
   if (n == null || n <= 0) return '';
@@ -22,30 +22,28 @@ interface Props {
   deaths: DeathReport[] | null;
   loading: boolean;
   error: string | null;
-  roster: RosterMember[];
-  /** actorId, or null for all players. */
+  /** actorId, or null for the whole raid. Driven by the roster rail (its "Everyone" entry = null). */
   playerFilter: number | null;
-  onPlayerFilter: (id: number | null) => void;
   selectedDeathKey: string | null;
   onSelectDeath: (d: DeathReport) => void;
 }
 
 /**
- * The M2 Deaths view: a dense, filterable death list (Consistency-style organization). Filters —
- * player (synced with the roster), killing-blow source, and preventability — all operate on the
- * already-loaded list tier, so toggles stay well under the <100ms budget and spend no API points.
+ * The M2 Deaths view: a dense, filterable death list (Consistency-style organization). The player
+ * scope is the roster rail (with its "Everyone" entry); the in-card filters — killing-blow source
+ * and preventability — operate on the already-loaded list tier, so toggles stay well under the
+ * <100ms budget and spend no API points.
  */
 export function DeathsView({
   deaths,
   loading,
   error,
-  roster,
   playerFilter,
-  onPlayerFilter,
   selectedDeathKey,
   onSelectDeath,
 }: Props) {
-  const [sourceFilter, setSourceFilter] = useState<number | 'all'>('all');
+  // Selected killing-blow ability ids; empty = any ability (multi-select).
+  const [sourceFilter, setSourceFilter] = useState<Set<number>>(new Set());
   const [prevFilter, setPrevFilter] = useState<Preventability | 'all'>('all');
   // Hide each pull's deaths beyond the Nth (by time) — wipe-call trailing deaths are noise.
   const [cutoff, setCutoff] = useState<number | null>(null);
@@ -65,6 +63,13 @@ export function DeathsView({
 
   const withinCutoff = (d: DeathReport) =>
     cutoff == null || (ordinalByKey.get(d.key) ?? 0) <= cutoff;
+
+  // Step the cutoff by ±1; stepping below 1 clears it back to "show all" (null).
+  const stepCutoff = (delta: number) =>
+    setCutoff((c) => {
+      const next = (c ?? 0) + delta;
+      return next < 1 ? null : next;
+    });
 
   // Distinct killing-blow sources present (respecting the player + cutoff scope), for the dropdown.
   const sources = useMemo(() => {
@@ -86,17 +91,12 @@ export function DeathsView({
     return (deaths ?? []).filter((d) => {
       if (playerFilter != null && d.actorId !== playerFilter) return false;
       if (!withinCutoff(d)) return false;
-      if (sourceFilter !== 'all' && d.killingBlow?.abilityId !== sourceFilter) return false;
+      if (sourceFilter.size > 0 && !(d.killingBlow && sourceFilter.has(d.killingBlow.abilityId))) return false;
       if (prevFilter !== 'all' && d.preventability !== prevFilter) return false;
       return true;
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deaths, playerFilter, sourceFilter, prevFilter, cutoff, ordinalByKey]);
-
-  const rosterSorted = useMemo(
-    () => [...roster].sort((a, b) => a.name.localeCompare(b.name)),
-    [roster],
-  );
 
   if (loading && !deaths) return <div className="banner">Loading deaths…</div>;
   if (error) return <div className="banner error">{error}</div>;
@@ -107,54 +107,37 @@ export function DeathsView({
   return (
     <>
       <div className="deaths-filters filter-card">
-        <label className="picker">
-          Player
-          <select
-            value={playerFilter ?? 'all'}
-            onChange={(e) => onPlayerFilter(e.target.value === 'all' ? null : Number(e.target.value))}
-          >
-            <option value="all">All players</option>
-            {rosterSorted.map((m) => (
-              <option key={m.actorId} value={m.actorId}>
-                {m.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className="picker">
+          <span>Killed by</span>
+          <AbilitySelect value={sourceFilter} sources={sources} onChange={setSourceFilter} />
+        </div>
 
-        <label className="picker">
-          Killed by
-          <select
-            value={sourceFilter}
-            onChange={(e) => setSourceFilter(e.target.value === 'all' ? 'all' : Number(e.target.value))}
-          >
-            <option value="all">Any ability</option>
-            {sources.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name} ({s.count})
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <label
-          className="picker"
-          title="Per pull, hide deaths after the Nth (by time) — cuts wipe-call noise. Blank = show all."
-        >
-          Exclude after
-          <input
-            className="deaths-cutoff"
-            type="number"
-            min={1}
-            placeholder="—"
-            value={cutoff ?? ''}
-            onChange={(e) => {
-              const n = Number(e.target.value);
-              setCutoff(e.target.value === '' || !Number.isFinite(n) || n < 1 ? null : Math.floor(n));
-            }}
-          />
-          deaths
-        </label>
+        <div className="picker">
+          <span>Exclude after</span>
+          <span className="stepper">
+            <input
+              className="deaths-cutoff"
+              type="number"
+              min={1}
+              placeholder="—"
+              aria-label="Per pull, hide deaths after the Nth by time"
+              value={cutoff ?? ''}
+              onChange={(e) => {
+                const n = Number(e.target.value);
+                setCutoff(e.target.value === '' || !Number.isFinite(n) || n < 1 ? null : Math.floor(n));
+              }}
+            />
+            <span className="stepper-btns">
+              <button type="button" className="stepper-btn" aria-label="Increase cutoff" onClick={() => stepCutoff(1)}>
+                ▴
+              </button>
+              <button type="button" className="stepper-btn" aria-label="Decrease cutoff" onClick={() => stepCutoff(-1)}>
+                ▾
+              </button>
+            </span>
+          </span>
+          <span>deaths</span>
+        </div>
 
         <div className="seg deaths-prev-seg">
           <button className={prevFilter === 'all' ? 'is-active' : ''} onClick={() => setPrevFilter('all')}>

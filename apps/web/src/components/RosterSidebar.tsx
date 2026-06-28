@@ -19,16 +19,34 @@ function playerLabel(cls?: string, spec?: string): string {
 interface Props {
   members: RosterMember[];
   selectedActorId: number | null;
-  onSelect: (actorId: number) => void;
+  /** `null` selects the "Everyone" entry (only offered when `allOption` is set). */
+  onSelect: (actorId: number | null) => void;
+  /** Render a leading "Everyone" entry (Deaths section) — selecting it passes `null`. */
+  allOption?: boolean;
 }
 
 /**
  * Consistency-style roster: grouped Tanks / Healers / DPS, class-colored names with class
- * icons. Selecting a player drives the across-pulls timeline.
+ * icons. Selecting a player drives the across-pulls timeline. In the Deaths section an
+ * `allOption` "Everyone" entry sits on top so the list can fall back to the whole raid.
  */
-export function RosterSidebar({ members, selectedActorId, onSelect }: Props) {
+export function RosterSidebar({ members, selectedActorId, onSelect, allOption }: Props) {
   return (
     <aside className="roster">
+      {allOption && (
+        <div className="roster-group">
+          <button
+            className={`roster-row roster-all${selectedActorId == null ? ' is-active' : ''}`}
+            onClick={() => onSelect(null)}
+            title="Show deaths for the whole raid"
+          >
+            <span className="roster-all-ic" aria-hidden>
+              ≡
+            </span>
+            <span className="roster-name">Everyone</span>
+          </button>
+        </div>
+      )}
       {ROLE_GROUPS.map((group) => {
         const inGroup = members
           .filter((m) => m.role === group.role)
