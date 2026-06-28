@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { CooldownUse, PhaseMarker } from '@raid/core';
 import { mmss } from '../format.js';
 
@@ -40,6 +40,13 @@ interface Props {
 
 const TICK_SEC = 30;
 
+/** Label-column width in px — must match `--tl-label-w` in styles.css. */
+const LABEL_W = 150;
+const MIN_ZOOM = 1;
+const MAX_ZOOM = 40;
+/** Pointer travel (px) before a left-drag becomes a pan rather than a click. */
+const DRAG_THRESHOLD = 4;
+
 export function useKey(u: CooldownUse): string {
   return `${u.pullId}:${u.actorId}:${u.abilityId}:${u.offsetMs}`;
 }
@@ -48,6 +55,8 @@ function pct(ms: number, maxMs: number): number {
   if (maxMs <= 0) return 0;
   return Math.min(100, Math.max(0, (ms / maxMs) * 100));
 }
+
+const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 
 export function Timeline({
   rows,
@@ -63,8 +72,113 @@ export function Timeline({
   const ticks: number[] = [];
   for (let t = 0; t <= maxMs; t += TICK_SEC * 1000) ticks.push(t);
 
+  // ---- Ctrl+wheel zoom + left-drag pan ------------------------------------
+  // The track column is widened by `--tl-zoom`, overflowing horizontally; the
+  // label column stays pinned (sticky) so rows remain readable while panning.
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [zoom, setZoom] = useState(1);
+  const zoomRef = useRef(zoom);
+  zoomRef.current = zoom;
+  // scrollLeft to apply after a zoom re-render, to keep the cursor's time fixed.
+  const pendingScroll = useRef<number | null>(null);
+  const drag = useRef<{ startX: number; startScroll: number; active: boolean; pointerId: number } | null>(null);
+  const dragged = useRef(false);
+
+  // Ctrl+wheel must be a native, non-passive listener — React's synthetic
+  // onWheel is passive, so preventDefault() (to stop the page zooming) is a no-op.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey) return; // plain wheel scrolls the page/timeline as usual
+      e.preventDefault();
+      const z0 = zoomRef.current;
+      const z1 = clamp(z0 * Math.exp(-e.deltaY * 0.0015), MIN_ZOOM, MAX_ZOOM);
+      if (Math.abs(z1 - z0) < 1e-4) return;
+      // Anchor the zoom on the cursor: keep the time under it stationary.
+      const rect = el.getBoundingClientRect();
+      const cursor = e.clientX - rect.left; // px from the timeline's left edge
+      const posInTrack = Math.max(0, el.scrollLeft + cursor - LABEL_W);
+      pendingScroll.current = LABEL_W + posInTrack * (z1 / z0) - cursor;
+      setZoom(z1);
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, []);
+
+  // Apply the anchored scroll position once the wider track has laid out.
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!el || pendingScroll.current == null) return;
+    el.scrollLeft = clamp(pendingScroll.current, 0, el.scrollWidth - el.clientWidth);
+    pendingScroll.current = null;
+  }, [zoom]);
+
+  function onPointerDown(e: React.PointerEvent) {
+    const el = scrollRef.current;
+    if (e.button !== 0 || !el || zoom <= 1 || el.scrollWidth <= el.clientWidth) return; // pan only when zoomed
+    drag.current = { startX: e.clientX, startScroll: el.scrollLeft, active: false, pointerId: e.pointerId };
+    dragged.current = false;
+  }
+  function onPointerMove(e: React.PointerEvent) {
+    const d = drag.current;
+    const el = scrollRef.current;
+    if (!d || !el) return;
+    const dx = e.clientX - d.startX;
+    if (!d.active) {
+      if (Math.abs(dx) < DRAG_THRESHOLD) return; // still might be a click
+      d.active = true;
+      dragged.current = true;
+      el.classList.add('is-grabbing');
+      el.setPointerCapture(d.pointerId);
+    }
+    el.scrollLeft = d.startScroll - dx;
+  }
+  function endDrag() {
+    const d = drag.current;
+    const el = scrollRef.current;
+    if (d?.active && el) {
+      el.classList.remove('is-grabbing');
+      if (el.hasPointerCapture(d.pointerId)) el.releasePointerCapture(d.pointerId);
+    }
+    drag.current = null;
+  }
+  // A drag ends with a synthetic click on whatever the pointer is over — swallow
+  // it (capture phase) so panning doesn't select a cast or clear the selection.
+  function onClickCapture(e: React.MouseEvent) {
+    if (dragged.current) {
+      e.preventDefault();
+      e.stopPropagation();
+      dragged.current = false;
+    }
+  }
+  function resetZoom() {
+    pendingScroll.current = 0;
+    setZoom(1);
+  }
+
   return (
-    <div className="timeline">
+    <div className="tl-wrap">
+      {zoom > 1 && (
+        <button
+          type="button"
+          className="tl-zoom-reset"
+          onClick={resetZoom}
+          title="Reset zoom (Ctrl+scroll to zoom · drag to pan)"
+        >
+          {zoom.toFixed(1)}× <span className="tl-zoom-reset-x">reset</span>
+        </button>
+      )}
+      <div
+        ref={scrollRef}
+        className={`timeline${zoom > 1 ? ' is-zoomed' : ''}`}
+        style={{ ['--tl-zoom' as string]: zoom }}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={endDrag}
+        onPointerCancel={endDrag}
+        onClickCapture={onClickCapture}
+      >
       {/* Axis */}
       <div className="tl-row tl-axis">
         <div className="tl-label" />
@@ -226,6 +340,7 @@ export function Timeline({
         </Fragment>
         );
       })}
+      </div>
     </div>
   );
 }

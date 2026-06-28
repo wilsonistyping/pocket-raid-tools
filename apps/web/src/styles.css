@@ -22,6 +22,7 @@
   --danger: #ff5c6c; /* deaths (data) */
 
   --radius: 0px; /* sharp, angular — no rounding anywhere */
+  --tl-label-w: 150px; /* timeline label column; mirrored as LABEL_W in Timeline.tsx */
   font-synthesis: none;
 }
 
@@ -548,17 +549,35 @@ button:disabled {
 }
 
 /* ---- Timeline -------------------------------------------------------- */
+/* Wrapper hosts the floating zoom-reset control outside the scroll area. */
+.tl-wrap {
+  position: relative;
+}
 .timeline {
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  overflow: hidden;
+  /* At 1× the tracks fit; clip the few cast labels that poke past the edge.
+     Ctrl+zoom (.is-zoomed) widens the tracks → horizontal scroll/pan. */
+  overflow-x: hidden;
+  overflow-y: hidden;
   background: var(--bg-elev);
+}
+.timeline.is-zoomed {
+  overflow-x: auto;
+  cursor: grab;
+}
+.timeline.is-grabbing {
+  cursor: grabbing;
+  user-select: none;
 }
 .tl-row {
   display: flex;
   align-items: stretch;
   border-bottom: 1px solid var(--border-soft);
   min-height: 25px;
+  /* Label stays fixed; the track stretches by the zoom factor. */
+  width: calc(var(--tl-label-w) + (100% - var(--tl-label-w)) * var(--tl-zoom, 1));
+  min-width: 100%;
 }
 .tl-row:last-child {
   border-bottom: none;
@@ -570,7 +589,7 @@ button:disabled {
   min-height: 24px;
   position: sticky;
   top: 0;
-  z-index: 5;
+  z-index: 10; /* above sticky row labels (z 5) so rows scroll under the axis */
   background: var(--bg);
 }
 /* Role group header inside the by-pull timeline. */
@@ -581,6 +600,8 @@ button:disabled {
   background: var(--bg-elev2);
   border-bottom: 1px solid var(--border);
   border-top: 1px solid var(--border);
+  width: calc(var(--tl-label-w) + (100% - var(--tl-label-w)) * var(--tl-zoom, 1));
+  min-width: 100%;
 }
 .tl-grouphead span {
   font-size: 10px;
@@ -588,10 +609,12 @@ button:disabled {
   text-transform: uppercase;
   letter-spacing: 0.12em;
   color: var(--muted);
+  position: sticky; /* keep the role label visible while panning */
+  left: 10px;
 }
 .tl-label {
-  width: 150px;
-  flex: 0 0 150px;
+  width: var(--tl-label-w);
+  flex: 0 0 var(--tl-label-w);
   padding: 1px 10px;
   border-right: 1px solid var(--border);
   border-left: 3px solid transparent;
@@ -600,9 +623,14 @@ button:disabled {
   justify-content: center;
   gap: 1px;
   background: var(--bg-elev);
+  /* Pin the label column so names stay readable when the track is panned. */
+  position: sticky;
+  left: 0;
+  z-index: 5;
 }
 .tl-axis .tl-label {
   background: var(--bg);
+  z-index: 11; /* corner cell: above both the axis and the row labels */
 }
 .tl-label-main {
   font-weight: 600;
@@ -810,6 +838,36 @@ button:disabled {
   color: var(--muted-dim);
   font-size: 10px;
   font-style: italic;
+}
+/* Floating zoom readout / reset — only shown while zoomed. */
+.tl-zoom-reset {
+  position: absolute;
+  top: 4px;
+  right: 12px;
+  z-index: 12;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 7px;
+  background: var(--bg-elev2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  color: var(--text);
+  font-size: 10px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+}
+.tl-zoom-reset:hover {
+  background: var(--surface-3);
+  border-color: var(--accent);
+}
+.tl-zoom-reset-x {
+  color: var(--muted);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
 }
 
 /* Row-label sub-elements */
