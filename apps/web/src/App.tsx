@@ -1,16 +1,26 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { CooldownUse, EncounterCooldownTimeline, ReportMeta, Role } from '@raid/core';
+import type {
+  CooldownUse,
+  DeathReport,
+  EncounterCooldownTimeline,
+  EncounterDeaths,
+  ReportMeta,
+  Role,
+} from '@raid/core';
 import { api } from './api.js';
 import { RosterSidebar, type RosterMember } from './components/RosterSidebar.js';
 import { PlayerHeader, type TrackedAbility } from './components/PlayerHeader.js';
 import { SpellFilter } from './components/SpellFilter.js';
 import { SpellIcon } from './components/SpellIcon.js';
 import { TaxonomyEditor } from './components/TaxonomyEditor.js';
+import { DeathsView } from './components/DeathsView.js';
+import { DeathDrawer } from './components/DeathDrawer.js';
 import { Timeline, useKey, type TimelineRow } from './components/Timeline.js';
 import { mmss } from './format.js';
 import { bossPctColor, classColor, classIconSlug, classLabel } from './wow.js';
 
 type ViewMode = 'acrossPulls' | 'byPull';
+type MainView = 'cooldowns' | 'deaths';
 
 /** A real public progression report (Midnight Falls Mythic) — the M1 default view. */
 const DEFAULT_REPORT = 'tHWrbwRdF68JxNLG';
@@ -33,11 +43,23 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
 
   const [view, setView] = useState<ViewMode>('acrossPulls');
+  const [mainView, setMainView] = useState<MainView>('cooldowns');
   const [selectedPullIdx, setSelectedPullIdx] = useState(0);
   const [selectedActorId, setSelectedActorId] = useState<number | null>(null);
   const [hiddenAbilities, setHiddenAbilities] = useState<Set<number>>(new Set());
   const [selectedUse, setSelectedUse] = useState<CooldownUse | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
+
+  // ---- M2 deaths state ----------------------------------------------------
+  const [deaths, setDeaths] = useState<EncounterDeaths | null>(null);
+  const [deathsLoading, setDeathsLoading] = useState(false);
+  const [deathsError, setDeathsError] = useState<string | null>(null);
+  const [deathPlayer, setDeathPlayer] = useState<number | null>(null); // deaths list player filter
+  const [selectedDeathKey, setSelectedDeathKey] = useState<string | null>(null);
+  const [deathDetail, setDeathDetail] = useState<DeathReport | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState<string | null>(null);
+  const detailCache = useRef<Map<string, DeathReport>>(new Map());
 
   // ---- Data loading -------------------------------------------------------
   async function loadEncounter(
@@ -50,14 +72,88 @@ export function App() {
       const tl = await api.encounterCooldowns(code, encId, { fresh: opts.fresh });
       setTimeline(tl);
       setSelectedEncounterId(encId);
+      // Deaths are loaded lazily per encounter; reset so the new encounter refetches on demand.
+      detailCache.current.clear();
+      setDeaths(null);
+      setDeathsError(null);
+      setSelectedDeathKey(null);
+      setDeathDetail(null);
       if (!opts.keepSelection) {
         setSelectedPullIdx(0);
         setSelectedActorId(null);
         setSelectedUse(null);
+        setDeathPlayer(null);
       }
     } catch (e) {
       setError(errMsg(e));
     }
+  }
+
+  /** Lazy-load the encounter's death list (list tier). Returns the loaded list (or null). */
+  async function loadDeaths(opts: { fresh?: boolean } = {}): Promise<EncounterDeaths | null> {
+    if (!report || selectedEncounterId == null) return null;
+    if (deaths && !opts.fresh) return deaths;
+    setDeathsLoading(true);
+    setDeathsError(null);
+    try {
+      const d = await api.encounterDeaths(report.code, selectedEncounterId, { fresh: opts.fresh });
+      setDeaths(d);
+      return d;
+    } catch (e) {
+      setDeathsError(errMsg(e));
+      return null;
+    } finally {
+      setDeathsLoading(false);
+    }
+  }
+
+  /** Open a death's detail drawer, lazily fetching + caching the detail tier. */
+  async function openDeath(d: DeathReport) {
+    setSelectedDeathKey(d.key);
+    const cached = detailCache.current.get(d.key);
+    if (cached) {
+      setDeathDetail(cached);
+      setDetailError(null);
+      return;
+    }
+    // Show the list-tier report immediately while the detail loads.
+    setDeathDetail(d);
+    setDetailLoading(true);
+    setDetailError(null);
+    try {
+      if (!report || selectedEncounterId == null) return;
+      const full = await api.deathDetail(report.code, selectedEncounterId, d.key);
+      detailCache.current.set(d.key, full);
+      // Only apply if this death is still the selected one (avoid races on fast clicks).
+      setSelectedDeathKey((cur) => {
+        if (cur === d.key) setDeathDetail(full);
+        return cur;
+      });
+    } catch (e) {
+      setDetailError(errMsg(e));
+    } finally {
+      setDetailLoading(false);
+    }
+  }
+
+  function closeDeath() {
+    setSelectedDeathKey(null);
+    setDeathDetail(null);
+    setDetailError(null);
+  }
+
+  /** Open a death from a timeline skull: find the matching list death by (pull, actor, ~offset). */
+  async function openDeathAt(pullId: number, actorId: number, offsetMs: number) {
+    const list = deaths ?? (await loadDeaths());
+    if (!list) return;
+    const candidates = list.deaths.filter((d) => d.pullId === pullId && d.actorId === actorId);
+    if (candidates.length === 0) return;
+    // Nearest by offset (cooldown markers come from Deaths events; the list from the table —
+    // same death moment, but match defensively rather than requiring an exact offset).
+    const best = candidates.reduce((a, b) =>
+      Math.abs(b.offsetMs - offsetMs) < Math.abs(a.offsetMs - offsetMs) ? b : a,
+    );
+    void openDeath(best);
   }
 
   async function loadReport(code: string) {
@@ -88,6 +184,8 @@ export function App() {
     if (!report || selectedEncounterId == null) return;
     setRefreshing(true);
     await loadEncounter(report.code, selectedEncounterId, { fresh: true, keepSelection: true });
+    // loadEncounter clears deaths; if we're on the deaths tab, re-fetch them fresh too.
+    if (mainView === 'deaths') await loadDeaths({ fresh: true });
     setRefreshing(false);
   }
 
@@ -139,6 +237,14 @@ export function App() {
     () => roster.find((m) => m.actorId === selectedActorId) ?? null,
     [roster, selectedActorId],
   );
+
+  // Lazily load deaths the first time the Deaths tab is opened for this encounter.
+  useEffect(() => {
+    if (mainView === 'deaths' && !deaths && !deathsLoading && report && selectedEncounterId != null) {
+      void loadDeaths();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mainView, deaths, deathsLoading, report, selectedEncounterId]);
 
   const playerAbilities = useMemo<TrackedAbility[]>(() => {
     if (!timeline || selectedActorId == null) return [];
@@ -273,6 +379,19 @@ export function App() {
     void loadReport(reportCode);
   }
 
+  // A death skull on the cooldown timeline opens the same M2 detail drawer. The row id identifies
+  // the pull (across-pulls) or the player (by-pull); the other comes from the current selection.
+  function onTimelineDeathClick(rowId: string | number, offsetMs: number) {
+    if (!timeline) return;
+    if (view === 'acrossPulls') {
+      if (selectedActorId == null) return;
+      void openDeathAt(Number(rowId), selectedActorId, offsetMs);
+    } else {
+      const pull = timeline.pulls[selectedPullIdx] ?? timeline.pulls[0];
+      if (pull) void openDeathAt(pull.pullId, Number(rowId), offsetMs);
+    }
+  }
+
   const difficulty = report?.encounters
     .find((e) => e.encounterID === selectedEncounterId)
     ?.pulls[0]?.difficulty;
@@ -283,7 +402,7 @@ export function App() {
         <div className="brand">
           <span className="brand-mark">◢◤</span>
           <span className="brand-name">raid-analyst</span>
-          <span className="tag">cooldowns</span>
+          <span className="tag">{mainView}</span>
         </div>
         <form className="report-form" onSubmit={onSubmitReport}>
           <input
@@ -338,20 +457,39 @@ export function App() {
       {error && <div className="banner error">{error}</div>}
 
       <div className="body">
-        <RosterSidebar members={roster} selectedActorId={selectedActorId} onSelect={setSelectedActorId} />
+        <RosterSidebar
+          members={roster}
+          selectedActorId={selectedActorId}
+          onSelect={(id) => {
+            setSelectedActorId(id);
+            if (mainView === 'deaths') setDeathPlayer(id);
+          }}
+        />
 
         <main className="main">
           <div className="view-toolbar">
+            {/* Main view tabs (spec IA §3): Cooldowns · Deaths */}
             <div className="seg">
-              <button className={view === 'acrossPulls' ? 'is-active' : ''} onClick={() => setView('acrossPulls')}>
-                Across pulls
+              <button className={mainView === 'cooldowns' ? 'is-active' : ''} onClick={() => setMainView('cooldowns')}>
+                Cooldowns
               </button>
-              <button className={view === 'byPull' ? 'is-active' : ''} onClick={() => setView('byPull')}>
-                By pull
+              <button className={mainView === 'deaths' ? 'is-active' : ''} onClick={() => setMainView('deaths')}>
+                Deaths
               </button>
             </div>
 
-            {view === 'byPull' && timeline && (
+            {mainView === 'cooldowns' && (
+              <div className="seg">
+                <button className={view === 'acrossPulls' ? 'is-active' : ''} onClick={() => setView('acrossPulls')}>
+                  Across pulls
+                </button>
+                <button className={view === 'byPull' ? 'is-active' : ''} onClick={() => setView('byPull')}>
+                  By pull
+                </button>
+              </div>
+            )}
+
+            {mainView === 'cooldowns' && view === 'byPull' && timeline && (
               <label className="picker">
                 Pull
                 <select value={selectedPullIdx} onChange={(e) => setSelectedPullIdx(Number(e.target.value))}>
@@ -365,40 +503,60 @@ export function App() {
             )}
           </div>
 
-          {view === 'acrossPulls' && selectedMember && (
-            <PlayerHeader
-              member={selectedMember}
-              abilities={playerAbilities}
-              hiddenAbilities={hiddenAbilities}
-              onToggleAbility={toggleAbility}
-              onToggleLane={toggleLane}
-            />
-          )}
+          {mainView === 'cooldowns' ? (
+            <>
+              {view === 'acrossPulls' && selectedMember && (
+                <PlayerHeader
+                  member={selectedMember}
+                  abilities={playerAbilities}
+                  hiddenAbilities={hiddenAbilities}
+                  onToggleAbility={toggleAbility}
+                  onToggleLane={toggleLane}
+                />
+              )}
 
-          {view === 'byPull' && pullAbilities.length > 0 && (
-            <div className="filter-card">
-              <SpellFilter
-                abilities={pullAbilities}
-                hidden={hiddenAbilities}
-                onToggleAbility={toggleAbility}
-                onToggleLane={toggleLane}
-              />
-            </div>
-          )}
+              {view === 'byPull' && pullAbilities.length > 0 && (
+                <div className="filter-card">
+                  <SpellFilter
+                    abilities={pullAbilities}
+                    hidden={hiddenAbilities}
+                    onToggleAbility={toggleAbility}
+                    onToggleLane={toggleLane}
+                  />
+                </div>
+              )}
 
-          {timeline ? (
-            <Timeline
-              rows={rows}
-              maxMs={axisMax}
-              axisPhases={axisPhases}
-              selectedUseKey={selectedUse ? useKey(selectedUse) : null}
-              onSelectUse={setSelectedUse}
-            />
+              {timeline ? (
+                <Timeline
+                  rows={rows}
+                  maxMs={axisMax}
+                  axisPhases={axisPhases}
+                  selectedUseKey={selectedUse ? useKey(selectedUse) : null}
+                  onSelectUse={setSelectedUse}
+                  onDeathClick={onTimelineDeathClick}
+                />
+              ) : (
+                <div className="banner">{loading ? 'Loading…' : 'No data.'}</div>
+              )}
+            </>
           ) : (
-            <div className="banner">{loading ? 'Loading…' : 'No data.'}</div>
+            <DeathsView
+              deaths={deaths?.deaths ?? null}
+              loading={deathsLoading}
+              error={deathsError}
+              roster={roster}
+              playerFilter={deathPlayer}
+              onPlayerFilter={setDeathPlayer}
+              selectedDeathKey={selectedDeathKey}
+              onSelectDeath={openDeath}
+            />
           )}
         </main>
       </div>
+
+      {deathDetail && (
+        <DeathDrawer death={deathDetail} loading={detailLoading} error={detailError} onClose={closeDeath} />
+      )}
 
       {editorOpen && (
         <TaxonomyEditor

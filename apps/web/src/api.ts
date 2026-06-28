@@ -1,5 +1,7 @@
 import type {
   EncounterCooldownTimeline,
+  EncounterDeaths,
+  DeathReport,
   ReportMeta,
   AbilityDef,
   SpellCandidate,
@@ -44,6 +46,19 @@ export const api = {
       `/api/reports/${encodeURIComponent(code)}/encounters/${encounterID}/cooldowns${
         opts.fresh ? '?fresh=1' : ''
       }`,
+    ),
+  // M2 deaths — list tier (all deaths) and detail tier (one death, by key).
+  encounterDeaths: (code: string, encounterID: number, opts: { fresh?: boolean } = {}) =>
+    get<EncounterDeaths>(
+      `/api/reports/${encodeURIComponent(code)}/encounters/${encounterID}/deaths${
+        opts.fresh ? '?fresh=1' : ''
+      }`,
+    ),
+  deathDetail: (code: string, encounterID: number, key: string, opts: { fresh?: boolean } = {}) =>
+    get<DeathReport>(
+      `/api/reports/${encodeURIComponent(code)}/encounters/${encounterID}/deaths/${encodeURIComponent(
+        key,
+      )}${opts.fresh ? '?fresh=1' : ''}`,
     ),
   abilities: () => get<AbilityDef[]>('/api/abilities'),
   // M1.5 taxonomy editor: search a trusted spell DB (Wowhead) by name or id, then add.

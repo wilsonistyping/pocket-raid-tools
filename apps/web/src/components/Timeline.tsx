@@ -26,6 +26,8 @@ interface Props {
   axisPhases?: PhaseMarker[];
   selectedUseKey?: string | null;
   onSelectUse?: (use: CooldownUse) => void;
+  /** Click a death skull → open its M2 detail (rowId + death offset identify the death). */
+  onDeathClick?: (rowId: string | number, offsetMs: number) => void;
 }
 
 const TICK_SEC = 30;
@@ -39,7 +41,7 @@ function pct(ms: number, maxMs: number): number {
   return Math.min(100, Math.max(0, (ms / maxMs) * 100));
 }
 
-export function Timeline({ rows, maxMs, axisPhases, selectedUseKey, onSelectUse }: Props) {
+export function Timeline({ rows, maxMs, axisPhases, selectedUseKey, onSelectUse, onDeathClick }: Props) {
   const ticks: number[] = [];
   for (let t = 0; t <= maxMs; t += TICK_SEC * 1000) ticks.push(t);
 
@@ -121,12 +123,25 @@ export function Timeline({ rows, maxMs, axisPhases, selectedUseKey, onSelectUse 
                 />
               ) : null,
             )}
-            {/* death markers */}
-            {row.deaths?.map((d, i) => (
-              <div key={`d-${i}`} className="tl-death" style={{ left: `${pct(d, maxMs)}%` }} title={`Died at ${mmss(d)}`}>
-                <span className="tl-skull">💀</span>
-              </div>
-            ))}
+            {/* death markers (clickable → M2 detail when a handler is provided) */}
+            {row.deaths?.map((d, i) =>
+              onDeathClick ? (
+                <button
+                  key={`d-${i}`}
+                  type="button"
+                  className="tl-death tl-death-btn"
+                  style={{ left: `${pct(d, maxMs)}%` }}
+                  title={`Died at ${mmss(d)} — open death detail`}
+                  onClick={() => onDeathClick(row.id, d)}
+                >
+                  <span className="tl-skull">💀</span>
+                </button>
+              ) : (
+                <div key={`d-${i}`} className="tl-death" style={{ left: `${pct(d, maxMs)}%` }} title={`Died at ${mmss(d)}`}>
+                  <span className="tl-skull">💀</span>
+                </div>
+              ),
+            )}
             {/* cast icons */}
             {row.uses.map((u, i) => {
               const key = useKey(u);

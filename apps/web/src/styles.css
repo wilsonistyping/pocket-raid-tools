@@ -566,6 +566,23 @@ button:disabled {
   z-index: 3;
   pointer-events: none;
 }
+/* Clickable death marker (M2 detail). Resets the global button chrome. */
+.tl-death-btn {
+  width: 0;
+  padding: 0;
+  background: none;
+  border: none;
+  border-left: 2px solid var(--danger);
+  border-radius: var(--radius);
+  cursor: pointer;
+  pointer-events: auto;
+}
+.tl-death-btn:hover {
+  border-left-color: #fff;
+}
+.tl-death-btn .tl-skull {
+  pointer-events: auto;
+}
 .tl-skull {
   position: absolute;
   top: -1px;
@@ -772,6 +789,320 @@ button:disabled {
   margin: 0;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+}
+
+/* ---- M2 Deaths view -------------------------------------------------- */
+/* Preventability rollup — encoded by SHADE/weight, not new hues (DESIGN.md). */
+.prev-likely {
+  color: var(--text);
+  font-weight: 700;
+}
+.prev-partly {
+  color: var(--muted);
+}
+.prev-unlikely {
+  color: var(--muted-dim);
+}
+.prev-unknown {
+  color: var(--muted-dim);
+  font-style: italic;
+}
+/* Death magnitudes (overkill, killing-blow numbers) are death data → --danger. */
+.death-num {
+  color: var(--danger);
+}
+
+.deaths-filters {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.deaths-prev-seg button {
+  padding: 6px 10px;
+  font-size: 12px;
+}
+.deaths-count {
+  margin-left: auto;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.deaths-list {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+  overflow: hidden;
+}
+.death-row {
+  display: grid;
+  grid-template-columns: 34px 46px minmax(110px, 1.3fr) 38px minmax(130px, 2fr) 64px 88px;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--border-soft);
+  border-left: 3px solid transparent;
+  border-radius: var(--radius);
+  padding: 4px 10px;
+  cursor: pointer;
+}
+.death-row:last-child {
+  border-bottom: none;
+}
+.death-row:hover {
+  background: var(--bg-elev2);
+}
+.death-row.is-selected {
+  background: var(--surface-3);
+  border-left-color: var(--danger);
+}
+.dr-pull {
+  color: var(--muted);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.dr-time {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.dr-who {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.dr-name {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dr-phase {
+  color: var(--muted-dim);
+  font-size: 11px;
+}
+.dr-kb {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.dr-kb-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dr-overkill {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.dr-prev {
+  font-size: 11px;
+  text-align: right;
+  white-space: nowrap;
+}
+.deaths-truncated {
+  padding: 8px 10px;
+  color: var(--muted);
+  font-size: 12px;
+  border-top: 1px solid var(--border-soft);
+}
+
+/* ---- M2 Death detail drawer ----------------------------------------- */
+.death-drawer {
+  width: 360px;
+  max-height: calc(100vh - 130px);
+  overflow-y: auto;
+}
+.dd-identity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding-right: 22px;
+}
+.dd-name {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.dd-sub {
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.dd-prev {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 7px 10px;
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  margin-bottom: 12px;
+}
+.dd-prev-label {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--muted-dim);
+}
+.dd-prev-val {
+  font-size: 13px;
+}
+.dd-section {
+  margin-bottom: 14px;
+}
+.dd-section-title {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--muted-dim);
+  margin-bottom: 7px;
+}
+.dd-kb {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.dd-kb-main {
+  flex: 1;
+  min-width: 0;
+}
+.dd-kb-name {
+  color: var(--text);
+  text-decoration: none;
+  font-weight: 700;
+}
+.dd-kb-name:hover {
+  text-decoration: underline;
+}
+.dd-kb-src {
+  color: var(--muted);
+  font-size: 11px;
+}
+.dd-kb-nums {
+  display: flex;
+  gap: 12px;
+  text-align: right;
+}
+.dd-num {
+  display: block;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.dd-num-label {
+  display: block;
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted-dim);
+}
+
+/* Pre-death damage strip: time axis, death at the right edge. */
+.dd-strip {
+  position: relative;
+  height: 30px;
+  background: var(--bg-track);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+}
+.dd-hit {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+.dd-hit .spell-icon {
+  border: 1px solid rgba(0, 0, 0, 0.6);
+}
+.dd-hit.is-kb .spell-icon {
+  outline: 2px solid var(--danger);
+}
+.dd-strip-death {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  border-left: 2px solid var(--danger);
+}
+.dd-hit-tip {
+  position: absolute;
+  bottom: calc(100% + 5px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
+  display: none;
+  padding: 4px 7px;
+  white-space: nowrap;
+  font-size: 11px;
+  background: var(--bg-elev2);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+}
+.dd-hit:hover .dd-hit-tip {
+  display: block;
+}
+
+.dd-defenses,
+.dd-signals {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.dd-def {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dd-def--available_unused .spell-icon {
+  opacity: 0.45;
+  filter: grayscale(1);
+}
+.dd-def-name {
+  font-weight: 600;
+}
+.dd-def-state {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.dd-signal {
+  display: flex;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.dd-signal-glyph {
+  color: var(--muted-dim);
+  flex: 0 0 auto;
+}
+.dd-signal.sev-warn .dd-signal-glyph {
+  color: var(--text);
+}
+.dd-signal-label {
+  font-weight: 600;
+  display: block;
+}
+.dd-signal.sev-warn .dd-signal-label {
+  color: var(--text);
+}
+.dd-signal-detail {
+  color: var(--muted);
+  display: block;
+}
+.dd-empty {
+  color: var(--muted-dim);
+  font-size: 12px;
+  font-style: italic;
 }
 
 /* ---- Taxonomy editor (M1.5) ----------------------------------------- */
