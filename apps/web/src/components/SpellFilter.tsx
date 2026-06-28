@@ -1,7 +1,15 @@
+import { useEffect } from 'react';
 import type { LaneKind } from '@raid/core';
 import { SpellIcon } from './SpellIcon.js';
 import { CATEGORY_META } from '../categories.js';
 import type { TrackedAbility } from './PlayerHeader.js';
+
+/** Wowhead's power.js, loaded in index.html; re-scans `[data-wowhead]` nodes on demand. */
+declare global {
+  interface Window {
+    $WowheadPower?: { refreshLinks?: () => void };
+  }
+}
 
 interface Props {
   /** Distinct abilities in scope (a player's kit, or a pull's casts), grouped by lane. */
@@ -23,6 +31,11 @@ const LANE_ORDER: Array<{ kind: LaneKind; label: string }> = [
  * with a tooltip; the lane label toggles the whole group. No color chips, no pills.
  */
 export function SpellFilter({ abilities, hidden, onToggleAbility, onToggleLane }: Props) {
+  // Re-scan for Wowhead tooltips whenever the ability set changes (icons are added/swapped).
+  useEffect(() => {
+    window.$WowheadPower?.refreshLinks?.();
+  }, [abilities]);
+
   return (
     <div className="ph-lanes">
       {LANE_ORDER.map(({ kind, label }) => {
@@ -47,12 +60,13 @@ export function SpellFilter({ abilities, hidden, onToggleAbility, onToggleLane }
                     key={a.abilityId}
                     className={`ph-ability${off ? ' is-off' : ''}`}
                     onClick={() => onToggleAbility(a.abilityId)}
-                    title={`${a.abilityName}${off ? ' (hidden)' : ''}`}
+                    // Hover shows the live Wowhead tooltip, linking to the spell (comments.md #12).
+                    data-wowhead={`spell=${a.abilityId}`}
+                    aria-label={a.abilityName}
                   >
                     <SpellIcon
                       slug={a.icon}
                       size={26}
-                      title={a.abilityName}
                       fallbackColor={CATEGORY_META[a.category].color}
                     />
                   </button>

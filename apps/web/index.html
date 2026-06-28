@@ -4,6 +4,11 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>raid-analyst</title>
+    <!-- Wowhead in-place tooltips for spell icons (comments.md #12). Config must precede power.js. -->
+    <script>
+      const whTooltips = { colorLinks: true, iconizeLinks: true, renameLinks: false };
+    </script>
+    <script src="https://wow.zamimg.com/widgets/power.js"></script>
   </head>
   <body>
     <div id="root"></div>
