@@ -47,12 +47,31 @@ export function DeathsView({
 }: Props) {
   const [sourceFilter, setSourceFilter] = useState<number | 'all'>('all');
   const [prevFilter, setPrevFilter] = useState<Preventability | 'all'>('all');
+  // Hide each pull's deaths beyond the Nth (by time) — wipe-call trailing deaths are noise.
+  const [cutoff, setCutoff] = useState<number | null>(null);
 
-  // Distinct killing-blow sources present (respecting the current player filter), for the dropdown.
+  // Per-pull death ordinal (1-based, by time). The list arrives sorted by pull then offset, so a
+  // simple per-pull counter over the full list gives each death its order within its own pull.
+  const ordinalByKey = useMemo(() => {
+    const m = new Map<string, number>();
+    const perPull = new Map<number, number>();
+    for (const d of deaths ?? []) {
+      const n = (perPull.get(d.pullId) ?? 0) + 1;
+      perPull.set(d.pullId, n);
+      m.set(d.key, n);
+    }
+    return m;
+  }, [deaths]);
+
+  const withinCutoff = (d: DeathReport) =>
+    cutoff == null || (ordinalByKey.get(d.key) ?? 0) <= cutoff;
+
+  // Distinct killing-blow sources present (respecting the player + cutoff scope), for the dropdown.
   const sources = useMemo(() => {
     const map = new Map<number, { id: number; name: string; icon?: string; count: number }>();
     for (const d of deaths ?? []) {
       if (playerFilter != null && d.actorId !== playerFilter) continue;
+      if (!withinCutoff(d)) continue;
       const kb = d.killingBlow;
       if (!kb) continue;
       const ex = map.get(kb.abilityId);
@@ -60,16 +79,19 @@ export function DeathsView({
       else map.set(kb.abilityId, { id: kb.abilityId, name: kb.abilityName, icon: kb.icon, count: 1 });
     }
     return [...map.values()].sort((a, b) => b.count - a.count);
-  }, [deaths, playerFilter]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deaths, playerFilter, cutoff, ordinalByKey]);
 
   const filtered = useMemo(() => {
     return (deaths ?? []).filter((d) => {
       if (playerFilter != null && d.actorId !== playerFilter) return false;
+      if (!withinCutoff(d)) return false;
       if (sourceFilter !== 'all' && d.killingBlow?.abilityId !== sourceFilter) return false;
       if (prevFilter !== 'all' && d.preventability !== prevFilter) return false;
       return true;
     });
-  }, [deaths, playerFilter, sourceFilter, prevFilter]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deaths, playerFilter, sourceFilter, prevFilter, cutoff, ordinalByKey]);
 
   const rosterSorted = useMemo(
     () => [...roster].sort((a, b) => a.name.localeCompare(b.name)),
@@ -113,6 +135,25 @@ export function DeathsView({
               </option>
             ))}
           </select>
+        </label>
+
+        <label
+          className="picker"
+          title="Per pull, hide deaths after the Nth (by time) — cuts wipe-call noise. Blank = show all."
+        >
+          Exclude after
+          <input
+            className="deaths-cutoff"
+            type="number"
+            min={1}
+            placeholder="—"
+            value={cutoff ?? ''}
+            onChange={(e) => {
+              const n = Number(e.target.value);
+              setCutoff(e.target.value === '' || !Number.isFinite(n) || n < 1 ? null : Math.floor(n));
+            }}
+          />
+          deaths
         </label>
 
         <div className="seg deaths-prev-seg">

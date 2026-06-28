@@ -822,6 +822,20 @@ button:disabled {
   padding: 6px 10px;
   font-size: 12px;
 }
+.deaths-cutoff {
+  width: 52px;
+  background: var(--bg-elev2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 6px 8px;
+  color: var(--text);
+  outline: none;
+  font-variant-numeric: tabular-nums;
+}
+.deaths-cutoff:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-dim);
+}
 .deaths-count {
   margin-left: auto;
   color: var(--muted);
