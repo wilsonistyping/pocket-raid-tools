@@ -30,6 +30,8 @@ import type {
 
 /** How far back the pre-death damage strip looks. */
 export const PRE_DEATH_WINDOW_MS = 10_000;
+/** Cap on pre-death strip entries — AoE/DoT can emit 1000s of ticks; keep the biggest hits. */
+const MAX_RECENT_DAMAGE = 60;
 /** Max ability rows in the death-window damage breakdown. */
 const TOP_SOURCES = 6;
 /** Overkill ≥ this multiple of the killing-blow amount ⇒ effectively a one-shot. */
@@ -109,6 +111,44 @@ function resolveKillingBlow(entry: WclDeathEntry): KillingBlow | undefined {
   };
 }
 
+/**
+ * Map the death-table's embedded lethal `events` (the 1–3 hits WCL pins to the death) into the
+ * pre-death damage sequence. Always present, so it's the list-tier baseline for `recentDamage` —
+ * the detail tier's wider DamageTaken window enriches it, but some deaths (e.g. a DoT/delayed
+ * death with no enemy hit in the final seconds) have an empty window and rely on this.
+ */
+function lethalDamage(
+  entry: WclDeathEntry,
+  fightStart: number,
+  deathTs: number,
+  actorName: (id: number) => string | undefined,
+): DamageTakenEntry[] {
+  type EmbeddedEvent = WclEvent & {
+    ability?: { name?: string; guid?: number; abilityIcon?: string };
+  };
+  const soleSource = entry.damage?.sources?.length === 1 ? entry.damage.sources[0]!.name : undefined;
+  return (entry.events ?? [])
+    .map((raw) => {
+      const e = raw as EmbeddedEvent;
+      if (typeof e.amount !== 'number') return undefined;
+      const id = e.ability?.guid ?? e.abilityGameID ?? 0;
+      return {
+        offsetMs: Math.max(0, e.timestamp - fightStart),
+        msBeforeDeath: Math.max(0, deathTs - e.timestamp),
+        abilityId: id,
+        abilityName: e.ability?.name ?? `#${id}`,
+        icon: iconSlug(e.ability?.abilityIcon),
+        sourceName: (e.sourceID != null ? actorName(e.sourceID) : undefined) ?? soleSource,
+        amount: e.amount,
+        unmitigated: typeof e.unmitigatedAmount === 'number' ? e.unmitigatedAmount : undefined,
+        absorbed: typeof e.absorbed === 'number' ? e.absorbed : undefined,
+        overkill: typeof e.overkill === 'number' ? e.overkill : undefined,
+      } as DamageTakenEntry;
+    })
+    .filter((x): x is DamageTakenEntry => x != null)
+    .sort((a, b) => a.offsetMs - b.offsetMs);
+}
+
 function damageBreakdown(entry: WclDeathEntry): DamageSourceEntry[] {
   const abilities = entry.damage?.abilities ?? [];
   const soleSource = entry.damage?.sources?.length === 1 ? entry.damage.sources[0]!.name : undefined;
@@ -173,8 +213,8 @@ export function buildDeathList(args: {
   roleMap?: Map<number, Role>;
 }): EncounterDeaths {
   const actorMap = new Map(args.actors.map((a) => [a.id, a]));
+  const actorName = (id: number) => actorMap.get(id)?.name;
   const pullNumberById = new Map(args.encounter.pulls.map((f, i) => [f.id, i + 1]));
-  const fightById = new Map(args.encounter.pulls.map((f) => [f.id, f]));
 
   const deaths: DeathReport[] = [];
   for (const fight of args.encounter.pulls) {
@@ -197,7 +237,9 @@ export function buildDeathList(args: {
         phase: phaseAt(fight.phaseTransitions, fight.startTime, e.timestamp),
         killingBlow: kb,
         damageBreakdown: breakdown,
-        recentDamage: [],
+        // Baseline pre-death sequence from the table's embedded lethal events (always present);
+        // the detail tier enriches this with the wider DamageTaken window.
+        recentDamage: lethalDamage(e, fight.startTime, e.timestamp, actorName),
         defenses: [],
         signals,
         preventability: provisionalRollup(signals),
@@ -262,7 +304,10 @@ export function buildDeathDetail(args: {
   const deathOffset = death.offsetMs;
 
   // --- Pre-death damage sequence ---
-  const recentDamage: DamageTakenEntry[] = args.damageEvents
+  // The wider DamageTaken window (richer); falls back to the list-tier baseline (the table's
+  // embedded lethal events) when the window is empty — e.g. a DoT/delayed death with no enemy
+  // hit in the final seconds.
+  let windowed: DamageTakenEntry[] = args.damageEvents
     .filter((e) => typeof e.amount === 'number' && e.abilityGameID != null)
     .map((e) => {
       const meta = e.abilityGameID != null ? args.resolveAbility(e.abilityGameID) : undefined;
@@ -279,8 +324,13 @@ export function buildDeathDetail(args: {
         absorbed: typeof e.absorbed === 'number' ? e.absorbed : undefined,
         overkill: typeof e.overkill === 'number' ? e.overkill : undefined,
       };
-    })
-    .sort((a, b) => a.offsetMs - b.offsetMs);
+    });
+  // AoE/DoT can flood the window with tiny ticks; keep the biggest hits, then re-sort by time.
+  if (windowed.length > MAX_RECENT_DAMAGE) {
+    windowed = [...windowed].sort((a, b) => b.amount - a.amount).slice(0, MAX_RECENT_DAMAGE);
+  }
+  windowed.sort((a, b) => a.offsetMs - b.offsetMs);
+  const recentDamage = windowed.length ? windowed : death.recentDamage;
 
   // --- Active survival tools (from auras) ---
   const active = activeBuffsAt(args.buffEvents, deathTs);
@@ -324,9 +374,12 @@ export function buildDeathDetail(args: {
   }
 
   // --- Available-but-unused personal tools ---
-  // Personal/immunity kit the victim could have pressed: off cooldown (or never used) and not active.
+  // Personal/immunity kit the victim could have pressed: off cooldown (or never used) and not
+  // active. Restricted to the victim's own class — `args.kit` is class-agnostic (so externals
+  // cast by other classes still resolve above), but "you had X available" must be the victim's.
   const personalKit = args.kit.filter(
-    (k) => k.category === 'defensive_personal' || k.category === 'immunity',
+    (k) =>
+      (k.category === 'defensive_personal' || k.category === 'immunity') && k.class === death.class,
   );
   const castsById = new Map<number, number[]>();
   for (const c of args.victimCasts) {
@@ -403,13 +456,15 @@ export function buildDeathDetail(args: {
     });
   }
 
-  const kitEmpty = personalKit.length === 0 && !args.kit.some((k) => k.category === 'defensive_external');
+  // We can only assess personal-tool preventability if the victim's class has tracked personal
+  // defensives. With none, stay honest: report `unknown` rather than a false verdict (SPEC §5).
+  const kitEmpty = personalKit.length === 0;
   if (kitEmpty) {
     signals.push({
       code: 'limited_taxonomy',
       severity: 'info',
       label: `Limited taxonomy coverage`,
-      detail: `Few tracked defensives for ${death.class ?? 'this class'} — preventability can't be assessed.`,
+      detail: `No tracked personal defensives for ${death.class ?? 'this class'} — preventability can't be assessed.`,
     });
   }
 
@@ -431,7 +486,7 @@ function rollup(f: {
   chip: boolean;
   noExternal: boolean;
 }): Preventability {
-  if (f.kitEmpty) return 'unknown';
+  if (f.kitEmpty) return 'unknown'; // can't assess the victim's personal tools
   if (f.hasAvailablePersonal) return 'likely'; // had a personal tool off cooldown
   if (f.massiveOverkill) return 'unlikely'; // one-shot with no available personal tool
   if (f.chip || f.noExternal) return 'partly'; // shared responsibility (healing/externals/pacing)
