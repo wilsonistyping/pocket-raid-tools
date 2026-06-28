@@ -18,10 +18,11 @@ export type AbilityCategory =
   | 'interrupt' // kick/counterspell
   | 'dispel' // offensive/defensive dispel
   | 'utility' // everything else worth tracking (Battle Rez, Bloodlust, taunts, CC)
+  | 'custom' // user-added via spell search, deliberately left uncategorized for now
   | 'other';
 
 /** The broad lanes the v1 timeline groups categories into. */
-export type LaneKind = 'defensive' | 'offensive' | 'utility';
+export type LaneKind = 'defensive' | 'offensive' | 'utility' | 'custom';
 
 export const CATEGORY_TO_LANE: Record<AbilityCategory, LaneKind> = {
   defensive_personal: 'defensive',
@@ -33,6 +34,7 @@ export const CATEGORY_TO_LANE: Record<AbilityCategory, LaneKind> = {
   interrupt: 'utility',
   dispel: 'utility',
   utility: 'utility',
+  custom: 'custom',
   other: 'utility',
 };
 
@@ -52,6 +54,19 @@ export interface AbilityDef {
    * Rendered from the Wowhead CDN; the UI falls back to a colored badge if missing/404.
    */
   icon?: string;
+}
+
+/**
+ * A spell looked up from a trusted external database (Wowhead) by id or name — the result
+ * the M1.5 "add ability" search shows you to pick from. Identity (name/icon) comes from
+ * Wowhead, never the assistant's training memory (spec §7).
+ */
+export interface SpellCandidate {
+  id: number; // in-game spellID
+  name: string;
+  icon?: string;
+  /** Short flavor/description text from Wowhead, to help disambiguate same-named spells. */
+  description?: string;
 }
 
 /** A combat role, used to group the roster (tanks / healers / dps). */

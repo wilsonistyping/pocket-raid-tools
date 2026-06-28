@@ -124,4 +124,5 @@ export const TRACKED_CATEGORIES: ReadonlySet<AbilityCategory> = new Set<AbilityC
   'movement',
   'dispel',
   'utility',
+  'custom',
 ]);
