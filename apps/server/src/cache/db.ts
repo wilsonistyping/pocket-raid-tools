@@ -112,6 +112,16 @@ if (abilityCount === 0) {
     for (const d of defs) if (d.icon) backfillIconStmt.run({ id: d.id, icon: d.icon });
   });
   backfill(SEED_ABILITIES);
+
+  // Propagate seed *additions* (e.g. a taxonomy expansion) to an existing DB: insert any
+  // seed id not already present. Add-only — existing rows (and runtime edits) are untouched.
+  const present = new Set(
+    (db.prepare('SELECT id FROM abilities').all() as Array<{ id: number }>).map((r) => r.id),
+  );
+  const addMissing = db.transaction((defs: AbilityDef[]) => {
+    for (const d of defs) if (!present.has(d.id)) upsertAbility(d);
+  });
+  addMissing(SEED_ABILITIES);
 }
 
 const deleteAbilityStmt = db.prepare('DELETE FROM abilities WHERE id = ?');
