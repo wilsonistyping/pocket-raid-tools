@@ -157,7 +157,7 @@ interface DeathReport {
   recentDamage: DamageTakenEntry[];            // populated in the detail tier
   defenses: ActiveDefense[];                   // active + available_unused
   signals: PreventabilitySignal[];
-  preventability: 'likely' | 'partly' | 'unlikely' | 'unknown'; // rollup of signals, explainable
+  preventability: 'likely' | 'partly' | 'unlikely' | 'no_fault' | 'unknown'; // rollup of signals, explainable
 }
 
 /** Encounter-level payload (list tier; detail merged in lazily or returned whole — see §7). */
@@ -191,6 +191,10 @@ a transparent function of those signals, and the UI always shows the signals —
 - `likely` preventable — a `warn` signal present (defensive/immunity available-but-unused).
 - `partly` — only `no_external` / `chip_death` (shared responsibility: healers/externals).
 - `unlikely` — `massive_overkill` with no available personal tool (`defensive_active_still_died`).
+- `no_fault` — a curated, encounter-specific wipe mechanic (e.g. L'ura's Dissonance / Terminate /
+  Naaru's Lament): a raid-wide death someone else triggered, so it is exempted rather than scored
+  against the victim's tools. Matched by encounter + killing-blow name (community-sourced, never
+  model memory); overrides the signal rollup and replaces the "Why" with the curated note.
 - `unknown` — insufficient data (taxonomy gap for the class, missing aura data).
 
 **Honesty about gaps:** if the victim's defensive kit isn't in the taxonomy, we say

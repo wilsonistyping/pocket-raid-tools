@@ -2,14 +2,15 @@ import { useState, type ReactNode } from 'react';
 import type { Preventability } from '@raid/core';
 import { PREVENTABILITY_META } from './DeathDrawer.js';
 
-/** Same label order the Deaths filter uses (best → worst → unscorable). */
-const PREV_ORDER: Preventability[] = ['likely', 'partly', 'unlikely', 'unknown'];
+/** Same label order the Deaths filter uses (best → worst → no-fault → unscorable). */
+const PREV_ORDER: Preventability[] = ['likely', 'partly', 'unlikely', 'no_fault', 'unknown'];
 
 /** Plain-language gloss per label (the longer form of each `PREVENTABILITY_META` hint). */
 const PREV_EXPLAIN: Record<Preventability, string> = {
   likely: 'A personal defensive or immunity was off cooldown and unused on a survivable hit.',
   partly: 'Shared call: a one-shot you held a tool for, a chip death with no dominant hit, or no external received.',
   unlikely: "Unlikely to survive this. Personals already used or on cooldown, not chip damage, or externals wouldn't have helped.",
+  no_fault: 'A curated, encounter-specific wipe mechanic (someone else failing a mechanic and killing the raid). Who it kills first is luck, not a personal mistake, so it is exempted rather than blamed on the victim.',
   unknown: 'No personal defensives tracked for this class yet, so no verdict is asserted.',
 };
 

@@ -9,6 +9,7 @@ export const PREVENTABILITY_META: Record<Preventability, { label: string; cls: s
   likely: { label: 'Preventable', cls: 'prev-likely', hint: 'A personal tool was available and unused.' },
   partly: { label: 'Partly', cls: 'prev-partly', hint: 'Shared responsibility — externals / healing / pacing.' },
   unlikely: { label: 'Unlikely', cls: 'prev-unlikely', hint: 'Little the player could have done.' },
+  no_fault: { label: 'No-fault', cls: 'prev-nofault', hint: 'A raid-wide wipe mechanic — who it kills is luck, not the victim.' },
   unknown: { label: 'Unknown', cls: 'prev-unknown', hint: "Can't be assessed (thin taxonomy coverage)." },
 };
 

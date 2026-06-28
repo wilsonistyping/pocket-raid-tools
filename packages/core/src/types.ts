@@ -305,8 +305,12 @@ export interface PreventabilitySignal {
   detail?: string;
 }
 
-/** Transparent rollup of the signals. `unknown` when data/taxonomy coverage is insufficient. */
-export type Preventability = 'likely' | 'partly' | 'unlikely' | 'unknown';
+/**
+ * Transparent rollup of the signals. `unknown` when data/taxonomy coverage is insufficient;
+ * `no_fault` is a curated, encounter-specific exemption (a raid-wide wipe mechanic), kept distinct
+ * from `unlikely` so it can be filtered/read separately rather than blamed on the victim's tools.
+ */
+export type Preventability = 'likely' | 'partly' | 'unlikely' | 'no_fault' | 'unknown';
 
 /** A reconstructed death. List tier fills identity/killing-blow/cheap signals; detail tier the rest. */
 export interface DeathReport {

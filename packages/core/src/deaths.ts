@@ -358,27 +358,49 @@ function survivalAudit(opts: {
     noExternal: !externalActive,
   });
 
-  // No-fault override: some mechanics are unsurvivable by design, so force `unlikely` regardless
-  // of what tools were available and lead with a note explaining why.
+  // No-fault override: some mechanics are unsurvivable by design (a raid-wide wipe someone else
+  // triggered), so the verdict is its own `no_fault` category — never lumped with `unlikely`. The
+  // tool-availability signals are dropped here: "X was available" would wrongly imply the victim
+  // could have saved themselves, so the only "Why" is the curated note.
   const nf = noFaultNote(opts.encounterName, death.killingBlow);
   if (nf) {
-    signals.unshift({ code: 'no_fault', severity: 'info', label: 'No-fault death', detail: nf });
-    return { defenses, signals, preventability: 'unlikely' };
+    return {
+      defenses,
+      signals: [{ code: 'no_fault', severity: 'info', label: 'No-fault death', detail: nf }],
+      preventability: 'no_fault',
+    };
   }
 
   return { defenses, signals, preventability };
 }
 
 /**
- * Curated no-fault mechanics: a death to this ability on this encounter is inherently
- * unsurvivable, so the verdict is forced to `unlikely` regardless of tools held. Matched by name
- * against the encounter + killing blow (a community-sourced fact, never model memory).
+ * Curated no-fault mechanics: a death to this ability on this encounter is inherently unsurvivable
+ * (a raid-wide wipe someone else triggered), so the verdict is its own `no_fault` category
+ * regardless of tools held. Matched by name against the encounter + killing blow (a
+ * community-sourced fact, never model memory).
+ *
+ * L'ura is fought as the "Midnight Falls" encounter, and her wipe mechanics are attributed either
+ * to the boss unit ("L'ura") or to "Environment" (e.g. ~3/4 of Naaru's Lament deaths). Matching the
+ * source alone would miss the Environment-sourced ones, so the boss matcher also accepts the
+ * encounter name — the killing-blow ability regex keeps the match specific to L'ura's mechanics.
  */
+const LURA = /l['`’]?ura|midnight falls/i;
 const NO_FAULT_MECHANICS: Array<{ boss: RegExp; ability: RegExp; note: string }> = [
   {
-    boss: /l['`’]?ura/i,
+    boss: LURA,
     ability: /dissonance/i,
     note: "Dissonance on L'ura is unavoidable; counted as a no-fault death.",
+  },
+  {
+    boss: LURA,
+    ability: /terminate/i,
+    note: "Terminate on L'ura follows a raid-wide wipe from someone else failing a mechanic; who it kills first is luck, not the victim's fault. Counted as a no-fault death.",
+  },
+  {
+    boss: LURA,
+    ability: /naaru['`’]?s lament/i,
+    note: "Naaru's Lament on L'ura follows a raid-wide wipe from someone else failing a mechanic; who it kills first is luck, not the victim's fault. Counted as a no-fault death.",
   },
 ];
 
