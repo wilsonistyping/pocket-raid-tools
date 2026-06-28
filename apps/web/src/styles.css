@@ -221,6 +221,13 @@ button:disabled {
   color: var(--accent);
   font-weight: 600;
 }
+/* Top-level view tabs live in the context bar (same hierarchy as the encounter meta). */
+.ctx-tabs {
+  flex: 0 0 auto;
+}
+.ctx-tabs button {
+  padding: 6px 13px;
+}
 
 /* ---- Body / layout --------------------------------------------------- */
 .body {
@@ -329,13 +336,6 @@ button:disabled {
 }
 
 /* ---- Toolbar / filters ----------------------------------------------- */
-.view-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  flex-wrap: wrap;
-  margin-bottom: 8px;
-}
 .seg {
   display: inline-flex;
   border: 1px solid var(--border);

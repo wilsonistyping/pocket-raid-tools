@@ -438,6 +438,18 @@ export function App() {
 
       {report && (
         <div className="context-bar">
+          {/* Top-level view nav — same hierarchy as the encounter context, not a detail control. */}
+          <div className="seg ctx-tabs">
+            <button className={section === 'byPlayer' ? 'is-active' : ''} onClick={() => setSection('byPlayer')}>
+              By player
+            </button>
+            <button className={section === 'byPull' ? 'is-active' : ''} onClick={() => setSection('byPull')}>
+              By pull
+            </button>
+            <button className={section === 'deaths' ? 'is-active' : ''} onClick={() => setSection('deaths')}>
+              Deaths
+            </button>
+          </div>
           <div className="enc-chips">
             {report.encounters.length > 1 &&
               report.encounters.map((enc) => (
@@ -481,21 +493,6 @@ export function App() {
         )}
 
         <main className="main">
-          <div className="view-toolbar">
-            {/* Top-level sections: By player · By pull · Deaths */}
-            <div className="seg">
-              <button className={section === 'byPlayer' ? 'is-active' : ''} onClick={() => setSection('byPlayer')}>
-                By player
-              </button>
-              <button className={section === 'byPull' ? 'is-active' : ''} onClick={() => setSection('byPull')}>
-                By pull
-              </button>
-              <button className={section === 'deaths' ? 'is-active' : ''} onClick={() => setSection('deaths')}>
-                Deaths
-              </button>
-            </div>
-          </div>
-
           {section === 'byPlayer' && (
             <>
               {selectedMember && (
