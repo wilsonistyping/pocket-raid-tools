@@ -19,7 +19,7 @@ import { DeathDrawer } from './components/DeathDrawer.js';
 import { FaqFooter } from './components/FaqFooter.js';
 import { ContextMenu, type MenuItem } from './components/ContextMenu.js';
 import { Timeline, useKey, type TimelineRow } from './components/Timeline.js';
-import { mmss } from './format.js';
+import { mmss, parseReportCode } from './format.js';
 import { bossPctColor, classColor, classLabel, playerIconSlug } from './wow.js';
 
 /** Top-level sections: per-player (across pulls), raid-wide (by pull), and deaths. */
@@ -161,14 +161,16 @@ export function App() {
     void openDeath(best);
   }
 
-  async function loadReport(code: string) {
-    const c = code.trim();
-    if (!c) return;
+  async function loadReport(input: string) {
+    const code = parseReportCode(input);
+    if (!code) return;
+    // Collapse a pasted full WCL URL back to its bare code in the field.
+    if (code !== reportCode) setReportCode(code);
     setLoading(true);
     setError(null);
     setTimeline(null);
     try {
-      const meta = await api.report(c);
+      const meta = await api.report(code);
       setReport(meta);
       // Default to the most-pulled encounter — the boss being progressed.
       const enc = [...meta.encounters].sort((a, b) => b.pulls.length - a.pulls.length)[0];
@@ -176,7 +178,7 @@ export function App() {
         setError('This report has no boss encounters.');
         return;
       }
-      await loadEncounter(c, enc.encounterID);
+      await loadEncounter(code, enc.encounterID);
     } catch (e) {
       setError(errMsg(e));
       setReport(null);
@@ -440,7 +442,6 @@ export function App() {
       { label: n > 1 ? `Isolate these ${n}` : 'Isolate', onClick: () => isolateAbilities(t) },
       { label: n > 1 ? `Filter out these ${n}` : 'Filter out', onClick: () => filterOutAbilities(t) },
     ];
-    if (hiddenAbilities.size > 0) items.push({ label: 'Show all', onClick: () => setHiddenAbilities(new Set()) });
     if (selectedAbilities.size > 0)
       items.push({ label: `Clear selection (${selectedAbilities.size})`, onClick: () => setSelectedAbilities(new Set()) });
     return items;
