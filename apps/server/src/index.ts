@@ -8,6 +8,7 @@ import { CATEGORY_TO_LANE, type AbilityCategory, type AbilityDef } from '@raid/c
 import { verifyAuth } from './wcl/auth.js';
 import { getReportMeta } from './services/report.js';
 import { getEncounterCooldowns } from './services/cooldowns.js';
+import { getEncounterDeaths, getDeathDetail } from './services/deaths.js';
 import { searchSpells, lookupSpell } from './services/spelldb.js';
 
 const VALID_CATEGORIES = new Set(Object.keys(CATEGORY_TO_LANE) as AbilityCategory[]);
@@ -107,6 +108,40 @@ app.get('/api/reports/:code/encounters/:encounterID/cooldowns', async (c) => {
   const fresh = freshParam === '1' || freshParam === 'true';
   try {
     return c.json(await getEncounterCooldowns(code, encounterID, { fresh }));
+  } catch (err) {
+    return fail(c, err);
+  }
+});
+
+// M2 list tier: all deaths for one encounter (killing blow, overkill, phase, cheap signals).
+app.get('/api/reports/:code/encounters/:encounterID/deaths', async (c) => {
+  const code = c.req.param('code');
+  const encounterID = Number(c.req.param('encounterID'));
+  if (!Number.isFinite(encounterID)) {
+    return c.json({ error: 'encounterID must be a number' }, 400);
+  }
+  const freshParam = c.req.query('fresh');
+  const fresh = freshParam === '1' || freshParam === 'true';
+  try {
+    return c.json(await getEncounterDeaths(code, encounterID, { fresh }));
+  } catch (err) {
+    return fail(c, err);
+  }
+});
+
+// M2 detail tier: one death's pre-death damage window, survival audit, and full rollup.
+// `:key` is `pullId:actorId:offsetMs` (url-encoded by the client).
+app.get('/api/reports/:code/encounters/:encounterID/deaths/:key', async (c) => {
+  const code = c.req.param('code');
+  const encounterID = Number(c.req.param('encounterID'));
+  const key = c.req.param('key');
+  if (!Number.isFinite(encounterID)) {
+    return c.json({ error: 'encounterID must be a number' }, 400);
+  }
+  const freshParam = c.req.query('fresh');
+  const fresh = freshParam === '1' || freshParam === 'true';
+  try {
+    return c.json(await getDeathDetail(code, encounterID, key, { fresh }));
   } catch (err) {
     return fail(c, err);
   }
