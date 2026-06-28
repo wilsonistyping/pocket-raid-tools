@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import type { CooldownUse, PhaseMarker } from '@raid/core';
 import { mmss } from '../format.js';
 
@@ -16,6 +16,8 @@ export interface TimelineRow {
   phases?: PhaseMarker[];
   /** Optional left-edge accent (e.g. green for a kill pull). */
   accent?: string;
+  /** Optional group label (e.g. role). A header row is drawn when it changes (by-pull view). */
+  group?: string;
 }
 
 interface Props {
@@ -65,7 +67,7 @@ export function Timeline({ rows, maxMs, axisPhases, selectedUseKey, onSelectUse,
       </div>
 
       {/* Rows */}
-      {rows.map((row) => {
+      {rows.map((row, idx) => {
         // Per-row cast counts so repeated abilities get a "#n" in the tooltip.
         const castTotals = new Map<string, number>();
         for (const u of row.uses) {
@@ -79,8 +81,16 @@ export function Timeline({ rows, maxMs, axisPhases, selectedUseKey, onSelectUse,
           seen.set(k, n);
           return n;
         });
+        // Role/group header when the group changes (by-pull view).
+        const showGroup = row.group != null && row.group !== rows[idx - 1]?.group;
         return (
-        <div className="tl-row" key={row.id}>
+        <Fragment key={row.id}>
+        {showGroup && (
+          <div className="tl-grouphead">
+            <span>{row.group}</span>
+          </div>
+        )}
+        <div className="tl-row">
           <div
             className="tl-label"
             style={row.accent ? { borderLeftColor: row.accent } : undefined}
@@ -111,10 +121,10 @@ export function Timeline({ rows, maxMs, axisPhases, selectedUseKey, onSelectUse,
               />
             ))}
             {/* duration windows (faint neutral bars behind icons) */}
-            {row.uses.map((u) =>
+            {row.uses.map((u, wi) =>
               u.durationMs ? (
                 <div
-                  key={`win-${useKey(u)}`}
+                  key={`win-${useKey(u)}-${wi}`}
                   className="tl-window"
                   style={{
                     left: `${pct(u.offsetMs, maxMs)}%`,
@@ -152,7 +162,7 @@ export function Timeline({ rows, maxMs, axisPhases, selectedUseKey, onSelectUse,
               return (
                 <button
                   type="button"
-                  key={key}
+                  key={`${key}:${i}`}
                   className={`tl-cast${selected ? ' is-selected' : ''}`}
                   style={{ left: `${pct(u.offsetMs, maxMs)}%` }}
                   onClick={() => onSelectUse?.(u)}
@@ -186,6 +196,7 @@ export function Timeline({ rows, maxMs, axisPhases, selectedUseKey, onSelectUse,
             {row.uses.length === 0 && <div className="tl-empty">no tracked casts</div>}
           </div>
         </div>
+        </Fragment>
         );
       })}
     </div>

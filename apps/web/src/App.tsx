@@ -9,6 +9,7 @@ import type {
 } from '@raid/core';
 import { api } from './api.js';
 import { RosterSidebar, type RosterMember } from './components/RosterSidebar.js';
+import { PullSidebar } from './components/PullSidebar.js';
 import { PlayerHeader, type TrackedAbility } from './components/PlayerHeader.js';
 import { SpellFilter } from './components/SpellFilter.js';
 import { SpellIcon } from './components/SpellIcon.js';
@@ -19,13 +20,14 @@ import { Timeline, useKey, type TimelineRow } from './components/Timeline.js';
 import { mmss } from './format.js';
 import { bossPctColor, classColor, classIconSlug, classLabel } from './wow.js';
 
-type ViewMode = 'acrossPulls' | 'byPull';
-type MainView = 'cooldowns' | 'deaths';
+/** Top-level sections: per-player (across pulls), raid-wide (by pull), and deaths. */
+type Section = 'byPlayer' | 'byPull' | 'deaths';
 
 /** A real public progression report (Midnight Falls Mythic) — the M1 default view. */
 const DEFAULT_REPORT = 'tHWrbwRdF68JxNLG';
 
 const ROLE_ORDER: Record<Role, number> = { tank: 0, healer: 1, dps: 2 };
+const ROLE_LABEL: Record<Role, string> = { tank: 'Tanks', healer: 'Healers', dps: 'DPS' };
 const DIFFICULTY: Record<number, string> = { 1: 'LFR', 2: 'LFR', 3: 'Normal', 4: 'Heroic', 5: 'Mythic' };
 
 function errMsg(e: unknown): string {
@@ -42,8 +44,7 @@ export function App() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const [view, setView] = useState<ViewMode>('acrossPulls');
-  const [mainView, setMainView] = useState<MainView>('cooldowns');
+  const [section, setSection] = useState<Section>('byPlayer');
   const [selectedPullIdx, setSelectedPullIdx] = useState(0);
   const [selectedActorId, setSelectedActorId] = useState<number | null>(null);
   const [hiddenAbilities, setHiddenAbilities] = useState<Set<number>>(new Set());
@@ -185,7 +186,7 @@ export function App() {
     setRefreshing(true);
     await loadEncounter(report.code, selectedEncounterId, { fresh: true, keepSelection: true });
     // loadEncounter clears deaths; if we're on the deaths tab, re-fetch them fresh too.
-    if (mainView === 'deaths') await loadDeaths({ fresh: true });
+    if (section === 'deaths') await loadDeaths({ fresh: true });
     setRefreshing(false);
   }
 
@@ -238,13 +239,13 @@ export function App() {
     [roster, selectedActorId],
   );
 
-  // Lazily load deaths the first time the Deaths tab is opened for this encounter.
+  // Lazily load deaths the first time the Deaths section is opened for this encounter.
   useEffect(() => {
-    if (mainView === 'deaths' && !deaths && !deathsLoading && report && selectedEncounterId != null) {
+    if (section === 'deaths' && !deaths && !deathsLoading && report && selectedEncounterId != null) {
       void loadDeaths();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mainView, deaths, deathsLoading, report, selectedEncounterId]);
+  }, [section, deaths, deathsLoading, report, selectedEncounterId]);
 
   const playerAbilities = useMemo<TrackedAbility[]>(() => {
     if (!timeline || selectedActorId == null) return [];
@@ -278,7 +279,7 @@ export function App() {
     if (!timeline) return [];
     const pass = (u: CooldownUse) => !hiddenAbilities.has(u.abilityId);
 
-    if (view === 'byPull') {
+    if (section === 'byPull') {
       const pull = timeline.pulls[selectedPullIdx] ?? timeline.pulls[0];
       if (!pull) return [];
       return [...pull.players]
@@ -289,6 +290,7 @@ export function App() {
         )
         .map((p) => ({
           id: p.actorId,
+          group: ROLE_LABEL[p.role ?? 'dps'],
           labelMain: (
             <span className="row-player">
               <SpellIcon slug={classIconSlug(p.class)} size={16} title={p.class} fallbackColor={classColor(p.class)} />
@@ -330,11 +332,11 @@ export function App() {
         accent: pull.kill ? '#48d17a' : undefined,
       };
     });
-  }, [timeline, view, selectedPullIdx, selectedActorId, hiddenAbilities]);
+  }, [timeline, section, selectedPullIdx, selectedActorId, hiddenAbilities]);
 
   const selectedPull = timeline?.pulls[selectedPullIdx] ?? null;
-  const axisMax = view === 'byPull' ? (selectedPull?.durationMs ?? maxMs) : maxMs;
-  const axisPhases = view === 'byPull' ? selectedPull?.phases : undefined;
+  const axisMax = section === 'byPull' ? (selectedPull?.durationMs ?? maxMs) : maxMs;
+  const axisPhases = section === 'byPull' ? selectedPull?.phases : undefined;
 
   // Distinct abilities cast in the selected pull (the by-pull spell-selection filter).
   const pullAbilities = useMemo<TrackedAbility[]>(() => {
@@ -383,10 +385,10 @@ export function App() {
   // the pull (across-pulls) or the player (by-pull); the other comes from the current selection.
   function onTimelineDeathClick(rowId: string | number, offsetMs: number) {
     if (!timeline) return;
-    if (view === 'acrossPulls') {
+    if (section === 'byPlayer') {
       if (selectedActorId == null) return;
       void openDeathAt(Number(rowId), selectedActorId, offsetMs);
-    } else {
+    } else if (section === 'byPull') {
       const pull = timeline.pulls[selectedPullIdx] ?? timeline.pulls[0];
       if (pull) void openDeathAt(pull.pullId, Number(rowId), offsetMs);
     }
@@ -402,7 +404,9 @@ export function App() {
         <div className="brand">
           <span className="brand-mark">◢◤</span>
           <span className="brand-name">raid-analyst</span>
-          <span className="tag">{mainView}</span>
+          <span className="tag">
+            {section === 'byPlayer' ? 'by player' : section === 'byPull' ? 'by pull' : 'deaths'}
+          </span>
         </div>
         <form className="report-form" onSubmit={onSubmitReport}>
           <input
@@ -457,55 +461,44 @@ export function App() {
       {error && <div className="banner error">{error}</div>}
 
       <div className="body">
-        <RosterSidebar
-          members={roster}
-          selectedActorId={selectedActorId}
-          onSelect={(id) => {
-            setSelectedActorId(id);
-            if (mainView === 'deaths') setDeathPlayer(id);
-          }}
-        />
+        {/* The left rail is the selector for the active section: roster for player/deaths,
+            pull list for the raid-wide by-pull view. */}
+        {section === 'byPull' ? (
+          <PullSidebar
+            pulls={timeline?.pulls ?? []}
+            selectedPullIdx={selectedPullIdx}
+            onSelect={setSelectedPullIdx}
+          />
+        ) : (
+          <RosterSidebar
+            members={roster}
+            selectedActorId={selectedActorId}
+            onSelect={(id) => {
+              setSelectedActorId(id);
+              if (section === 'deaths') setDeathPlayer(id);
+            }}
+          />
+        )}
 
         <main className="main">
           <div className="view-toolbar">
-            {/* Main view tabs (spec IA §3): Cooldowns · Deaths */}
+            {/* Top-level sections: By player · By pull · Deaths */}
             <div className="seg">
-              <button className={mainView === 'cooldowns' ? 'is-active' : ''} onClick={() => setMainView('cooldowns')}>
-                Cooldowns
+              <button className={section === 'byPlayer' ? 'is-active' : ''} onClick={() => setSection('byPlayer')}>
+                By player
               </button>
-              <button className={mainView === 'deaths' ? 'is-active' : ''} onClick={() => setMainView('deaths')}>
+              <button className={section === 'byPull' ? 'is-active' : ''} onClick={() => setSection('byPull')}>
+                By pull
+              </button>
+              <button className={section === 'deaths' ? 'is-active' : ''} onClick={() => setSection('deaths')}>
                 Deaths
               </button>
             </div>
-
-            {mainView === 'cooldowns' && (
-              <div className="seg">
-                <button className={view === 'acrossPulls' ? 'is-active' : ''} onClick={() => setView('acrossPulls')}>
-                  Across pulls
-                </button>
-                <button className={view === 'byPull' ? 'is-active' : ''} onClick={() => setView('byPull')}>
-                  By pull
-                </button>
-              </div>
-            )}
-
-            {mainView === 'cooldowns' && view === 'byPull' && timeline && (
-              <label className="picker">
-                Pull
-                <select value={selectedPullIdx} onChange={(e) => setSelectedPullIdx(Number(e.target.value))}>
-                  {timeline.pulls.map((p, i) => (
-                    <option key={p.pullId} value={i}>
-                      {p.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
           </div>
 
-          {mainView === 'cooldowns' ? (
+          {section === 'byPlayer' && (
             <>
-              {view === 'acrossPulls' && selectedMember && (
+              {selectedMember && (
                 <PlayerHeader
                   member={selectedMember}
                   abilities={playerAbilities}
@@ -514,8 +507,39 @@ export function App() {
                   onToggleLane={toggleLane}
                 />
               )}
+              {timeline ? (
+                <Timeline
+                  rows={rows}
+                  maxMs={axisMax}
+                  selectedUseKey={selectedUse ? useKey(selectedUse) : null}
+                  onSelectUse={setSelectedUse}
+                  onDeathClick={onTimelineDeathClick}
+                />
+              ) : (
+                <div className="banner">{loading ? 'Loading…' : 'No data.'}</div>
+              )}
+            </>
+          )}
 
-              {view === 'byPull' && pullAbilities.length > 0 && (
+          {section === 'byPull' && (
+            <>
+              {selectedPull && (
+                <div className="bypull-head">
+                  <span className="bypull-title">{selectedPull.label}</span>
+                  <span
+                    className="bypull-pct"
+                    style={{ color: bossPctColor(selectedPull.fightPercentage, selectedPull.kill) }}
+                  >
+                    {selectedPull.kill
+                      ? 'Kill'
+                      : selectedPull.fightPercentage != null
+                        ? `${selectedPull.fightPercentage}%`
+                        : '—'}
+                  </span>
+                  <span className="bypull-meta">{mmss(selectedPull.durationMs)}</span>
+                </div>
+              )}
+              {pullAbilities.length > 0 && (
                 <div className="filter-card">
                   <SpellFilter
                     abilities={pullAbilities}
@@ -525,7 +549,6 @@ export function App() {
                   />
                 </div>
               )}
-
               {timeline ? (
                 <Timeline
                   rows={rows}
@@ -539,7 +562,9 @@ export function App() {
                 <div className="banner">{loading ? 'Loading…' : 'No data.'}</div>
               )}
             </>
-          ) : (
+          )}
+
+          {section === 'deaths' && (
             <DeathsView
               deaths={deaths?.deaths ?? null}
               loading={deathsLoading}

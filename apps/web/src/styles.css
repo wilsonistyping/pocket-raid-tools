@@ -279,6 +279,48 @@ button:disabled {
   padding: 12px;
 }
 
+/* ---- Pull rail (by-pull section) ------------------------------------- */
+.pull-row {
+  display: grid;
+  grid-template-columns: 34px auto 1fr;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: none;
+  border-left: 3px solid transparent;
+  border-radius: var(--radius);
+  padding: 5px 8px;
+  margin-bottom: 1px;
+}
+.pull-row:hover {
+  background: var(--bg-elev2);
+}
+.pull-row.is-active {
+  background: var(--surface-3);
+}
+.pull-row-num {
+  font-weight: 700;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.pull-row-pct {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.pull-row-meta {
+  color: var(--muted-dim);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pull-row-deaths {
+  color: var(--muted-dim);
+}
+
 /* ---- Main ------------------------------------------------------------ */
 .main {
   overflow-y: auto;
@@ -325,7 +367,32 @@ button:disabled {
   padding: 6px 9px;
   max-width: 260px;
 }
-/* By-pull spell-selection filter card (across-pulls uses the player header). */
+/* By-pull section header: which pull is shown (the rail picks it). */
+.bypull-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 8px 12px;
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  margin-bottom: 8px;
+}
+.bypull-title {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.bypull-pct {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.bypull-meta {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* By-pull spell-selection filter card (by-player uses the player header). */
 .filter-card {
   padding: 8px 12px;
   background: var(--bg-elev);
@@ -461,6 +528,22 @@ button:disabled {
   top: 0;
   z-index: 5;
   background: var(--bg);
+}
+/* Role group header inside the by-pull timeline. */
+.tl-grouphead {
+  display: flex;
+  align-items: center;
+  padding: 3px 10px;
+  background: var(--bg-elev2);
+  border-bottom: 1px solid var(--border);
+  border-top: 1px solid var(--border);
+}
+.tl-grouphead span {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--muted);
 }
 .tl-label {
   width: 150px;
