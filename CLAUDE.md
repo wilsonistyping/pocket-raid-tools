@@ -57,17 +57,20 @@ for live, in-progress reports (rate limit is 3,600 pts/hr — lean on the cache)
 - WCL class tokens have **no spaces**: `DeathKnight`, `DemonHunter` — key color/icon maps on these.
 - Make **atomic commits**: one logical change per commit (the user cares about this).
 
-## UI design direction (full detail in `docs/SPEC.md` §9)
+## UI design direction
 
-- **Match the reference tools closely** — Lorrgs.io for timeline rendering, Consistency-wow for
-  organization. Familiarity is the feature; don't reinvent the metaphor. Neutral typography, no gamer
-  display fonts.
-- WoW **class colors** for player identity; real spell/class **icons** (Wowhead CDN, colored-badge
-  fallback on miss).
-- Prefer **icons + tooltips over text chips**. Avoid "pills" and arbitrary accent colors when a WoW
-  icon or in-context cue conveys the same thing better (user anti-patterns). Dense, scannable rows;
-  deep dark theme; implied/thin scrollbars; restrained motion.
-- Honor the **<100ms** interaction budget (memoize derived rows; avoid needless re-renders).
+**The design system is `DESIGN.md` — read it before building/editing any web UI.** It is enforced for
+`apps/web/**` by `.claude/rules/frontend.md`, and `docs/SPEC.md` §9 has the product-level rationale.
+The essentials:
+
+- **Sharp & angular — no rounding** (`border-radius: var(--radius)` = 0; square icons/surfaces).
+- **Grayscale chrome; color is data only.** Hierarchy via shade/elevation tokens; color reserved for
+  class identity, spell icons, phases (green), deaths (red), boss-% progress.
+- **No pills / no arbitrary color.** Icons + tooltips over text+color chips.
+- **Tokens are the single source of truth** (`styles.css` `:root`, class colors in `wow.ts`) — never
+  hardcode a color or radius.
+- **Match the references** (Lorrgs density/timeline, Consistency organization); neutral typography;
+  honor the **<100ms** interaction budget.
 
 ## Gotchas
 
