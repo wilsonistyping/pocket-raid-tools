@@ -16,6 +16,7 @@ import { SpellIcon } from './components/SpellIcon.js';
 import { TaxonomyEditor } from './components/TaxonomyEditor.js';
 import { DeathsView } from './components/DeathsView.js';
 import { DeathDrawer } from './components/DeathDrawer.js';
+import { ContextMenu, type MenuItem } from './components/ContextMenu.js';
 import { Timeline, useKey, type TimelineRow } from './components/Timeline.js';
 import { mmss } from './format.js';
 import { bossPctColor, classColor, classIconSlug, classLabel } from './wow.js';
@@ -48,6 +49,8 @@ export function App() {
   const [selectedPullIdx, setSelectedPullIdx] = useState(0);
   const [selectedActorId, setSelectedActorId] = useState<number | null>(null);
   const [hiddenAbilities, setHiddenAbilities] = useState<Set<number>>(new Set());
+  const [selectedAbilities, setSelectedAbilities] = useState<Set<number>>(new Set());
+  const [abilityMenu, setAbilityMenu] = useState<{ x: number; y: number; targets: number[]; title: string } | null>(null);
   const [selectedUse, setSelectedUse] = useState<CooldownUse | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
 
@@ -376,6 +379,58 @@ export function App() {
     });
   }
 
+  // The set of abilities the active section's filter can act on (for "isolate").
+  const scopeAbilityIds = useMemo(
+    () => (section === 'byPull' ? pullAbilities : playerAbilities).map((a) => a.abilityId),
+    [section, pullAbilities, playerAbilities],
+  );
+
+  // ---- Right-click filter ops + shift multi-select ------------------------
+  function toggleAbilitySelect(abilityId: number) {
+    setSelectedAbilities((prev) => {
+      const next = new Set(prev);
+      next.has(abilityId) ? next.delete(abilityId) : next.add(abilityId);
+      return next;
+    });
+  }
+  /** Show only `ids` (hide the rest of the current scope). */
+  function isolateAbilities(ids: number[]) {
+    const keep = new Set(ids);
+    setHiddenAbilities(new Set(scopeAbilityIds.filter((id) => !keep.has(id))));
+  }
+  function filterOutAbilities(ids: number[]) {
+    setHiddenAbilities((prev) => {
+      const next = new Set(prev);
+      for (const id of ids) next.add(id);
+      return next;
+    });
+  }
+  // Right-click an ability: act on the whole shift-selection if the clicked one is part of it.
+  function openAbilityMenu(abilityId: number, name: string, x: number, y: number) {
+    const targets =
+      selectedAbilities.has(abilityId) && selectedAbilities.size > 1
+        ? [...selectedAbilities]
+        : [abilityId];
+    setAbilityMenu({ x, y, targets, title: targets.length > 1 ? `${targets.length} abilities` : name });
+  }
+  function openLaneMenu(ids: number[], label: string, x: number, y: number) {
+    setAbilityMenu({ x, y, targets: ids, title: label });
+  }
+  const abilityMenuItems: MenuItem[] = useMemo(() => {
+    if (!abilityMenu) return [];
+    const t = abilityMenu.targets;
+    const n = t.length;
+    const items: MenuItem[] = [
+      { label: n > 1 ? `Isolate these ${n}` : 'Isolate', onClick: () => isolateAbilities(t) },
+      { label: n > 1 ? `Filter out these ${n}` : 'Filter out', onClick: () => filterOutAbilities(t) },
+    ];
+    if (hiddenAbilities.size > 0) items.push({ label: 'Show all', onClick: () => setHiddenAbilities(new Set()) });
+    if (selectedAbilities.size > 0)
+      items.push({ label: `Clear selection (${selectedAbilities.size})`, onClick: () => setSelectedAbilities(new Set()) });
+    return items;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [abilityMenu, hiddenAbilities, selectedAbilities, scopeAbilityIds]);
+
   function onSubmitReport(e: React.FormEvent) {
     e.preventDefault();
     void loadReport(reportCode);
@@ -502,6 +557,10 @@ export function App() {
                   hiddenAbilities={hiddenAbilities}
                   onToggleAbility={toggleAbility}
                   onToggleLane={toggleLane}
+                  selected={selectedAbilities}
+                  onToggleSelect={toggleAbilitySelect}
+                  onAbilityMenu={openAbilityMenu}
+                  onLaneMenu={openLaneMenu}
                 />
               )}
               {timeline ? (
@@ -511,6 +570,9 @@ export function App() {
                   selectedUseKey={selectedUse ? useKey(selectedUse) : null}
                   onSelectUse={setSelectedUse}
                   onDeathClick={onTimelineDeathClick}
+                  selectedAbilities={selectedAbilities}
+                  onToggleSelect={toggleAbilitySelect}
+                  onAbilityMenu={openAbilityMenu}
                 />
               ) : (
                 <div className="banner">{loading ? 'Loading…' : 'No data.'}</div>
@@ -543,6 +605,10 @@ export function App() {
                     hidden={hiddenAbilities}
                     onToggleAbility={toggleAbility}
                     onToggleLane={toggleLane}
+                    selected={selectedAbilities}
+                    onToggleSelect={toggleAbilitySelect}
+                    onAbilityMenu={openAbilityMenu}
+                    onLaneMenu={openLaneMenu}
                   />
                 </div>
               )}
@@ -554,6 +620,9 @@ export function App() {
                   selectedUseKey={selectedUse ? useKey(selectedUse) : null}
                   onSelectUse={setSelectedUse}
                   onDeathClick={onTimelineDeathClick}
+                  selectedAbilities={selectedAbilities}
+                  onToggleSelect={toggleAbilitySelect}
+                  onAbilityMenu={openAbilityMenu}
                 />
               ) : (
                 <div className="banner">{loading ? 'Loading…' : 'No data.'}</div>
@@ -578,6 +647,16 @@ export function App() {
 
       {deathDetail && (
         <DeathDrawer death={deathDetail} loading={detailLoading} error={detailError} onClose={closeDeath} />
+      )}
+
+      {abilityMenu && (
+        <ContextMenu
+          x={abilityMenu.x}
+          y={abilityMenu.y}
+          title={abilityMenu.title}
+          items={abilityMenuItems}
+          onClose={() => setAbilityMenu(null)}
+        />
       )}
 
       {editorOpen && (

@@ -19,6 +19,10 @@ interface Props {
   hiddenAbilities: Set<number>;
   onToggleAbility: (abilityId: number) => void;
   onToggleLane: (abilityIds: number[], makeVisible: boolean) => void;
+  selected?: Set<number>;
+  onToggleSelect?: (abilityId: number) => void;
+  onAbilityMenu?: (abilityId: number, name: string, x: number, y: number) => void;
+  onLaneMenu?: (abilityIds: number[], label: string, x: number, y: number) => void;
 }
 
 const ROLE_LABEL: Record<string, string> = { tank: 'Tank', healer: 'Healer', dps: 'DPS' };
@@ -27,7 +31,17 @@ const ROLE_LABEL: Record<string, string> = { tank: 'Tank', healer: 'Healer', dps
  * Consistency-style selected-player header: identity + the player's tracked kit as a
  * Lorrgs-style spell-selection filter (icons grouped by lane; each toggles its visibility).
  */
-export function PlayerHeader({ member, abilities, hiddenAbilities, onToggleAbility, onToggleLane }: Props) {
+export function PlayerHeader({
+  member,
+  abilities,
+  hiddenAbilities,
+  onToggleAbility,
+  onToggleLane,
+  selected,
+  onToggleSelect,
+  onAbilityMenu,
+  onLaneMenu,
+}: Props) {
   const color = classColor(member.class);
   return (
     <div className="player-header">
@@ -50,6 +64,10 @@ export function PlayerHeader({ member, abilities, hiddenAbilities, onToggleAbili
         hidden={hiddenAbilities}
         onToggleAbility={onToggleAbility}
         onToggleLane={onToggleLane}
+        selected={selected}
+        onToggleSelect={onToggleSelect}
+        onAbilityMenu={onAbilityMenu}
+        onLaneMenu={onLaneMenu}
       />
     </div>
   );

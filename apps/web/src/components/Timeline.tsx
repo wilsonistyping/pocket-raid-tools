@@ -30,6 +30,12 @@ interface Props {
   onSelectUse?: (use: CooldownUse) => void;
   /** Click a death skull → open its M2 detail (rowId + death offset identify the death). */
   onDeathClick?: (rowId: string | number, offsetMs: number) => void;
+  /** Abilities picked for a batch filter operation (shift-click). */
+  selectedAbilities?: Set<number>;
+  /** Shift-click a cast → toggle its ability in the batch selection. */
+  onToggleSelect?: (abilityId: number) => void;
+  /** Right-click a cast → open the isolate/filter-out menu. */
+  onAbilityMenu?: (abilityId: number, name: string, x: number, y: number) => void;
 }
 
 const TICK_SEC = 30;
@@ -43,7 +49,17 @@ function pct(ms: number, maxMs: number): number {
   return Math.min(100, Math.max(0, (ms / maxMs) * 100));
 }
 
-export function Timeline({ rows, maxMs, axisPhases, selectedUseKey, onSelectUse, onDeathClick }: Props) {
+export function Timeline({
+  rows,
+  maxMs,
+  axisPhases,
+  selectedUseKey,
+  onSelectUse,
+  onDeathClick,
+  selectedAbilities,
+  onToggleSelect,
+  onAbilityMenu,
+}: Props) {
   const ticks: number[] = [];
   for (let t = 0; t <= maxMs; t += TICK_SEC * 1000) ticks.push(t);
 
@@ -159,13 +175,24 @@ export function Timeline({ rows, maxMs, axisPhases, selectedUseKey, onSelectUse,
               const total = castTotals.get(`${row.id}:${u.abilityId}`) ?? 1;
               const ord = castOrdinals[i] ?? 1;
               const endMs = u.durationMs ? u.offsetMs + u.durationMs : null;
+              const picked = selectedAbilities?.has(u.abilityId) ?? false;
               return (
                 <button
                   type="button"
                   key={`${key}:${i}`}
-                  className={`tl-cast${selected ? ' is-selected' : ''}`}
+                  className={`tl-cast${selected ? ' is-selected' : ''}${picked ? ' is-picked' : ''}`}
                   style={{ left: `${pct(u.offsetMs, maxMs)}%` }}
-                  onClick={() => onSelectUse?.(u)}
+                  onClick={(e) =>
+                    e.shiftKey && onToggleSelect ? onToggleSelect(u.abilityId) : onSelectUse?.(u)
+                  }
+                  onContextMenu={
+                    onAbilityMenu
+                      ? (e) => {
+                          e.preventDefault();
+                          onAbilityMenu(u.abilityId, u.abilityName, e.clientX, e.clientY);
+                        }
+                      : undefined
+                  }
                 >
                   {u.icon ? (
                     <span className="tl-cast-img">

@@ -18,6 +18,14 @@ interface Props {
   onToggleAbility: (abilityId: number) => void;
   /** Toggle every ability in a lane on/off at once. */
   onToggleLane: (abilityIds: number[], makeVisible: boolean) => void;
+  /** Abilities picked for a batch operation (shift-click). */
+  selected?: Set<number>;
+  /** Shift-click an icon → toggle its membership in the batch selection. */
+  onToggleSelect?: (abilityId: number) => void;
+  /** Right-click an icon → open the isolate/filter-out menu. */
+  onAbilityMenu?: (abilityId: number, name: string, x: number, y: number) => void;
+  /** Right-click a lane label → isolate/filter-out the whole lane. */
+  onLaneMenu?: (abilityIds: number[], label: string, x: number, y: number) => void;
 }
 
 const LANE_ORDER: Array<{ kind: LaneKind; label: string }> = [
@@ -31,7 +39,16 @@ const LANE_ORDER: Array<{ kind: LaneKind; label: string }> = [
  * Lorrgs-style "spell selection" filter: real ability icons grouped by lane, each a toggle
  * with a tooltip; the lane label toggles the whole group. No color chips, no pills.
  */
-export function SpellFilter({ abilities, hidden, onToggleAbility, onToggleLane }: Props) {
+export function SpellFilter({
+  abilities,
+  hidden,
+  onToggleAbility,
+  onToggleLane,
+  selected,
+  onToggleSelect,
+  onAbilityMenu,
+  onLaneMenu,
+}: Props) {
   // Re-scan for Wowhead tooltips whenever the ability set changes (icons are added/swapped).
   useEffect(() => {
     window.$WowheadPower?.refreshLinks?.();
@@ -49,18 +66,39 @@ export function SpellFilter({ abilities, hidden, onToggleAbility, onToggleLane }
             <button
               className={`ph-lane-label${anyVisible ? '' : ' is-off'}`}
               onClick={() => onToggleLane(ids, !anyVisible)}
-              title={anyVisible ? `Hide all ${label}` : `Show all ${label}`}
+              onContextMenu={
+                onLaneMenu
+                  ? (e) => {
+                      e.preventDefault();
+                      onLaneMenu(ids, label, e.clientX, e.clientY);
+                    }
+                  : undefined
+              }
+              title={`${anyVisible ? `Hide all ${label}` : `Show all ${label}`} · right-click to isolate`}
             >
               {label}
             </button>
             <div className="ph-lane-icons">
               {inLane.map((a) => {
                 const off = hidden.has(a.abilityId);
+                const picked = selected?.has(a.abilityId) ?? false;
                 return (
                   <button
                     key={a.abilityId}
-                    className={`ph-ability${off ? ' is-off' : ''}`}
-                    onClick={() => onToggleAbility(a.abilityId)}
+                    className={`ph-ability${off ? ' is-off' : ''}${picked ? ' is-picked' : ''}`}
+                    onClick={(e) =>
+                      e.shiftKey && onToggleSelect
+                        ? onToggleSelect(a.abilityId)
+                        : onToggleAbility(a.abilityId)
+                    }
+                    onContextMenu={
+                      onAbilityMenu
+                        ? (e) => {
+                            e.preventDefault();
+                            onAbilityMenu(a.abilityId, a.abilityName, e.clientX, e.clientY);
+                          }
+                        : undefined
+                    }
                     // Hover shows the live Wowhead tooltip, linking to the spell (comments.md #12).
                     data-wowhead={`spell=${a.abilityId}`}
                     aria-label={a.abilityName}
