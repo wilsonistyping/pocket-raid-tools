@@ -87,6 +87,8 @@ export interface Fight {
   difficulty: number | null;
   /** Actor ids of friendly players present in this fight. */
   friendlyPlayers: number[];
+  /** Boss phase transitions; `id` is the phase number (1 = pull start). */
+  phaseTransitions?: Array<{ id: number; startTime: number }>;
 }
 
 /** All pulls of one encounter within a report, in chronological order. */

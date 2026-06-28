@@ -4,6 +4,7 @@ import type { Context } from 'hono';
 import { cors } from 'hono/cors';
 import { env, hasWclCredentials } from './env.js';
 import { allAbilities } from './cache/db.js';
+import { verifyAuth } from './wcl/auth.js';
 import { getReportMeta } from './services/report.js';
 import { getEncounterCooldowns } from './services/cooldowns.js';
 import { buildDemoCooldowns } from './services/demo.js';
@@ -19,6 +20,16 @@ function fail(c: Context, err: unknown) {
 app.get('/health', (c) =>
   c.json({ ok: true, wclCredentials: hasWclCredentials }),
 );
+
+// Real-token check: confirms WCL_CLIENT_ID/SECRET actually authenticate. Never returns the token.
+app.get('/api/health/wcl', async (c) => {
+  try {
+    const info = await verifyAuth();
+    return c.json({ ok: true, authenticated: true, tokenExpiresInSec: info.expiresInSec });
+  } catch (err) {
+    return fail(c, err);
+  }
+});
 
 // The editable defensive/cooldown/utility taxonomy.
 app.get('/api/abilities', (c) => c.json(allAbilities()));

@@ -48,3 +48,13 @@ export async function getAccessToken(): Promise<string> {
     inFlight = null;
   }
 }
+
+/**
+ * Verify credentials by acquiring a token. Returns only non-sensitive metadata
+ * (never the token itself), for the /api/health/wcl check.
+ */
+export async function verifyAuth(): Promise<{ expiresInSec: number }> {
+  await getAccessToken();
+  const ms = cached ? cached.expiresAt - Date.now() : 0;
+  return { expiresInSec: Math.max(0, Math.round(ms / 1000)) };
+}

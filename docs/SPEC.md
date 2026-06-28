@@ -1,12 +1,12 @@
 # raid-analyst — Product & Technical Spec
 
-**Status:** Draft v0.1 · **Last updated:** 2026-06-27 · **Owner:** Wilson
+**Status:** Draft v0.2 · **Last updated:** 2026-06-27 · **Owner:** Wilson
 
 > A bespoke, interactive dashboard built on Warcraft Logs data — purpose-built to go beyond
 > the stock WCL views for raid analysis and tailored to specific analytical tasks.
 
-This is a living document. Sections marked **[DECISION NEEDED]** require sign-off; **[ASSUMPTION]**
-records a default we'll run with unless changed.
+This is a living document. **[ASSUMPTION]** records a default we'll run with unless changed.
+M2+ are intentionally high-level here and each will get its **own full spec** before implementation.
 
 ---
 
@@ -14,184 +14,209 @@ records a default we'll run with unless changed.
 
 Warcraft Logs is the industry-standard data source, but its UI is general-purpose. raid-analyst
 treats WCL as a **data backend** and builds analytical views tailored to the questions a raid
-analyst actually asks — starting with cooldown usage and expanding toward death attribution,
-avoidable damage, and positional replay.
+analyst actually asks — starting with cooldown usage and expanding toward death attribution and
+avoidable damage.
+
+This is an **analyst / troubleshooting tool**, not a performance-ranking tool. The question is never
+"how do I rank vs. others" — it's "**where is execution going wrong, and was it preventable?**"
+(late/missing cooldowns, broken rotations, deaths — did they have a defensive up when they died?).
 
 **Goals**
-- Make per-pull and cross-pull analysis fast and legible (e.g. "across 30 pulls, when did each
+- Make per-pull and cross-pull analysis fast and legible (e.g. "across all pulls, when did each
   player press defensives / major cooldowns / utility?").
-- Provide the analytical primitives WCL has (summary, damage done/taken, healing, threat, buffs,
-  debuffs, casts; table/timeline/event views; filtering by player/ability/source/type) but
-  recomposed for specific workflows.
-- Be **extensible and bespoke** — easy to add a new view tailored to a new analytical task.
+- Recompose WCL's primitives (summary, damage done/taken, healing, threat, buffs, debuffs, casts;
+  table/timeline/event views; filtering by player/ability/source/type) into task-specific views.
+- **Match the mental models players already have** by closely emulating familiar tools (Warcraft
+  Logs, Lorrgs, Consistency) — see §9.
+- Be **extensible** — easy to add a new view tailored to a new analytical task.
+- Be usable **during** a raid (second-monitor), not only in post-mortem.
 
-**Non-goals (for now)**
-- Not a public, multi-tenant SaaS competitor to WCL. Single analyst / small team use.
-- Not a real-time/live-streaming tool. Operates on uploaded reports.
-- Not re-implementing WCL's parse/ranking system.
+**Non-goals**
+- **No parse/ranking comparison.** Not "how am I performing relative to others." Analyst view only.
+- **No positional replay.** (Descoped — see §1.1.) 
+- Not a public multi-tenant SaaS competitor to WCL. Single analyst / small team.
+- Not a sub-second real-time streaming engine — but it **does** support in-progress (live) reports
+  with refresh (see M0), for second-monitor use during raid night.
+
+### 1.1 Explicitly descoped: positional replay
+
+WCL's replay overlays player positions on a boss map. Reconstructing this from the API's **sparse**
+`x/y` event stamps (plus sourcing/aligning map images ourselves, and authoring "expected" positions
+by hand) is high implementation overhead for limited analytical payoff. **Cut.** May revisit far in
+the future if a low-effort path appears; not a planned milestone.
 
 ---
 
-## 2. Users & primary use cases
+## 2. Persona & user journey
 
-**Primary user:** the analyst (you) — technical, deep WoW raid knowledge, reviewing your team's
-pulls between/after raid nights.
+### Primary persona — "The Analyst-Officer"
+An officer/analyst for a progression-focused raid team. Deep class and encounter knowledge. Reviews
+logs after raid — and increasingly **during** raid on a second monitor — to find *why* a pull failed
+and *who* needs to change behavior. Fluent in WCL but frustrated clicking through its general-purpose
+UI to answer the same few questions every night. Does **not** care about parse colors; cares about
+execution: cooldown timing, rotation breaks, deaths, and preventability.
 
-**Secondary (later):** raid leaders / officers viewing shared analysis.
+### Core user journey (M1 — cooldown review)
+1. A pull/raid ends; the analyst has the WCL report code or link.
+2. Paste into raid-analyst → encounter list loads (pulls grouped by boss).
+3. Pick the boss they're progressing → see every pull.
+4. Select a healer from the roster → **across-pulls** view shows when they used raid CDs each pull;
+   analyst spots a pull where a key CD was late/missing relative to a phase transition.
+5. Switch to **by-pull** for the wipe → see the whole raid's defensive usage around the damage event.
+6. *(M2)* Click a death marker → what killed them, and whether a defensive/external was available.
+7. **Live use:** keep it on a second monitor; refresh between pulls to review the pull that just
+   happened, immediately.
 
-**Jobs to be done**
-1. *Cooldown review* — For an encounter, see when each player used defensives / majors / utility,
-   across all pulls, to judge timing, consistency, and missed/late usage.
-2. *Death review* — When someone died, what killed them, what was the damage sequence, and was it
-   avoidable / their fault (mechanic hit, defensive available-but-unused, no external).
-3. *Avoidable damage* — Who's taking avoidable mechanic damage, from what, how often.
-4. *Positional review* — Where players were vs. where they should have been at key moments.
-5. *General slicing* — Tables/timelines/events filtered by player/ability/source/type, like WCL but
-   composed for a specific question.
+### Jobs to be done
+1. *Cooldown review* — timing/consistency of defensives, majors, utility across pulls. **(M1)**
+2. *Death review* — what killed a player; was it preventable (mechanic, defensive available-but-unused,
+   no external, healer absent)? **(M2)**
+3. *Avoidable damage* — who's eating avoidable mechanics, from what, how often. **(M3)**
+4. *General slicing* — tables/timelines/events filtered for a specific question. **(M4)**
 
 ---
 
 ## 3. Product surface (information architecture)
 
 ```
-Top bar:  brand · report-code input · load · demo · (later) saved reports
+Top bar:  brand · report-code/URL input · load · refresh (for live reports) · saved reports (later)
 Context:  encounter selector (pulls grouped by boss) · difficulty · pull range
 Left:     roster sidebar grouped by role (Tanks / Healers / DPS), class-colored, class icons
 Main:     view tabs →
             1. Cooldowns   (M1 — built first)
             2. Deaths      (M2)
             3. Damage taken / Avoidable (M3)
-            4. Tables/Events (M3/M4)
-            5. Replay      (M5)
+            4. Tables / Events (M4)
 Detail:   contextual right-rail / drawer (selected cast, death, player)
 ```
 
-The roster sidebar + encounter selector are **shared chrome** across all views; each view renders
-the same report/encounter through a different analytical lens.
+The roster sidebar + encounter selector are **shared chrome** across all views. A **refresh** control
+re-fetches an in-progress report (cache bypass) so the tool stays current during a live raid.
 
 ---
 
-## 4. Feature specs by milestone
+## 4. Milestones
 
-Each milestone is independently shippable. Acceptance criteria are written to be testable.
+Each milestone is independently shippable. **M0 and M1 are fully specced below; M2–M4 are high-level
+and will each get their own full spec before work begins.**
 
-### M1 — Cross-pull cooldown timeline  *(in progress)*
+### M0 — Live WCL report ingestion  *(#1 PRIORITY — do this before anything else)*
+
+**What:** Read **real** data from an actual Warcraft Logs report. This is the foundation; everything
+else renders real data on top of it. **No fabricated/demo data in the product.**
+
+**Scope**
+- OAuth2 **client-credentials** against `/api/v2/client` (server-side; public reports).
+- Accept a report **code or full URL**; extract the code.
+- Fetch + normalize: **fights** (pulls, grouped by `encounterID`), **actors** (id→name/class),
+  **roles** from `playerDetails` (tanks/healers/dps + spec), **phase transitions** from
+  `fight.phaseTransitions`, and **deaths** from `Deaths` events.
+- **Cache** every response in SQLite keyed by `(query,variables)`; immutable for finished reports.
+- **Live/in-progress reports:** a refresh path bypasses cache so a still-uploading raid log updates.
+- Surface clear errors: missing creds, report not found/private, rate-limited.
+
+**Acceptance criteria**
+- [ ] With valid creds, loading a real public report code returns its encounters and pulls.
+- [ ] Actors resolve to name + class; players carry a role (tank/healer/dps) and spec.
+- [ ] Phase transitions and deaths are present on the normalized payload.
+- [ ] A second load of the same report is served from cache (no extra API points spent).
+- [ ] A `refresh` re-fetches an in-progress report and reflects new pulls.
+- [ ] No code path depends on fabricated data.
+
+**Dependencies (needed from user):** a WCL API client `client_id`/`client_secret`
+(warcraftlogs.com/api/clients) and at least one report code to validate against.
+
+### M1 — Cross-pull cooldown timeline
 
 **What:** For a chosen encounter, visualize when each player used tracked abilities
-(defensive / major-DPS / utility / interrupt / movement), across pulls.
+(defensive / major-DPS / utility / interrupt / movement) — across pulls — on **real data**.
+
+**Why it needs care:** "when did each player press defensives/majors/utility across N pulls" has a
+lot of visual latitude. We resolve that latitude by **closely emulating the reference tools** (WCL /
+Lorrgs / Consistency) so it maps onto the mental model players already have (§9). We are *matching*,
+not reinventing, the timeline metaphor.
 
 **Two views**
-- **Across pulls (per player):** rows = pulls, x = fight-time. Pick a player from the sidebar → see
-  their casts in every pull, aligned, to judge timing/consistency. *(primary)*
-- **By pull (per player roster):** rows = players, x = fight-time, for one selected pull.
+- **Across pulls (per player):** rows = pulls, x = fight-time. Pick a player from the sidebar → their
+  casts in every pull, aligned, to judge timing/consistency/late-or-missing usage. *(primary)*
+- **By pull (per roster):** rows = players, x = fight-time, for one selected pull.
 
-**Visual language** (see §9): each cast is a **WoW ability icon** at its cast time, with a faint
-buff/duration bar behind it and a small `m:ss` label; vertical **phase markers**; **death markers**
-(red line + skull). Class-colored row/name labels. Dense, professional rows.
+**Rendering (Lorrgs/Consistency style)**
+- Each cast = a real **WoW ability icon** at its cast time, with a faint buff/duration bar behind it
+  and a small `m:ss` label.
+- Vertical **phase markers** (from real `phaseTransitions`); **death markers** (red line + skull,
+  from real death events).
+- Class-colored row/name labels; dense, scannable rows; boss-% color-coded by progress.
+- Pull rows labeled: pull #, duration, boss %, phase (mirroring Consistency).
 
-**Data needed:** fights (pulls) for the encounter; `Casts` events filtered to tracked ability IDs;
-actors (id→name/class); roles (tank/healer/dps); phase transitions; death events. Ability taxonomy
-(category + icon) from our curated store.
+**Roster (Consistency style):** left sidebar grouped Tanks / Healers / DPS, class colors + class
+icons; selecting a player drives the across-pulls view. Selected-player header shows that player's
+tracked Offensive / Defensive / Utility ability icons (which double as filters).
 
 **Filters:** lane (Defensive / Offensive / Utility) + per-category toggles; player; (later) ability.
 
+**Ability taxonomy (see §7):** categories + icons come from current/live sources, **not** the
+assistant's training memory. Ability names/icons for a given report come from WCL itself (always
+current); category classification is seeded from versioned community datasets and validated.
+
 **Acceptance criteria**
-- [ ] Load a report by code; pick an encounter; see all its pulls.
-- [ ] "Across pulls" shows a selected player's casts as icons at correct fight-relative times.
-- [ ] Buff/duration bars, phase markers, and death markers render where applicable.
-- [ ] Roster sidebar groups by role with class colors + class icons; selecting a player updates the view.
+- [ ] Loads a **real** encounter; "across pulls" shows a selected player's casts as icons at correct
+      fight-relative times, across all pulls.
+- [ ] Buff/duration bars, real phase markers, and real death markers render where applicable.
+- [ ] Roster groups by role with class colors + class icons; selecting a player updates the view.
+- [ ] Selected-player header shows their tracked ability icons grouped Offensive/Defensive/Utility.
 - [ ] Lane/category filters hide/show casts live.
-- [ ] Works against the demo endpoint with **no credentials**, and against a live report with creds.
-- [ ] p95 interaction (filter toggle, player switch) < 100ms on a 30-pull encounter.
+- [ ] Visual treatment is recognizably faithful to the reference tools.
+- [ ] p95 interaction (filter toggle, player switch) **< 100ms** on a 30-pull encounter.
 
-**Open items:** roles/spec come from WCL `playerDetails`; phase transitions from `fight.phaseTransitions`
-(needs query addition); deaths from `Deaths` events. Currently demo-fabricated.
+### M2 — Death analysis  *(high-level — needs its own full spec)*
+Reconstruct each death: killing blow, pre-death damage sequence, overkill, active defensives/absorbs,
+and an **explainable** preventability heuristic (took avoidable mechanic, defensive available-but-
+unused, no external, etc.). → **Elaborate into a dedicated spec before building.**
 
-### M2 — Death analysis
+### M3 — Damage taken & avoidable  *(high-level — needs its own full spec)*
+Damage-taken breakdown by source/ability; flag **avoidable** damage via a curated, editable,
+per-encounter rule set (no API flag exists). → **Dedicated spec before building.**
 
-**What:** For each death, reconstruct the timeline: killing blow, the last ~10s of damage taken,
-overkill, which defensives/absorbs were active, and a fault heuristic.
-
-**Data:** `table(dataType: Deaths)` + `events(dataType: DamageTaken, target=player)` in a window
-before each death; buff state at time of death.
-
-**UI:** death list (per pull / per player); a death detail panel with the damage sequence; a
-"fault signal" badge (see §6 — avoidable-mechanic hit, defensive available-but-unused, no external).
-
-**Acceptance:** every death shows killing ability, pre-death damage list, and active mitigations;
-fault heuristic is explainable (shows the rule that fired), never a black box.
-
-### M3 — Damage taken & avoidable
-
-**What:** Damage-taken breakdown by source/ability; flag **avoidable** damage via a curated,
-per-encounter mechanic rule set (there is **no API flag** for avoidable — see §5).
-
-**UI:** sortable table (source, ability, hits, total, avoidable?); per-player avoidable-damage view;
-drill into events. Reuse WCL `filterExpression` for server-side slicing.
-
-**Acceptance:** avoidable classification is driven by an editable rule set; users can see/why an ability
-is marked avoidable and override it.
-
-### M4 — General tables & events
-
-**What:** WCL-parity tables (DamageDone, Healing, Casts, Buffs, Debuffs, Threat) + raw event view,
-with filtering by player/ability/source/type — composed into our chrome.
-
-### M5 — Positional replay
-
-**What:** 2D map replay of player positions over a pull, with optional **expected-position** overlays.
-
-**Data/feasibility (see §5):** positions come from sparse `x/y` + `mapID` on events; the path is
-**interpolated** between stamps. Map images are **not** served by WCL — we supply our own and do the
-coordinate→pixel transform. Expected positions are **user-authored** (no canonical dataset).
-
-**UI:** canvas map, time scrubber synced to the timeline, player dots colored by class, ghost markers
-for expected positions; "drift" highlight when actual deviates from expected at a marked time.
-
-**Acceptance:** scrub a pull and see players move; load a map image per `mapID`; author an expected
-position for a timestamp and visualize deviation. Explicitly acknowledge interpolation jitter.
+### M4 — Tables & events  *(high-level — needs its own full spec)*
+WCL-parity tables (DamageDone, Healing, Casts, Buffs, Debuffs, Threat) + raw event view, with rich
+filtering, composed into our chrome. → **Dedicated spec before building.**
 
 ---
 
 ## 5. Data sources & WCL API mapping
 
-**Decision: API-first** against the WCL v2 GraphQL API, ingestion abstracted so a raw `.txt`
-combat-log parser can be added later (denser positions for M5).
+**Decision: WCL v2 API, live-first, real data only.** The ingestion layer is abstracted, but there is
+no fabricated-data product path. (A minimal synthetic fixture may exist **solely** for offline
+component/rendering tests; it is non-authoritative and never shown as real analysis.)
 
 **Auth:** OAuth2 **client-credentials** → `/api/v2/client`. Secret stays server-side (mandates the
-backend proxy). **Decision: public reports only** for now (no user-OAuth login); design leaves room to
-add `/api/v2/user` private/guild access later.
+backend proxy). **Public reports only** for now; `/api/v2/user` (private/guild) left as future option.
 
-**Rate limit:** 3,600 points/hour (cost scales with data volume). Mitigation: report data is
-**immutable once uploaded** → cache every response by `(query, variables)` in SQLite. Per-feature
-budget kept low by server-side `filterExpression` (e.g. `ability.id in (...)` for M1 casts).
+**Rate limit:** 3,600 points/hour (cost scales with data volume). Mitigation: finished report data is
+**immutable** → cache by `(query,variables)` in SQLite; in-progress reports use a refresh/bypass.
+Per-feature budget kept low via server-side `filterExpression` (e.g. `ability.id in (...)` for casts).
 
 **Key queries**
 | Need | Query | Notes |
 |---|---|---|
-| Pulls | `reportData.report.fights { id encounterID name kill fightPercentage startTime endTime difficulty friendlyPlayers }` | group by `encounterID` |
-| Actors/roles | `report.masterData.actors` + `report.playerDetails` | class via `subType`; roles via playerDetails tanks/healers/dps |
+| Pulls | `report.fights { id encounterID name kill fightPercentage startTime endTime difficulty friendlyPlayers phaseTransitions { id startTime } }` | group by `encounterID` |
+| Actors/roles | `report.masterData.actors` + `report.playerDetails` | class via `subType`; roles via playerDetails tanks/healers/dps + spec |
 | Casts (M1) | `report.events(dataType: Casts, hostilityType: Friendlies, fightIDs:[..], filterExpression)` | `data` is JSON; paginate via `nextPageTimestamp` |
-| Phases (M1) | `report.fights { phaseTransitions { id startTime } }` | map phase id→name per encounter |
 | Deaths (M2) | `report.table(dataType: Deaths)` + `events(dataType: DamageTaken)` | reconstruct pre-death window |
-| Positions (M5) | `events` `x`,`y`,`mapID` on whatever events the actor generates | sparse; interpolate |
+| Ability meta | `gameData.ability` / `masterData` icons & names | **current** names/icons — don't rely on training memory |
 
-**Event fields we rely on:** `timestamp, type (cast/begincast/applybuff/removebuff/damage/heal/death),
-sourceID, targetID, abilityGameID, amount, unmitigatedAmount, absorbed, overkill, hitType, x, y, mapID`.
-
-**Not in the API (must curate):** ability tactical category (defensive/major/utility), "avoidable"
-classification, expected positions, map images.
+**Not in the API (must curate):** ability tactical category (defensive/major/utility) and "avoidable"
+classification. Curated from current sources + editable store (§7).
 
 ---
 
 ## 6. Domain data model
 
-Normalized, source-agnostic (same shapes whether from API or raw logs). Implemented in
-`packages/core`.
+Normalized, source-agnostic. Implemented in `packages/core`.
 
-- **AbilityDef** `{ id, name, category, class?, cooldownSec?, durationSec?, icon? }` — the taxonomy entry.
-- **Actor** `{ id, name, type, subType(class), petOwner? }`.
-- **Role** `tank | healer | dps`.
+- **AbilityDef** `{ id, name, category, class?, cooldownSec?, durationSec?, icon? }`.
+- **Actor** `{ id, name, type, subType(class), petOwner? }` · **Role** `tank | healer | dps`.
 - **Fight (pull)** `{ id, encounterID, name, kill, fightPercentage, startTime, endTime, difficulty, friendlyPlayers }`.
 - **CooldownUse** `{ pullId, actorId, abilityId, abilityName, category, lane, offsetMs, durationMs?, icon? }`.
 - **PlayerPullTimeline** `{ actorId, name, class?, role?, uses[], deaths?[] }`.
@@ -199,25 +224,21 @@ Normalized, source-agnostic (same shapes whether from API or raw logs). Implemen
 - **TimelinePull** `{ pullId, pullNumber, label, kill, fightPercentage, durationMs, phases[], players[] }`.
 - **EncounterCooldownTimeline** `{ encounterID, encounterName, pulls[] }`.
 
-**Fault heuristic (M2)** — derived signals, each an explicit rule (never a black box):
-`took-avoidable-mechanic`, `defensive-available-but-unused` (off-cooldown at hit time),
-`no-external-active`, `overkill-large`. The UI shows which rule(s) fired.
-
 ---
 
 ## 7. Ability taxonomy strategy
 
-The classification WCL doesn't provide is the linchpin of M1.
+The classification WCL doesn't provide is the linchpin of M1 — and it must stay **current**.
 
-- **Schema:** `spellID → { category, class?, cooldownSec?, durationSec?, icon }`.
-- **Storage:** seeded into SQLite on first run (`SEED_ABILITIES` in `packages/core`), **editable at
-  runtime** via server endpoints (so per-patch tuning needs no code change).
-- **Seed sources to expand from:** LibPlayerSpells-1.0 (SURVIVAL/COOLDOWN/BURST/INTERRUPT/DISPEL
-  flags), WeakAuras defensive packs, Wowhead categorized lists. Icons via Blizzard/WCL slugs.
-- **Coverage plan:** start with evergreen high-signal abilities (done, ~76); expand to full per-class
-  coverage for **retail, current tier** (locked); add an in-app editor (M1.5).
-- **Categories:** immunity, defensive_personal, defensive_external, raid_cd, major_dps, movement,
-  interrupt, dispel, utility, other → grouped into lanes defensive/offensive/utility.
+- **Don't trust training memory for live-patch specifics.** Ability **names/icons** for a report come
+  from **WCL itself** (`masterData`/`gameData`), which is always current. Exact cooldowns/durations and
+  brand-new spells change per patch and must come from live/versioned sources, not the assistant.
+- **Category classification** (defensive/major/utility) is more stable than numbers but still seeded
+  from **versioned community datasets** (LibPlayerSpells-1.0 flags, WeakAuras defensive packs, Wowhead
+  categorized lists) tracking the live patch — then validated against the loaded report.
+- **Storage:** SQLite, **editable at runtime** (per-patch tuning needs no code change); in-app editor (M1.5).
+- The existing ~76-ability seed is a **bootstrap for offline tests only** — to be validated and expanded
+  against live data for retail current tier; not authoritative.
 
 ---
 
@@ -225,71 +246,66 @@ The classification WCL doesn't provide is the linchpin of M1.
 
 Monorepo (pnpm workspaces).
 
-- **`apps/web`** — Vite + React + TS. Views, timeline/replay rendering, filtering. Talks only to the server.
-- **`apps/server`** — Hono (Node). Holds WCL credentials; OAuth token manager; GraphQL client; **SQLite
-  cache** of immutable report data; ability taxonomy store; per-feature services (report, cooldowns,
-  later deaths/positions); REST endpoints.
-- **`packages/core`** — shared types, event normalizers, ability taxonomy. Consumed by both.
+- **`apps/web`** — Vite + React + TS. Views, timeline rendering, filtering. Talks only to the server.
+- **`apps/server`** — Hono (Node). WCL credentials; OAuth token manager; GraphQL client; **SQLite cache**;
+  ability taxonomy store; per-feature services; REST endpoints.
+- **`packages/core`** — shared types, event normalizers, ability taxonomy.
 
-**Caching:** `(query,variables)` → response in SQLite; no TTL for finished reports (add `?fresh=1`
-bypass for still-uploading logs). Keeps us well under the rate limit and makes the UI snappy.
-
-**Deployment (hosted):** single small VPS or a platform (Render/Fly/Railway). Frontend static build +
-Node server + SQLite volume. Secrets via env. **[DECISION NEEDED]** host target.
+**Caching:** `(query,variables)` → response in SQLite; no TTL for finished reports; refresh/bypass for
+in-progress logs. **Deployment (hosted):** static web build + Node server + SQLite volume; secrets via
+env. Host target TBD at deploy time.
 
 **Endpoints (current + planned)**
-- `GET /health`, `GET /api/abilities` (taxonomy), `GET /api/demo/cooldowns`
-- `GET /api/reports/:code` (encounters + actors)
-- `GET /api/reports/:code/encounters/:id/cooldowns` (M1 payload)
-- *(planned)* `…/deaths`, `…/damage-taken`, `…/positions`, `PUT /api/abilities/:id` (edit taxonomy)
+- `GET /health`, `GET /api/abilities` (taxonomy)
+- `GET /api/reports/:code` (encounters + actors + roles) *(M0)*
+- `GET /api/reports/:code/encounters/:id/cooldowns` *(M1)*; `?fresh=1` bypass for live
+- *(planned)* `…/deaths` (M2), `…/damage-taken` (M3), tables/events (M4), `PUT /api/abilities/:id`
+- *(to retire)* `GET /api/demo/cooldowns` — removed once M0 lands
 
 ---
 
 ## 9. UI / UX design spec
 
-**Direction (locked): match the reference tools closely.** Mirror the Lorrgs/Consistency look
-faithfully — players already know it; familiarity is the feature. Blend the two —
+**Direction (locked): match the reference tools closely.** Players already know Warcraft Logs,
+Lorrgs, and Consistency; familiarity is the feature. We mirror their density and metaphors faithfully.
+
 - **Lorrgs.io** for the *timeline rendering*: rows are pulls; each cast is a real ability **icon** at
-  its cast time; faint buff/duration bar behind the icon; small `m:ss` cast label; vertical phase
-  markers (green); death markers (red line + skull); dense, scannable rows; class-colored labels.
-- **Consistency-wow** for the *organization*: a left **roster sidebar grouped by role** (Tanks /
-  Healers / DPS) with class colors and class icons; a **selected-player header** showing that player's
-  tracked Offensive / Defensive / Utility ability icons; pull rows labeled with pull #, duration,
-  boss %, phase; boss-% color-coded by progress.
+  its cast time; faint buff/duration bar behind it; small `m:ss` cast label; vertical phase markers;
+  death markers (red line + skull); dense, scannable rows; class-colored labels.
+- **Consistency-wow** for the *organization*: left **roster sidebar grouped by role** (Tanks /
+  Healers / DPS) with class colors and class icons; **selected-player header** with that player's
+  tracked Offensive / Defensive / Utility ability icons; pull rows labeled pull #, duration, boss %,
+  phase; boss-% color-coded by progress.
 
 **Visual language**
-- **Theme:** dark, near-black layered surfaces; depth via subtle elevation, not heavy borders.
+- **Theme:** dark, near-black layered surfaces; depth via subtle elevation.
 - **Color:** WoW **class colors** for player identity (Warrior #C69B6D, Paladin #F48CBA, Hunter
   #AAD372, Rogue #FFF468, Priest #FFFFFF, DK #C41E3A, Shaman #0070DD, Mage #3FC7EB, Warlock #8788EE,
-  Monk #00FF98, Druid #FF7C0A, DH #A330C9, Evoker #33937F); category accent colors for cast markers.
-- **Icons:** WoW spell/class icons from the Wowhead CDN (`…/icons/large/<slug>.jpg`); graceful colored-
-  badge fallback on miss. For live data, icon slugs come from WCL `masterData`.
-- **Typography (match-references):** the references use clean, neutral sans typography — so a modern
-  grotesque/sans for UI (system-ui / a neutral webfont), plus a **mono** for time/`m:ss` labels for
-  tabular crispness. No characterful gamer display fonts (that would diverge from the references).
-- **Accent:** Lorrgs leans magenta/purple over near-black; we'll use a restrained purple accent for
-  chrome with WoW class colors carrying player identity.
-- **Density:** information-dense but calm — Lorrgs-level rows without visual noise; generous time-axis.
-- **Motion:** restrained; staggered reveal on load; icon hover-scale + tooltip; no gratuitous animation.
+  Monk #00FF98, Druid #FF7C0A, DH #A330C9, Evoker #33937F); category accents for cast markers.
+  Restrained magenta/purple chrome accent (à la Lorrgs).
+- **Icons:** WoW spell/class icons from the Wowhead CDN; colored-badge fallback on miss. Live icon
+  slugs come from WCL `masterData`.
+- **Typography (match-references):** clean neutral sans for UI (system-ui / neutral webfont) + a mono
+  for time/`m:ss` labels. No characterful gamer display fonts (would diverge from the references).
+- **Density & motion:** information-dense but calm; restrained motion (staggered load, icon hover +
+  tooltip). Honor the **<100ms** interaction budget — virtualize/limit re-renders on large encounters.
 
-**Core components**
-- `RosterSidebar` (role groups, class-colored entries, class icons, selection)
-- `EncounterBar` (boss selector, difficulty, pull-range)
-- `PlayerHeader` (portrait/name class-colored, spec, tracked ability-icon groups as filters)
-- `Timeline` (axis, pull rows, phase lines; `CastIcon` w/ duration bar + label; `DeathMarker`)
-- `SpellIcon` (CDN image + fallback badge + tooltip)
-- `DetailDrawer` (selected cast/death/player)
+**Core components:** `RosterSidebar`, `EncounterBar`, `PlayerHeader`, `Timeline`
+(`CastIcon` + duration bar + label, `PhaseLine`, `DeathMarker`), `SpellIcon` (CDN + fallback +
+tooltip), `DetailDrawer`.
 
 ---
 
 ## 10. Non-functional requirements
 
-- **Performance:** 30-pull encounter renders < 1s after data load; filter/switch < 100ms.
+- **Performance:** 30-pull encounter renders < 1s after data load; filter/switch **< 100ms** (p95).
+  Treat presentation efficiency as a first-class concern (virtualization, memoization, minimal reflow).
 - **Rate-limit budget:** typical encounter load ≪ 3,600 pts/hr via filtered queries + cache.
-- **Secrets:** WCL secret server-only; never shipped to the browser.
-- **Resilience:** clear errors (missing creds, report not found, rate-limited); demo mode always works.
-- **Accessibility:** keyboard-navigable roster/filters; color is not the *only* signal (icons + labels too).
-- **Persistence:** SQLite for cache + taxonomy + (later) user-authored rules/expected positions.
+- **Live use:** refresh path keeps an in-progress report current for second-monitor raid use.
+- **Secrets:** WCL secret server-only; never in the browser.
+- **Resilience:** clear, actionable errors; no dependence on fabricated data.
+- **Accessibility:** keyboard-navigable roster/filters; color never the only signal (icons + labels too).
+- **Persistence:** SQLite for cache + taxonomy + (later) user-authored rules.
 
 ---
 
@@ -297,55 +313,57 @@ faithfully — players already know it; familiarity is the feature. Blend the tw
 
 | Decision | Choice | Why |
 |---|---|---|
-| Build mode | Mostly autonomous | Your preference |
-| Deployment | Hosted web app | Shareable |
-| Stack | TS + React (Vite) + Hono + SQLite | Best for interactive timelines/replay; cache-friendly |
-| Data source | WCL v2 API-first, raw-log later | API covers M1–M4; raw logs only denser for M5 |
-| Backend | Required (OAuth secret + cache) | Hosted + OAuth mandates server-side |
-| Viz | Custom SVG/DOM (M1–M4), Canvas (M5) | Bespoke timeline/replay; avoid heavyweight chart libs |
+| Build mode | Mostly autonomous, **spec-first for big features** | Your preference |
+| Deployment | Hosted web app (host TBD) | Shareable; second-monitor use |
+| Stack | TS + React (Vite) + Hono + SQLite | Interactive timelines; cache-friendly |
+| Data | WCL v2 API, **live-first, real data only** | Can't fabricate current-patch-accurate data |
+| Game flavor | Retail, current tier | Your call |
+| Access | Public reports only | Simplest auth; sufficient for now |
+| Design | Match references closely | Familiar mental model = the feature |
+| Replay | **Descoped** | Overhead ≫ payoff |
 
 ---
 
 ## 12. Risks & mitigations
 
-- **Taxonomy maintenance** (per-patch churn) → editable store + seed from community lists + in-app editor.
-- **Avoidable damage has no API flag** → curated, explainable, per-encounter rule set; user-overridable.
-- **Replay jitter** (sparse positions) → interpolate + label as approximate; raw-log path later for density.
+- **Taxonomy currency** → names/icons from live WCL; categories from versioned datasets + editable store;
+  never from assistant memory for live specifics.
+- **Avoidable damage has no API flag** (M3) → curated, explainable, per-encounter, user-overridable rules.
 - **Rate limits** → aggressive immutable-report caching; filtered queries; surface points usage.
-- **Icon slug accuracy** → CDN fallback to badge; pull slugs from WCL for live data.
-- **Scope creep** → strict milestone gating; each view ships independently.
+- **Live report staleness** → explicit refresh/bypass; don't cache in-progress indefinitely.
+- **Perf on large encounters** → virtualization + memoization to hold the <100ms budget.
+- **Scope creep** → strict milestone gating; M2–M4 each require their own spec first.
 
 ---
 
 ## 13. Resolved decisions (2026-06-27)
 
-1. **Game flavor:** ✅ **Retail, current tier.** Taxonomy/encounters/phases target current retail.
-2. **Log access:** ✅ **Public reports only.** Client-credentials, server-side; no user login. Private
-   access left as a future option.
-3. **Design fidelity:** ✅ **Match the references closely.** Faithful Lorrgs/Consistency styling; neutral
-   typography; familiarity prioritized over a distinct identity.
-4. **After M1:** ✅ **Death analysis (M2).**
+1. **Game flavor:** ✅ Retail, current tier.
+2. **Log access:** ✅ Public reports only.
+3. **Design fidelity:** ✅ Match the references closely; neutral typography.
+4. **After M1:** ✅ Death analysis (M2).
+5. **Live data:** ✅ **M0 live ingestion is the #1 priority; real data only; retire demo.**
+6. **Replay:** ✅ Descoped.
+7. **Live/second-monitor use:** ✅ In-scope via in-progress report refresh.
 
-Still open (defer): **hosting target** (Render / Fly / Railway / VPS) — decide at deploy time.
+Still open (defer): hosting target (Render / Fly / Railway / VPS) — decide at deploy time.
 
 ---
 
-## 14. Milestone sequencing (rough)
+## 14. Milestone sequencing
 
-1. **M1 cooldown timeline** — *building.* Demo done; redesign to Lorrgs/Consistency look; then wire live
-   data (needs WCL creds + a report code) incl. phases/roles/deaths from the API.
-2. **M1.5** — taxonomy editor; expand per-class coverage for target tier.
-3. **M2 deaths** — death timelines + explainable fault heuristic.
-4. **M3 damage-taken/avoidable** — curated rule set + tables.
-5. **M4 tables/events** — WCL-parity slicing in our chrome.
-6. **M5 replay** — positions + expected-position overlays.
+1. **M0 live ingestion** — *next, #1 priority.* Needs WCL creds + a report code. Retire demo path.
+2. **M1 cooldown timeline** — on real data; Lorrgs/Consistency look; phases/roles/deaths from API.
+3. **M1.5** — taxonomy editor; expand per-class coverage (retail current tier).
+4. **M2 deaths** — *write dedicated spec, then build.*
+5. **M3 avoidable damage** — *dedicated spec, then build.*
+6. **M4 tables/events** — *dedicated spec, then build.*
 
 ---
 
 ## 15. What exists today (as of this draft)
 
-- Monorepo scaffolded; server (OAuth token mgr, GraphQL client, SQLite cache, taxonomy seed of ~76
-  abilities), `packages/core` (types, normalizers, taxonomy w/ icons), web (current first-pass UI).
-- Endpoints: health, abilities, demo cooldowns, report meta, encounter cooldowns.
-- **Not yet:** the Lorrgs/Consistency UI redesign (paused for this spec); live WCL data (needs creds);
-  phases/roles/deaths from the API; M2–M5.
+- Monorepo scaffolded; server (OAuth token mgr, GraphQL client, SQLite cache, ~76-ability seed),
+  `packages/core` (types, normalizers, taxonomy w/ icons), web (first-pass UI).
+- Endpoints: health, abilities, report meta, encounter cooldowns, **demo (to be retired)**.
+- **Next:** M0 live ingestion (blocked on WCL creds + a report code), then the M1 redesign on real data.

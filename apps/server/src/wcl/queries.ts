@@ -1,4 +1,4 @@
-/** Report metadata: title, time bounds, actors (for id->name/class), and all fights (pulls). */
+/** Report metadata: title, time bounds, actors (id->name/class), and all fights (pulls). */
 export const REPORT_QUERY = /* GraphQL */ `
   query Report($code: String!) {
     reportData {
@@ -26,6 +26,10 @@ export const REPORT_QUERY = /* GraphQL */ `
           endTime
           difficulty
           friendlyPlayers
+          phaseTransitions {
+            id
+            startTime
+          }
         }
       }
     }
@@ -33,31 +37,45 @@ export const REPORT_QUERY = /* GraphQL */ `
 `;
 
 /**
- * Cast events for a single fight, server-side filtered to a set of ability IDs.
- * `events.data` is opaque JSON; `nextPageTimestamp` drives pagination.
+ * Events for a set of fights, batched into one paginated query. `dataType` selects the
+ * stream (Casts, Deaths, …); `filter` is an optional server-side filterExpression. Each
+ * returned event carries a `fight` field so we can group by pull. `data` is opaque JSON;
+ * `nextPageTimestamp` drives pagination.
  */
 export const EVENTS_QUERY = /* GraphQL */ `
-  query CastEvents(
+  query Events(
     $code: String!
     $start: Float!
     $end: Float!
-    $fightID: Int!
+    $fightIDs: [Int]!
+    $dataType: EventDataType!
     $filter: String
   ) {
     reportData {
       report(code: $code) {
         events(
-          dataType: Casts
+          dataType: $dataType
           hostilityType: Friendlies
           startTime: $start
           endTime: $end
-          fightIDs: [$fightID]
+          fightIDs: $fightIDs
           filterExpression: $filter
           limit: 10000
         ) {
           data
           nextPageTimestamp
         }
+      }
+    }
+  }
+`;
+
+/** Player roles (tanks/healers/dps + spec) for a set of fights, as opaque JSON. */
+export const PLAYER_DETAILS_QUERY = /* GraphQL */ `
+  query PlayerDetails($code: String!, $fightIDs: [Int]) {
+    reportData {
+      report(code: $code) {
+        playerDetails(fightIDs: $fightIDs)
       }
     }
   }

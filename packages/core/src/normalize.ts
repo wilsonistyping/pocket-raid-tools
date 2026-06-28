@@ -1,6 +1,7 @@
 import type {
   Actor,
   Fight,
+  Role,
   EncounterGroup,
   WclEvent,
   AbilityDef,
@@ -12,6 +13,12 @@ import { CATEGORY_TO_LANE } from './types.js';
 
 /** Resolve a spellID to its taxonomy entry (server backs this with SQLite + the seed). */
 export type AbilityResolver = (abilityId: number) => AbilityDef | undefined;
+
+/** A normalized death within a pull. */
+export interface DeathRecord {
+  actorId: number;
+  offsetMs: number;
+}
 
 /** Group a report's fights into encounters (encounterID > 0 are real bosses; 0 = trash). */
 export function groupFightsByEncounter(fights: Fight[]): EncounterGroup[] {
@@ -69,25 +76,48 @@ export function normalizeCasts(
   return out;
 }
 
-/** Group a pull's uses into per-player timelines, ordered by player name. */
-export function buildPlayerTimelines(
-  uses: CooldownUse[],
-  actors: Map<number, Actor>,
-): PlayerPullTimeline[] {
-  const byActor = new Map<number, CooldownUse[]>();
-  for (const u of uses) {
-    const list = byActor.get(u.actorId);
+/**
+ * Build per-player timelines for a pull. The roster is the union of the fight's friendly
+ * players and anyone who has a tracked cast or a death (so a player who died but cast
+ * nothing still gets a row). Pets/NPCs are excluded.
+ */
+export function buildPlayerTimelines(args: {
+  friendlyPlayers: number[];
+  uses: CooldownUse[];
+  deaths: DeathRecord[];
+  actors: Map<number, Actor>;
+  roleMap?: Map<number, Role>;
+}): PlayerPullTimeline[] {
+  const usesByActor = new Map<number, CooldownUse[]>();
+  for (const u of args.uses) {
+    const list = usesByActor.get(u.actorId);
     if (list) list.push(u);
-    else byActor.set(u.actorId, [u]);
+    else usesByActor.set(u.actorId, [u]);
   }
+
+  const deathsByActor = new Map<number, number[]>();
+  for (const d of args.deaths) {
+    const list = deathsByActor.get(d.actorId);
+    if (list) list.push(d.offsetMs);
+    else deathsByActor.set(d.actorId, [d.offsetMs]);
+  }
+
+  const rosterIds = new Set<number>(args.friendlyPlayers);
+  for (const id of usesByActor.keys()) rosterIds.add(id);
+  for (const id of deathsByActor.keys()) rosterIds.add(id);
+
   const timelines: PlayerPullTimeline[] = [];
-  for (const [actorId, list] of byActor) {
-    const actor = actors.get(actorId);
+  for (const actorId of rosterIds) {
+    const actor = args.actors.get(actorId);
+    if (actor && actor.type !== 'Player') continue; // skip pets/NPCs
+    const deaths = deathsByActor.get(actorId);
     timelines.push({
       actorId,
       name: actor?.name ?? `#${actorId}`,
       class: actor?.subType,
-      uses: list,
+      role: args.roleMap?.get(actorId),
+      uses: usesByActor.get(actorId) ?? [],
+      deaths: deaths ? deaths.sort((a, b) => a - b) : undefined,
     });
   }
   timelines.sort((a, b) => a.name.localeCompare(b.name));
@@ -95,19 +125,26 @@ export function buildPlayerTimelines(
 }
 
 /**
- * Assemble the full v1 payload from per-pull cast events.
- * `eventsByPull` maps a pull's fight id to its raw cast events.
+ * Assemble the full v1 payload from per-pull cast events, plus optional roles, phases
+ * (from `fight.phaseTransitions`), and deaths.
  */
 export function buildEncounterCooldownTimeline(
   encounter: EncounterGroup,
   actors: Actor[],
   eventsByPull: Map<number, WclEvent[]>,
   resolve: AbilityResolver,
+  opts: {
+    roleMap?: Map<number, Role>;
+    deathsByPull?: Map<number, DeathRecord[]>;
+  } = {},
 ): EncounterCooldownTimeline {
   const actorMap = new Map(actors.map((a) => [a.id, a]));
   const pulls = encounter.pulls.map((fight, i) => {
     const raw = eventsByPull.get(fight.id) ?? [];
     const uses = normalizeCasts(raw, { pullId: fight.id, pullStart: fight.startTime, resolve });
+    const phases = (fight.phaseTransitions ?? [])
+      .filter((pt) => pt.startTime > fight.startTime)
+      .map((pt) => ({ name: `P${pt.id}`, offsetMs: pt.startTime - fight.startTime }));
     return {
       pullId: fight.id,
       pullNumber: i + 1,
@@ -115,8 +152,14 @@ export function buildEncounterCooldownTimeline(
       kill: fight.kill,
       fightPercentage: fight.fightPercentage,
       durationMs: fight.endTime - fight.startTime,
-      phases: [], // populated from fight.phaseTransitions once we query them (live data)
-      players: buildPlayerTimelines(uses, actorMap),
+      phases,
+      players: buildPlayerTimelines({
+        friendlyPlayers: fight.friendlyPlayers ?? [],
+        uses,
+        deaths: opts.deathsByPull?.get(fight.id) ?? [],
+        actors: actorMap,
+        roleMap: opts.roleMap,
+      }),
     };
   });
   return {
