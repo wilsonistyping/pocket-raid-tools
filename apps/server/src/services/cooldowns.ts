@@ -1,5 +1,12 @@
 import { buildEncounterCooldownTimeline } from '@raid/core';
-import type { WclEvent, Role, EncounterCooldownTimeline, DeathRecord } from '@raid/core';
+import type {
+  WclEvent,
+  Role,
+  AbilityDef,
+  ReportMeta,
+  EncounterCooldownTimeline,
+  DeathRecord,
+} from '@raid/core';
 import { wclRequest } from '../wcl/client.js';
 import { EVENTS_QUERY, PLAYER_DETAILS_QUERY } from '../wcl/queries.js';
 import { loadAbilityMap } from '../cache/db.js';
@@ -17,7 +24,7 @@ interface EventsQueryResult {
 }
 
 /** Pull all events of one dataType across a set of fights, following pagination. */
-async function fetchEvents(
+export async function fetchEvents(
   code: string,
   fightIDs: number[],
   start: number,
@@ -65,7 +72,7 @@ interface RawPlayer {
 }
 
 /** Map actorId -> role from WCL playerDetails for a set of fights. */
-async function getRoleMap(
+export async function getRoleMap(
   code: string,
   fightIDs: number[],
   cache: boolean,
@@ -85,6 +92,25 @@ async function getRoleMap(
     // roles are best-effort; timeline still renders without them
   }
   return map;
+}
+
+/**
+ * Build an ability resolver that prefers WCL `masterData` names/icons (current per-patch) over
+ * the seed cosmetics, falling back to the taxonomy entry. Shared by the cooldown and death
+ * services so both render current icons without per-slug guesswork (spec §7).
+ */
+export function makeAbilityResolver(
+  meta: ReportMeta,
+  abilityMap: Map<number, AbilityDef>,
+): (id: number) => AbilityDef | undefined {
+  const wclAbility = new Map(meta.abilities.map((a) => [a.gameID, a]));
+  return (id: number) => {
+    const def = abilityMap.get(id);
+    if (!def) return undefined;
+    const live = wclAbility.get(id);
+    if (!live) return def;
+    return { ...def, name: live.name ?? def.name, icon: live.icon ?? def.icon };
+  };
 }
 
 function groupByFight(events: WclEvent[]): Map<number, WclEvent[]> {
@@ -120,16 +146,7 @@ export async function getEncounterCooldowns(
   const ids = [...abilityMap.keys()];
   const filter = ids.length ? `ability.id in (${ids.join(', ')})` : null;
 
-  // WCL's masterData carries the report's current ability names/icons; prefer them over the
-  // seed cosmetics so icons stay accurate per-patch (spec §7) without per-slug guesswork.
-  const wclAbility = new Map(meta.abilities.map((a) => [a.gameID, a]));
-  const resolve = (id: number) => {
-    const def = abilityMap.get(id);
-    if (!def) return undefined;
-    const live = wclAbility.get(id);
-    if (!live) return def;
-    return { ...def, name: live.name ?? def.name, icon: live.icon ?? def.icon };
-  };
+  const resolve = makeAbilityResolver(meta, abilityMap);
 
   const fightIDs = encounter.pulls.map((f) => f.id);
   const start = Math.min(...encounter.pulls.map((f) => f.startTime));
