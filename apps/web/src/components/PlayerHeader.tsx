@@ -1,7 +1,7 @@
 import type { AbilityCategory, LaneKind } from '@raid/core';
 import { SpellIcon } from './SpellIcon.js';
 import { SpellFilter } from './SpellFilter.js';
-import { classColor, classIconSlug, classLabel } from '../wow.js';
+import { classColor, classLabel, playerIconSlug, specLabel } from '../wow.js';
 import type { RosterMember } from './RosterSidebar.js';
 
 export interface TrackedAbility {
@@ -43,19 +43,18 @@ export function PlayerHeader({
   onLaneMenu,
 }: Props) {
   const color = classColor(member.class);
+  // e.g. "Blood Death Knight" (or just "Death Knight" when the player ran multiple specs).
+  const specClass = [specLabel(member.spec), classLabel(member.class)].filter(Boolean).join(' ');
+  const sub = [member.role ? ROLE_LABEL[member.role] : '', specClass].filter(Boolean).join(' · ');
   return (
     <div className="player-header">
       <div className="ph-identity">
-        <SpellIcon slug={classIconSlug(member.class)} size={40} title={member.class} fallbackColor={color} />
+        <SpellIcon slug={playerIconSlug(member.class, member.spec)} size={40} title={specClass} fallbackColor={color} />
         <div className="ph-name-block">
           <div className="ph-name" style={{ color }}>
             {member.name}
           </div>
-          <div className="ph-sub">
-            {member.role ? ROLE_LABEL[member.role] : ''}
-            {member.role && member.class ? ' · ' : ''}
-            {classLabel(member.class)}
-          </div>
+          <div className="ph-sub">{sub}</div>
         </div>
       </div>
 

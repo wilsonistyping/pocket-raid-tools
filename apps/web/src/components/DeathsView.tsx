@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { DeathReport, Preventability } from '@raid/core';
 import { SpellIcon } from './SpellIcon.js';
-import { classColor, classIconSlug } from '../wow.js';
+import { classColor, playerIconSlug } from '../wow.js';
 import { mmss } from '../format.js';
 import type { RosterMember } from './RosterSidebar.js';
 import { PREVENTABILITY_META } from './DeathDrawer.js';
@@ -193,7 +193,7 @@ export function DeathsView({
                 <span className="dr-pull">#{d.pullNumber}</span>
                 <span className="dr-time">{mmss(d.offsetMs)}</span>
                 <span className="dr-who">
-                  <SpellIcon slug={classIconSlug(d.class)} size={16} title={d.class} fallbackColor={classColor(d.class)} />
+                  <SpellIcon slug={playerIconSlug(d.class, d.spec)} size={16} title={d.class} fallbackColor={classColor(d.class)} />
                   <span className="dr-name" style={{ color: classColor(d.class) }}>
                     {d.name}
                   </span>

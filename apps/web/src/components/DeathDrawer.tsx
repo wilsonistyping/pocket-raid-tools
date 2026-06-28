@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import type { DeathReport, Preventability } from '@raid/core';
 import { SpellIcon } from './SpellIcon.js';
-import { classColor, classIconSlug, classLabel } from '../wow.js';
+import { classColor, classLabel, playerIconSlug, specLabel } from '../wow.js';
 import { mmss } from '../format.js';
 
 /** Grayscale severity → shade weighting (no new hues; deaths use --danger via .death-* only). */
@@ -61,13 +61,13 @@ export function DeathDrawer({ death, loading, error, onClose }: Props) {
 
       {/* Identity */}
       <div className="dd-identity">
-        <SpellIcon slug={classIconSlug(death.class)} size={22} title={death.class} fallbackColor={classColor(death.class)} />
+        <SpellIcon slug={playerIconSlug(death.class, death.spec)} size={22} title={death.class} fallbackColor={classColor(death.class)} />
         <div>
           <div className="dd-name" style={{ color: classColor(death.class) }}>
             {death.name}
           </div>
           <div className="dd-sub">
-            {classLabel(death.class)} · Pull {death.pullNumber} · {mmss(death.offsetMs)}
+            {[specLabel(death.spec), classLabel(death.class)].filter(Boolean).join(' ')} · Pull {death.pullNumber} · {mmss(death.offsetMs)}
             {death.phase ? ` · ${death.phase}` : ''}
           </div>
         </div>

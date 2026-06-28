@@ -1,12 +1,19 @@
 import type { Role } from '@raid/core';
 import { SpellIcon } from './SpellIcon.js';
-import { classColor, classIconSlug, classLabel, ROLE_GROUPS } from '../wow.js';
+import { classColor, classLabel, playerIconSlug, specLabel, ROLE_GROUPS } from '../wow.js';
 
 export interface RosterMember {
   actorId: number;
   name: string;
   class?: string;
+  /** Spec name when single-spec this report; undefined for multi-spec (class-icon fallback). */
+  spec?: string;
   role?: Role;
+}
+
+/** "Blood Death Knight" / "Death Knight" (no spec) for tooltips. */
+function playerLabel(cls?: string, spec?: string): string {
+  return [specLabel(spec), classLabel(cls)].filter(Boolean).join(' ');
 }
 
 interface Props {
@@ -39,9 +46,14 @@ export function RosterSidebar({ members, selectedActorId, onSelect }: Props) {
                   className={`roster-row${active ? ' is-active' : ''}`}
                   style={active ? { borderLeftColor: color } : undefined}
                   onClick={() => onSelect(m.actorId)}
-                  title={`${m.name} — ${classLabel(m.class)}`}
+                  title={`${m.name} · ${playerLabel(m.class, m.spec)}`}
                 >
-                  <SpellIcon slug={classIconSlug(m.class)} size={20} title={m.class} fallbackColor={color} />
+                  <SpellIcon
+                    slug={playerIconSlug(m.class, m.spec)}
+                    size={20}
+                    title={playerLabel(m.class, m.spec)}
+                    fallbackColor={color}
+                  />
                   <span className="roster-name" style={{ color }}>
                     {m.name}
                   </span>

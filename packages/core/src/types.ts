@@ -93,6 +93,12 @@ export interface Actor {
   type: ActorType;
   /** Class token for players (from subType), e.g. "Paladin". */
   subType?: string;
+  /**
+   * Spec name across the report (e.g. "Blood", "BeastMastery"), from WCL playerDetails. Spaces
+   * are stripped so it composes with the class token as a `Class-Spec` key. Undefined when the
+   * player ran multiple specs in the report, so the UI falls back to the class icon.
+   */
+  spec?: string;
   /** Pet/guardian owner id when type === "Pet". */
   petOwner?: number | null;
 }
@@ -192,6 +198,8 @@ export interface PlayerPullTimeline {
   actorId: number;
   name: string;
   class?: string;
+  /** Spec name when the player ran a single spec this report; else undefined (class fallback). */
+  spec?: string;
   role?: Role;
   uses: CooldownUse[];
   /** ms offsets at which this player died during the pull (for death markers). */
@@ -309,6 +317,8 @@ export interface DeathReport {
   actorId: number;
   name: string;
   class?: string;
+  /** Spec name when the player ran a single spec this report; else undefined (class fallback). */
+  spec?: string;
   role?: Role;
   /** Death time from pull start. */
   offsetMs: number;

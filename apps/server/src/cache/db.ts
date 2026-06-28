@@ -95,6 +95,11 @@ export function upsertAbility(d: AbilityDef): void {
   });
 }
 
+// One-time taxonomy correction: Mirror Image is no longer tracked as a defensive. Drop any stale
+// row(s) by name (an earlier seed also gave it Vampiric Blood's id 55233, overwriting it); the
+// add-only seed below then restores Vampiric Blood at 55233 when that was the row removed.
+db.prepare("DELETE FROM abilities WHERE name = 'Mirror Image'").run();
+
 // Seed the taxonomy on first run (empty table).
 const abilityCount = (db.prepare('SELECT COUNT(*) AS n FROM abilities').get() as { n: number }).n;
 if (abilityCount === 0) {

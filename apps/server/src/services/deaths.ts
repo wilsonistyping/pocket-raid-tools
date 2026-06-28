@@ -217,5 +217,6 @@ export async function getDeathDetail(
     kit,
     resolveAbility,
     actorName,
+    encounterName: encounter.name,
   });
 }

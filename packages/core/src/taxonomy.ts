@@ -33,7 +33,6 @@ export const SEED_ABILITIES: AbilityDef[] = [
   { id: 55233, name: 'Vampiric Blood', category: 'defensive_personal', class: 'Death Knight', cooldownSec: 90, durationSec: 10, icon: 'spell_deathknight_vampiricblood' },
   { id: 109304, name: 'Exhilaration', category: 'defensive_personal', class: 'Hunter', cooldownSec: 120, icon: 'ability_hunter_onewithnature' },
   { id: 11426, name: 'Ice Barrier', category: 'defensive_personal', class: 'Mage', cooldownSec: 25, durationSec: 60, icon: 'spell_ice_lament' },
-  { id: 55342, name: 'Mirror Image', category: 'defensive_personal', class: 'Mage', cooldownSec: 120, durationSec: 40, icon: 'spell_magic_lesserinvisibilty' },
   { id: 122278, name: 'Dampen Harm', category: 'defensive_personal', class: 'Monk', cooldownSec: 120, durationSec: 10, icon: 'ability_monk_dampenharm' },
   { id: 115203, name: 'Fortifying Brew', category: 'defensive_personal', class: 'Monk', cooldownSec: 360, durationSec: 15, icon: 'ability_monk_fortifyingale_new' },
   { id: 19236, name: 'Desperate Prayer', category: 'defensive_personal', class: 'Priest', cooldownSec: 90, durationSec: 10, icon: 'spell_holy_testoffaith' },

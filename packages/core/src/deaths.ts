@@ -175,14 +175,14 @@ function cheapSignals(kb: KillingBlow | undefined, windowTotal: number): Prevent
       code: 'massive_overkill',
       severity: 'info',
       label: 'Massive overkill',
-      detail: `${kb.abilityName} hit for ${fmt(amount)} with ${fmt(overkill)} overkill — likely unavoidable burst.`,
+      detail: `${kb.abilityName} hit for ${fmt(amount)} with ${fmt(overkill)} overkill.`,
     });
   } else if (amount > 0 && windowTotal > 0 && amount < windowTotal * CHIP_KILLINGBLOW_FRACTION) {
     out.push({
       code: 'chip_death',
       severity: 'warn',
       label: 'Accumulated damage',
-      detail: `No single dominant hit — the killing blow was only ${fmt(amount)} of ${fmt(windowTotal)} taken.`,
+      detail: `Killing blow was only ${fmt(amount)} of ${fmt(windowTotal)} taken.`,
     });
   }
   return out;
@@ -217,6 +217,8 @@ function survivalAudit(opts: {
   cheap: PreventabilitySignal[];
   active?: Map<number, { sourceID?: number; startTs: number }>;
   actorName?: (id: number) => string | undefined;
+  /** Encounter name, for matching curated no-fault mechanics (e.g. Dissonance on L'ura). */
+  encounterName?: string;
 }): { defenses: DefenseUse[]; signals: PreventabilitySignal[]; preventability: Preventability } {
   const { death, deathTs } = opts;
   const deathOffset = death.offsetMs;
@@ -305,8 +307,8 @@ function survivalAudit(opts: {
       label: `${d.name} was available`,
       detail:
         d.sinceLastUseMs != null
-          ? `Off cooldown — last used ${Math.round(d.sinceLastUseMs / 1000)}s before death.`
-          : `Off cooldown — not used this pull.`,
+          ? `Last used ${Math.round(d.sinceLastUseMs / 1000)}s before death.`
+          : `Not used this pull.`,
     });
   }
   for (const d of availableImmunity) {
@@ -314,7 +316,10 @@ function survivalAudit(opts: {
       code: 'immunity_available',
       severity: 'warn',
       label: `${d.name} (immunity) was available`,
-      detail: `An immunity was off cooldown and unused.`,
+      detail:
+        d.sinceLastUseMs != null
+          ? `Last used ${Math.round(d.sinceLastUseMs / 1000)}s before death.`
+          : `Not used this pull.`,
     });
   }
   if (activePersonal.length > 0) {
@@ -322,7 +327,7 @@ function survivalAudit(opts: {
       code: 'defensive_active_still_died',
       severity: 'info',
       label: `Defensive was active`,
-      detail: `${activePersonal.map((d) => d.name).join(', ')} active at death — the damage exceeded it.`,
+      detail: `${activePersonal.map((d) => d.name).join(', ')} active at death; the hit still exceeded it.`,
     });
   }
   if (!externalActive) {
@@ -330,7 +335,7 @@ function survivalAudit(opts: {
       code: 'no_external',
       severity: 'info',
       label: 'No external received',
-      detail: `No external defensive (e.g. Pain Suppression / Sacrifice) was on the victim at death.`,
+      detail: `No Pain Suppression, Sacrifice, or similar was active.`,
     });
   }
 
@@ -341,7 +346,7 @@ function survivalAudit(opts: {
       code: 'limited_taxonomy',
       severity: 'info',
       label: `Limited taxonomy coverage`,
-      detail: `No tracked personal defensives for ${death.class ?? 'this class'} — preventability can't be assessed.`,
+      detail: `No tracked personal defensives for ${death.class ?? 'this class'} yet.`,
     });
   }
 
@@ -353,7 +358,36 @@ function survivalAudit(opts: {
     noExternal: !externalActive,
   });
 
+  // No-fault override: some mechanics are unsurvivable by design, so force `unlikely` regardless
+  // of what tools were available and lead with a note explaining why.
+  const nf = noFaultNote(opts.encounterName, death.killingBlow);
+  if (nf) {
+    signals.unshift({ code: 'no_fault', severity: 'info', label: 'No-fault death', detail: nf });
+    return { defenses, signals, preventability: 'unlikely' };
+  }
+
   return { defenses, signals, preventability };
+}
+
+/**
+ * Curated no-fault mechanics: a death to this ability on this encounter is inherently
+ * unsurvivable, so the verdict is forced to `unlikely` regardless of tools held. Matched by name
+ * against the encounter + killing blow (a community-sourced fact, never model memory).
+ */
+const NO_FAULT_MECHANICS: Array<{ boss: RegExp; ability: RegExp; note: string }> = [
+  {
+    boss: /l['`’]?ura/i,
+    ability: /dissonance/i,
+    note: "Dissonance on L'ura is unavoidable; counted as a no-fault death.",
+  },
+];
+
+function noFaultNote(encounterName: string | undefined, kb: KillingBlow | undefined): string | undefined {
+  if (!kb?.abilityName) return undefined;
+  // The boss may be the WCL encounter name *or* the killing-blow source — an add/entity within a
+  // larger pull (e.g. L'ura inside the "Midnight Falls" encounter). Match against either.
+  const context = `${encounterName ?? ''} ${kb.sourceName ?? ''}`;
+  return NO_FAULT_MECHANICS.find((m) => m.boss.test(context) && m.ability.test(kb.abilityName))?.note;
 }
 
 function rollup(f: {
@@ -409,6 +443,7 @@ export function buildDeathList(args: {
         actorId: e.id,
         name: e.name ?? actorMap.get(e.id)?.name ?? `#${e.id}`,
         class: actorMap.get(e.id)?.subType ?? e.type,
+        spec: actorMap.get(e.id)?.spec,
         role: args.roleMap?.get(e.id),
         offsetMs,
         phase: phaseAt(fight.phaseTransitions, fight.startTime, e.timestamp),
@@ -432,6 +467,7 @@ export function buildDeathList(args: {
         kit: args.kit,
         cheap: cheapSignals(kb, e.damage?.total ?? 0),
         actorName,
+        encounterName: args.encounter.name,
       });
       deaths.push({ ...base, signals: audit.signals, preventability: audit.preventability });
     }
@@ -489,6 +525,7 @@ export function buildDeathDetail(args: {
   kit: AbilityDef[]; // full defense kit (class-agnostic)
   resolveAbility: (id: number) => AbilityDef | { name?: string; icon?: string } | undefined;
   actorName: (id: number) => string | undefined;
+  encounterName: string; // for matching curated no-fault mechanics
 }): DeathReport {
   const { death, fightStart, deathTs } = args;
 
@@ -529,6 +566,7 @@ export function buildDeathDetail(args: {
     cheap: death.signals.filter((s) => s.code === 'massive_overkill' || s.code === 'chip_death'),
     active: activeBuffsAt(args.buffEvents, deathTs),
     actorName: args.actorName,
+    encounterName: args.encounterName,
   });
 
   return {

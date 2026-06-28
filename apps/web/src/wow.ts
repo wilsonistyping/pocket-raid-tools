@@ -48,6 +48,74 @@ export function classIconSlug(cls?: string): string | undefined {
   return cls ? CLASS_ICON[cls] : undefined;
 }
 
+/**
+ * Wowhead/zamimg spec-icon slugs, keyed by `${WCL class token}-${spec}` (spaces stripped) to match
+ * WCL playerDetails icon strings. Evergreen spec identity, the same kind of hardcoded UI token as
+ * CLASS_ICON / CLASS_COLORS. A spec the map lacks (e.g. a brand-new patch spec) falls back to the
+ * class icon via `playerIconSlug`, so coverage gaps degrade cleanly rather than breaking.
+ */
+const SPEC_ICON: Record<string, string> = {
+  'DeathKnight-Blood': 'spell_deathknight_bloodpresence',
+  'DeathKnight-Frost': 'spell_deathknight_frostpresence',
+  'DeathKnight-Unholy': 'spell_deathknight_unholypresence',
+  'DemonHunter-Havoc': 'ability_demonhunter_specdps',
+  'DemonHunter-Vengeance': 'ability_demonhunter_spectank',
+  'DemonHunter-Devourer': 'classicon_demonhunter_void', // Midnight 3rd DH spec (uses the "void" icon)
+  'Druid-Balance': 'spell_nature_starfall',
+  'Druid-Feral': 'ability_druid_catform',
+  'Druid-Guardian': 'ability_racial_bearform',
+  'Druid-Restoration': 'spell_nature_healingtouch',
+  'Evoker-Devastation': 'classicon_evoker_devastation',
+  'Evoker-Preservation': 'classicon_evoker_preservation',
+  'Evoker-Augmentation': 'classicon_evoker_augmentation',
+  'Hunter-BeastMastery': 'ability_hunter_bestialdiscipline',
+  'Hunter-Marksmanship': 'ability_hunter_focusedaim',
+  'Hunter-Survival': 'ability_hunter_camouflage',
+  'Mage-Arcane': 'spell_holy_magicalsentry',
+  'Mage-Fire': 'spell_fire_firebolt02',
+  'Mage-Frost': 'spell_frost_frostbolt02',
+  'Monk-Brewmaster': 'spell_monk_brewmaster_spec',
+  'Monk-Mistweaver': 'spell_monk_mistweaver_spec',
+  'Monk-Windwalker': 'spell_monk_windwalker_spec',
+  'Paladin-Holy': 'spell_holy_holybolt',
+  'Paladin-Protection': 'ability_paladin_shieldofthetemplar',
+  'Paladin-Retribution': 'spell_holy_auraoflight',
+  'Priest-Discipline': 'spell_holy_powerwordshield',
+  'Priest-Holy': 'spell_holy_guardianspirit',
+  'Priest-Shadow': 'spell_shadow_shadowwordpain',
+  'Rogue-Assassination': 'ability_rogue_eviscerate',
+  'Rogue-Outlaw': 'inv_sword_30',
+  'Rogue-Subtlety': 'ability_stealth',
+  'Shaman-Elemental': 'spell_nature_lightning',
+  'Shaman-Enhancement': 'spell_shaman_improvedstormstrike',
+  'Shaman-Restoration': 'spell_nature_magicimmunity',
+  'Warlock-Affliction': 'spell_shadow_deathcoil',
+  'Warlock-Demonology': 'spell_shadow_metamorphosis',
+  'Warlock-Destruction': 'spell_shadow_rainoffire',
+  'Warrior-Arms': 'ability_warrior_savageblow',
+  'Warrior-Fury': 'ability_warrior_innerrage',
+  'Warrior-Protection': 'ability_warrior_defensivestance',
+};
+
+export function specIconSlug(cls?: string, spec?: string): string | undefined {
+  if (!cls || !spec) return undefined;
+  return SPEC_ICON[`${cls}-${spec}`];
+}
+
+/**
+ * Player identity icon: the spec icon when we have one, else the class icon (comments.md #21).
+ * Multi-spec players arrive with `spec` undefined, so they fall back here to the class icon too.
+ */
+export function playerIconSlug(cls?: string, spec?: string): string | undefined {
+  return specIconSlug(cls, spec) ?? classIconSlug(cls);
+}
+
+/** Display form of a stored (space-free) spec name: "BeastMastery" -> "Beast Mastery". */
+export function specLabel(spec?: string): string {
+  if (!spec) return '';
+  return spec.replace(/([a-z])([A-Z])/g, '$1 $2');
+}
+
 /** Human label for a friendly-readable class name ("DeathKnight" -> "Death Knight"). */
 export function classLabel(cls?: string): string {
   if (!cls) return '';

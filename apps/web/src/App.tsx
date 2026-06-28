@@ -16,10 +16,11 @@ import { SpellIcon } from './components/SpellIcon.js';
 import { TaxonomyEditor } from './components/TaxonomyEditor.js';
 import { DeathsView } from './components/DeathsView.js';
 import { DeathDrawer } from './components/DeathDrawer.js';
+import { FaqFooter } from './components/FaqFooter.js';
 import { ContextMenu, type MenuItem } from './components/ContextMenu.js';
 import { Timeline, useKey, type TimelineRow } from './components/Timeline.js';
 import { mmss } from './format.js';
-import { bossPctColor, classColor, classIconSlug, classLabel } from './wow.js';
+import { bossPctColor, classColor, classLabel, playerIconSlug } from './wow.js';
 
 /** Top-level sections: per-player (across pulls), raid-wide (by pull), and deaths. */
 type Section = 'byPlayer' | 'byPull' | 'deaths';
@@ -207,9 +208,10 @@ export function App() {
     for (const pull of timeline?.pulls ?? []) {
       for (const p of pull.players) {
         const ex = map.get(p.actorId);
-        if (!ex) map.set(p.actorId, { actorId: p.actorId, name: p.name, class: p.class, role: p.role });
+        if (!ex) map.set(p.actorId, { actorId: p.actorId, name: p.name, class: p.class, spec: p.spec, role: p.role });
         else {
           if (!ex.class && p.class) ex.class = p.class;
+          if (!ex.spec && p.spec) ex.spec = p.spec;
           if (!ex.role && p.role) ex.role = p.role;
         }
       }
@@ -310,7 +312,7 @@ export function App() {
           group: ROLE_LABEL[p.role ?? 'dps'],
           labelMain: (
             <span className="row-player">
-              <SpellIcon slug={classIconSlug(p.class)} size={16} title={p.class} fallbackColor={classColor(p.class)} />
+              <SpellIcon slug={playerIconSlug(p.class, p.spec)} size={16} title={p.class} fallbackColor={classColor(p.class)} />
               <span style={{ color: classColor(p.class) }}>{p.name}</span>
             </span>
           ),
@@ -472,7 +474,9 @@ export function App() {
       <header className="topbar">
         <div className="brand">
           <span className="brand-mark">◢◤</span>
-          <span className="brand-name">raid-analyst</span>
+          <span className="brand-name">
+            <span className="brand-pocket">pocket</span> raid tools
+          </span>
           <span className="tag">
             {section === 'byPlayer' ? 'by player' : section === 'byPull' ? 'by pull' : 'deaths'}
           </span>
@@ -658,6 +662,8 @@ export function App() {
           )}
         </main>
       </div>
+
+      <FaqFooter />
 
       {deathDetail && (
         <DeathDrawer death={deathDetail} loading={detailLoading} error={detailError} onClose={closeDeath} />

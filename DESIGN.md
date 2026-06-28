@@ -90,6 +90,8 @@ overlays (the detail drawer). No glows. Sharp edges do the structural work.
 - Use color only for data (class, spell icons, phases, deaths, boss-%).
 - Square everything; prefer real WoW icons + tooltips.
 - Match Lorrgs/Consistency density and metaphors.
+- Let controls be self-evident: the label, icon, and state (caret, active shade) carry the
+  meaning. An expert tool can assume an expert reader.
 
 **Don't**
 - ❌ Round corners (no `border-radius` other than `var(--radius)`).
@@ -97,6 +99,8 @@ overlays (the detail drawer). No glows. Sharp edges do the structural work.
 - ❌ Use "pills" or colored category chips/swatches.
 - ❌ Add arbitrary/decorative color where an icon or shade conveys it.
 - ❌ Use gamer display fonts or the chunky OS scrollbar (use the thin/implied one).
+- ❌ Over-explain. No filler helper/hint text ("How things work", "Click to expand", "Hide") where
+  the control already reads for itself. It's noise, not guidance.
 
 ## 8. Responsive behavior
 

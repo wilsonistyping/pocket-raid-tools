@@ -106,6 +106,10 @@ input {
   letter-spacing: -0.02em;
   font-size: 15px;
 }
+.brand-pocket {
+  color: var(--muted);
+  font-weight: 600;
+}
 .tag {
   color: var(--muted);
   font-size: 10px;
@@ -1617,4 +1621,131 @@ button:disabled {
   text-transform: uppercase;
   letter-spacing: 0.12em;
   padding: 8px 0 4px;
+}
+
+/* ---- Global FAQ footer (collapsible, general-purpose) --------------- */
+.app-footer {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-elev);
+  border-top: 1px solid var(--border);
+}
+/* Slim always-present bar; opens the panel below it. */
+.faq-toggle {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 30px;
+  padding: 0 16px;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius);
+  color: var(--muted);
+  font-size: 11px;
+  text-align: left;
+}
+.faq-toggle:hover {
+  background: var(--bg-elev2);
+  border-color: transparent;
+  color: var(--text);
+}
+.faq-eyebrow {
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--text);
+}
+.faq-caret {
+  flex: 0 0 auto;
+  width: 10px;
+  font-size: 9px;
+  color: var(--muted-dim);
+}
+
+.faq-body {
+  border-top: 1px solid var(--border-soft);
+  background: var(--bg);
+  padding: 4px 16px 14px;
+  max-height: 42vh;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.faq-list {
+  margin: 0;
+}
+.faq-item {
+  border-bottom: 1px solid var(--border-soft);
+}
+.faq-item:last-child {
+  border-bottom: none;
+}
+/* Question header — a full-width accordion toggle. */
+.faq-q {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 10px 0;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+}
+.faq-q:hover {
+  border-color: transparent;
+  color: var(--text);
+}
+.faq-item.is-open .faq-q {
+  color: var(--text);
+}
+/* Answer body — indented under the caret, capped for readability. */
+.faq-a {
+  margin: 0 0 6px;
+  padding-left: 19px;
+  max-width: 760px;
+}
+.faq-a p {
+  margin: 0 0 10px;
+}
+.faq-a p:last-child {
+  margin-bottom: 0;
+}
+.faq-lead,
+.faq-note {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.faq-a strong {
+  color: var(--text);
+  font-weight: 700;
+}
+.faq-a em {
+  font-style: italic;
+  color: var(--text);
+}
+/* Preventability legend — labels keep their real prev-* shade (DESIGN.md: shade = severity). */
+.faq-prev {
+  margin: 0 0 10px;
+}
+.faq-prev-row {
+  display: grid;
+  grid-template-columns: 92px 1fr;
+  gap: 4px 14px;
+  align-items: baseline;
+  padding: 3px 0;
+}
+.faq-prev-label {
+  text-align: right;
+  font-size: 12px;
+}
+.faq-prev-text {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
 }
