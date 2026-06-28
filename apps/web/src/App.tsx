@@ -250,6 +250,20 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [section, deaths, deathsLoading, report, selectedEncounterId]);
 
+  // Click anywhere that isn't an ability icon / lane label / the context menu → clear the
+  // shift-selection (standard "click empty space to deselect"). Only active while a selection
+  // exists; shift-clicking an icon keeps it (the target is inside .ph-ability/.tl-cast).
+  useEffect(() => {
+    if (selectedAbilities.size === 0) return;
+    const onDocClick = (e: MouseEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t?.closest('.tl-cast, .ph-ability, .ph-lane-label, .ctxmenu, .ctxmenu-backdrop')) return;
+      setSelectedAbilities(new Set());
+    };
+    document.addEventListener('click', onDocClick);
+    return () => document.removeEventListener('click', onDocClick);
+  }, [selectedAbilities.size]);
+
   const playerAbilities = useMemo<TrackedAbility[]>(() => {
     if (!timeline || selectedActorId == null) return [];
     const map = new Map<number, TrackedAbility>();
