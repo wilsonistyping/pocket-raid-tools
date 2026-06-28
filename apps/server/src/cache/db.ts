@@ -114,6 +114,13 @@ if (abilityCount === 0) {
   backfill(SEED_ABILITIES);
 }
 
+const deleteAbilityStmt = db.prepare('DELETE FROM abilities WHERE id = ?');
+
+/** Remove an ability from the taxonomy. Returns true if a row was deleted. */
+export function deleteAbility(id: number): boolean {
+  return deleteAbilityStmt.run(id).changes > 0;
+}
+
 export function loadAbilityMap(): Map<number, AbilityDef> {
   const rows = db.prepare('SELECT * FROM abilities').all() as AbilityRow[];
   return new Map(rows.map((r) => [r.id, rowToDef(r)]));
