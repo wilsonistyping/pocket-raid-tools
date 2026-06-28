@@ -1,0 +1,50 @@
+import { env } from '../env.js';
+
+interface CachedToken {
+  accessToken: string;
+  expiresAt: number; // epoch ms
+}
+
+let cached: CachedToken | null = null;
+let inFlight: Promise<string> | null = null;
+
+/**
+ * Returns a valid WCL OAuth access token via the client-credentials grant, refreshing
+ * (and de-duping concurrent refreshes) as needed. The token is kept in memory only.
+ */
+export async function getAccessToken(): Promise<string> {
+  const now = Date.now();
+  if (cached && cached.expiresAt > now + 60_000) return cached.accessToken;
+  if (inFlight) return inFlight;
+
+  if (!env.WCL_CLIENT_ID || !env.WCL_CLIENT_SECRET) {
+    throw new Error(
+      'Missing WCL_CLIENT_ID / WCL_CLIENT_SECRET. Create a client at ' +
+        'https://www.warcraftlogs.com/api/clients and add them to .env.',
+    );
+  }
+
+  inFlight = (async () => {
+    const basic = Buffer.from(`${env.WCL_CLIENT_ID}:${env.WCL_CLIENT_SECRET}`).toString('base64');
+    const res = await fetch(env.WCL_OAUTH_TOKEN_URL, {
+      method: 'POST',
+      headers: {
+        Authorization: `Basic ${basic}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: new URLSearchParams({ grant_type: 'client_credentials' }),
+    });
+    if (!res.ok) {
+      throw new Error(`WCL token request failed: ${res.status} ${await res.text()}`);
+    }
+    const json = (await res.json()) as { access_token: string; expires_in: number };
+    cached = { accessToken: json.access_token, expiresAt: Date.now() + json.expires_in * 1000 };
+    return cached.accessToken;
+  })();
+
+  try {
+    return await inFlight;
+  } finally {
+    inFlight = null;
+  }
+}

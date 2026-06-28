@@ -1,0 +1,104 @@
+import Database from 'better-sqlite3';
+import { mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { SEED_ABILITIES } from '@raid/core';
+import type { AbilityDef, AbilityCategory } from '@raid/core';
+import { env } from '../env.js';
+
+mkdirSync(dirname(env.CACHE_DB_PATH), { recursive: true });
+
+const db = new Database(env.CACHE_DB_PATH);
+db.pragma('journal_mode = WAL');
+
+db.exec(`
+  CREATE TABLE IF NOT EXISTS cache (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS abilities (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    category TEXT NOT NULL,
+    class TEXT,
+    cooldown_sec INTEGER,
+    duration_sec INTEGER
+  );
+`);
+
+// ---- Generic immutable-response cache ------------------------------------
+const getCacheStmt = db.prepare('SELECT value FROM cache WHERE key = ?');
+const setCacheStmt = db.prepare(
+  'INSERT OR REPLACE INTO cache (key, value, created_at) VALUES (?, ?, ?)',
+);
+
+export function getCache(key: string): string | undefined {
+  const row = getCacheStmt.get(key) as { value: string } | undefined;
+  return row?.value;
+}
+
+export function setCache(key: string, value: string): void {
+  setCacheStmt.run(key, value, Date.now());
+}
+
+// ---- Ability taxonomy store ----------------------------------------------
+interface AbilityRow {
+  id: number;
+  name: string;
+  category: string;
+  class: string | null;
+  cooldown_sec: number | null;
+  duration_sec: number | null;
+}
+
+function rowToDef(r: AbilityRow): AbilityDef {
+  return {
+    id: r.id,
+    name: r.name,
+    category: r.category as AbilityCategory,
+    class: r.class ?? undefined,
+    cooldownSec: r.cooldown_sec ?? undefined,
+    durationSec: r.duration_sec ?? undefined,
+  };
+}
+
+const upsertAbilityStmt = db.prepare(
+  `INSERT INTO abilities (id, name, category, class, cooldown_sec, duration_sec)
+   VALUES (@id, @name, @category, @class, @cooldown_sec, @duration_sec)
+   ON CONFLICT(id) DO UPDATE SET
+     name = excluded.name,
+     category = excluded.category,
+     class = excluded.class,
+     cooldown_sec = excluded.cooldown_sec,
+     duration_sec = excluded.duration_sec`,
+);
+
+export function upsertAbility(d: AbilityDef): void {
+  upsertAbilityStmt.run({
+    id: d.id,
+    name: d.name,
+    category: d.category,
+    class: d.class ?? null,
+    cooldown_sec: d.cooldownSec ?? null,
+    duration_sec: d.durationSec ?? null,
+  });
+}
+
+// Seed the taxonomy on first run (empty table).
+const abilityCount = (db.prepare('SELECT COUNT(*) AS n FROM abilities').get() as { n: number }).n;
+if (abilityCount === 0) {
+  const seed = db.transaction((defs: AbilityDef[]) => {
+    for (const d of defs) upsertAbility(d);
+  });
+  seed(SEED_ABILITIES);
+}
+
+export function loadAbilityMap(): Map<number, AbilityDef> {
+  const rows = db.prepare('SELECT * FROM abilities').all() as AbilityRow[];
+  return new Map(rows.map((r) => [r.id, rowToDef(r)]));
+}
+
+export function allAbilities(): AbilityDef[] {
+  const rows = db.prepare('SELECT * FROM abilities ORDER BY category, name').all() as AbilityRow[];
+  return rows.map(rowToDef);
+}
