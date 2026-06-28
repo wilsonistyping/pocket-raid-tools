@@ -10,7 +10,7 @@
   --border-strong: #2f343c;
   --text: #e7eaf0;
   --muted: #868d99;
-  --muted-dim: #565c66;
+  --muted-dim: #6b7380; /* dimmest text tier; lifted to ~4.2:1 on --bg for legibility */
 
   /* Chrome is GRAYSCALE — hierarchy comes from shade/elevation, never a hue accent.
      Color is reserved for data: class identity, spell icons, phases (green), deaths (red). */
@@ -675,12 +675,14 @@ button:disabled {
   position: absolute;
   top: 0;
   bottom: 0;
+  /* "Pull ended here" dead-zone: a dark wash so the region still recedes, with a faint light
+     diagonal hatch on top so the texture stays legible against the near-black track. */
   background: repeating-linear-gradient(
     -45deg,
-    rgba(0, 0, 0, 0.34),
-    rgba(0, 0, 0, 0.34) 6px,
-    rgba(0, 0, 0, 0.16) 6px,
-    rgba(0, 0, 0, 0.16) 12px
+    rgba(255, 255, 255, 0.055),
+    rgba(255, 255, 255, 0.055) 1.5px,
+    rgba(0, 0, 0, 0.26) 1.5px,
+    rgba(0, 0, 0, 0.26) 10px
   );
 }
 .tl-phase {
