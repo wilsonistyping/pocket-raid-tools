@@ -5,6 +5,7 @@ import { RosterSidebar, type RosterMember } from './components/RosterSidebar.js'
 import { PlayerHeader, type TrackedAbility } from './components/PlayerHeader.js';
 import { SpellFilter } from './components/SpellFilter.js';
 import { SpellIcon } from './components/SpellIcon.js';
+import { TaxonomyEditor } from './components/TaxonomyEditor.js';
 import { Timeline, useKey, type TimelineRow } from './components/Timeline.js';
 import { mmss } from './format.js';
 import { bossPctColor, classColor, classIconSlug, classLabel } from './wow.js';
@@ -36,6 +37,7 @@ export function App() {
   const [selectedActorId, setSelectedActorId] = useState<number | null>(null);
   const [hiddenAbilities, setHiddenAbilities] = useState<Set<number>>(new Set());
   const [selectedUse, setSelectedUse] = useState<CooldownUse | null>(null);
+  const [editorOpen, setEditorOpen] = useState(false);
 
   // ---- Data loading -------------------------------------------------------
   async function loadEncounter(
@@ -301,6 +303,14 @@ export function App() {
         >
           <span className={refreshing ? 'spin' : ''}>⟳</span> Refresh
         </button>
+        <button
+          type="button"
+          className="refresh"
+          onClick={() => setEditorOpen(true)}
+          title="Edit the tracked-ability taxonomy; discover abilities this report cast that aren't tracked yet"
+        >
+          Abilities
+        </button>
       </header>
 
       {report && (
@@ -389,6 +399,18 @@ export function App() {
           )}
         </main>
       </div>
+
+      {editorOpen && (
+        <TaxonomyEditor
+          onClose={() => setEditorOpen(false)}
+          onChanged={() => {
+            // Taxonomy changed → rebuild the timeline (cooldowns are derived from it per request).
+            if (report && selectedEncounterId != null) {
+              void loadEncounter(report.code, selectedEncounterId, { keepSelection: true });
+            }
+          }}
+        />
+      )}
     </div>
   );
 }

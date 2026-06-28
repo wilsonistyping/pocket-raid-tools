@@ -1,11 +1,16 @@
-import type { EncounterCooldownTimeline, ReportMeta, AbilityDef } from '@raid/core';
+import type {
+  EncounterCooldownTimeline,
+  ReportMeta,
+  AbilityDef,
+  SpellCandidate,
+} from '@raid/core';
 
 const BASE = (import.meta.env.VITE_API_BASE as string | undefined) ?? 'http://localhost:8787';
 
-async function get<T>(path: string): Promise<T> {
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(`${BASE}${path}`);
+    res = await fetch(`${BASE}${path}`, init);
   } catch {
     throw new Error(`Could not reach the server at ${BASE}. Is it running (pnpm dev:server)?`);
   }
@@ -22,6 +27,16 @@ async function get<T>(path: string): Promise<T> {
   return (await res.json()) as T;
 }
 
+const get = <T>(path: string) => request<T>(path);
+
+function send<T>(method: string, path: string, body?: unknown): Promise<T> {
+  return request<T>(path, {
+    method,
+    headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+}
+
 export const api = {
   report: (code: string) => get<ReportMeta>(`/api/reports/${encodeURIComponent(code)}`),
   encounterCooldowns: (code: string, encounterID: number, opts: { fresh?: boolean } = {}) =>
@@ -31,4 +46,8 @@ export const api = {
       }`,
     ),
   abilities: () => get<AbilityDef[]>('/api/abilities'),
+  // M1.5 taxonomy editor: search a trusted spell DB (Wowhead) by name or id, then add.
+  searchSpells: (q: string) => get<SpellCandidate[]>(`/api/spells/search?q=${encodeURIComponent(q)}`),
+  saveAbility: (def: AbilityDef) => send<AbilityDef>('PUT', `/api/abilities/${def.id}`, def),
+  deleteAbility: (id: number) => send<{ deleted: boolean }>('DELETE', `/api/abilities/${id}`),
 };

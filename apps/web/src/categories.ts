@@ -12,6 +12,7 @@ export const CATEGORY_META: Record<AbilityCategory, { label: string; color: stri
   interrupt: { label: 'Interrupt', color: '#e056a0' },
   dispel: { label: 'Dispel', color: '#3fb6d3' },
   utility: { label: 'Utility', color: '#9aa0aa' },
+  custom: { label: 'Custom', color: '#9aa0aa' },
   other: { label: 'Other', color: '#6b7280' },
 };
 
@@ -21,6 +22,7 @@ export const LANES: Array<{ kind: LaneKind; label: string; categories: AbilityCa
   { kind: 'defensive', label: 'Defensive', categories: [] },
   { kind: 'offensive', label: 'Offensive', categories: [] },
   { kind: 'utility', label: 'Utility', categories: [] },
+  { kind: 'custom', label: 'Custom', categories: [] },
 ];
 
 // Fill each lane's categories from the shared mapping.
