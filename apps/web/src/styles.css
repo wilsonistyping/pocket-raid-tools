@@ -1288,10 +1288,8 @@ button:disabled {
 }
 .tl-window {
   position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
-  height: 12px;
-  border-radius: var(--radius);
+  top: 0;
+  bottom: 0;
   background: rgba(255, 255, 255, 0.09);
   min-width: 2px;
   z-index: 1;
