@@ -23,7 +23,8 @@ db.exec(`
     class TEXT,
     cooldown_sec INTEGER,
     duration_sec INTEGER,
-    icon TEXT
+    icon TEXT,
+    spec TEXT
   );
   CREATE TABLE IF NOT EXISTS recent_reports (
     code TEXT PRIMARY KEY,
@@ -47,10 +48,13 @@ db.exec(`
   );
 `);
 
-// Migration: DBs created before icons were persisted lack the `icon` column.
+// Migration: DBs created before icons / per-spec scoping lack the `icon` / `spec` columns.
 const abilityCols = db.prepare('PRAGMA table_info(abilities)').all() as Array<{ name: string }>;
 if (!abilityCols.some((c) => c.name === 'icon')) {
   db.exec('ALTER TABLE abilities ADD COLUMN icon TEXT');
+}
+if (!abilityCols.some((c) => c.name === 'spec')) {
+  db.exec('ALTER TABLE abilities ADD COLUMN spec TEXT');
 }
 
 // ---- Generic immutable-response cache ------------------------------------
@@ -225,6 +229,7 @@ interface AbilityRow {
   cooldown_sec: number | null;
   duration_sec: number | null;
   icon: string | null;
+  spec: string | null;
 }
 
 function rowToDef(r: AbilityRow): AbilityDef {
@@ -236,19 +241,21 @@ function rowToDef(r: AbilityRow): AbilityDef {
     cooldownSec: r.cooldown_sec ?? undefined,
     durationSec: r.duration_sec ?? undefined,
     icon: r.icon ?? undefined,
+    spec: r.spec ?? undefined,
   };
 }
 
 const upsertAbilityStmt = db.prepare(
-  `INSERT INTO abilities (id, name, category, class, cooldown_sec, duration_sec, icon)
-   VALUES (@id, @name, @category, @class, @cooldown_sec, @duration_sec, @icon)
+  `INSERT INTO abilities (id, name, category, class, cooldown_sec, duration_sec, icon, spec)
+   VALUES (@id, @name, @category, @class, @cooldown_sec, @duration_sec, @icon, @spec)
    ON CONFLICT(id) DO UPDATE SET
      name = excluded.name,
      category = excluded.category,
      class = excluded.class,
      cooldown_sec = excluded.cooldown_sec,
      duration_sec = excluded.duration_sec,
-     icon = excluded.icon`,
+     icon = excluded.icon,
+     spec = excluded.spec`,
 );
 
 export function upsertAbility(d: AbilityDef): void {
@@ -260,42 +267,25 @@ export function upsertAbility(d: AbilityDef): void {
     cooldown_sec: d.cooldownSec ?? null,
     duration_sec: d.durationSec ?? null,
     icon: d.icon ?? null,
+    spec: d.spec ?? null,
   });
 }
 
-// One-time taxonomy correction: Mirror Image is no longer tracked as a defensive. Drop any stale
-// row(s) by name (an earlier seed also gave it Vampiric Blood's id 55233, overwriting it); the
-// add-only seed below then restores Vampiric Blood at 55233 when that was the row removed.
-db.prepare("DELETE FROM abilities WHERE name = 'Mirror Image'").run();
-
-// Seed the taxonomy on first run (empty table).
-const abilityCount = (db.prepare('SELECT COUNT(*) AS n FROM abilities').get() as { n: number }).n;
-if (abilityCount === 0) {
-  const seed = db.transaction((defs: AbilityDef[]) => {
-    for (const d of defs) upsertAbility(d);
-  });
-  seed(SEED_ABILITIES);
-} else {
-  // Backfill icons for DBs seeded before the icon column existed (only fills blanks,
-  // so runtime edits to other fields are preserved).
-  const backfillIconStmt = db.prepare(
-    "UPDATE abilities SET icon = @icon WHERE id = @id AND (icon IS NULL OR icon = '')",
-  );
-  const backfill = db.transaction((defs: AbilityDef[]) => {
-    for (const d of defs) if (d.icon) backfillIconStmt.run({ id: d.id, icon: d.icon });
-  });
-  backfill(SEED_ABILITIES);
-
-  // Propagate seed *additions* (e.g. a taxonomy expansion) to an existing DB: insert any
-  // seed id not already present. Add-only — existing rows (and runtime edits) are untouched.
-  const present = new Set(
-    (db.prepare('SELECT id FROM abilities').all() as Array<{ id: number }>).map((r) => r.id),
-  );
-  const addMissing = db.transaction((defs: AbilityDef[]) => {
-    for (const d of defs) if (!present.has(d.id)) upsertAbility(d);
-  });
-  addMissing(SEED_ABILITIES);
-}
+// The seed in packages/core is the authoritative source for the curated taxonomy (and is mirrored,
+// human-readable, in docs/TAXONOMY.md). On every startup we sync the table to it: upsert every seed
+// row so category/icon/field edits in taxonomy.ts take effect, and drop any previously-seeded row
+// the seed no longer lists. Runtime "add ability" entries carry category 'custom' and are left
+// untouched, so the spell-search flow keeps working across restarts.
+const seedTaxonomy = db.transaction((defs: AbilityDef[]) => {
+  for (const d of defs) upsertAbility(d);
+  const seedIds = new Set(defs.map((d) => d.id));
+  const del = db.prepare('DELETE FROM abilities WHERE id = ?');
+  const existing = db.prepare("SELECT id FROM abilities WHERE category != 'custom'").all() as Array<{
+    id: number;
+  }>;
+  for (const r of existing) if (!seedIds.has(r.id)) del.run(r.id);
+});
+seedTaxonomy(SEED_ABILITIES);
 
 const deleteAbilityStmt = db.prepare('DELETE FROM abilities WHERE id = ?');
 

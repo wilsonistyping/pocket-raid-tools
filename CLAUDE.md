@@ -51,6 +51,9 @@ for live, in-progress reports (rate limit is 3,600 pts/hr — lean on the cache)
   **Category** classification (defensive/raid_cd/major_dps/…) comes from versioned community datasets
   (LibPlayerSpells-1.0 / WeakAuras / Wowhead), validated against the loaded report — not from memory.
   Cooldown/duration seconds drift per patch; treat the seed as a bootstrap, not authoritative.
+  **`docs/TAXONOMY.md` is the human-readable category reference** (every tracked spell grouped by
+  category/lane) — consult it when reviewing/reclassifying. It is generated from the seed by
+  `pnpm gen:taxonomy`; edit categories in `taxonomy.ts`, then regenerate so the doc stays in sync.
 - **ESM with explicit `.js` import extensions** in TS source (e.g. `import { x } from './foo.js'`).
   New files must match.
 - TS strict in every package. The WCL client secret stays server-side and must never reach the browser.

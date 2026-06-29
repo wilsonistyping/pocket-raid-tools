@@ -39,6 +39,7 @@ function parseAbility(body: unknown, idFromPath?: number): AbilityDef {
     name,
     category,
     class: typeof b.class === 'string' && b.class ? b.class : undefined,
+    spec: typeof b.spec === 'string' && b.spec ? b.spec : undefined,
     cooldownSec: num(b.cooldownSec),
     durationSec: num(b.durationSec),
     icon: typeof b.icon === 'string' && b.icon ? b.icon : undefined,
