@@ -213,6 +213,7 @@ export function buildEncounterCooldownTimeline(
     const phases = (fight.phaseTransitions ?? [])
       .filter((pt) => pt.startTime > fight.startTime)
       .map((pt) => ({
+        id: pt.id,
         name: phaseLabel(encounter.encounterID, pt.id),
         offsetMs: pt.startTime - fight.startTime,
       }));

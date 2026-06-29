@@ -780,16 +780,8 @@ button:disabled {
   margin-bottom: 8px;
 }
 .pull-phase-label {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
   border-top: 1px solid var(--border-soft);
   margin-top: 2px;
-}
-.pull-phase-count {
-  color: var(--muted-dim);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0;
 }
 .pull-row {
   display: grid;

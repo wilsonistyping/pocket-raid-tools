@@ -342,6 +342,8 @@ export interface PlayerPullTimeline {
 
 /** A boss phase transition within a pull. */
 export interface PhaseMarker {
+  /** WCL phase id (1-based, chronological) — order by this, not by parsing `name`. */
+  id: number;
   name: string; // e.g. "P2", "Intermission"
   offsetMs: number;
 }

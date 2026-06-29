@@ -9,14 +9,14 @@ interface Props {
   onSelect: (idx: number) => void;
 }
 
-/** The furthest phase the raid reached in a pull (last transition, or P1 if none). */
-function reachedPhase(p: TimelinePull): string {
-  return p.phases.length ? p.phases[p.phases.length - 1]!.name : 'P1';
-}
-/** Numeric order for a phase token like "P2" (non-numeric phases sort last). */
-function phaseNum(name: string): number {
-  const n = Number(name.replace(/^P/i, ''));
-  return Number.isFinite(n) ? n : 999;
+/**
+ * The furthest phase the raid reached in a pull: its display label plus the WCL phase `id`
+ * (chronological, 1-based) to order by — so a named phase like "Intermission" sorts by when it
+ * actually happens, not by parsing its label. Falls back to P1/id 1 when there were no transitions.
+ */
+function reachedPhase(p: TimelinePull): { label: string; id: number } {
+  const last = p.phases[p.phases.length - 1];
+  return last ? { label: last.name, id: last.id } : { label: 'P1', id: 1 };
 }
 
 /**
@@ -28,25 +28,25 @@ function phaseNum(name: string): number {
 export function PullSidebar({ pulls, selectedPullIdx, onSelect }: Props) {
   const [groupByPhase, setGroupByPhase] = useState(false);
 
-  const distinctPhases = new Set(pulls.map(reachedPhase));
+  const distinctPhases = new Set(pulls.map((p) => reachedPhase(p).id));
   const canGroup = distinctPhases.size > 1; // grouping is pointless on a single-phase encounter
   const grouped = groupByPhase && canGroup;
 
-  // Build display groups: one per reached-phase (ascending) when grouping, else a single list.
-  // Each item keeps its original index so the selection/handler stay correct.
+  // Build display groups: one per reached-phase (chronological by WCL phase id) when grouping,
+  // else a single list. Each item keeps its original index so the selection/handler stay correct.
   type Item = { p: TimelinePull; i: number };
   let groups: Array<{ label: string | null; items: Item[] }>;
   if (grouped) {
-    const byPhase = new Map<string, Item[]>();
+    const byPhase = new Map<number, { label: string; items: Item[] }>();
     pulls.forEach((p, i) => {
-      const ph = reachedPhase(p);
-      const arr = byPhase.get(ph);
-      if (arr) arr.push({ p, i });
-      else byPhase.set(ph, [{ p, i }]);
+      const { label, id } = reachedPhase(p);
+      const entry = byPhase.get(id);
+      if (entry) entry.items.push({ p, i });
+      else byPhase.set(id, { label, items: [{ p, i }] });
     });
     groups = [...byPhase.entries()]
-      .sort((a, b) => phaseNum(a[0]) - phaseNum(b[0]))
-      .map(([label, items]) => ({ label, items }));
+      .sort((a, b) => a[0] - b[0])
+      .map(([, { label, items }]) => ({ label, items }));
   } else {
     groups = [{ label: null, items: pulls.map((p, i) => ({ p, i })) }];
   }
@@ -69,14 +69,12 @@ export function PullSidebar({ pulls, selectedPullIdx, onSelect }: Props) {
       {groups.map((g) => (
         <div className="pull-group" key={g.label ?? 'all'}>
           {g.label && (
-            <div className="roster-group-label pull-phase-label">
-              {g.label} <span className="pull-phase-count">{g.items.length}</span>
-            </div>
+            <div className="roster-group-label pull-phase-label">{g.label}</div>
           )}
           {g.items.map(({ p, i }) => {
             const color = bossPctColor(p.fightPercentage, p.kill);
             const active = i === selectedPullIdx;
-            const lastPhase = reachedPhase(p);
+            const lastPhase = reachedPhase(p).label;
             return (
               <button
                 key={p.pullId}
