@@ -24,6 +24,7 @@ interface Props {
 const LANE_ORDER: Array<{ kind: LaneKind; label: string }> = [
   { kind: 'defensive', label: 'Defensive' },
   { kind: 'offensive', label: 'Offensive' },
+  { kind: 'interrupt', label: 'Interrupt' },
   { kind: 'utility', label: 'Utility' },
   { kind: 'custom', label: 'Custom added' },
 ];

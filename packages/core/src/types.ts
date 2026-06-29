@@ -22,7 +22,7 @@ export type AbilityCategory =
   | 'other';
 
 /** The broad lanes the v1 timeline groups categories into. */
-export type LaneKind = 'defensive' | 'offensive' | 'utility' | 'custom';
+export type LaneKind = 'defensive' | 'offensive' | 'interrupt' | 'utility' | 'custom';
 
 export const CATEGORY_TO_LANE: Record<AbilityCategory, LaneKind> = {
   defensive_personal: 'defensive',
@@ -31,7 +31,7 @@ export const CATEGORY_TO_LANE: Record<AbilityCategory, LaneKind> = {
   raid_cd: 'defensive',
   major_dps: 'offensive',
   movement: 'utility',
-  interrupt: 'utility',
+  interrupt: 'interrupt',
   dispel: 'utility',
   utility: 'utility',
   custom: 'custom',

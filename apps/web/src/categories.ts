@@ -21,6 +21,7 @@ export const ALL_CATEGORIES = Object.keys(CATEGORY_META) as AbilityCategory[];
 export const LANES: Array<{ kind: LaneKind; label: string; categories: AbilityCategory[] }> = [
   { kind: 'defensive', label: 'Defensive', categories: [] },
   { kind: 'offensive', label: 'Offensive', categories: [] },
+  { kind: 'interrupt', label: 'Interrupt', categories: [] },
   { kind: 'utility', label: 'Utility', categories: [] },
   { kind: 'custom', label: 'Custom', categories: [] },
 ];
