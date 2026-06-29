@@ -75,6 +75,11 @@ Defined in `apps/web/src/styles.css` `:root`. Use the variable, not the hex.
 - Two-pane: fixed **244px** roster + fluid main; fixed top bar (50px) + context bar (40px).
 - Timeline: fixed **150px** label column + fluid track; **~30px** rows.
 - Density first. Spacing scale ≈ 4 / 6 / 8 / 10 / 14 / 16 / 18 px. Tight, consistent gutters.
+- **Media sets the row height; no vertical gap around it.** When an icon, boss/spell art, or avatar
+  anchors a row (boss panel header, roster row, cast marker), let *it* define the row's height and sit
+  **flush top-to-bottom** — pad the row **horizontally only**. Never wrap row-anchoring media in
+  vertical padding that leaves dead space above/below it; the row should hug the art (match the
+  references' tight rows). This is a recurring ask — default to flush.
 - Honor the **<100ms** interaction budget — memoize derived rows; avoid needless re-renders.
 
 ## 6. Depth & elevation
@@ -98,6 +103,8 @@ overlays (the detail drawer). No glows. Sharp edges do the structural work.
 - ❌ Introduce a hue accent for chrome (no purple/teal/etc. brand color).
 - ❌ Use "pills" or colored category chips/swatches.
 - ❌ Add arbitrary/decorative color where an icon or shade conveys it.
+- ❌ Leave a vertical gap around a row-anchoring icon/art. Media defines the row height and sits
+  flush; pad horizontally only (§5).
 - ❌ Use gamer display fonts or the chunky OS scrollbar (use the thin/implied one).
 - ❌ Over-explain. No filler helper/hint text ("How things work", "Click to expand", "Hide") where
   the control already reads for itself. It's noise, not guidance.

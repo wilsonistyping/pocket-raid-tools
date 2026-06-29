@@ -3,6 +3,7 @@
   --bg-elev: #0b0c0e;
   --bg-elev2: #101113;
   --surface-3: #1b1e23; /* raised / selected chrome surface (one shade up) */
+  --surface-4: #242832; /* highest chrome surface — hover on raised cards */
   --bg-track: #0a0b0d;
   --bg-track-alt: #080809;
   --border: #1c1f24;
@@ -20,6 +21,15 @@
 
   --green: #48d17a; /* phases, kills (data) */
   --danger: #ff5c6c; /* deaths (data) */
+
+  /* Boss-% progress buckets (wipe depth) — DATA color, discrete not a gradient. Deeper progress
+     climbs the spectrum: barely-started gray → almost-dead pink. See bossPctColor() in wow.ts. */
+  --pct-gray: #868d99; /* 70–100% : barely scratched */
+  --pct-green: #48d17a; /* 50–70%  */
+  --pct-blue: #4ea3f5; /* 10–50%  */
+  --pct-purple: #b06cf0; /* 5–10%   */
+  --pct-amber: #f0a23a; /* 2–5%    */
+  --pct-pink: #ff6cae; /* 0–2%    : on the brink */
 
   --radius: 0px; /* sharp, angular — no rounding anywhere */
   --tl-label-w: 150px; /* timeline label column; mirrored as LABEL_W in Timeline.tsx */
@@ -426,6 +436,11 @@ button:disabled {
   overflow-y: auto;
   padding: 14px 16px 28px;
 }
+/* Cap the reading width and center it so wide monitors get generous side gutters. */
+.ov-inner {
+  max-width: 1040px;
+  margin: 0 auto;
+}
 .ov-head {
   display: flex;
   align-items: baseline;
@@ -436,6 +451,12 @@ button:disabled {
   font-weight: 700;
   font-size: 16px;
   letter-spacing: -0.01em;
+  color: var(--text);
+  text-decoration: none;
+}
+.ov-title:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 .ov-summary-top {
   color: var(--muted);
@@ -488,7 +509,9 @@ button:disabled {
   background: none;
   border: none;
   text-align: left;
-  padding: 4px 8px;
+  /* No vertical padding: the boss icon sets the row height and sits flush, no dead gap above/below
+     it (DESIGN.md §5 — media anchors the row). Horizontal padding only. */
+  padding: 0 8px;
   min-width: 0;
 }
 .ov-panel-open:hover {
@@ -521,20 +544,30 @@ button:disabled {
 .ov-groups {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 4px 8px 6px;
+  gap: 12px;
+  padding: 6px 8px 8px;
+  /* Lighter than the panel header so the panel reads as a distinct surface, not page background. */
+  background: var(--bg-elev2);
 }
-.ov-group-label {
+/* Phase section header — a real divider so P1 / P2 / P3 read as distinct sections, not a faint label. */
+.ov-group-head {
   display: flex;
   align-items: baseline;
-  gap: 6px;
-  font-size: 10px;
+  gap: 10px;
+  padding: 0 2px 5px;
+  margin-bottom: 7px;
+  border-bottom: 1px solid var(--border-strong);
+}
+.ov-group-name {
+  font-size: 12px;
+  font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.1em;
-  color: var(--muted-dim);
-  padding: 4px 2px 2px;
+  color: var(--text);
 }
-.ov-group-count {
+.ov-group-stat {
+  color: var(--muted-dim);
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
 .ov-cards {
@@ -542,56 +575,87 @@ button:disabled {
   flex-wrap: wrap;
   gap: 5px;
   padding: 6px 8px;
+  background: var(--bg-elev2);
 }
 .ov-groups .ov-cards {
   padding: 0;
+  background: none; /* the parent .ov-groups already carries the body surface */
 }
-/* A pull state card (WarcraftLogs-compact): two lines — %/phase left, pull·duration/time right —
-   over a thin boss-% progress bar. Color = progress (data); chrome stays grayscale. */
+/* A pull state card (WarcraftLogs-compact): a recessed result box (color-bucketed boss-% + phase)
+   set against the pull's identity + clock, over a FULL-WIDTH boss-% progress bar. Color = progress
+   (data); chrome stays grayscale. NOTE padding:0 — it overrides the global button padding so the
+   bar reaches both edges. */
 .ov-card {
   display: flex;
   flex-direction: column;
-  gap: 1px;
-  width: 138px;
-  padding: 4px 8px 3px;
-  background: var(--bg-elev2);
+  width: 128px;
+  padding: 0;
+  background: var(--surface-3); /* raised tile, lighter than the --bg-elev2 body */
   border: 1px solid var(--border);
-  border-left-width: 3px; /* colored by boss-% progress (data) */
   text-align: left;
+  overflow: hidden;
 }
 .ov-card:hover {
-  background: var(--surface-3);
+  background: var(--surface-4);
 }
-.ov-card-line {
+.ov-card-top {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 6px;
+  align-items: stretch;
+}
+/* The result box — a distinct, recessed cell separating the outcome (%, phase) from the pull meta. */
+.ov-card-left {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  padding: 4px 8px;
+  background: var(--bg-elev2); /* recessed against the lighter --surface-3 card */
+  border-right: 1px solid var(--border);
+}
+.ov-card-right {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  padding: 4px 8px;
+  align-items: flex-end;
+  text-align: right;
 }
 .ov-card-pct {
-  font-weight: 700;
+  font-weight: 800;
   font-size: 13px;
+  line-height: 1;
+  letter-spacing: -0.01em;
   font-variant-numeric: tabular-nums;
 }
-.ov-card-id {
-  color: var(--muted);
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
+.ov-card-check {
+  font-weight: 700;
 }
 .ov-card-phase {
   color: var(--muted-dim);
+  font-size: 9px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.ov-card-id {
+  color: var(--text);
+  font-weight: 600;
   font-size: 10px;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .ov-card-clock {
   color: var(--muted-dim);
-  font-size: 10px;
+  font-size: 9px;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
+/* Spans the full card interior (card has no padding); faint track so the full width reads. */
 .ov-card-bar {
-  margin-top: 3px;
-  height: 2px;
-  background: var(--bg-track-alt);
+  height: 3px;
+  background: rgba(255, 255, 255, 0.05);
   overflow: hidden;
 }
 .ov-card-bar-fill {

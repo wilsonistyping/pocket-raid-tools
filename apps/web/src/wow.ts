@@ -137,15 +137,19 @@ export function bossIconUrl(encounterID: number): string {
 }
 
 /**
- * Color a boss-% remaining value by progress: lower remaining (deeper into the fight) is
- * greener, a kill is brightest green, an early wipe is red. Mirrors the references' habit
- * of color-coding pull rows by how far the raid got.
+ * Boss-% → bucketed progress color (wipe depth, not a continuous gradient). Buckets read high→low,
+ * each [high, low): 70–100 gray · 50–70 green · 10–50 blue · 5–10 purple · 2–5 amber · 0–2 pink.
+ * So a threshold belongs to the lower-progress bucket (70% = green, 71% = gray). A kill (or 0%) is
+ * green. Returns a token so the palette stays the single source of truth (see :root --pct-*).
  */
 export function bossPctColor(pct: number | null, kill: boolean | null): string {
-  if (kill || pct == null || pct <= 0) return '#48d17a';
-  const remaining = Math.max(0, Math.min(100, pct));
-  const hue = 120 * (1 - remaining / 100); // 0% -> green(120), 100% -> red(0)
-  return `hsl(${hue}, 68%, 55%)`;
+  if (kill || pct == null || pct <= 0) return 'var(--green)';
+  if (pct > 70) return 'var(--pct-gray)';
+  if (pct > 50) return 'var(--pct-green)';
+  if (pct > 10) return 'var(--pct-blue)';
+  if (pct > 5) return 'var(--pct-purple)';
+  if (pct > 2) return 'var(--pct-amber)';
+  return 'var(--pct-pink)';
 }
 
 export const ROLE_GROUPS: Array<{ role: 'tank' | 'healer' | 'dps'; label: string }> = [

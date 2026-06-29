@@ -45,7 +45,8 @@ function toCards(enc: EncounterGroup, reportStart: number): PullCard[] {
  */
 export function Overview({ report, onOpenEncounter }: OverviewProps) {
   const [collapsed, setCollapsed] = useState<Set<number>>(new Set());
-  const [byPhase, setByPhase] = useState(false);
+  // Phase grouping is the default lens — wipe depth reads best bucketed by the phase reached.
+  const [byPhase, setByPhase] = useState(true);
 
   const totals = useMemo(() => {
     let kills = 0;
@@ -71,29 +72,41 @@ export function Overview({ report, onOpenEncounter }: OverviewProps) {
 
   return (
     <div className="overview">
-      <div className="ov-head">
-        <div className="ov-title">{report.title}</div>
-        <div className="ov-summary-top">
-          {totals.bosses} {totals.bosses === 1 ? 'boss' : 'bosses'} · {totals.kills}{' '}
-          {totals.kills === 1 ? 'kill' : 'kills'} · {totals.pulls} pulls
+      {/* Centered, width-capped column — the dense card grid is easier to scan than full-bleed
+          content on a wide monitor. */}
+      <div className="ov-inner">
+        <div className="ov-head">
+          <a
+            className="ov-title"
+            href={`https://www.warcraftlogs.com/reports/${report.code}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Open this report on Warcraft Logs"
+          >
+            {report.title}
+          </a>
+          <div className="ov-summary-top">
+            {totals.bosses} {totals.bosses === 1 ? 'boss' : 'bosses'} · {totals.kills}{' '}
+            {totals.kills === 1 ? 'kill' : 'kills'} · {totals.pulls} pulls
+          </div>
+          <label className="ov-phase-toggle" title="Group each boss's wipes by the phase they reached">
+            <input type="checkbox" checked={byPhase} onChange={(e) => setByPhase(e.target.checked)} />
+            Separate wipes by phase
+          </label>
         </div>
-        <label className="ov-phase-toggle" title="Group each boss's wipes by the phase they reached">
-          <input type="checkbox" checked={byPhase} onChange={(e) => setByPhase(e.target.checked)} />
-          Separate wipes by phase
-        </label>
-      </div>
 
-      {report.encounters.map((enc) => (
-        <EncounterPanel
-          key={enc.encounterID}
-          enc={enc}
-          cards={toCards(enc, report.startTime)}
-          collapsed={collapsed.has(enc.encounterID)}
-          byPhase={byPhase}
-          onToggle={() => toggle(enc.encounterID)}
-          onOpenEncounter={onOpenEncounter}
-        />
-      ))}
+        {report.encounters.map((enc) => (
+          <EncounterPanel
+            key={enc.encounterID}
+            enc={enc}
+            cards={toCards(enc, report.startTime)}
+            collapsed={collapsed.has(enc.encounterID)}
+            byPhase={byPhase}
+            onToggle={() => toggle(enc.encounterID)}
+            onOpenEncounter={onOpenEncounter}
+          />
+        ))}
+      </div>
     </div>
   );
 }
@@ -141,7 +154,7 @@ function EncounterPanel({
           onClick={() => onOpenEncounter(enc.encounterID, 'byPlayer')}
           title={`Open ${enc.name}`}
         >
-          <BossIcon encounterID={enc.encounterID} name={enc.name} size={22} />
+          <BossIcon encounterID={enc.encounterID} name={enc.name} size={30} />
           <span className="ov-boss-name">{enc.name}</span>
           {difficulty != null && <span className="ov-diff">{difficultyLabel(difficulty)}</span>}
           <span className="ov-summary">{summary}</span>
@@ -191,29 +204,51 @@ function PullGrid({
   return (
     <div className="ov-groups">
       {killCards.length > 0 && (
-        <div className="ov-group">
-          <div className="ov-group-label">Kills <span className="ov-group-count">{killCards.length}</span></div>
-          <div className="ov-cards">
-            {killCards.map((c) => (
-              <PullCardEl key={c.fightId} card={c} onOpen={() => onOpenPull(c.fightId)} />
-            ))}
-          </div>
-        </div>
+        <PullGroup label="Kills" items={killCards} kill onOpenPull={onOpenPull} />
       )}
       {wipeGroups.map(({ ph, items }) => (
-        <div className="ov-group" key={ph}>
-          <div className="ov-group-label">
-            P{ph} <span className="ov-group-count">{items.length}</span>
-          </div>
-          <div className="ov-cards">
-            {items.map((c) => (
-              <PullCardEl key={c.fightId} card={c} onOpen={() => onOpenPull(c.fightId)} />
-            ))}
-          </div>
-        </div>
+        <PullGroup key={ph} label={`P${ph}`} items={items} onOpenPull={onOpenPull} />
       ))}
     </div>
   );
+}
+
+/** A labeled phase section: a section header (label + count + total time) over its pull cards. */
+function PullGroup({
+  label,
+  items,
+  kill = false,
+  onOpenPull,
+}: {
+  label: string;
+  items: PullCard[];
+  kill?: boolean;
+  onOpenPull: (fightId: number) => void;
+}) {
+  const totalMs = items.reduce((s, c) => s + c.durationMs, 0);
+  const noun = kill ? (items.length === 1 ? 'kill' : 'kills') : items.length === 1 ? 'wipe' : 'wipes';
+  return (
+    <div className="ov-group">
+      <div className="ov-group-head">
+        <span className="ov-group-name">{label}</span>
+        <span className="ov-group-stat">
+          {items.length} {noun} · {mmss(totalMs)}
+        </span>
+      </div>
+      <div className="ov-cards">
+        {items.map((c) => (
+          <PullCardEl key={c.fightId} card={c} onOpen={() => onOpenPull(c.fightId)} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Boss-% to ≤2 significant figures so the lead number stays narrow: 70.68 → 71, 9.98 → 10,
+ *  2.2 → 2.2, 0.62 → 0.62. The card's title keeps the full-precision value. */
+function fmtPct(pct: number): string {
+  if (pct >= 10) return String(Math.round(pct));
+  return String(Number(pct.toPrecision(2)));
 }
 
 function PullCardEl({ card, onOpen }: { card: PullCard; onOpen: () => void }) {
@@ -223,22 +258,30 @@ function PullCardEl({ card, onOpen }: { card: PullCard; onOpen: () => void }) {
   return (
     <button
       className={`ov-card${card.kill ? ' is-kill' : ''}`}
-      style={{ borderLeftColor: color }}
       onClick={onOpen}
       title={`Pull ${card.pullNumber} — ${card.kill ? 'Kill' : card.pct != null ? `Wipe (${card.pct}%)` : 'Wipe'}`}
     >
-      {/* WarcraftLogs-style 2×2: %/phase on the left, pull·duration/time on the right. */}
-      <span className="ov-card-line">
-        <span className="ov-card-pct" style={{ color }}>
-          {card.kill ? 'KILL' : card.pct != null ? `${card.pct}%` : '—'}
+      {/* WCL-style 2×2: outcome + phase on the left, pull(duration) + clock on the right, over a
+          full-width boss-% progress bar. */}
+      <span className="ov-card-top">
+        <span className="ov-card-left">
+          <span className="ov-card-pct" style={{ color }}>
+            {card.kill ? (
+              <span className="ov-card-check" aria-label="Kill">✓</span>
+            ) : card.pct != null ? (
+              `${fmtPct(card.pct)}%`
+            ) : (
+              '—'
+            )}
+          </span>
+          <span className="ov-card-phase">P{card.phase}</span>
         </span>
-        <span className="ov-card-id">
-          #{card.pullNumber} · {mmss(card.durationMs)}
+        <span className="ov-card-right">
+          <span className="ov-card-id">
+            {card.pullNumber} ({mmss(card.durationMs)})
+          </span>
+          <span className="ov-card-clock">{card.clock}</span>
         </span>
-      </span>
-      <span className="ov-card-line">
-        <span className="ov-card-phase">P{card.phase}</span>
-        <span className="ov-card-clock">{card.clock}</span>
       </span>
       <span className="ov-card-bar">
         <span className="ov-card-bar-fill" style={{ width: `${fill}%`, background: color }} />
