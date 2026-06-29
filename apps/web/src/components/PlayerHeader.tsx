@@ -10,7 +10,8 @@ export interface TrackedAbility {
   category: AbilityCategory;
   lane: LaneKind;
   icon?: string;
-  /** False for abilities tracked for this class but not cast this encounter (shown dimmed). */
+  /** False for abilities tracked for this class but not cast this encounter; the "Full kit" toggle
+      (comments.md #29) decides whether these are listed (they're never dimmed — on or off only). */
   used?: boolean;
   /** Owning class token (e.g. "Monk"); undefined for shared/racial/item abilities. Drives the
       class grouping in the by-pull filter's expanded (second-level) view. */
