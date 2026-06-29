@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { CooldownUse, PhaseMarker } from '@raid/core';
 import { mmss } from '../format.js';
+import { useSpellTooltip } from './SpellTooltip.js';
 
 export interface TimelineRow {
   id: string | number;
@@ -10,6 +11,11 @@ export interface TimelineRow {
   /** Length of this row's pull in ms; area beyond is shaded "not in fight". */
   durationMs: number;
   uses: CooldownUse[];
+  /**
+   * Boss mechanic casts to overlay in a top sub-lane (by-player view), so a player's cooldowns
+   * read against the boss mechanics of that same pull. Empty/undefined → the row renders flat.
+   */
+  bossUses?: CooldownUse[];
   /** ms offsets of deaths to mark on this row. */
   deaths?: number[];
   /** Phase transitions to draw as vertical lines on this row. */
@@ -157,6 +163,52 @@ export function Timeline({
     setZoom(1);
   }
 
+  // Interactive Wowhead tooltip shared across every cast marker (comments.md #14 pattern): hover a
+  // cast → its live Wowhead tooltip, move into it and click through to the spell page. Portaled to
+  // <body>, so it's never clipped by the scrolling timeline (the old CSS `.tl-tip` was — #11).
+  const { anchorProps, tooltip } = useSpellTooltip();
+
+  /** One cast marker (icon + time). `boss` shrinks it for the top sub-lane of a stacked row. */
+  const renderCast = (u: CooldownUse, idx: number, boss: boolean) => {
+    const key = useKey(u);
+    const selected = selectedUseKey === key;
+    const picked = selectedAbilities?.has(u.abilityId) ?? false;
+    return (
+      <button
+        type="button"
+        key={`${boss ? 'b' : 'c'}:${key}:${idx}`}
+        className={`tl-cast${selected ? ' is-selected' : ''}${picked ? ' is-picked' : ''}${boss ? ' tl-cast--boss' : ''}`}
+        style={{ left: `${pct(u.offsetMs, maxMs)}%` }}
+        onClick={(e) =>
+          e.shiftKey && onToggleSelect ? onToggleSelect(u.abilityId) : onSelectUse?.(u)
+        }
+        onContextMenu={
+          onAbilityMenu
+            ? (e) => {
+                e.preventDefault();
+                onAbilityMenu(u.abilityId, u.abilityName, e.clientX, e.clientY);
+              }
+            : undefined
+        }
+        {...anchorProps(u.abilityId)}
+      >
+        {u.icon ? (
+          <span className="tl-cast-img">
+            <img
+              className="tl-cast-art"
+              src={`https://wow.zamimg.com/images/wow/icons/large/${u.icon}.jpg`}
+              alt=""
+              draggable={false}
+            />
+          </span>
+        ) : (
+          <span className="tl-cast-img tl-cast-fallback" />
+        )}
+        <span className="tl-cast-time">{mmss(u.offsetMs)}</span>
+      </button>
+    );
+  };
+
   return (
     <div className="tl-wrap">
       {zoom > 1 && (
@@ -198,21 +250,10 @@ export function Timeline({
 
       {/* Rows */}
       {rows.map((row, idx) => {
-        // Per-row cast counts so repeated abilities get a "#n" in the tooltip.
-        const castTotals = new Map<string, number>();
-        for (const u of row.uses) {
-          const k = `${row.id}:${u.abilityId}`;
-          castTotals.set(k, (castTotals.get(k) ?? 0) + 1);
-        }
-        const seen = new Map<string, number>();
-        const castOrdinals = row.uses.map((u) => {
-          const k = `${row.id}:${u.abilityId}`;
-          const n = (seen.get(k) ?? 0) + 1;
-          seen.set(k, n);
-          return n;
-        });
         // Role/group header when the group changes (by-pull view).
         const showGroup = row.group != null && row.group !== rows[idx - 1]?.group;
+        const bossUses = row.bossUses ?? [];
+        const stacked = bossUses.length > 0;
         return (
         <Fragment key={row.id}>
         {showGroup && (
@@ -220,7 +261,7 @@ export function Timeline({
             <span>{row.group}</span>
           </div>
         )}
-        <div className="tl-row">
+        <div className={`tl-row${stacked ? ' tl-row--stacked' : ''}`}>
           <div
             className="tl-label"
             style={row.accent ? { borderLeftColor: row.accent } : undefined}
@@ -282,58 +323,12 @@ export function Timeline({
                 </div>
               ),
             )}
-            {/* cast icons */}
-            {row.uses.map((u, i) => {
-              const key = useKey(u);
-              const selected = selectedUseKey === key;
-              const total = castTotals.get(`${row.id}:${u.abilityId}`) ?? 1;
-              const ord = castOrdinals[i] ?? 1;
-              const endMs = u.durationMs ? u.offsetMs + u.durationMs : null;
-              const picked = selectedAbilities?.has(u.abilityId) ?? false;
-              return (
-                <button
-                  type="button"
-                  key={`${key}:${i}`}
-                  className={`tl-cast${selected ? ' is-selected' : ''}${picked ? ' is-picked' : ''}`}
-                  style={{ left: `${pct(u.offsetMs, maxMs)}%` }}
-                  onClick={(e) =>
-                    e.shiftKey && onToggleSelect ? onToggleSelect(u.abilityId) : onSelectUse?.(u)
-                  }
-                  onContextMenu={
-                    onAbilityMenu
-                      ? (e) => {
-                          e.preventDefault();
-                          onAbilityMenu(u.abilityId, u.abilityName, e.clientX, e.clientY);
-                        }
-                      : undefined
-                  }
-                >
-                  {u.icon ? (
-                    <span className="tl-cast-img">
-                      <img
-                        className="tl-cast-art"
-                        src={`https://wow.zamimg.com/images/wow/icons/large/${u.icon}.jpg`}
-                        alt=""
-                        draggable={false}
-                      />
-                    </span>
-                  ) : (
-                    <span className="tl-cast-img tl-cast-fallback" />
-                  )}
-                  <span className="tl-cast-time">{mmss(u.offsetMs)}</span>
-                  {/* concise hover tooltip — name (+ occurrence) and active window */}
-                  <span className="tl-tip" role="tooltip">
-                    <span className="tl-tip-name">
-                      {u.abilityName}
-                      {total > 1 ? ` #${ord}` : ''}
-                    </span>
-                    <span className="tl-tip-time">
-                      {endMs != null ? `${mmss(u.offsetMs)} – ${mmss(endMs)}` : mmss(u.offsetMs)}
-                    </span>
-                  </span>
-                </button>
-              );
-            })}
+            {/* boss mechanics sub-lane (top) — only when this row carries boss casts */}
+            {stacked && (
+              <div className="tl-bosslane">{bossUses.map((u, i) => renderCast(u, i, true))}</div>
+            )}
+            {/* cast icons (player) */}
+            {row.uses.map((u, i) => renderCast(u, i, false))}
             {row.uses.length === 0 && <div className="tl-empty">no tracked casts</div>}
           </div>
         </div>
@@ -341,6 +336,7 @@ export function Timeline({
         );
       })}
       </div>
+      {tooltip}
     </div>
   );
 }

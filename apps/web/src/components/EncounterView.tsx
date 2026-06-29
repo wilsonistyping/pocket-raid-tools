@@ -368,6 +368,13 @@ export function EncounterView({
     [timeline],
   );
 
+  // Whether this encounter has any tracked boss abilities (drives the context-bar "Boss" toggle,
+  // shown for both By player and By pull; comments.md #11).
+  const hasBossAbilities = useMemo(
+    () => (timeline?.pulls ?? []).some((p) => p.bossUses.length > 0),
+    [timeline],
+  );
+
   const rows: TimelineRow[] = useMemo(() => {
     if (!timeline) return [];
     const pass = (u: CooldownUse) => !hiddenAbilities.has(u.abilityId);
@@ -438,6 +445,9 @@ export function EncounterView({
         ),
         durationMs: pull.durationMs,
         uses: (player?.uses ?? []).filter(pass),
+        // Overlay this pull's boss mechanics in a top sub-lane (#11), so the player's cooldowns
+        // read against the mechanic that prompted them. Per-pull, since boss timings vary.
+        bossUses: showBoss ? pull.bossUses.filter(pass) : undefined,
         deaths: player?.deaths,
         phases: pull.phases,
         accent: pull.kill ? '#48d17a' : undefined,
@@ -592,6 +602,15 @@ export function EncounterView({
         <div className="ctx-meta">
           {difficulty != null && <span className="ctx-diff">{difficultyLabel(difficulty)}</span>}
           {timeline && <span>{timeline.pulls.length} pulls</span>}
+          {hasBossAbilities && (
+            <label
+              className="boss-toggle"
+              title="Overlay the boss's major-ability casts on the timeline (a row in By pull, a top sub-lane per pull in By player)"
+            >
+              <input type="checkbox" checked={showBoss} onChange={(e) => setShowBoss(e.target.checked)} />
+              Boss
+            </label>
+          )}
           <button
             type="button"
             className="refresh"
@@ -690,16 +709,6 @@ export function EncounterView({
                         : '—'}
                   </span>
                   <span className="bypull-meta">{mmss(selectedPull.durationMs)}</span>
-                  {selectedPull.bossUses.length > 0 && (
-                    <label className="boss-toggle" title="Show the boss's major-ability casts as a row atop the timeline">
-                      <input
-                        type="checkbox"
-                        checked={showBoss}
-                        onChange={(e) => setShowBoss(e.target.checked)}
-                      />
-                      Boss abilities
-                    </label>
-                  )}
                 </div>
               )}
               {pullAbilities.length > 0 && (
