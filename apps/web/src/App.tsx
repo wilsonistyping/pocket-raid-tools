@@ -3,6 +3,7 @@ import type { ReportMeta } from '@raid/core';
 import { api } from './api.js';
 import { EncounterView } from './components/EncounterView.js';
 import { Overview } from './components/Overview.js';
+import { RecentsMenu } from './components/RecentsMenu.js';
 import { FaqFooter } from './components/FaqFooter.js';
 import { parseReportCode } from './format.js';
 
@@ -80,15 +81,18 @@ export function App() {
             <span className="brand-pocket">pocket</span> raid tools
           </span>
         </div>
-        <form className="report-form" onSubmit={onSubmitReport}>
-          <input
-            value={reportCode}
-            onChange={(e) => setReportCode(e.target.value)}
-            placeholder="WCL report code or URL"
-            spellCheck={false}
-          />
-          <button type="submit">Load</button>
-        </form>
+        <div className="topbar-actions">
+          <RecentsMenu currentCode={report?.code} onPick={(code) => void loadReport(code)} />
+          <form className="report-form" onSubmit={onSubmitReport}>
+            <input
+              value={reportCode}
+              onChange={(e) => setReportCode(e.target.value)}
+              placeholder="WCL report code or URL"
+              spellCheck={false}
+            />
+            <button type="submit">Load</button>
+          </form>
+        </div>
       </header>
 
       {error && <div className="banner error">{error}</div>}

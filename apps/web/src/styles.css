@@ -119,10 +119,108 @@ input {
   border: 1px solid var(--border);
   border-radius: var(--radius);
 }
+.topbar-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
 .report-form {
   display: flex;
   gap: 6px;
-  margin-left: auto;
+}
+
+/* ---- Recents dropdown ------------------------------------------------- */
+.recents {
+  position: relative;
+}
+.recents-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.recents-btn.is-open {
+  border-color: var(--border-strong);
+  background: var(--surface-3);
+}
+.recents-caret {
+  color: var(--muted);
+  font-size: 10px;
+}
+.recents-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 40;
+  width: 360px;
+  max-height: 60vh;
+  overflow-y: auto;
+  background: var(--bg-elev2);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+}
+.recents-empty {
+  color: var(--muted);
+  padding: 14px;
+  text-align: center;
+}
+.recents-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border-soft);
+  cursor: pointer;
+}
+.recents-item:last-child {
+  border-bottom: none;
+}
+.recents-item:hover {
+  background: var(--surface-3);
+}
+.recents-item.is-current {
+  border-left: 3px solid var(--accent);
+  padding-left: 7px;
+}
+.recents-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.recents-title {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.recents-sub {
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.recents-time {
+  flex: 0 0 auto;
+  color: var(--muted-dim);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.recents-del {
+  flex: 0 0 auto;
+  background: none;
+  border: none;
+  color: var(--muted-dim);
+  font-size: 16px;
+  line-height: 1;
+  padding: 0 4px;
+}
+.recents-del:hover {
+  color: var(--danger);
+  border-color: transparent;
 }
 .report-form input {
   background: var(--bg);

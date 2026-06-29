@@ -12,6 +12,22 @@ export function wallClock(epochMs: number): string {
 }
 
 /**
+ * Compact relative age of an epoch-ms instant, e.g. "just now", "3h ago", "2d ago" (recents list).
+ * Falls back to a short date past a week so an old report reads as a date, not "57d ago".
+ */
+export function relativeTime(epochMs: number, now: number = Date.now()): string {
+  const sec = Math.max(0, Math.round((now - epochMs) / 1000));
+  if (sec < 45) return 'just now';
+  const min = Math.round(sec / 60);
+  if (min < 60) return `${min}m ago`;
+  const hr = Math.round(min / 60);
+  if (hr < 24) return `${hr}h ago`;
+  const day = Math.round(hr / 24);
+  if (day <= 7) return `${day}d ago`;
+  return new Date(epochMs).toLocaleDateString([], { month: 'short', day: 'numeric' });
+}
+
+/**
  * Pull the bare report code out of whatever the user pasted — a full Warcraft Logs URL
  * (any subdomain, with or without #fight/?type fragments or a trailing slash) or just the
  * code itself. e.g. "https://www.warcraftlogs.com/reports/7vhndJXHDPxrqYLV#fight=3" -> "7vhndJXHDPxrqYLV".
