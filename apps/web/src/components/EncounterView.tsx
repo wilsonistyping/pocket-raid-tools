@@ -20,7 +20,7 @@ import { ContextMenu, type MenuItem } from './ContextMenu.js';
 import { Timeline, useKey, type TimelineRow } from './Timeline.js';
 import { BossIcon } from './BossIcon.js';
 import { mmss } from '../format.js';
-import { bossPctColor, classColor, classLabel, difficultyLabel, playerIconSlug } from '../wow.js';
+import { bossPctColor, classColor, difficultyLabel, playerIconSlug } from '../wow.js';
 
 /** Per-encounter sections: per-player (across pulls), raid-wide (by pull), and deaths. */
 type Section = 'byPlayer' | 'byPull' | 'deaths';
@@ -305,7 +305,6 @@ export function EncounterView({
               <span style={{ color: classColor(p.class) }}>{p.name}</span>
             </span>
           ),
-          labelSub: classLabel(p.class),
           durationMs: pull.durationMs,
           uses: p.uses.filter(pass),
           deaths: p.deaths,
