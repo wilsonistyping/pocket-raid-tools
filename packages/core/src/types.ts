@@ -45,6 +45,12 @@ export interface AbilityDef {
   category: AbilityCategory;
   /** Class token (e.g. "Warrior") when class-specific; omitted for shared/racials/items. */
   class?: string;
+  /**
+   * Spec token (e.g. "Feral", "Guardian") when the ability belongs to a single spec — e.g. the
+   * per-spec Incarnations. Omitted for class-wide abilities. Scopes the player-header kit so a
+   * spec only sees its own version.
+   */
+  spec?: string;
   /** Nominal cooldown in seconds, for "was it available" reasoning. Optional. */
   cooldownSec?: number;
   /** Buff/effect duration in seconds, for drawing active windows. Optional. */

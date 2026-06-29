@@ -7,7 +7,7 @@ export const CATEGORY_META: Record<AbilityCategory, { label: string; color: stri
   defensive_personal: { label: 'Personal defensive', color: '#4a90e2' },
   defensive_external: { label: 'External defensive', color: '#28b5a8' },
   raid_cd: { label: 'Raid cooldown', color: '#9b59b6' },
-  major_dps: { label: 'Major DPS CD', color: '#e8552d' },
+  major_dps: { label: 'Cooldown', color: '#e8552d' },
   movement: { label: 'Movement', color: '#5fb878' },
   interrupt: { label: 'Interrupt', color: '#e056a0' },
   dispel: { label: 'Dispel', color: '#3fb6d3' },
@@ -20,7 +20,7 @@ export const ALL_CATEGORIES = Object.keys(CATEGORY_META) as AbilityCategory[];
 
 export const LANES: Array<{ kind: LaneKind; label: string; categories: AbilityCategory[] }> = [
   { kind: 'defensive', label: 'Defensive', categories: [] },
-  { kind: 'offensive', label: 'Offensive', categories: [] },
+  { kind: 'offensive', label: 'Cooldowns', categories: [] },
   { kind: 'interrupt', label: 'Interrupt', categories: [] },
   { kind: 'utility', label: 'Utility', categories: [] },
   { kind: 'custom', label: 'Custom', categories: [] },
