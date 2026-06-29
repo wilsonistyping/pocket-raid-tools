@@ -222,6 +222,56 @@ input {
   color: var(--danger);
   border-color: transparent;
 }
+
+/* ---- Guild browser (reuses the recents dropdown chrome) --------------- */
+.gb-menu {
+  width: 380px;
+}
+.gb-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  position: sticky;
+  top: 0;
+  background: var(--bg-elev2);
+}
+.gb-back {
+  background: none;
+  border: none;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1;
+  padding: 0 6px;
+}
+.gb-back:hover {
+  color: var(--text);
+  border-color: transparent;
+}
+.gb-head-name {
+  font-weight: 700;
+}
+.gb-note {
+  margin-left: auto;
+  color: var(--muted-dim);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.gb-more {
+  display: block;
+  width: 100%;
+  background: none;
+  border: none;
+  border-top: 1px solid var(--border-soft);
+  color: var(--muted);
+  padding: 9px;
+}
+.gb-more:hover {
+  color: var(--text);
+  background: var(--surface-3);
+  border-color: var(--border-soft);
+}
 .report-form input {
   background: var(--bg);
   border: 1px solid var(--border);

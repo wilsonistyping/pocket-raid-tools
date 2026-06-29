@@ -4,6 +4,7 @@ import { api } from './api.js';
 import { EncounterView } from './components/EncounterView.js';
 import { Overview } from './components/Overview.js';
 import { RecentsMenu } from './components/RecentsMenu.js';
+import { GuildBrowser } from './components/GuildBrowser.js';
 import { FaqFooter } from './components/FaqFooter.js';
 import { parseReportCode } from './format.js';
 
@@ -82,6 +83,7 @@ export function App() {
           </span>
         </div>
         <div className="topbar-actions">
+          <GuildBrowser currentCode={report?.code} onPick={(code) => void loadReport(code)} />
           <RecentsMenu currentCode={report?.code} onPick={(code) => void loadReport(code)} />
           <form className="report-form" onSubmit={onSubmitReport}>
             <input
