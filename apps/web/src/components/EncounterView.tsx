@@ -91,15 +91,21 @@ export function EncounterView({
   const [selectedPullIdx, setSelectedPullIdx] = useState(0);
   // Show the boss major-ability mechanics row atop the by-pull timeline (comments.md #11).
   const [showBoss, setShowBoss] = useState(true);
-  // Full-kit toggle (comments.md #29): off (default) lists only abilities actually cast; on adds the
-  // rest of the tracked kit. Either way icons are fully saturated — no half-dimmed "unused" middle.
-  const [showUnused, setShowUnused] = useState(false);
+  // Full-kit toggle (comments.md #29): on (default) lists the whole tracked kit — so a class's
+  // defensives/healer CDs show even in a pull where they weren't pressed, and By pull and By player
+  // stay at parity. Off narrows to only abilities actually cast. Either way icons are fully
+  // saturated — no half-dimmed "unused" middle.
+  const [showUnused, setShowUnused] = useState(true);
   // Boss-ability filter (which mechanics show on the boss row) + the boss-ability-bar sort order.
   // Kept separate from the player `hiddenAbilities` set so player switches / role defaults don't
   // reset it, and so it persists across By player / By pull.
   const [hiddenBossAbilities, setHiddenBossAbilities] = useState<Set<number>>(new Set());
   const [selectedActorId, setSelectedActorId] = useState<number | null>(null);
   const [hiddenAbilities, setHiddenAbilities] = useState<Set<number>>(new Set());
+  // The by-pull view filters the whole raid (not one player), so it gets its own hidden set rather
+  // than sharing the by-player one — otherwise a player's role defaults would leak across, and vice
+  // versa. Seeded below to show only Healer CDs + Defensives by default.
+  const [hiddenPullAbilities, setHiddenPullAbilities] = useState<Set<number>>(new Set());
   // Full tracked taxonomy, so the player header can show a class's whole kit (apparent it's tracked)
   // even for abilities not cast this encounter. `taxReady` gates the role-based default below.
   const [taxonomy, setTaxonomy] = useState<AbilityDef[]>([]);
@@ -132,6 +138,9 @@ export function EncounterView({
   // The player we last applied role-based filter defaults for; lets manual toggles persist while
   // on the same player, and re-applies defaults when a different player is selected.
   const defaultedFor = useRef<number | null>(null);
+  // Seed the by-pull filter's lane defaults exactly once (the first time pull abilities are known),
+  // so manual toggles persist across pull switches thereafter.
+  const pullDefaulted = useRef(false);
   // The scrolling content column; we publish the sticky player-header's height as --tl-axis-top on
   // it so the (also sticky) timeline ruler pins flush *below* the header rather than under it.
   const mainRef = useRef<HTMLElement>(null);
@@ -467,7 +476,8 @@ export function EncounterView({
 
   const rows: TimelineRow[] = useMemo(() => {
     if (!timeline) return [];
-    const pass = (u: CooldownUse) => !hiddenAbilities.has(u.abilityId);
+    const hide = section === 'byPull' ? hiddenPullAbilities : hiddenAbilities;
+    const pass = (u: CooldownUse) => !hide.has(u.abilityId);
     const bossPass = (u: CooldownUse) => !hiddenBossAbilities.has(u.abilityId);
 
     if (section === 'byPull') {
@@ -567,7 +577,7 @@ export function EncounterView({
       }
     }
     return playerRows;
-  }, [timeline, section, selectedPullIdx, selectedActorId, hiddenAbilities, hiddenBossAbilities, showBoss, encounterID]);
+  }, [timeline, section, selectedPullIdx, selectedActorId, hiddenAbilities, hiddenPullAbilities, hiddenBossAbilities, showBoss, encounterID]);
 
   const selectedPull = timeline?.pulls[selectedPullIdx] ?? null;
   const axisMax = section === 'byPull' ? (selectedPull?.durationMs ?? maxMs) : maxMs;
@@ -659,16 +669,29 @@ export function EncounterView({
     [pullAbilities, showUnused],
   );
 
+  // By-pull default: show only Healer CDs + Defensives (the raid-wide read most analysts want first);
+  // every other lane starts hidden. Seeded once when the kit is known, so manual toggles then persist.
+  useEffect(() => {
+    if (!taxReady || pullAbilities.length === 0 || pullDefaulted.current) return;
+    pullDefaulted.current = true;
+    const hidden = new Set<number>();
+    for (const a of pullAbilities) if (a.lane !== 'healer' && a.lane !== 'defensive') hidden.add(a.abilityId);
+    setHiddenPullAbilities(hidden);
+  }, [taxReady, pullAbilities]);
+
   // ---- Filter handlers (per-ability; lanes toggle a whole group) ----------
+  // The by-pull view owns its own hidden set; route every filter op to the active section's set so
+  // toggling in one view never disturbs the other.
+  const setActiveHidden = section === 'byPull' ? setHiddenPullAbilities : setHiddenAbilities;
   function toggleAbility(abilityId: number) {
-    setHiddenAbilities((prev) => {
+    setActiveHidden((prev) => {
       const next = new Set(prev);
       next.has(abilityId) ? next.delete(abilityId) : next.add(abilityId);
       return next;
     });
   }
   function toggleLane(abilityIds: number[], makeVisible: boolean) {
-    setHiddenAbilities((prev) => {
+    setActiveHidden((prev) => {
       const next = new Set(prev);
       for (const id of abilityIds) (makeVisible ? next.delete(id) : next.add(id));
       return next;
@@ -692,10 +715,10 @@ export function EncounterView({
   /** Show only `ids` (hide the rest of the current scope). */
   function isolateAbilities(ids: number[]) {
     const keep = new Set(ids);
-    setHiddenAbilities(new Set(scopeAbilityIds.filter((id) => !keep.has(id))));
+    setActiveHidden(new Set(scopeAbilityIds.filter((id) => !keep.has(id))));
   }
   function filterOutAbilities(ids: number[]) {
-    setHiddenAbilities((prev) => {
+    setActiveHidden((prev) => {
       const next = new Set(prev);
       for (const id of ids) next.add(id);
       return next;
@@ -944,7 +967,7 @@ export function EncounterView({
                 <div className="filter-card">
                   <SpellFilter
                     abilities={visiblePullAbilities}
-                    hidden={hiddenAbilities}
+                    hidden={hiddenPullAbilities}
                     onToggleAbility={toggleAbility}
                     onToggleLane={toggleLane}
                     selected={selectedAbilities}
