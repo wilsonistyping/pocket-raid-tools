@@ -291,6 +291,13 @@ export interface TimelinePull {
   durationMs: number;
   phases: PhaseMarker[];
   players: PlayerPullTimeline[];
+  /**
+   * The boss's tracked major-ability casts this pull (comments.md #11), reusing the CooldownUse
+   * shape so the timeline renders them like any other cast row. `actorId` is the casting enemy
+   * (boss/add); `category`/`lane` are nominal ('other'/'utility') — boss casts aren't lane-filtered.
+   * Empty when the encounter has no tracked boss abilities (see core `bossAbilities.ts`).
+   */
+  bossUses: CooldownUse[];
 }
 
 /** The v1 payload: every player's cooldown usage across every pull of an encounter. */

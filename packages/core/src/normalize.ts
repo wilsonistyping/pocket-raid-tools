@@ -10,9 +10,13 @@ import type {
   EncounterCooldownTimeline,
 } from './types.js';
 import { CATEGORY_TO_LANE } from './types.js';
+import type { BossAbilityDef } from './bossAbilities.js';
 
 /** Resolve a spellID to its taxonomy entry (server backs this with SQLite + the seed). */
 export type AbilityResolver = (abilityId: number) => AbilityDef | undefined;
+
+/** Resolve a spellID to its tracked boss-ability entry (name/icon may be WCL-overridden upstream). */
+export type BossAbilityResolver = (abilityId: number) => BossAbilityDef | undefined;
 
 /** A normalized death within a pull. */
 export interface DeathRecord {
@@ -92,6 +96,38 @@ export function normalizeCasts(
 }
 
 /**
+ * Normalize the boss's cast events for a pull into the tracked-mechanic markers shown on the
+ * "Boss" timeline row (comments.md #11). Same `type === "cast"` keying as player casts, but
+ * resolved against the boss-ability whitelist; untracked enemy casts are dropped. The result
+ * reuses CooldownUse with a nominal category/lane so the timeline renders it like any cast.
+ */
+export function normalizeBossCasts(
+  events: WclEvent[],
+  opts: { pullId: number; pullStart: number; resolve: BossAbilityResolver },
+): CooldownUse[] {
+  const out: CooldownUse[] = [];
+  for (const e of events) {
+    if (e.type !== 'cast') continue;
+    if (e.sourceID == null || e.abilityGameID == null) continue;
+    const def = opts.resolve(e.abilityGameID);
+    if (!def) continue;
+    out.push({
+      pullId: opts.pullId,
+      actorId: e.sourceID,
+      abilityId: def.spellId,
+      abilityName: def.name,
+      category: 'other',
+      lane: 'utility',
+      offsetMs: Math.max(0, e.timestamp - opts.pullStart),
+      durationMs: def.durationSec != null ? def.durationSec * 1000 : undefined,
+      icon: def.icon,
+    });
+  }
+  out.sort((a, b) => a.offsetMs - b.offsetMs);
+  return out;
+}
+
+/**
  * Build per-player timelines for a pull. The roster is the union of the fight's friendly
  * players and anyone who has a tracked cast or a death (so a player who died but cast
  * nothing still gets a row). Pets/NPCs are excluded.
@@ -152,12 +188,23 @@ export function buildEncounterCooldownTimeline(
   opts: {
     roleMap?: Map<number, Role>;
     deathsByPull?: Map<number, DeathRecord[]>;
+    /** Boss cast events per pull + the boss-ability resolver — populate the "Boss" row (#11). */
+    bossEventsByPull?: Map<number, WclEvent[]>;
+    bossResolve?: BossAbilityResolver;
   } = {},
 ): EncounterCooldownTimeline {
   const actorMap = new Map(actors.map((a) => [a.id, a]));
   const pulls = encounter.pulls.map((fight, i) => {
     const raw = eventsByPull.get(fight.id) ?? [];
     const uses = normalizeCasts(raw, { pullId: fight.id, pullStart: fight.startTime, resolve });
+    const bossUses =
+      opts.bossResolve != null
+        ? normalizeBossCasts(opts.bossEventsByPull?.get(fight.id) ?? [], {
+            pullId: fight.id,
+            pullStart: fight.startTime,
+            resolve: opts.bossResolve,
+          })
+        : [];
     const phases = (fight.phaseTransitions ?? [])
       .filter((pt) => pt.startTime > fight.startTime)
       .map((pt) => ({ name: `P${pt.id}`, offsetMs: pt.startTime - fight.startTime }));
@@ -176,6 +223,7 @@ export function buildEncounterCooldownTimeline(
         actors: actorMap,
         roleMap: opts.roleMap,
       }),
+      bossUses,
     };
   });
   return {
