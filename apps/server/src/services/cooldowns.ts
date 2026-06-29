@@ -151,9 +151,23 @@ export function makeAbilityResolver(
   abilityMap: Map<number, AbilityDef>,
 ): (id: number) => AbilityDef | undefined {
   const wclAbility = new Map(meta.abilities.map((a) => [a.gameID, a]));
+  // Alias id -> the canonical def it folds into (e.g. every health-potion variant -> one "Health
+  // Potion"), built once so a cast of any variant resolves to the single shared marker/icon.
+  const aliasIndex = new Map<number, AbilityDef>();
+  for (const def of abilityMap.values()) {
+    for (const alias of def.aliases ?? []) aliasIndex.set(alias, def);
+  }
   return (id: number) => {
-    const def = abilityMap.get(id);
+    const def = abilityMap.get(id) ?? aliasIndex.get(id);
     if (!def) return undefined;
+    // Folded entries and consumables keep their canonical id + generic NAME (one stable identity for
+    // grouping/filtering), but each cast carries the ACTUAL variant's icon so the timeline shows what
+    // was really used (Light's Potential vs Potion of Recklessness). The curated seed icon is only the
+    // filter's representative; markers prefer the live per-variant icon.
+    if (def.aliases?.length || def.category === 'consumable') {
+      const live = wclAbility.get(id);
+      return live?.icon ? { ...def, icon: live.icon } : def;
+    }
     const live = wclAbility.get(id);
     if (!live) return def;
     return { ...def, name: live.name ?? def.name, icon: live.icon ?? def.icon };
@@ -190,7 +204,10 @@ export async function getEncounterCooldowns(
   }
 
   const abilityMap = loadAbilityMap();
-  const ids = [...abilityMap.keys()];
+  // Include alias ids (folded consumable variants) so WCL returns their casts; the resolver maps each
+  // back to its canonical def.
+  const aliasIds = [...abilityMap.values()].flatMap((d) => d.aliases ?? []);
+  const ids = [...abilityMap.keys(), ...aliasIds];
   const filter = ids.length ? `ability.id in (${ids.join(', ')})` : null;
 
   const resolve = makeAbilityResolver(meta, abilityMap);

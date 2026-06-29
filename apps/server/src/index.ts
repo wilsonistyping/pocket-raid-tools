@@ -34,6 +34,23 @@ function parseAbility(body: unknown, idFromPath?: number): AbilityDef {
   const category = b.category as AbilityCategory;
   if (!VALID_CATEGORIES.has(category)) throw new Error(`invalid category: ${String(b.category)}`);
   const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
+  const excludeSpecs = Array.isArray(b.excludeSpecs)
+    ? b.excludeSpecs.filter((s): s is string => typeof s === 'string' && s.length > 0)
+    : undefined;
+  // A token→category map (used by spec_category / class_category), keeping only valid categories.
+  const categoryMap = (v: unknown): Record<string, AbilityCategory> | undefined =>
+    v && typeof v === 'object' && !Array.isArray(v)
+      ? (Object.fromEntries(
+          Object.entries(v as Record<string, unknown>).filter(
+            ([, val]) => typeof val === 'string' && VALID_CATEGORIES.has(val as AbilityCategory),
+          ),
+        ) as Record<string, AbilityCategory>)
+      : undefined;
+  const specCategory = categoryMap(b.specCategory);
+  const classCategory = categoryMap(b.classCategory);
+  const aliases = Array.isArray(b.aliases)
+    ? b.aliases.filter((n): n is number => typeof n === 'number' && Number.isFinite(n) && n > 0)
+    : undefined;
   return {
     id,
     name,
@@ -43,6 +60,10 @@ function parseAbility(body: unknown, idFromPath?: number): AbilityDef {
     cooldownSec: num(b.cooldownSec),
     durationSec: num(b.durationSec),
     icon: typeof b.icon === 'string' && b.icon ? b.icon : undefined,
+    excludeSpecs: excludeSpecs && excludeSpecs.length ? excludeSpecs : undefined,
+    specCategory: specCategory && Object.keys(specCategory).length ? specCategory : undefined,
+    classCategory: classCategory && Object.keys(classCategory).length ? classCategory : undefined,
+    aliases: aliases && aliases.length ? aliases : undefined,
   };
 }
 

@@ -4,14 +4,18 @@ The source-of-truth list of which spells the analyzer tracks and **what category
 
 **Sourcing rule (CLAUDE.md):** ability *names/icons* come from WCL `masterData` at request time; *category* is curated from versioned community datasets (LibPlayerSpells-1.0 / WeakAuras / Wowhead), never from model memory. Cooldown/duration seconds drift per patch — treat them as a bootstrap, not gospel.
 
-_283 spells tracked across 9 categories._
+_283 spells tracked across 11 categories._
 
 ## Lanes & categories
 
 The timeline groups categories into lanes:
 
-- **Defensive** — Immunity (`immunity`), Personal defensive (`defensive_personal`), External defensive (`defensive_external`), Raid cooldown (`raid_cd`)
-- **Cooldowns** — Cooldown (`major_dps`)
+- **Defensive** — Immunity (`immunity`), Personal defensive (`defensive_personal`)
+- **Externals** — External (`defensive_external`)
+- **Raid DR** — Raid DR (`raid_dr`)
+- **Healer CDs** — Healer cooldown (`healer_cd`)
+- **DPS CDs** — DPS cooldown (`major_dps`)
+- **Consumables** — Consumable (`consumable`)
 - **Interrupt** — Interrupt (`interrupt`)
 - **Utility** — Dispel (`dispel`), Movement (`movement`), Utility (`utility`), Other (`other`)
 - **Custom** — Custom (`custom`)
@@ -36,7 +40,7 @@ _5 spells._
 
 ## Personal defensive `defensive_personal` · Defensive lane
 
-> Self-cast survival cooldown (Shield Wall, Barkskin, Icebound Fortitude).
+> Self-cast survival cooldown (Shield Wall, Barkskin, Icebound Fortitude). Also the shared consumables Healthstone + health potion.
 
 _51 spells._
 
@@ -76,15 +80,15 @@ _51 spells._
 | Guardian of Ancient Kings | 86659 | Paladin | — | — | — | `spell_holy_heroism` |
 | Shield of Vengeance | 184662 | Paladin | — | — | — | `ability_paladin_shieldofthetemplar` |
 | Desperate Prayer | 19236 | Priest | — | 90s | 10s | `spell_holy_testoffaith` |
-| Dispersion | 47585 | Priest | — | 120s | 6s | `spell_shadow_dispersion` |
+| Dispersion | 47585 | Priest | Shadow | 120s | 6s | `spell_shadow_dispersion` |
 | Fade | 586 | Priest | — | — | — | `spell_magic_lesserinvisibilty` |
-| Vampiric Embrace | 15286 | Priest | — | — | — | `spell_shadow_unsummonbuilding` |
 | Crimson Vial | 185311 | Rogue | — | — | — | `ability_rogue_crimsonvial` |
 | Evasion | 5277 | Rogue | — | 120s | 10s | `spell_shadow_shadowward` |
 | Feint | 1966 | Rogue | — | 15s | 6s | `ability_rogue_feint` |
 | Astral Shift | 108271 | Shaman | — | 90s | 8s | `ability_shaman_astralshift` |
 | Stone Bulwark Totem | 108270 | Shaman | — | — | — | `ability_shaman_stonebulwark` |
 | Dark Pact | 108416 | Warlock | — | 60s | 20s | `spell_shadow_deathpact` |
+| Demonic Healthstone | 452930 | Warlock | — | 60s | — | `warlock_-bloodstone` |
 | Unending Resolve | 104773 | Warlock | — | 180s | 8s | `spell_shadow_demonictactics` |
 | Demoralizing Shout | 1160 | Warrior | — | — | — | `ability_warrior_warcry` |
 | Die by the Sword | 236385 | Warrior | — | — | — | `ability_warrior_challange` |
@@ -94,59 +98,74 @@ _51 spells._
 | Shield Wall | 871 | Warrior | — | 240s | 8s | `ability_warrior_shieldwall` |
 | Spell Reflection | 23920 | Warrior | — | — | — | `ability_warrior_shieldreflection` |
 
-## External defensive `defensive_external` · Defensive lane
+## External `defensive_external` · Externals lane
 
-> Cast on an ally (Pain Suppression, Blessing of Sacrifice, Life Cocoon).
+> Cast on an ally (Pain Suppression, Blessing of Protection, Ironbark, Life Cocoon, Time Dilation).
 
-_9 spells._
+_11 spells._
 
 | Spell | ID | Class | Spec | Cooldown | Duration | Icon |
 |---|---|---|---|---|---|---|
-| Ironbark | 102342 | Druid | — | 90s | 12s | `spell_druid_ironbark` |
+| Ironbark | 102342 | Druid | Restoration | 90s | 12s | `spell_druid_ironbark` |
+| Time Dilation | 357170 | Evoker | Preservation | 60s | — | `ability_evoker_timedilation` |
 | Roar of Sacrifice | 53480 | Hunter | — | — | — | `ability_hunter_fervor` |
+| Life Cocoon | 116849 | Monk | Mistweaver | 120s | 12s | `ability_monk_chicocoon` |
 | Blessing of Protection | 1022 | Paladin | — | 300s | 10s | `spell_holy_sealofprotection` |
 | Blessing of Sacrifice | 6940 | Paladin | — | 120s | 12s | `spell_holy_sealofsacrifice` |
 | Blessing of Spellwarding | 204018 | Paladin | — | — | — | `spell_holy_blessingofprotection` |
 | Lay on Hands | 633 | Paladin | — | — | — | `spell_holy_layonhands` |
-| Guardian Spirit | 47788 | Priest | — | 180s | 10s | `spell_holy_guardianspirit` |
-| Pain Suppression | 33206 | Priest | — | 180s | 8s | `spell_holy_painsupression` |
+| Guardian Spirit | 47788 | Priest | Holy | 180s | 10s | `spell_holy_guardianspirit` |
+| Pain Suppression | 33206 | Priest | Discipline | 180s | 8s | `spell_holy_painsupression` |
 | Intervene | 3411 | Warrior | — | — | — | `ability_warrior_victoryrush` |
 
-## Raid cooldown `raid_cd` · Defensive lane
+## Raid DR `raid_dr` · Raid DR lane
 
-> Raid-wide mitigation or healing cooldown (Rallying Cry, Spirit Link, Power Word: Barrier).
+> Group damage-reduction cooldown (Rallying Cry, Anti-Magic Zone, Darkness, Zephyr, Aura Mastery, Power Word: Barrier).
 
-_21 spells._
+_6 spells._
 
 | Spell | ID | Class | Spec | Cooldown | Duration | Icon |
 |---|---|---|---|---|---|---|
+| Anti-Magic Zone | 51052 | DeathKnight | — | 120s | 8s | `spell_deathknight_antimagiczone` |
 | Darkness | 196718 | DemonHunter | — | 300s | 8s | `ability_demonhunter_darkness` |
-| Incarnation: Tree of Life | 33891 | Druid | Restoration | — | — | `ability_druid_improvedtreeform` |
-| Tranquility | 740 | Druid | — | 180s | 8s | `spell_nature_tranquility` |
-| Dream Flight | 359816 | Evoker | — | — | — | `ability_evoker_dreamflight` |
-| Rewind | 363534 | Evoker | — | — | — | `ability_evoker_rewind` |
-| Stasis | 370537 | Evoker | — | — | — | `ability_evoker_stasis` |
 | Zephyr | 374227 | Evoker | — | — | — | `ability_evoker_hoverblack` |
-| Restoral | 388615 | Monk | — | — | — | `ability_monk_tigerstyle` |
-| Aura Mastery | 31821 | Paladin | — | 180s | 8s | `spell_holy_auramastery` |
-| Divine Toll | 375576 | Paladin | — | — | — | `inv_ability_paladin_divinetoll` |
-| Tyr's Deliverance | 200652 | Paladin | — | — | — | `inv_mace_2h_artifactsilverhand_d_01` |
-| Evangelism | 472433 | Priest | — | — | — | `spell_holy_divineillumination` |
-| Holy Word: Salvation | 265202 | Priest | — | — | — | `ability_priest_archangel` |
-| Power Word: Barrier | 62618 | Priest | — | 180s | 10s | `spell_holy_powerwordbarrier` |
-| Power Word: Barrier | 81782 | Priest | — | — | — | `spell_holy_powerwordbarrier` |
-| Premonition | 428924 | Priest | — | — | — | `inv_ability_oraclepriest_premonitioninsight` |
-| Symbol of Hope | 64901 | Priest | — | — | — | `spell_holy_symbolofhope` |
-| Ultimate Penitence | 421453 | Priest | — | — | — | `ability_priest_ascendance` |
-| Ancestral Guidance | 108281 | Shaman | — | — | — | `ability_shaman_ancestralguidance` |
-| Ancestral Protection Totem | 207399 | Shaman | — | — | — | `spell_nature_reincarnation` |
+| Aura Mastery | 31821 | Paladin | Holy | 180s | 8s | `spell_holy_auramastery` |
+| Power Word: Barrier | 62618 | Priest | Discipline | 180s | 10s | `spell_holy_powerwordbarrier` |
 | Rallying Cry | 97462 | Warrior | — | 180s | 10s | `ability_toughness` |
 
-## Cooldown `major_dps` · Cooldowns lane
+## Healer cooldown `healer_cd` · Healer CDs lane
 
-> Major throughput cooldown — offensive burst (Combustion, Avatar) plus curated raid/healing CDs moved here per spec (Divine Hymn, Spirit Link, Revival).
+> Raid-heal / healer throughput cooldown (Tranquility, Divine Hymn, Revival, Rewind, Spirit Link Totem).
 
-_83 spells._
+_19 spells._
+
+| Spell | ID | Class | Spec | Cooldown | Duration | Icon |
+|---|---|---|---|---|---|---|
+| Incarnation: Tree of Life | 33891 | Druid | Restoration | — | — | `ability_druid_improvedtreeform` |
+| Tranquility | 740 | Druid | Restoration | 180s | 8s | `spell_nature_tranquility` |
+| Dream Flight | 359816 | Evoker | Preservation | — | — | `ability_evoker_dreamflight` |
+| Rewind | 363534 | Evoker | Preservation | — | — | `ability_evoker_rewind` |
+| Stasis | 370537 | Evoker | Preservation | — | — | `ability_evoker_stasis` |
+| Invoke Chi-Ji, the Red Crane | 325197 | Monk | Mistweaver | — | — | `inv_pet_cranegod` |
+| Invoke Yu'lon, the Jade Serpent | 322118 | Monk | Mistweaver | — | — | `ability_monk_dragonkick` |
+| Restoral | 388615 | Monk | Mistweaver | — | — | `ability_monk_tigerstyle` |
+| Revival | 115310 | Monk | Mistweaver | 180s | — | `spell_monk_revival` |
+| Tyr's Deliverance | 200652 | Paladin | Holy | — | — | `inv_mace_2h_artifactsilverhand_d_01` |
+| Apotheosis | 200183 | Priest | Holy | — | — | `ability_priest_ascension` |
+| Divine Hymn | 64843 | Priest | Holy | 180s | 8s | `spell_holy_divinehymn` |
+| Evangelism | 472433 | Priest | Discipline | — | — | `spell_holy_divineillumination` |
+| Symbol of Hope | 64901 | Priest | Holy | — | — | `spell_holy_symbolofhope` |
+| Ultimate Penitence | 421453 | Priest | Discipline | — | — | `ability_priest_ascendance` |
+| Ancestral Guidance | 108281 | Shaman | — | — | — | `ability_shaman_ancestralguidance` |
+| Ancestral Protection Totem | 207399 | Shaman | Restoration | — | — | `spell_nature_reincarnation` |
+| Healing Tide Totem | 108280 | Shaman | Restoration | — | — | `ability_shaman_healingtide` |
+| Spirit Link Totem | 98008 | Shaman | Restoration | 180s | 6s | `spell_shaman_spiritlink` |
+
+## DPS cooldown `major_dps` · DPS CDs lane
+
+> Major offensive throughput cooldown (Combustion, Avatar, Metamorphosis, Ray of Frost).
+
+_75 spells._
 
 | Spell | ID | Class | Spec | Cooldown | Duration | Icon |
 |---|---|---|---|---|---|---|
@@ -177,8 +196,6 @@ _83 spells._
 | Breath of Eons | 403631 | Evoker | — | — | — | `ability_evoker_breathofeons` |
 | Deep Breath | 357210 | Evoker | — | — | — | `ability_evoker_deepbreath` |
 | Dragonrage | 375087 | Evoker | — | 120s | 18s | `ability_evoker_dragonrage` |
-| Renewing Blaze | 374348 | Evoker | — | 90s | 8s | `ability_evoker_renewingblaze` |
-| Time Dilation | 357170 | Evoker | — | 60s | — | `ability_evoker_timedilation` |
 | Aspect of the Wild | 193530 | Hunter | — | — | — | `spell_nature_protectionformnature` |
 | Bestial Wrath | 19574 | Hunter | — | — | — | `ability_druid_ferociousbite` |
 | Bloodshed | 321530 | Hunter | — | — | — | `ability_druid_primaltenacity` |
@@ -186,24 +203,20 @@ _83 spells._
 | Trueshot | 288613 | Hunter | — | — | — | `ability_trueshot` |
 | Arcane Surge | 365350 | Mage | — | — | — | `ability_mage_arcanesurge` |
 | Combustion | 190319 | Mage | — | 120s | 10s | `spell_fire_sealoffire` |
-| Icy Veins | 12472 | Mage | — | 180s | 20s | `spell_frost_coldhearted` |
+| Ray of Frost | 205021 | Mage | Frost | 60s | 4s | `ability_mage_rayoffrost` |
 | Celestial Conduit | 443028 | Monk | — | — | — | `inv_ability_conduitofthecelestialsmonk_celestialconduit` |
-| Invoke Chi-Ji, the Red Crane | 325197 | Monk | — | — | — | `inv_pet_cranegod` |
 | Invoke Niuzao, the Black Ox | 132578 | Monk | — | — | — | `spell_monk_brewmaster_spec` |
 | Invoke Xuen, the White Tiger | 123904 | Monk | — | — | — | `ability_monk_summontigerstatue` |
-| Invoke Yu'lon, the Jade Serpent | 322118 | Monk | — | — | — | `ability_monk_dragonkick` |
-| Revival | 115310 | Monk | — | 180s | — | `spell_monk_revival` |
 | Zenith | 1249625 | Monk | — | — | — | `inv_ability_monk_weaponsoforder` |
 | Avenging Wrath | 31884 | Paladin | — | 120s | 20s | `spell_holy_avenginewrath` |
 | Crusade | 384392 | Paladin | — | — | — | `ability_paladin_sanctifiedwrath` |
+| Divine Toll (Holy→healer_cd) | 375576 | Paladin | — | — | — | `inv_ability_paladin_divinetoll` |
 | Execution Sentence | 343527 | Paladin | — | — | — | `spell_paladin_executionsentence` |
 | Final Reckoning | 343721 | Paladin | — | — | — | `spell_holy_blessedresillience` |
 | Holy Avenger | 105809 | Paladin | — | — | — | `ability_paladin_holyavenger` |
-| Apotheosis | 200183 | Priest | — | — | — | `ability_priest_ascension` |
-| Dark Ascension | 391109 | Priest | — | — | — | `ability_priest_darkarchangel` |
-| Divine Hymn | 64843 | Priest | — | 180s | 8s | `spell_holy_divinehymn` |
+| Dark Ascension | 391109 | Priest | Shadow | — | — | `ability_priest_darkarchangel` |
 | Halo | 120517 | Priest | — | — | — | `ability_priest_halo` |
-| Voidform | 228260 | Priest | — | — | — | `spell_priest_void-blast` |
+| Voidform | 228260 | Priest | Shadow | — | — | `spell_priest_void-blast` |
 | Adrenaline Rush | 13750 | Rogue | — | 180s | 20s | `spell_shadow_shadowworddominate` |
 | Deathmark | 360194 | Rogue | — | — | — | `ability_rogue_deathmark` |
 | Killing Spree | 51690 | Rogue | — | — | — | `inv_112_rogue_betweentheeyes` |
@@ -215,8 +228,6 @@ _83 spells._
 | Doom Winds | 384352 | Shaman | — | — | — | `ability_ironmaidens_swirlingvortex` |
 | Feral Spirit | 51533 | Shaman | — | — | — | `spell_shaman_feralspirit` |
 | Fire Elemental | 198067 | Shaman | — | — | — | `spell_fire_elemental_totem` |
-| Healing Tide Totem | 108280 | Shaman | — | — | — | `ability_shaman_healingtide` |
-| Spirit Link Totem | 98008 | Shaman | — | 180s | 6s | `spell_shaman_spiritlink` |
 | Storm Elemental | 192249 | Shaman | — | — | — | `inv_stormelemental` |
 | Stormkeeper | 191634 | Shaman | — | — | — | `ability_thunderking_lightningwhip` |
 | Dark Soul: Instability | 113858 | Warlock | — | — | — | `spell_warlock_soulburn` |
@@ -234,9 +245,22 @@ _83 spells._
 | Odyn's Fury | 385059 | Warrior | — | — | — | `inv_sword_1h_artifactvigfus_d_01` |
 | Recklessness | 1719 | Warrior | — | 90s | 12s | `warrior_talent_icon_innerrage` |
 
+## Consumable `consumable` · Consumables lane
+
+> Pots & healthstones (health pot, power pot, Healthstone). Class-less so they overlay onto every player; Healthstone is a Warlock defensive via classCategory. Shown by default for all roles.
+
+_4 spells._
+
+| Spell | ID | Class | Spec | Cooldown | Duration | Icon |
+|---|---|---|---|---|---|---|
+| Health Potion [folds 1230866/1262857/1236590] | 1234768 | — | — | 300s | — | `inv_potion_49` |
+| Healthstone (Warlock→defensive_personal) | 6262 | — | — | 60s | — | `warlock_-healthstone` |
+| Mana Potion | 1236648 | — | — | 300s | — | `inv_12_profession_alchemy_lightpotion_blue` |
+| Power Potion [folds 1236616] | 1236994 | — | — | 300s | — | `inv_12_profession_alchemy_lightpotion_yellow` |
+
 ## Interrupt `interrupt` · Interrupt lane
 
-> Kick / counterspell.
+> Kick / counterspell. Hidden from each class’s healer spec via excludeSpecs (only Resto Shaman keeps one).
 
 _17 spells._
 
@@ -245,15 +269,15 @@ _17 spells._
 | Mind Freeze | 47528 | DeathKnight | — | 15s | — | `spell_deathknight_mindfreeze` |
 | Disrupt | 183752 | DemonHunter | — | 15s | — | `ability_demonhunter_consumemagic` |
 | Sigil of Silence | 202137 | DemonHunter | — | — | — | `ability_demonhunter_sigilofsilence` |
-| Skull Bash | 106839 | Druid | — | 15s | — | `ability_druid_skullbash` |
-| Solar Beam | 78675 | Druid | — | — | — | `ability_vehicle_sonicshockwave` |
-| Quell | 351338 | Evoker | — | 20s | — | `ability_evoker_quell` |
+| Skull Bash | 106839 | Druid | all but Restoration | 15s | — | `ability_druid_skullbash` |
+| Solar Beam | 78675 | Druid | Balance | — | — | `ability_vehicle_sonicshockwave` |
+| Quell | 351338 | Evoker | all but Preservation | 20s | — | `ability_evoker_quell` |
 | Counter Shot | 147362 | Hunter | — | — | — | `inv_ammo_arrow_03` |
 | Muzzle | 187707 | Hunter | — | 15s | — | `ability_hunter_negate` |
 | Counterspell | 2139 | Mage | — | 24s | — | `spell_frost_iceshock` |
-| Spear Hand Strike | 116705 | Monk | — | 15s | — | `ability_monk_spearhand` |
-| Rebuke | 96231 | Paladin | — | 15s | — | `spell_holy_rebuke` |
-| Silence | 15487 | Priest | — | 45s | — | `ability_priest_silence` |
+| Spear Hand Strike | 116705 | Monk | all but Mistweaver | 15s | — | `ability_monk_spearhand` |
+| Rebuke | 96231 | Paladin | all but Holy | 15s | — | `spell_holy_rebuke` |
+| Silence | 15487 | Priest | Shadow | 45s | — | `ability_priest_silence` |
 | Kick | 1766 | Rogue | — | 15s | — | `ability_kick` |
 | Wind Shear | 57994 | Shaman | — | 12s | — | `spell_nature_cyclone` |
 | Axe Toss | 89766 | Warlock | — | — | — | `ability_warrior_titansgrip` |
@@ -264,13 +288,12 @@ _17 spells._
 
 > Offensive or defensive dispel.
 
-_13 spells._
+_12 spells._
 
 | Spell | ID | Class | Spec | Cooldown | Duration | Icon |
 |---|---|---|---|---|---|---|
 | Consume Magic | 278326 | DemonHunter | — | — | — | `spell_misc_zandalari_council_soulswap` |
 | Remove Corruption | 2782 | Druid | — | — | — | `spell_holy_removecurse` |
-| Soothe | 2908 | Druid | — | — | — | `ability_hunter_beastsoothe` |
 | Cauterizing Flame | 374251 | Evoker | — | — | — | `ability_evoker_fontofmagic_red` |
 | Naturalize | 360823 | Evoker | — | — | — | `ability_evoker_fontofmagic_green` |
 | Tranquilizing Shot | 19801 | Hunter | — | — | — | `spell_nature_drowsy` |
@@ -319,11 +342,10 @@ _24 spells._
 
 > Everything else worth tracking (battle rez, Bloodlust, taunts, CC).
 
-_60 spells._
+_59 spells._
 
 | Spell | ID | Class | Spec | Cooldown | Duration | Icon |
 |---|---|---|---|---|---|---|
-| Anti-Magic Zone | 51052 | DeathKnight | — | 120s | 8s | `spell_deathknight_antimagiczone` |
 | Death Grip | 49576 | DeathKnight | — | — | — | `spell_deathknight_strangulate` |
 | Gorefiend's Grasp | 108199 | DeathKnight | — | — | — | `ability_deathknight_aoedeathgrip` |
 | Raise Ally | 61999 | DeathKnight | — | 600s | — | `spell_shadow_deadofnight` |
@@ -354,7 +376,6 @@ _60 spells._
 | Mass Polymorph | 383121 | Mage | — | — | — | `spell_nature_doublepolymorph1` |
 | Time Warp | 80353 | Mage | — | 300s | 40s | `ability_mage_timewarp` |
 | Leg Sweep | 119381 | Monk | — | — | — | `ability_monk_legsweep` |
-| Life Cocoon | 116849 | Monk | — | 120s | 12s | `ability_monk_chicocoon` |
 | Paralysis | 115078 | Monk | — | — | — | `ability_monk_paralysis` |
 | Provoke | 115546 | Monk | — | — | — | `ability_monk_provoke` |
 | Ring of Peace | 116844 | Monk | — | — | — | `spell_monk_ringofpeace` |
@@ -366,6 +387,7 @@ _60 spells._
 | Power Infusion | 10060 | Priest | — | — | — | `spell_holy_powerinfusion` |
 | Psychic Horror | 64044 | Priest | — | — | — | `spell_shadow_psychichorrors` |
 | Psychic Scream | 8122 | Priest | — | — | — | `spell_shadow_psychicscream` |
+| Vampiric Embrace | 15286 | Priest | Shadow | — | — | `spell_shadow_unsummonbuilding` |
 | Blind | 2094 | Rogue | — | — | — | `spell_shadow_mindsteal` |
 | Shroud of Concealment | 114018 | Rogue | — | — | — | `ability_rogue_shroudofconcealment` |
 | Tricks of the Trade | 57934 | Rogue | — | — | — | `ability_rogue_tricksofthetrade` |

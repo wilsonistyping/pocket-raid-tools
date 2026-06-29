@@ -10,26 +10,39 @@
 /** How an ability is used tactically. Drives timeline color/grouping. */
 export type AbilityCategory =
   | 'defensive_personal' // self-cast survival CD (Shield Wall, Barkskin, Icebound Fortitude)
-  | 'defensive_external' // cast on an ally (Pain Suppression, Blessing of Sacrifice)
+  | 'defensive_external' // cast on an ally (Pain Suppression, Blessing of Sacrifice) — the Externals section
   | 'immunity' // full or near-full immunity (Divine Shield, Ice Block, Aspect of the Turtle)
-  | 'raid_cd' // raid-wide mitigation/healing CD (Rallying Cry, Spirit Link, Barrier)
-  | 'major_dps' // major offensive cooldown (Avatar, Combustion, Metamorphosis)
+  | 'raid_dr' // group damage reduction (Rallying Cry, Anti-Magic Zone, Darkness, Zephyr, Aura Mastery)
+  | 'healer_cd' // healer throughput/raid-heal cooldown (Divine Hymn, Tranquility, Revival, Rewind)
+  | 'major_dps' // major offensive (DPS) cooldown (Avatar, Combustion, Metamorphosis)
   | 'movement' // mobility (Blink, Heroic Leap, Roll)
   | 'interrupt' // kick/counterspell
   | 'dispel' // offensive/defensive dispel
+  | 'consumable' // pots / healthstones (health pot, power pot, Healthstone) — its own section (#30)
   | 'utility' // everything else worth tracking (Battle Rez, Bloodlust, taunts, CC)
   | 'custom' // user-added via spell search, deliberately left uncategorized for now
   | 'other';
 
-/** The broad lanes the v1 timeline groups categories into. */
-export type LaneKind = 'defensive' | 'offensive' | 'interrupt' | 'utility' | 'custom';
+/** The broad lanes the v1 timeline groups categories into (each a toggleable filter section). */
+export type LaneKind =
+  | 'defensive' // personal defensives + immunities
+  | 'external' // externals cast on an ally
+  | 'raid_dr' // group damage-reduction cooldowns
+  | 'healer' // healer cooldowns
+  | 'offensive' // DPS cooldowns
+  | 'consumable' // pots / healthstones
+  | 'interrupt'
+  | 'utility'
+  | 'custom';
 
 export const CATEGORY_TO_LANE: Record<AbilityCategory, LaneKind> = {
   defensive_personal: 'defensive',
-  defensive_external: 'defensive',
   immunity: 'defensive',
-  raid_cd: 'defensive',
+  defensive_external: 'external',
+  raid_dr: 'raid_dr',
+  healer_cd: 'healer',
   major_dps: 'offensive',
+  consumable: 'consumable',
   movement: 'utility',
   interrupt: 'interrupt',
   dispel: 'utility',
@@ -51,6 +64,33 @@ export interface AbilityDef {
    * spec only sees its own version.
    */
   spec?: string;
+  /**
+   * Specs to *exclude* from a class-wide ability's kit (the inverse of `spec`). For abilities most
+   * specs share but one or two should not see — e.g. interrupts hidden from a class's healer spec
+   * (Rebuke off Holy, Spear Hand Strike off Mistweaver). Mutually exclusive with `spec` in practice.
+   */
+  excludeSpecs?: string[];
+  /**
+   * Per-spec category override: when a spell's tactical role differs by spec, remap its category for
+   * those specs (e.g. Divine Toll is a DPS cooldown for Ret/Prot but a healer cooldown for Holy).
+   * The base `category` applies to any spec not listed here.
+   */
+  specCategory?: Record<string, AbilityCategory>;
+  /**
+   * Per-class category override (the class-token analogue of {@link specCategory}). For a shared
+   * (class-less) ability whose role differs for one class — e.g. Healthstone is a `consumable` for
+   * everyone but a `defensive_personal` for Warlocks, who make it (#30). `specCategory` wins over
+   * this; both fall back to the base `category`.
+   */
+  classCategory?: Record<string, AbilityCategory>;
+  /**
+   * Other spell ids that fold into this one entry — different rarities/qualities/variants of the same
+   * thing that should share a single marker, icon, and filter toggle (function over type, #30). E.g.
+   * one "Health Potion" entry catches every health-potion item id. Casts of an alias resolve to this
+   * def (its `id`/name/icon win, with no WCL-masterData cosmetic override, so the fold holds), and the
+   * cast query is widened to include the alias ids.
+   */
+  aliases?: number[];
   /** Nominal cooldown in seconds, for "was it available" reasoning. Optional. */
   cooldownSec?: number;
   /** Buff/effect duration in seconds, for drawing active windows. Optional. */
@@ -252,8 +292,16 @@ export interface CooldownUse {
   offsetMs: number;
   /** Buff window length in ms, if the ability has a known duration. */
   durationMs?: number;
-  /** WoW icon slug for rendering. */
+  /** WoW icon slug for rendering. For a folded consumable this is the *actual variant's* icon (e.g.
+      Light's Potential vs Potion of Recklessness), even though `abilityId` is the canonical fold. */
   icon?: string;
+  /**
+   * The actual spell id that logged this cast, when it differs from `abilityId` — i.e. a folded
+   * consumable variant (Light's Potential casting under the canonical "Power Potion"). Lets the marker
+   * show the variant's own tooltip while `abilityId` stays canonical for grouping/filtering. Absent
+   * for normal (un-folded) casts.
+   */
+  variantId?: number;
   /**
    * Target actor id for a *targeted* cast (e.g. an external like Pain Suppression cast on an
    * ally). Absent / equal to the caster for self-casts. M2 uses this to attribute externals

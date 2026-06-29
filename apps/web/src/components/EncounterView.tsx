@@ -8,6 +8,7 @@ import type {
   Role,
   LaneKind,
   AbilityDef,
+  AbilityCategory,
 } from '@raid/core';
 import { CATEGORY_TO_LANE } from '@raid/core';
 import { api } from '../api.js';
@@ -32,12 +33,22 @@ type Section = 'byPlayer' | 'byPull' | 'deaths';
 const ROLE_ORDER: Record<Role, number> = { tank: 0, healer: 1, dps: 2 };
 const ROLE_LABEL: Record<Role, string> = { tank: 'Tanks', healer: 'Healers', dps: 'DPS' };
 
-// Which lanes start hidden in the by-player filter, by role: tanks keep defensives + cooldowns;
-// everyone else sees only cooldowns. Interrupt + utility (+ custom) are always off by default.
-const TANK_HIDDEN_LANES = new Set<LaneKind>(['interrupt', 'utility', 'custom']);
-const OTHER_HIDDEN_LANES = new Set<LaneKind>(['defensive', 'interrupt', 'utility', 'custom']);
+// Which lanes start hidden in the by-player filter, by role (#26): each role sees the cooldowns it
+// actually presses. Tanks: personal/external/raid-DR defensives + their DPS CDs. Healers: externals,
+// raid DR, and their healer CDs. DPS: just DPS CDs. Interrupt/utility/custom are always off by default.
+const TANK_HIDDEN_LANES = new Set<LaneKind>(['healer', 'interrupt', 'utility', 'custom']);
+const HEALER_HIDDEN_LANES = new Set<LaneKind>(['defensive', 'offensive', 'interrupt', 'utility', 'custom']);
+const DPS_HIDDEN_LANES = new Set<LaneKind>([
+  'defensive',
+  'external',
+  'raid_dr',
+  'healer',
+  'interrupt',
+  'utility',
+  'custom',
+]);
 const hiddenLanesForRole = (role?: Role): Set<LaneKind> =>
-  role === 'tank' ? TANK_HIDDEN_LANES : OTHER_HIDDEN_LANES;
+  role === 'tank' ? TANK_HIDDEN_LANES : role === 'healer' ? HEALER_HIDDEN_LANES : DPS_HIDDEN_LANES;
 
 function errMsg(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
@@ -301,49 +312,68 @@ export function EncounterView({
 
   const playerAbilities = useMemo<TrackedAbility[]>(() => {
     if (!timeline || selectedActorId == null) return [];
+    const taxById = new Map(taxonomy.map((a) => [a.id, a]));
     const map = new Map<number, TrackedAbility>();
-    let cls: string | undefined;
-    let spc: string | undefined;
+    const cls = selectedMember?.class;
+    const spc = selectedMember?.spec;
+    // The ability's effective category for this player, honoring a per-spec override (#26: e.g.
+    // Divine Toll is a healer CD for Holy) then a per-class override (#30: Healthstone is a
+    // defensive for Warlocks, a consumable for everyone else).
+    const effCat = (base: AbilityCategory, def?: AbilityDef): AbilityCategory =>
+      (spc && def?.specCategory?.[spc]) || (cls && def?.classCategory?.[cls]) || base;
+    // An ability the taxonomy hides from this spec (e.g. an interrupt excluded from a healer spec)
+    // is dropped even if it was cast, so the section truly disappears for that spec.
+    const excludedForSpec = (def?: AbilityDef): boolean =>
+      !!(def?.excludeSpecs && spc && def.excludeSpecs.includes(spc));
+
     for (const pull of timeline.pulls) {
       const pl = pull.players.find((p) => p.actorId === selectedActorId);
       if (!pl) continue;
-      if (!cls) cls = pl.class;
-      if (!spc) spc = pl.spec;
       for (const u of pl.uses) {
-        if (!map.has(u.abilityId)) {
-          map.set(u.abilityId, {
-            abilityId: u.abilityId,
-            abilityName: u.abilityName,
-            category: u.category,
-            lane: u.lane,
-            icon: u.icon,
-            used: true,
-          });
-        }
+        if (map.has(u.abilityId)) continue;
+        const def = taxById.get(u.abilityId);
+        if (excludedForSpec(def)) continue;
+        const category = effCat(u.category, def);
+        map.set(u.abilityId, {
+          abilityId: u.abilityId,
+          abilityName: u.abilityName,
+          category,
+          lane: CATEGORY_TO_LANE[category],
+          // Consumables fold many variant icons under one entry — the filter shows the canonical
+          // representative icon, not whichever variant happened to be cast (markers keep the variant).
+          icon: def?.category === 'consumable' && def.icon ? def.icon : u.icon,
+          used: true,
+        });
       }
     }
     // Overlay the rest of this class's tracked kit (not cast this encounter) so it's apparent the
-    // ability is tracked. These render dimmed and carry no markers on the timeline.
-    if (cls) {
-      for (const a of taxonomy) {
-        // Class match, and — for spec-scoped abilities (e.g. the per-spec Incarnations) — only this
-        // player's spec. Spec-less entries are class-wide. Already-cast ids are kept as-is.
-        if (a.class === cls && (!a.spec || a.spec === spc) && !map.has(a.id)) {
-          map.set(a.id, {
-            abilityId: a.id,
-            abilityName: a.name,
-            category: a.category,
-            lane: CATEGORY_TO_LANE[a.category],
-            icon: a.icon,
-            used: false,
-          });
-        }
-      }
+    // ability is tracked. These render dimmed and carry no markers on the timeline. Class-less
+    // consumables + shared defensives (Healthstone, health/power pots) overlay onto every player
+    // (#26/#30); their effective category may shift per class (e.g. Healthstone → Warlock defensive).
+    for (const a of taxonomy) {
+      if (map.has(a.id)) continue;
+      const shared =
+        !a.class &&
+        (a.category === 'defensive_personal' ||
+          a.category === 'immunity' ||
+          a.category === 'consumable');
+      const classMatch =
+        !!cls && a.class === cls && (!a.spec || a.spec === spc) && !excludedForSpec(a);
+      if (!classMatch && !shared) continue;
+      const category = effCat(a.category, a);
+      map.set(a.id, {
+        abilityId: a.id,
+        abilityName: a.name,
+        category,
+        lane: CATEGORY_TO_LANE[category],
+        icon: a.icon,
+        used: false,
+      });
     }
     return [...map.values()].sort(
       (a, b) => a.lane.localeCompare(b.lane) || a.abilityName.localeCompare(b.abilityName),
     );
-  }, [timeline, selectedActorId, taxonomy]);
+  }, [timeline, selectedActorId, selectedMember, taxonomy]);
 
   // Seed the by-player filter with role-based defaults each time a new player is selected (after the
   // kit is loaded so unused-but-tracked lanes are hidden too). Re-runs only on player change, so a
@@ -547,7 +577,8 @@ export function EncounterView({
             abilityName: u.abilityName,
             category: u.category,
             lane: u.lane,
-            icon: u.icon,
+            // Folded consumables show the canonical filter icon, not the variant that was cast.
+            icon: def?.category === 'consumable' && def.icon ? def.icon : u.icon,
             used: true,
             class: def?.class,
             spec: def?.spec,
@@ -567,10 +598,34 @@ export function EncounterView({
       presentSpecs.set(m.class, specs);
     }
     for (const a of taxonomy) {
-      if (!a.class || map.has(a.id)) continue;
+      if (map.has(a.id)) continue;
+      // Class-less consumables + shared defensives overlay onto every roster (#26/#30).
+      if (!a.class) {
+        if (
+          a.category !== 'defensive_personal' &&
+          a.category !== 'immunity' &&
+          a.category !== 'consumable'
+        )
+          continue;
+        map.set(a.id, {
+          abilityId: a.id,
+          abilityName: a.name,
+          category: a.category,
+          lane: CATEGORY_TO_LANE[a.category],
+          icon: a.icon,
+          used: false,
+        });
+        continue;
+      }
       const specs = presentSpecs.get(a.class);
       if (!specs) continue; // no player of this class on the roster
       if (a.spec && !specs.has(a.spec)) continue; // spec-scoped ability, that spec not present
+      // Excluded-from-spec abilities (e.g. interrupts hidden from a healer spec): keep only if some
+      // present spec of this class still has it.
+      if (a.excludeSpecs?.length) {
+        const someAllowed = [...specs].some((s) => !s || !a.excludeSpecs!.includes(s));
+        if (!someAllowed) continue;
+      }
       map.set(a.id, {
         abilityId: a.id,
         abilityName: a.name,

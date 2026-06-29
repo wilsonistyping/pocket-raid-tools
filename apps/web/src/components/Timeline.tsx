@@ -188,7 +188,7 @@ export function Timeline({
               }
             : undefined
         }
-        {...anchorProps(u.abilityId)}
+        {...anchorProps(u.variantId ?? u.abilityId)}
       >
         {u.icon ? (
           <span className="tl-cast-img">

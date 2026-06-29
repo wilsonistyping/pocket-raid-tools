@@ -24,7 +24,11 @@ db.exec(`
     cooldown_sec INTEGER,
     duration_sec INTEGER,
     icon TEXT,
-    spec TEXT
+    spec TEXT,
+    exclude_specs TEXT,
+    spec_category TEXT,
+    class_category TEXT,
+    aliases TEXT
   );
   CREATE TABLE IF NOT EXISTS recent_reports (
     code TEXT PRIMARY KEY,
@@ -48,13 +52,26 @@ db.exec(`
   );
 `);
 
-// Migration: DBs created before icons / per-spec scoping lack the `icon` / `spec` columns.
+// Migration: DBs created before icons / per-spec scoping / per-spec category overrides lack these
+// columns. `exclude_specs` and `spec_category` store JSON (a string[] and a category map).
 const abilityCols = db.prepare('PRAGMA table_info(abilities)').all() as Array<{ name: string }>;
 if (!abilityCols.some((c) => c.name === 'icon')) {
   db.exec('ALTER TABLE abilities ADD COLUMN icon TEXT');
 }
 if (!abilityCols.some((c) => c.name === 'spec')) {
   db.exec('ALTER TABLE abilities ADD COLUMN spec TEXT');
+}
+if (!abilityCols.some((c) => c.name === 'exclude_specs')) {
+  db.exec('ALTER TABLE abilities ADD COLUMN exclude_specs TEXT');
+}
+if (!abilityCols.some((c) => c.name === 'spec_category')) {
+  db.exec('ALTER TABLE abilities ADD COLUMN spec_category TEXT');
+}
+if (!abilityCols.some((c) => c.name === 'class_category')) {
+  db.exec('ALTER TABLE abilities ADD COLUMN class_category TEXT');
+}
+if (!abilityCols.some((c) => c.name === 'aliases')) {
+  db.exec('ALTER TABLE abilities ADD COLUMN aliases TEXT');
 }
 
 // ---- Generic immutable-response cache ------------------------------------
@@ -230,6 +247,20 @@ interface AbilityRow {
   duration_sec: number | null;
   icon: string | null;
   spec: string | null;
+  exclude_specs: string | null;
+  spec_category: string | null;
+  class_category: string | null;
+  aliases: string | null;
+}
+
+/** Parse a JSON column to a typed value, tolerating malformed/empty content. */
+function parseJson<T>(s: string | null): T | undefined {
+  if (!s) return undefined;
+  try {
+    return JSON.parse(s) as T;
+  } catch {
+    return undefined;
+  }
 }
 
 function rowToDef(r: AbilityRow): AbilityDef {
@@ -242,12 +273,18 @@ function rowToDef(r: AbilityRow): AbilityDef {
     durationSec: r.duration_sec ?? undefined,
     icon: r.icon ?? undefined,
     spec: r.spec ?? undefined,
+    excludeSpecs: parseJson<string[]>(r.exclude_specs),
+    specCategory: parseJson<Record<string, AbilityCategory>>(r.spec_category),
+    classCategory: parseJson<Record<string, AbilityCategory>>(r.class_category),
+    aliases: parseJson<number[]>(r.aliases),
   };
 }
 
 const upsertAbilityStmt = db.prepare(
-  `INSERT INTO abilities (id, name, category, class, cooldown_sec, duration_sec, icon, spec)
-   VALUES (@id, @name, @category, @class, @cooldown_sec, @duration_sec, @icon, @spec)
+  `INSERT INTO abilities
+     (id, name, category, class, cooldown_sec, duration_sec, icon, spec, exclude_specs, spec_category, class_category, aliases)
+   VALUES
+     (@id, @name, @category, @class, @cooldown_sec, @duration_sec, @icon, @spec, @exclude_specs, @spec_category, @class_category, @aliases)
    ON CONFLICT(id) DO UPDATE SET
      name = excluded.name,
      category = excluded.category,
@@ -255,7 +292,11 @@ const upsertAbilityStmt = db.prepare(
      cooldown_sec = excluded.cooldown_sec,
      duration_sec = excluded.duration_sec,
      icon = excluded.icon,
-     spec = excluded.spec`,
+     spec = excluded.spec,
+     exclude_specs = excluded.exclude_specs,
+     spec_category = excluded.spec_category,
+     class_category = excluded.class_category,
+     aliases = excluded.aliases`,
 );
 
 export function upsertAbility(d: AbilityDef): void {
@@ -268,6 +309,12 @@ export function upsertAbility(d: AbilityDef): void {
     duration_sec: d.durationSec ?? null,
     icon: d.icon ?? null,
     spec: d.spec ?? null,
+    exclude_specs: d.excludeSpecs?.length ? JSON.stringify(d.excludeSpecs) : null,
+    spec_category:
+      d.specCategory && Object.keys(d.specCategory).length ? JSON.stringify(d.specCategory) : null,
+    class_category:
+      d.classCategory && Object.keys(d.classCategory).length ? JSON.stringify(d.classCategory) : null,
+    aliases: d.aliases?.length ? JSON.stringify(d.aliases) : null,
   });
 }
 

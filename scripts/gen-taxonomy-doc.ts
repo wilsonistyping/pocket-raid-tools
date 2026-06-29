@@ -11,24 +11,46 @@ const LANES: Array<{ lane: string; cats: Array<{ cat: AbilityCategory; label: st
     lane: 'Defensive',
     cats: [
       { cat: 'immunity', label: 'Immunity', def: 'Full or near-full damage immunity (Divine Shield, Ice Block, Aspect of the Turtle).' },
-      { cat: 'defensive_personal', label: 'Personal defensive', def: 'Self-cast survival cooldown (Shield Wall, Barkskin, Icebound Fortitude).' },
-      { cat: 'defensive_external', label: 'External defensive', def: 'Cast on an ally (Pain Suppression, Blessing of Sacrifice, Life Cocoon).' },
-      { cat: 'raid_cd', label: 'Raid cooldown', def: 'Raid-wide mitigation or healing cooldown (Rallying Cry, Spirit Link, Power Word: Barrier).' },
+      { cat: 'defensive_personal', label: 'Personal defensive', def: 'Self-cast survival cooldown (Shield Wall, Barkskin, Icebound Fortitude). Also the shared consumables Healthstone + health potion.' },
     ],
   },
   {
-    lane: 'Cooldowns',
+    lane: 'Externals',
+    cats: [
+      { cat: 'defensive_external', label: 'External', def: 'Cast on an ally (Pain Suppression, Blessing of Protection, Ironbark, Life Cocoon, Time Dilation).' },
+    ],
+  },
+  {
+    lane: 'Raid DR',
+    cats: [
+      { cat: 'raid_dr', label: 'Raid DR', def: 'Group damage-reduction cooldown (Rallying Cry, Anti-Magic Zone, Darkness, Zephyr, Aura Mastery, Power Word: Barrier).' },
+    ],
+  },
+  {
+    lane: 'Healer CDs',
+    cats: [
+      { cat: 'healer_cd', label: 'Healer cooldown', def: 'Raid-heal / healer throughput cooldown (Tranquility, Divine Hymn, Revival, Rewind, Spirit Link Totem).' },
+    ],
+  },
+  {
+    lane: 'DPS CDs',
     cats: [
       {
         cat: 'major_dps',
-        label: 'Cooldown',
-        def: 'Major throughput cooldown — offensive burst (Combustion, Avatar) plus curated raid/healing CDs moved here per spec (Divine Hymn, Spirit Link, Revival).',
+        label: 'DPS cooldown',
+        def: 'Major offensive throughput cooldown (Combustion, Avatar, Metamorphosis, Ray of Frost).',
       },
     ],
   },
   {
+    lane: 'Consumables',
+    cats: [
+      { cat: 'consumable', label: 'Consumable', def: 'Pots & healthstones (health pot, power pot, Healthstone). Class-less so they overlay onto every player; Healthstone is a Warlock defensive via classCategory. Shown by default for all roles.' },
+    ],
+  },
+  {
     lane: 'Interrupt',
-    cats: [{ cat: 'interrupt', label: 'Interrupt', def: 'Kick / counterspell.' }],
+    cats: [{ cat: 'interrupt', label: 'Interrupt', def: 'Kick / counterspell. Hidden from each class’s healer spec via excludeSpecs (only Resto Shaman keeps one).' }],
   },
   {
     lane: 'Utility',
@@ -47,8 +69,21 @@ const LANES: Array<{ lane: string; cats: Array<{ cat: AbilityCategory; label: st
 
 const secs = (n?: number): string => (n ? `${n}s` : '—');
 
-const row = (d: AbilityDef): string =>
-  `| ${d.name} | ${d.id} | ${d.class ?? '—'} | ${d.spec ?? '—'} | ${secs(d.cooldownSec)} | ${secs(d.durationSec)} | \`${d.icon ?? ''}\` |`;
+/** Spec scope: an explicit spec, an `excludeSpecs` "all but …", or class-wide (—). */
+const specCell = (d: AbilityDef): string => {
+  if (d.spec) return d.spec;
+  if (d.excludeSpecs?.length) return `all but ${d.excludeSpecs.join('/')}`;
+  return '—';
+};
+
+const row = (d: AbilityDef): string => {
+  const overrides = { ...(d.classCategory ?? {}), ...(d.specCategory ?? {}) };
+  const override = Object.keys(overrides).length
+    ? ` (${Object.entries(overrides).map(([s, c]) => `${s}→${c}`).join(', ')})`
+    : '';
+  const folds = d.aliases?.length ? ` [folds ${d.aliases.join('/')}]` : '';
+  return `| ${d.name}${override}${folds} | ${d.id} | ${d.class ?? '—'} | ${specCell(d)} | ${secs(d.cooldownSec)} | ${secs(d.durationSec)} | \`${d.icon ?? ''}\` |`;
+};
 
 const byCat = new Map<string, AbilityDef[]>();
 for (const a of SEED_ABILITIES) {

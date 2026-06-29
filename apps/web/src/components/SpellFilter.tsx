@@ -31,7 +31,11 @@ interface Props {
 
 const LANE_ORDER: Array<{ kind: LaneKind; label: string }> = [
   { kind: 'defensive', label: 'Defensive' },
-  { kind: 'offensive', label: 'Cooldowns' },
+  { kind: 'external', label: 'Externals' },
+  { kind: 'raid_dr', label: 'Raid DR' },
+  { kind: 'healer', label: 'Healer CDs' },
+  { kind: 'offensive', label: 'DPS CDs' },
+  { kind: 'consumable', label: 'Consumables' },
   { kind: 'interrupt', label: 'Interrupt' },
   { kind: 'utility', label: 'Utility' },
   { kind: 'custom', label: 'Custom added' },
@@ -103,6 +107,9 @@ export function SpellFilter({
   const renderIcon = (a: TrackedAbility) => {
     const off = hidden.has(a.abilityId);
     const picked = selected?.has(a.abilityId) ?? false;
+    // Consumables are folds of many item variants under one generic identity, so a per-id Wowhead
+    // tooltip would name a single variant — use a plain tooltip of the generic name instead (#user).
+    const isConsumable = a.category === 'consumable';
     return (
       <button
         key={a.abilityId}
@@ -120,8 +127,9 @@ export function SpellFilter({
               }
             : undefined
         }
-        // Hover shows the interactive Wowhead tooltip (comments.md #14).
-        {...anchorProps(a.abilityId)}
+        // Hover shows the interactive Wowhead tooltip (comments.md #14); consumables show their
+        // generic name as a plain tooltip instead.
+        {...(isConsumable ? { title: a.abilityName } : anchorProps(a.abilityId))}
         aria-label={a.abilityName}
       >
         <SpellIcon slug={a.icon} size={26} fallbackColor={CATEGORY_META[a.category].color} />

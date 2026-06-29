@@ -36,7 +36,7 @@ export const SEED_ABILITIES: AbilityDef[] = [
   { id: 122278, name: 'Dampen Harm', category: 'defensive_personal', class: 'Monk', cooldownSec: 120, durationSec: 10, icon: 'ability_monk_dampenharm' },
   { id: 115203, name: 'Fortifying Brew', category: 'defensive_personal', class: 'Monk', cooldownSec: 360, durationSec: 15, icon: 'ability_monk_fortifyingale_new' },
   { id: 19236, name: 'Desperate Prayer', category: 'defensive_personal', class: 'Priest', cooldownSec: 90, durationSec: 10, icon: 'spell_holy_testoffaith' },
-  { id: 47585, name: 'Dispersion', category: 'defensive_personal', class: 'Priest', cooldownSec: 120, durationSec: 6, icon: 'spell_shadow_dispersion' },
+  { id: 47585, name: 'Dispersion', category: 'defensive_personal', class: 'Priest', spec: 'Shadow', cooldownSec: 120, durationSec: 6, icon: 'spell_shadow_dispersion' },
   { id: 5277, name: 'Evasion', category: 'defensive_personal', class: 'Rogue', cooldownSec: 120, durationSec: 10, icon: 'spell_shadow_shadowward' },
   { id: 1966, name: 'Feint', category: 'defensive_personal', class: 'Rogue', cooldownSec: 15, durationSec: 6, icon: 'ability_rogue_feint' },
   { id: 108271, name: 'Astral Shift', category: 'defensive_personal', class: 'Shaman', cooldownSec: 90, durationSec: 8, icon: 'ability_shaman_astralshift' },
@@ -44,52 +44,55 @@ export const SEED_ABILITIES: AbilityDef[] = [
   { id: 108416, name: 'Dark Pact', category: 'defensive_personal', class: 'Warlock', cooldownSec: 60, durationSec: 20, icon: 'spell_shadow_deathpact' },
   { id: 198589, name: 'Blur', category: 'defensive_personal', class: 'DemonHunter', cooldownSec: 60, durationSec: 10, icon: 'ability_demonhunter_blur' },
   { id: 363916, name: 'Obsidian Scales', category: 'defensive_personal', class: 'Evoker', cooldownSec: 90, durationSec: 12, icon: 'ability_evoker_obsidianscales' },
-  { id: 374348, name: 'Renewing Blaze', category: 'major_dps', class: 'Evoker', cooldownSec: 90, durationSec: 8, icon: 'ability_evoker_renewingblaze' },
 
-  // ---- External defensives (cast on an ally) ----------------------------
-  { id: 33206, name: 'Pain Suppression', category: 'defensive_external', class: 'Priest', cooldownSec: 180, durationSec: 8, icon: 'spell_holy_painsupression' },
-  { id: 47788, name: 'Guardian Spirit', category: 'defensive_external', class: 'Priest', cooldownSec: 180, durationSec: 10, icon: 'spell_holy_guardianspirit' },
+  // ---- Externals (cast on an ally) — their own filter section (#26) ------
+  { id: 33206, name: 'Pain Suppression', category: 'defensive_external', class: 'Priest', spec: 'Discipline', cooldownSec: 180, durationSec: 8, icon: 'spell_holy_painsupression' },
+  { id: 47788, name: 'Guardian Spirit', category: 'defensive_external', class: 'Priest', spec: 'Holy', cooldownSec: 180, durationSec: 10, icon: 'spell_holy_guardianspirit' },
   { id: 1022, name: 'Blessing of Protection', category: 'defensive_external', class: 'Paladin', cooldownSec: 300, durationSec: 10, icon: 'spell_holy_sealofprotection' },
   { id: 6940, name: 'Blessing of Sacrifice', category: 'defensive_external', class: 'Paladin', cooldownSec: 120, durationSec: 12, icon: 'spell_holy_sealofsacrifice' },
-  { id: 102342, name: 'Ironbark', category: 'defensive_external', class: 'Druid', cooldownSec: 90, durationSec: 12, icon: 'spell_druid_ironbark' },
-  { id: 116849, name: 'Life Cocoon', category: 'utility', class: 'Monk', cooldownSec: 120, durationSec: 12, icon: 'ability_monk_chicocoon' },
-  { id: 357170, name: 'Time Dilation', category: 'major_dps', class: 'Evoker', cooldownSec: 60, icon: 'ability_evoker_timedilation' },
+  { id: 102342, name: 'Ironbark', category: 'defensive_external', class: 'Druid', spec: 'Restoration', cooldownSec: 90, durationSec: 12, icon: 'spell_druid_ironbark' },
+  { id: 116849, name: 'Life Cocoon', category: 'defensive_external', class: 'Monk', spec: 'Mistweaver', cooldownSec: 120, durationSec: 12, icon: 'ability_monk_chicocoon' },
+  { id: 357170, name: 'Time Dilation', category: 'defensive_external', class: 'Evoker', spec: 'Preservation', cooldownSec: 60, icon: 'ability_evoker_timedilation' },
 
-  // ---- Raid cooldowns ---------------------------------------------------
-  { id: 97462, name: 'Rallying Cry', category: 'raid_cd', class: 'Warrior', cooldownSec: 180, durationSec: 10, icon: 'ability_toughness' },
-  { id: 31821, name: 'Aura Mastery', category: 'raid_cd', class: 'Paladin', cooldownSec: 180, durationSec: 8, icon: 'spell_holy_auramastery' },
-  { id: 740, name: 'Tranquility', category: 'raid_cd', class: 'Druid', cooldownSec: 180, durationSec: 8, icon: 'spell_nature_tranquility' },
-  { id: 51052, name: 'Anti-Magic Zone', category: 'utility', class: 'DeathKnight', cooldownSec: 120, durationSec: 8, icon: 'spell_deathknight_antimagiczone' },
-  { id: 64843, name: 'Divine Hymn', category: 'major_dps', class: 'Priest', cooldownSec: 180, durationSec: 8, icon: 'spell_holy_divinehymn' },
-  { id: 62618, name: 'Power Word: Barrier', category: 'raid_cd', class: 'Priest', cooldownSec: 180, durationSec: 10, icon: 'spell_holy_powerwordbarrier' },
-  { id: 98008, name: 'Spirit Link Totem', category: 'major_dps', class: 'Shaman', cooldownSec: 180, durationSec: 6, icon: 'spell_shaman_spiritlink' },
-  { id: 115310, name: 'Revival', category: 'major_dps', class: 'Monk', cooldownSec: 180, icon: 'spell_monk_revival' },
-  { id: 196718, name: 'Darkness', category: 'raid_cd', class: 'DemonHunter', cooldownSec: 300, durationSec: 8, icon: 'ability_demonhunter_darkness' },
+  // ---- Raid DR — group damage-reduction cooldowns (#26) ------------------
+  { id: 97462, name: 'Rallying Cry', category: 'raid_dr', class: 'Warrior', cooldownSec: 180, durationSec: 10, icon: 'ability_toughness' },
+  { id: 31821, name: 'Aura Mastery', category: 'raid_dr', class: 'Paladin', spec: 'Holy', cooldownSec: 180, durationSec: 8, icon: 'spell_holy_auramastery' },
+  { id: 51052, name: 'Anti-Magic Zone', category: 'raid_dr', class: 'DeathKnight', cooldownSec: 120, durationSec: 8, icon: 'spell_deathknight_antimagiczone' },
+  { id: 62618, name: 'Power Word: Barrier', category: 'raid_dr', class: 'Priest', spec: 'Discipline', cooldownSec: 180, durationSec: 10, icon: 'spell_holy_powerwordbarrier' },
+  { id: 196718, name: 'Darkness', category: 'raid_dr', class: 'DemonHunter', cooldownSec: 300, durationSec: 8, icon: 'ability_demonhunter_darkness' },
+
+  // ---- Healer cooldowns — raid-heal / throughput CDs (#26) ---------------
+  { id: 740, name: 'Tranquility', category: 'healer_cd', class: 'Druid', spec: 'Restoration', cooldownSec: 180, durationSec: 8, icon: 'spell_nature_tranquility' },
+  { id: 64843, name: 'Divine Hymn', category: 'healer_cd', class: 'Priest', spec: 'Holy', cooldownSec: 180, durationSec: 8, icon: 'spell_holy_divinehymn' },
+  { id: 98008, name: 'Spirit Link Totem', category: 'healer_cd', class: 'Shaman', spec: 'Restoration', cooldownSec: 180, durationSec: 6, icon: 'spell_shaman_spiritlink' },
+  { id: 115310, name: 'Revival', category: 'healer_cd', class: 'Monk', spec: 'Mistweaver', cooldownSec: 180, icon: 'spell_monk_revival' },
 
   // ---- Major DPS cooldowns ---------------------------------------------
   { id: 107574, name: 'Avatar', category: 'major_dps', class: 'Warrior', cooldownSec: 90, durationSec: 20, icon: 'warrior_talent_icon_avatar' },
   { id: 1719, name: 'Recklessness', category: 'major_dps', class: 'Warrior', cooldownSec: 90, durationSec: 12, icon: 'warrior_talent_icon_innerrage' },
   { id: 31884, name: 'Avenging Wrath', category: 'major_dps', class: 'Paladin', cooldownSec: 120, durationSec: 20, icon: 'spell_holy_avenginewrath' },
   { id: 190319, name: 'Combustion', category: 'major_dps', class: 'Mage', cooldownSec: 120, durationSec: 10, icon: 'spell_fire_sealoffire' },
-  { id: 12472, name: 'Icy Veins', category: 'major_dps', class: 'Mage', cooldownSec: 180, durationSec: 20, icon: 'spell_frost_coldhearted' },
+  // Icy Veins removed in 12.0.x; Ray of Frost is Frost's major CD (#26). See the Mage block below.
   { id: 191427, name: 'Metamorphosis', category: 'major_dps', class: 'DemonHunter', cooldownSec: 240, durationSec: 20, icon: 'ability_demonhunter_metamorphasisdps' },
   { id: 13750, name: 'Adrenaline Rush', category: 'major_dps', class: 'Rogue', cooldownSec: 180, durationSec: 20, icon: 'spell_shadow_shadowworddominate' },
   { id: 1856, name: 'Vanish', category: 'utility', class: 'Rogue', cooldownSec: 120, icon: 'ability_vanish' },
   { id: 375087, name: 'Dragonrage', category: 'major_dps', class: 'Evoker', cooldownSec: 120, durationSec: 18, icon: 'ability_evoker_dragonrage' },
 
   // ---- Interrupts -------------------------------------------------------
+  // Interrupts are hidden from each class's healer spec via `excludeSpecs` — only Resto Shaman
+  // (Wind Shear) keeps an interrupt section (#26).
   { id: 6552, name: 'Pummel', category: 'interrupt', class: 'Warrior', cooldownSec: 15, icon: 'inv_gauntlets_04' },
-  { id: 96231, name: 'Rebuke', category: 'interrupt', class: 'Paladin', cooldownSec: 15, icon: 'spell_holy_rebuke' },
+  { id: 96231, name: 'Rebuke', category: 'interrupt', class: 'Paladin', excludeSpecs: ['Holy'], cooldownSec: 15, icon: 'spell_holy_rebuke' },
   { id: 1766, name: 'Kick', category: 'interrupt', class: 'Rogue', cooldownSec: 15, icon: 'ability_kick' },
   { id: 2139, name: 'Counterspell', category: 'interrupt', class: 'Mage', cooldownSec: 24, icon: 'spell_frost_iceshock' },
   { id: 47528, name: 'Mind Freeze', category: 'interrupt', class: 'DeathKnight', cooldownSec: 15, icon: 'spell_deathknight_mindfreeze' },
   { id: 57994, name: 'Wind Shear', category: 'interrupt', class: 'Shaman', cooldownSec: 12, icon: 'spell_nature_cyclone' },
-  { id: 116705, name: 'Spear Hand Strike', category: 'interrupt', class: 'Monk', cooldownSec: 15, icon: 'ability_monk_spearhand' },
+  { id: 116705, name: 'Spear Hand Strike', category: 'interrupt', class: 'Monk', excludeSpecs: ['Mistweaver'], cooldownSec: 15, icon: 'ability_monk_spearhand' },
   { id: 183752, name: 'Disrupt', category: 'interrupt', class: 'DemonHunter', cooldownSec: 15, icon: 'ability_demonhunter_consumemagic' },
-  { id: 351338, name: 'Quell', category: 'interrupt', class: 'Evoker', cooldownSec: 20, icon: 'ability_evoker_quell' },
+  { id: 351338, name: 'Quell', category: 'interrupt', class: 'Evoker', excludeSpecs: ['Preservation'], cooldownSec: 20, icon: 'ability_evoker_quell' },
   { id: 187707, name: 'Muzzle', category: 'interrupt', class: 'Hunter', cooldownSec: 15, icon: 'ability_hunter_negate' },
-  { id: 106839, name: 'Skull Bash', category: 'interrupt', class: 'Druid', cooldownSec: 15, icon: 'ability_druid_skullbash' },
-  { id: 15487, name: 'Silence', category: 'interrupt', class: 'Priest', cooldownSec: 45, icon: 'ability_priest_silence' },
+  { id: 106839, name: 'Skull Bash', category: 'interrupt', class: 'Druid', excludeSpecs: ['Restoration'], cooldownSec: 15, icon: 'ability_druid_skullbash' },
+  { id: 15487, name: 'Silence', category: 'interrupt', class: 'Priest', spec: 'Shadow', cooldownSec: 45, icon: 'ability_priest_silence' },
 
   // ---- Movement / utility ----------------------------------------------
   { id: 6544, name: 'Heroic Leap', category: 'movement', class: 'Warrior', cooldownSec: 45, icon: 'ability_heroicleap' },
@@ -147,26 +150,25 @@ export const SEED_ABILITIES: AbilityDef[] = [
   { id: 207684, name: 'Sigil of Misery', category: 'utility', class: 'DemonHunter', icon: 'ability_demonhunter_sigilofmisery' },
   // ---- Druid ----
   { id: 204066, name: 'Lunar Beam', category: 'defensive_personal', class: 'Druid', icon: 'spell_nature_moonglow' },
-  { id: 33891, name: 'Incarnation: Tree of Life', category: 'raid_cd', class: 'Druid', spec: 'Restoration', icon: 'ability_druid_improvedtreeform' },
+  { id: 33891, name: 'Incarnation: Tree of Life', category: 'healer_cd', class: 'Druid', spec: 'Restoration', icon: 'ability_druid_improvedtreeform' },
   { id: 106951, name: 'Berserk', category: 'major_dps', class: 'Druid', spec: 'Feral', icon: 'ability_druid_berserk' },
   { id: 50334, name: 'Berserk', category: 'major_dps', class: 'Druid', spec: 'Guardian', icon: 'ability_druid_berserk' },
   { id: 194223, name: 'Celestial Alignment', category: 'major_dps', class: 'Druid', spec: 'Balance', icon: 'spell_nature_natureguardian' },
   { id: 391528, name: 'Convoke the Spirits', category: 'major_dps', class: 'Druid', icon: 'inv_ability_druid_convokethespirits' },
   { id: 102543, name: 'Incarnation: Avatar of Ashamane', category: 'major_dps', class: 'Druid', spec: 'Feral', icon: 'spell_druid_incarnation' },
   { id: 102560, name: 'Incarnation: Chosen of Elune', category: 'major_dps', class: 'Druid', spec: 'Balance', icon: 'spell_druid_incarnation' },
-  { id: 78675, name: 'Solar Beam', category: 'interrupt', class: 'Druid', icon: 'ability_vehicle_sonicshockwave' },
+  { id: 78675, name: 'Solar Beam', category: 'interrupt', class: 'Druid', spec: 'Balance', icon: 'ability_vehicle_sonicshockwave' },
   { id: 2782, name: 'Remove Corruption', category: 'dispel', class: 'Druid', icon: 'spell_holy_removecurse' },
-  { id: 2908, name: 'Soothe', category: 'dispel', class: 'Druid', icon: 'ability_hunter_beastsoothe' },
   { id: 106898, name: 'Stampeding Roar', category: 'movement', class: 'Druid', icon: 'spell_druid_stampedingroar_cat' },
   { id: 99, name: 'Incapacitating Roar', category: 'utility', class: 'Druid', icon: 'ability_druid_demoralizingroar' },
   { id: 29166, name: 'Innervate', category: 'utility', class: 'Druid', icon: 'spell_nature_lightning' },
   { id: 132158, name: 'Nature\'s Swiftness', category: 'utility', class: 'Druid', icon: 'spell_nature_ravenform' },
   // ---- Evoker ----
   { id: 360827, name: 'Blistering Scales', category: 'major_dps', class: 'Evoker', icon: 'ability_evoker_blisteringscales' },
-  { id: 359816, name: 'Dream Flight', category: 'raid_cd', class: 'Evoker', icon: 'ability_evoker_dreamflight' },
-  { id: 363534, name: 'Rewind', category: 'raid_cd', class: 'Evoker', icon: 'ability_evoker_rewind' },
-  { id: 370537, name: 'Stasis', category: 'raid_cd', class: 'Evoker', icon: 'ability_evoker_stasis' },
-  { id: 374227, name: 'Zephyr', category: 'raid_cd', class: 'Evoker', icon: 'ability_evoker_hoverblack' },
+  { id: 359816, name: 'Dream Flight', category: 'healer_cd', class: 'Evoker', spec: 'Preservation', icon: 'ability_evoker_dreamflight' },
+  { id: 363534, name: 'Rewind', category: 'healer_cd', class: 'Evoker', spec: 'Preservation', icon: 'ability_evoker_rewind' },
+  { id: 370537, name: 'Stasis', category: 'healer_cd', class: 'Evoker', spec: 'Preservation', icon: 'ability_evoker_stasis' },
+  { id: 374227, name: 'Zephyr', category: 'raid_dr', class: 'Evoker', icon: 'ability_evoker_hoverblack' },
   { id: 403631, name: 'Breath of Eons', category: 'major_dps', class: 'Evoker', icon: 'ability_evoker_breathofeons' },
   { id: 357210, name: 'Deep Breath', category: 'major_dps', class: 'Evoker', icon: 'ability_evoker_deepbreath' },
   { id: 374251, name: 'Cauterizing Flame', category: 'dispel', class: 'Evoker', icon: 'ability_evoker_fontofmagic_red' },
@@ -203,6 +205,7 @@ export const SEED_ABILITIES: AbilityDef[] = [
   { id: 110959, name: 'Greater Invisibility', category: 'defensive_personal', class: 'Mage', icon: 'ability_mage_greaterinvisibility' },
   { id: 235450, name: 'Prismatic Barrier', category: 'defensive_personal', class: 'Mage', icon: 'spell_magearmor' },
   { id: 365350, name: 'Arcane Surge', category: 'major_dps', class: 'Mage', icon: 'ability_mage_arcanesurge' },
+  { id: 205021, name: 'Ray of Frost', category: 'major_dps', class: 'Mage', spec: 'Frost', cooldownSec: 60, durationSec: 4, icon: 'ability_mage_rayoffrost' },
   { id: 475, name: 'Remove Curse', category: 'dispel', class: 'Mage', icon: 'spell_nature_removecurse' },
   { id: 212653, name: 'Shimmer', category: 'movement', class: 'Mage', icon: 'spell_arcane_massdispel' },
   { id: 383121, name: 'Mass Polymorph', category: 'utility', class: 'Mage', icon: 'spell_nature_doublepolymorph1' },
@@ -211,9 +214,9 @@ export const SEED_ABILITIES: AbilityDef[] = [
   { id: 1243287, name: 'Diffuse Magic', category: 'defensive_personal', class: 'Monk', icon: 'spell_monk_diffusemagic' },
   { id: 388917, name: 'Fortifying Brew', category: 'defensive_personal', class: 'Monk', icon: 'ability_monk_fortifyingale_new' },
   { id: 122470, name: 'Touch of Karma', category: 'defensive_personal', class: 'Monk', icon: 'ability_monk_touchofkarma' },
-  { id: 325197, name: 'Invoke Chi-Ji, the Red Crane', category: 'major_dps', class: 'Monk', icon: 'inv_pet_cranegod' },
-  { id: 322118, name: 'Invoke Yu\'lon, the Jade Serpent', category: 'major_dps', class: 'Monk', icon: 'ability_monk_dragonkick' },
-  { id: 388615, name: 'Restoral', category: 'raid_cd', class: 'Monk', icon: 'ability_monk_tigerstyle' },
+  { id: 325197, name: 'Invoke Chi-Ji, the Red Crane', category: 'healer_cd', class: 'Monk', spec: 'Mistweaver', icon: 'inv_pet_cranegod' },
+  { id: 322118, name: 'Invoke Yu\'lon, the Jade Serpent', category: 'healer_cd', class: 'Monk', spec: 'Mistweaver', icon: 'ability_monk_dragonkick' },
+  { id: 388615, name: 'Restoral', category: 'healer_cd', class: 'Monk', spec: 'Mistweaver', icon: 'ability_monk_tigerstyle' },
   { id: 443028, name: 'Celestial Conduit', category: 'major_dps', class: 'Monk', icon: 'inv_ability_conduitofthecelestialsmonk_celestialconduit' },
   { id: 132578, name: 'Invoke Niuzao, the Black Ox', category: 'major_dps', class: 'Monk', icon: 'spell_monk_brewmaster_spec' },
   { id: 123904, name: 'Invoke Xuen, the White Tiger', category: 'major_dps', class: 'Monk', icon: 'ability_monk_summontigerstatue' },
@@ -232,8 +235,9 @@ export const SEED_ABILITIES: AbilityDef[] = [
   { id: 184662, name: 'Shield of Vengeance', category: 'defensive_personal', class: 'Paladin', icon: 'ability_paladin_shieldofthetemplar' },
   { id: 204018, name: 'Blessing of Spellwarding', category: 'defensive_external', class: 'Paladin', icon: 'spell_holy_blessingofprotection' },
   { id: 633, name: 'Lay on Hands', category: 'defensive_external', class: 'Paladin', icon: 'spell_holy_layonhands' },
-  { id: 375576, name: 'Divine Toll', category: 'raid_cd', class: 'Paladin', icon: 'inv_ability_paladin_divinetoll' },
-  { id: 200652, name: 'Tyr\'s Deliverance', category: 'raid_cd', class: 'Paladin', icon: 'inv_mace_2h_artifactsilverhand_d_01' },
+  // Divine Toll is a DPS cooldown for Ret/Prot but a healer cooldown for Holy (#26).
+  { id: 375576, name: 'Divine Toll', category: 'major_dps', class: 'Paladin', specCategory: { Holy: 'healer_cd' }, icon: 'inv_ability_paladin_divinetoll' },
+  { id: 200652, name: 'Tyr\'s Deliverance', category: 'healer_cd', class: 'Paladin', spec: 'Holy', icon: 'inv_mace_2h_artifactsilverhand_d_01' },
   { id: 384392, name: 'Crusade', category: 'major_dps', class: 'Paladin', icon: 'ability_paladin_sanctifiedwrath' },
   { id: 343527, name: 'Execution Sentence', category: 'major_dps', class: 'Paladin', icon: 'spell_paladin_executionsentence' },
   { id: 343721, name: 'Final Reckoning', category: 'major_dps', class: 'Paladin', icon: 'spell_holy_blessedresillience' },
@@ -244,16 +248,15 @@ export const SEED_ABILITIES: AbilityDef[] = [
   { id: 62124, name: 'Hand of Reckoning', category: 'utility', class: 'Paladin', icon: 'spell_holy_unyieldingfaith' },
   // ---- Priest ----
   { id: 586, name: 'Fade', category: 'defensive_personal', class: 'Priest', icon: 'spell_magic_lesserinvisibilty' },
-  { id: 15286, name: 'Vampiric Embrace', category: 'defensive_personal', class: 'Priest', icon: 'spell_shadow_unsummonbuilding' },
-  { id: 200183, name: 'Apotheosis', category: 'major_dps', class: 'Priest', icon: 'ability_priest_ascension' },
-  { id: 472433, name: 'Evangelism', category: 'raid_cd', class: 'Priest', icon: 'spell_holy_divineillumination' },
-  { id: 265202, name: 'Holy Word: Salvation', category: 'raid_cd', class: 'Priest', icon: 'ability_priest_archangel' },
-  { id: 81782, name: 'Power Word: Barrier', category: 'raid_cd', class: 'Priest', icon: 'spell_holy_powerwordbarrier' },
-  { id: 428924, name: 'Premonition', category: 'raid_cd', class: 'Priest', icon: 'inv_ability_oraclepriest_premonitioninsight' },
-  { id: 64901, name: 'Symbol of Hope', category: 'raid_cd', class: 'Priest', icon: 'spell_holy_symbolofhope' },
-  { id: 421453, name: 'Ultimate Penitence', category: 'raid_cd', class: 'Priest', icon: 'ability_priest_ascendance' },
-  { id: 391109, name: 'Dark Ascension', category: 'major_dps', class: 'Priest', icon: 'ability_priest_darkarchangel' },
-  { id: 228260, name: 'Voidform', category: 'major_dps', class: 'Priest', icon: 'spell_priest_void-blast' },
+  // Vampiric Embrace is Shadow-only utility now (#26: not a defensive, not on Disc/Holy).
+  { id: 15286, name: 'Vampiric Embrace', category: 'utility', class: 'Priest', spec: 'Shadow', icon: 'spell_shadow_unsummonbuilding' },
+  { id: 200183, name: 'Apotheosis', category: 'healer_cd', class: 'Priest', spec: 'Holy', icon: 'ability_priest_ascension' },
+  // Disc-only raid/healer CDs — were leaking onto Holy (#26).
+  { id: 472433, name: 'Evangelism', category: 'healer_cd', class: 'Priest', spec: 'Discipline', icon: 'spell_holy_divineillumination' },
+  { id: 421453, name: 'Ultimate Penitence', category: 'healer_cd', class: 'Priest', spec: 'Discipline', icon: 'ability_priest_ascendance' },
+  { id: 64901, name: 'Symbol of Hope', category: 'healer_cd', class: 'Priest', spec: 'Holy', icon: 'spell_holy_symbolofhope' },
+  { id: 391109, name: 'Dark Ascension', category: 'major_dps', class: 'Priest', spec: 'Shadow', icon: 'ability_priest_darkarchangel' },
+  { id: 228260, name: 'Voidform', category: 'major_dps', class: 'Priest', spec: 'Shadow', icon: 'spell_priest_void-blast' },
   { id: 32375, name: 'Mass Dispel', category: 'dispel', class: 'Priest', icon: 'spell_arcane_massdispel' },
   { id: 73325, name: 'Leap of Faith', category: 'utility', class: 'Priest', icon: 'priest_spell_leapoffaith_a' },
   { id: 10060, name: 'Power Infusion', category: 'utility', class: 'Priest', icon: 'spell_holy_powerinfusion' },
@@ -274,10 +277,10 @@ export const SEED_ABILITIES: AbilityDef[] = [
   { id: 57934, name: 'Tricks of the Trade', category: 'utility', class: 'Rogue', icon: 'ability_rogue_tricksofthetrade' },
   // ---- Shaman ----
   { id: 108270, name: 'Stone Bulwark Totem', category: 'defensive_personal', class: 'Shaman', icon: 'ability_shaman_stonebulwark' },
-  { id: 108281, name: 'Ancestral Guidance', category: 'raid_cd', class: 'Shaman', icon: 'ability_shaman_ancestralguidance' },
-  { id: 207399, name: 'Ancestral Protection Totem', category: 'raid_cd', class: 'Shaman', icon: 'spell_nature_reincarnation' },
+  { id: 108281, name: 'Ancestral Guidance', category: 'healer_cd', class: 'Shaman', icon: 'ability_shaman_ancestralguidance' },
+  { id: 207399, name: 'Ancestral Protection Totem', category: 'healer_cd', class: 'Shaman', spec: 'Restoration', icon: 'spell_nature_reincarnation' },
   { id: 114050, name: 'Ascendance', category: 'major_dps', class: 'Shaman', icon: 'spell_fire_elementaldevastation' },
-  { id: 108280, name: 'Healing Tide Totem', category: 'major_dps', class: 'Shaman', icon: 'ability_shaman_healingtide' },
+  { id: 108280, name: 'Healing Tide Totem', category: 'healer_cd', class: 'Shaman', spec: 'Restoration', icon: 'ability_shaman_healingtide' },
   { id: 114051, name: 'Ascendance', category: 'major_dps', class: 'Shaman', icon: 'spell_fire_elementaldevastation' },
   { id: 384352, name: 'Doom Winds', category: 'major_dps', class: 'Shaman', icon: 'ability_ironmaidens_swirlingvortex' },
   { id: 51533, name: 'Feral Spirit', category: 'major_dps', class: 'Shaman', icon: 'spell_shaman_feralspirit' },
@@ -336,6 +339,22 @@ export const SEED_ABILITIES: AbilityDef[] = [
   { id: 61391, name: 'Typhoon', category: 'utility', class: 'Druid', icon: 'ability_druid_typhoon' },
   { id: 22842, name: 'Frenzied Regeneration', category: 'defensive_personal', class: 'Druid', icon: 'ability_bullrush' },
   { id: 102558, name: 'Incarnation: Guardian of Ursoc', category: 'major_dps', class: 'Druid', spec: 'Guardian', icon: 'spell_druid_incarnation' },
+  // ---- Consumables — pots & healthstones, their own section (#30) ------------
+  // Class-less so they overlay into every player's Consumables section. Each potion TYPE folds all its
+  // rarity/quality variants into ONE entry via `aliases` — function over type, so every variant shares
+  // a single icon + filter toggle (canonical = the id seen in current reports):
+  //   Health Potion  (1234768; folds Silvermoon other-rarity 1230866, Potent Healing 1262857, Basic Rejuvenation 1236590)
+  //   Power Potion   (1236994 Potion of Recklessness; folds Light's Potential 1236616) — the DPS power pots
+  //   Mana Potion    (1236648 Lightfused Mana Potion) — current Midnight 12.0 mana pot
+  // Healthstone is a consumable for everyone BUT a personal defensive for Warlocks (who make it) via
+  // `classCategory`. Demonic Healthstone is the Warlock's own enhanced stone, so it's class-scoped + a
+  // defensive. Ids/icons verified vs WCL masterData on live reports.
+  { id: 6262, name: 'Healthstone', category: 'consumable', classCategory: { Warlock: 'defensive_personal' }, cooldownSec: 60, icon: 'warlock_-healthstone' },
+  { id: 452930, name: 'Demonic Healthstone', category: 'defensive_personal', class: 'Warlock', cooldownSec: 60, icon: 'warlock_-bloodstone' },
+  { id: 1234768, name: 'Health Potion', category: 'consumable', aliases: [1230866, 1262857, 1236590], cooldownSec: 300, icon: 'inv_potion_49' },
+  // Filter icon = Light's Potential (#user pref); individual cast markers still show each variant's own icon.
+  { id: 1236994, name: 'Power Potion', category: 'consumable', aliases: [1236616], cooldownSec: 300, icon: 'inv_12_profession_alchemy_lightpotion_yellow' },
+  { id: 1236648, name: 'Mana Potion', category: 'consumable', cooldownSec: 300, icon: 'inv_12_profession_alchemy_lightpotion_blue' },
 ];
 
 /** Fast lookup by spellID. */
@@ -348,8 +367,10 @@ export const TRACKED_CATEGORIES: ReadonlySet<AbilityCategory> = new Set<AbilityC
   'immunity',
   'defensive_personal',
   'defensive_external',
-  'raid_cd',
+  'raid_dr',
+  'healer_cd',
   'major_dps',
+  'consumable',
   'interrupt',
   'movement',
   'dispel',

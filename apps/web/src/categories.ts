@@ -1,13 +1,15 @@
 import type { AbilityCategory, LaneKind } from '@raid/core';
 import { CATEGORY_TO_LANE } from '@raid/core';
 
-/** Presentation metadata for each ability category (color + label). */
+/** Presentation metadata for each ability category (fallback badge color + label). */
 export const CATEGORY_META: Record<AbilityCategory, { label: string; color: string }> = {
   immunity: { label: 'Immunity', color: '#f5c542' },
   defensive_personal: { label: 'Personal defensive', color: '#4a90e2' },
-  defensive_external: { label: 'External defensive', color: '#28b5a8' },
-  raid_cd: { label: 'Raid cooldown', color: '#9b59b6' },
-  major_dps: { label: 'Cooldown', color: '#e8552d' },
+  defensive_external: { label: 'External', color: '#28b5a8' },
+  raid_dr: { label: 'Raid DR', color: '#8e7cc3' },
+  healer_cd: { label: 'Healer cooldown', color: '#43c59e' },
+  major_dps: { label: 'DPS cooldown', color: '#e8552d' },
+  consumable: { label: 'Consumable', color: '#b9935a' },
   movement: { label: 'Movement', color: '#5fb878' },
   interrupt: { label: 'Interrupt', color: '#e056a0' },
   dispel: { label: 'Dispel', color: '#3fb6d3' },
@@ -20,7 +22,11 @@ export const ALL_CATEGORIES = Object.keys(CATEGORY_META) as AbilityCategory[];
 
 export const LANES: Array<{ kind: LaneKind; label: string; categories: AbilityCategory[] }> = [
   { kind: 'defensive', label: 'Defensive', categories: [] },
-  { kind: 'offensive', label: 'Cooldowns', categories: [] },
+  { kind: 'external', label: 'Externals', categories: [] },
+  { kind: 'raid_dr', label: 'Raid DR', categories: [] },
+  { kind: 'healer', label: 'Healer CDs', categories: [] },
+  { kind: 'offensive', label: 'DPS CDs', categories: [] },
+  { kind: 'consumable', label: 'Consumables', categories: [] },
   { kind: 'interrupt', label: 'Interrupt', categories: [] },
   { kind: 'utility', label: 'Utility', categories: [] },
   { kind: 'custom', label: 'Custom', categories: [] },

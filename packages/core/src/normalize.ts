@@ -86,6 +86,9 @@ export function normalizeCasts(
       offsetMs: Math.max(0, e.timestamp - opts.pullStart),
       durationMs: def.durationSec != null ? def.durationSec * 1000 : undefined,
       icon: def.icon,
+      // For a folded consumable, the resolver returns the canonical def but the actual variant's icon;
+      // remember which variant id logged so the marker can show that variant's own tooltip.
+      variantId: e.abilityGameID !== def.id ? e.abilityGameID : undefined,
       // Retain the target for externals (e.g. Pain Suppression on an ally) so M2 can
       // attribute who received a defensive; harmless for self-casts (target == source).
       targetId: e.targetID ?? undefined,

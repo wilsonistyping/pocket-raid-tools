@@ -49,7 +49,7 @@ const DEFENSE_KIND: Partial<Record<AbilityDef['category'], DefenseKind>> = {
   defensive_personal: 'personal',
   immunity: 'immunity',
   defensive_external: 'external',
-  raid_cd: 'raid_cd',
+  raid_dr: 'raid_cd',
 };
 
 /** A subset of the live WCL Deaths-table entry (verified against the API; `data` is opaque JSON). */
