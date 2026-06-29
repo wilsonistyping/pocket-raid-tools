@@ -1,14 +1,15 @@
-import { buildEncounterCooldownTimeline } from '@raid/core';
+import { buildEncounterCooldownTimeline, bossAbilitiesFor } from '@raid/core';
 import type {
   WclEvent,
   Role,
   AbilityDef,
+  BossAbilityDef,
   ReportMeta,
   EncounterCooldownTimeline,
   DeathRecord,
 } from '@raid/core';
 import { wclRequest } from '../wcl/client.js';
-import { EVENTS_QUERY, PLAYER_DETAILS_QUERY } from '../wcl/queries.js';
+import { EVENTS_QUERY, ENEMY_CASTS_QUERY, PLAYER_DETAILS_QUERY } from '../wcl/queries.js';
 import { loadAbilityMap } from '../cache/db.js';
 import { getReportMeta } from './report.js';
 
@@ -55,6 +56,52 @@ export async function fetchEvents(
     cursor = events.nextPageTimestamp;
   }
   return all;
+}
+
+/** Pull enemy (boss/add) cast events across a set of fights, following pagination. */
+async function fetchEnemyCasts(
+  code: string,
+  fightIDs: number[],
+  start: number,
+  end: number,
+  filter: string | null,
+  cache: boolean,
+): Promise<WclEvent[]> {
+  const all: WclEvent[] = [];
+  let cursor = start;
+  for (let page = 0; page < 200; page++) {
+    const data = await wclRequest<EventsQueryResult>(
+      ENEMY_CASTS_QUERY,
+      { code, start: cursor, end, fightIDs, filter },
+      { cache },
+    );
+    const events = data.reportData.report?.events;
+    if (!events) break;
+    all.push(...events.data);
+    if (events.nextPageTimestamp == null) break;
+    cursor = events.nextPageTimestamp;
+  }
+  return all;
+}
+
+/**
+ * Resolve a boss spellID to its tracked-mechanic def, preferring WCL `masterData` name/icon
+ * (current per-patch) over the lorrgs-sourced seed cosmetics — the same currency rule as player
+ * abilities (spec §7). Returns undefined for enemy casts that aren't on the encounter's whitelist.
+ */
+function makeBossAbilityResolver(
+  meta: ReportMeta,
+  bossAbilities: BossAbilityDef[],
+): (id: number) => BossAbilityDef | undefined {
+  const seed = new Map(bossAbilities.map((b) => [b.spellId, b]));
+  const wclAbility = new Map(meta.abilities.map((a) => [a.gameID, a]));
+  return (id: number) => {
+    const def = seed.get(id);
+    if (!def) return undefined;
+    const live = wclAbility.get(id);
+    if (!live) return def;
+    return { ...def, name: live.name ?? def.name, icon: live.icon ?? def.icon };
+  };
 }
 
 interface PlayerDetailsResult {
@@ -148,17 +195,28 @@ export async function getEncounterCooldowns(
 
   const resolve = makeAbilityResolver(meta, abilityMap);
 
+  // Boss major-ability whitelist for this encounter (comments.md #11). When present, fetch the
+  // boss's casts (filtered to those ids) so the timeline can show a "Boss" mechanics row; skip
+  // the extra query entirely for encounters with no tracked boss abilities.
+  const bossAbilities = bossAbilitiesFor(encounterID);
+  const bossResolve = bossAbilities.length ? makeBossAbilityResolver(meta, bossAbilities) : undefined;
+  const bossFilter = bossAbilities.length
+    ? `ability.id in (${bossAbilities.map((b) => b.spellId).join(', ')})`
+    : null;
+
   const fightIDs = encounter.pulls.map((f) => f.id);
   const start = Math.min(...encounter.pulls.map((f) => f.startTime));
   const end = Math.max(...encounter.pulls.map((f) => f.endTime));
 
-  const [castEvents, deathEvents, roleMap] = await Promise.all([
+  const [castEvents, deathEvents, roleMap, bossCastEvents] = await Promise.all([
     fetchEvents(code, fightIDs, start, end, 'Casts', filter, cache),
     fetchEvents(code, fightIDs, start, end, 'Deaths', null, cache),
     getRoleMap(code, fightIDs, cache),
+    bossFilter ? fetchEnemyCasts(code, fightIDs, start, end, bossFilter, cache) : Promise.resolve([]),
   ]);
 
   const eventsByPull = groupByFight(castEvents);
+  const bossEventsByPull = groupByFight(bossCastEvents);
 
   // Deaths -> per-fight DeathRecord (offset relative to that fight's start).
   const fightStart = new Map(encounter.pulls.map((f) => [f.id, f.startTime]));
@@ -178,6 +236,6 @@ export async function getEncounterCooldowns(
     meta.actors,
     eventsByPull,
     resolve,
-    { roleMap, deathsByPull },
+    { roleMap, deathsByPull, bossEventsByPull, bossResolve },
   );
 }

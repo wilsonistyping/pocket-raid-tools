@@ -90,6 +90,40 @@ export const EVENTS_QUERY = /* GraphQL */ `
 `;
 
 /**
+ * Enemy (boss/add) cast events for a set of fights — the data behind the "Boss" timeline row
+ * (comments.md #11). Same paginated shape as EVENTS_QUERY but `hostilityType: Enemies`, scoped
+ * to the tracked boss-ability ids via `filterExpression` so it's cheap on rate-limit points.
+ * Kept separate from EVENTS_QUERY (rather than parameterizing hostility) so the existing
+ * Friendlies cast cache — keyed by (query, variables) — isn't invalidated.
+ */
+export const ENEMY_CASTS_QUERY = /* GraphQL */ `
+  query EnemyCasts(
+    $code: String!
+    $start: Float!
+    $end: Float!
+    $fightIDs: [Int]!
+    $filter: String
+  ) {
+    reportData {
+      report(code: $code) {
+        events(
+          dataType: Casts
+          hostilityType: Enemies
+          startTime: $start
+          endTime: $end
+          fightIDs: $fightIDs
+          filterExpression: $filter
+          limit: 10000
+        ) {
+          data
+          nextPageTimestamp
+        }
+      }
+    }
+  }
+`;
+
+/**
  * The Deaths *table* for a set of fights — richer than the Deaths events stream: each entry
  * carries the killing blow, overkill, a death-window damage breakdown, and the lethal events.
  * `table` is opaque JSON (`{ data: { entries: [...] } }`). Queried per-fight because the
