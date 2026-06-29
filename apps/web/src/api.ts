@@ -3,6 +3,7 @@ import type {
   EncounterDeaths,
   DeathReport,
   ReportMeta,
+  RecentReport,
   AbilityDef,
   SpellCandidate,
   SpellTooltip,
@@ -61,6 +62,10 @@ export const api = {
         key,
       )}${opts.fresh ? '?fresh=1' : ''}`,
     ),
+  // History of opened reports (comments.md #18).
+  recent: () => get<RecentReport[]>('/api/recent'),
+  deleteRecent: (code: string) =>
+    send<{ deleted: boolean }>('DELETE', `/api/recent/${encodeURIComponent(code)}`),
   abilities: () => get<AbilityDef[]>('/api/abilities'),
   // M1.5 taxonomy editor: search a trusted spell DB (Wowhead) by name or id, then add.
   searchSpells: (q: string) => get<SpellCandidate[]>(`/api/spells/search?q=${encodeURIComponent(q)}`),

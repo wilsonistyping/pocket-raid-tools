@@ -82,6 +82,32 @@ export interface SpellTooltip {
 export type Role = 'tank' | 'healer' | 'dps';
 
 // ---------------------------------------------------------------------------
+// Recent reports (history of opened logs) — comments.md #18
+// ---------------------------------------------------------------------------
+
+/**
+ * A previously-opened report, persisted server-side so the history survives across devices for
+ * the small team. Display fields are denormalized at open time so the recents list paints with
+ * no extra WCL call (honoring the overview-first, <100ms landing).
+ */
+export interface RecentReport {
+  code: string;
+  title: string;
+  /** Guild that uploaded the report, when known (populated once guild capture lands). */
+  guildName?: string;
+  /** WCL zone/raid name, when known. */
+  zoneName?: string;
+  /** Epoch ms of the report's bounds. */
+  startTime: number;
+  endTime: number;
+  bossCount: number;
+  pullCount: number;
+  killCount: number;
+  /** Epoch ms the report was last opened in the app — drives recents ordering. */
+  lastOpenedAt: number;
+}
+
+// ---------------------------------------------------------------------------
 // WCL report shapes (subset we query)
 // ---------------------------------------------------------------------------
 

@@ -3,7 +3,7 @@ import { Hono } from 'hono';
 import type { Context } from 'hono';
 import { cors } from 'hono/cors';
 import { env, hasWclCredentials } from './env.js';
-import { allAbilities, upsertAbility, deleteAbility } from './cache/db.js';
+import { allAbilities, upsertAbility, deleteAbility, upsertRecent, listRecent, deleteRecent } from './cache/db.js';
 import { CATEGORY_TO_LANE, type AbilityCategory, type AbilityDef } from '@raid/core';
 import { verifyAuth } from './wcl/auth.js';
 import { getReportMeta } from './services/report.js';
@@ -90,11 +90,31 @@ app.delete('/api/abilities/:id', (c) => {
 // Report metadata: actors + encounters (each with its pulls).
 app.get('/api/reports/:code', async (c) => {
   try {
-    return c.json(await getReportMeta(c.req.param('code')));
+    const meta = await getReportMeta(c.req.param('code'));
+    // Record the open in the history. Best-effort — a recents failure must not 502 the load.
+    try {
+      upsertRecent({
+        code: meta.code,
+        title: meta.title,
+        startTime: meta.startTime,
+        endTime: meta.endTime,
+        bossCount: meta.encounters.length,
+        pullCount: meta.encounters.reduce((n, e) => n + e.pulls.length, 0),
+        killCount: meta.encounters.reduce((n, e) => n + e.pulls.filter((p) => p.kill).length, 0),
+      });
+    } catch (e) {
+      console.warn('[raid-analyst] failed to record recent report:', e);
+    }
+    return c.json(meta);
   } catch (err) {
     return fail(c, err);
   }
 });
+
+// History of opened reports (most-recent first), for the overview landing's "recent" list.
+app.get('/api/recent', (c) => c.json(listRecent()));
+
+app.delete('/api/recent/:code', (c) => c.json({ deleted: deleteRecent(c.req.param('code')) }));
 
 // v1: cross-pull cooldown timeline for one encounter.
 app.get('/api/reports/:code/encounters/:encounterID/cooldowns', async (c) => {
