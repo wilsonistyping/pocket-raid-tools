@@ -27,6 +27,15 @@ export function classColor(cls?: string): string {
   return (cls && CLASS_COLORS[cls]) || NEUTRAL;
 }
 
+/**
+ * Sort key that clusters players by class (comments.md #40). WCL class tokens are space-free, so
+ * an alphabetical sort on the token already matches the in-game class order (DeathKnight,
+ * DemonHunter, Druid, Evoker, …). Unknown/undefined classes sort last.
+ */
+export function classOrder(cls?: string): string {
+  return cls && CLASS_COLORS[cls] ? cls : '￿';
+}
+
 /** Wowhead/zamimg class-icon slugs, keyed by WCL subType token. */
 const CLASS_ICON: Record<string, string> = {
   Warrior: 'classicon_warrior',

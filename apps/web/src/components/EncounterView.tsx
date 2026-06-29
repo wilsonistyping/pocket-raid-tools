@@ -24,7 +24,7 @@ import { Timeline, useKey, type TimelineRow } from './Timeline.js';
 import { BossAbilityBar, type BossAbilityChip } from './BossAbilityBar.js';
 import { BossIcon } from './BossIcon.js';
 import { mmss } from '../format.js';
-import { bossPctColor, classColor, difficultyLabel, playerIconSlug } from '../wow.js';
+import { bossPctColor, classColor, classOrder, difficultyLabel, playerIconSlug } from '../wow.js';
 
 /** Per-encounter sections: per-player (across pulls), raid-wide (by pull), and deaths. */
 type Section = 'byPlayer' | 'byPull' | 'deaths';
@@ -492,6 +492,8 @@ export function EncounterView({
         .sort(
           (a, b) =>
             (ROLE_ORDER[a.role ?? 'dps'] - ROLE_ORDER[b.role ?? 'dps']) ||
+            classOrder(a.class).localeCompare(classOrder(b.class)) ||
+            (a.spec ?? '').localeCompare(b.spec ?? '') ||
             a.name.localeCompare(b.name),
         )
         .map((p) => ({

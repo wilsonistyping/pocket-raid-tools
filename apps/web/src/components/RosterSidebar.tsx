@@ -1,6 +1,6 @@
 import type { Role } from '@raid/core';
 import { SpellIcon } from './SpellIcon.js';
-import { classColor, classLabel, playerIconSlug, specLabel, ROLE_GROUPS } from '../wow.js';
+import { classColor, classLabel, classOrder, playerIconSlug, specLabel, ROLE_GROUPS } from '../wow.js';
 
 export interface RosterMember {
   actorId: number;
@@ -52,7 +52,12 @@ export function RosterSidebar({ members, selectedActorId, onSelect, allOption }:
       {ROLE_GROUPS.map((group) => {
         const inGroup = members
           .filter((m) => m.role === group.role)
-          .sort((a, b) => a.name.localeCompare(b.name));
+          .sort(
+            (a, b) =>
+              classOrder(a.class).localeCompare(classOrder(b.class)) ||
+              (a.spec ?? '').localeCompare(b.spec ?? '') ||
+              a.name.localeCompare(b.name),
+          );
         if (inGroup.length === 0) return null;
         return (
           <div className="roster-group" key={group.role}>
