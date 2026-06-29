@@ -153,3 +153,17 @@ export const ROLE_GROUPS: Array<{ role: 'tank' | 'healer' | 'dps'; label: string
   { role: 'healer', label: 'Healers' },
   { role: 'dps', label: 'DPS' },
 ];
+
+/** WCL difficulty id → label. 1/2 are LFR tiers; 3 Normal, 4 Heroic, 5 Mythic. */
+export const DIFFICULTY_LABEL: Record<number, string> = {
+  1: 'LFR',
+  2: 'LFR',
+  3: 'Normal',
+  4: 'Heroic',
+  5: 'Mythic',
+};
+
+export function difficultyLabel(diff?: number | null): string {
+  if (diff == null) return '';
+  return DIFFICULTY_LABEL[diff] ?? `Diff ${diff}`;
+}

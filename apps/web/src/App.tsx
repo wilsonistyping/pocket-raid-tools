@@ -2,11 +2,15 @@ import { useEffect, useRef, useState } from 'react';
 import type { ReportMeta } from '@raid/core';
 import { api } from './api.js';
 import { EncounterView } from './components/EncounterView.js';
+import { Overview } from './components/Overview.js';
 import { FaqFooter } from './components/FaqFooter.js';
 import { parseReportCode } from './format.js';
 
 /** A real public progression report (Midnight Falls Mythic) — the default view on first load. */
 const DEFAULT_REPORT = 'tHWrbwRdF68JxNLG';
+
+type View = 'overview' | 'encounter';
+type Section = 'byPlayer' | 'byPull';
 
 function errMsg(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
@@ -15,7 +19,10 @@ function errMsg(e: unknown): string {
 export function App() {
   const [reportCode, setReportCode] = useState(DEFAULT_REPORT);
   const [report, setReport] = useState<ReportMeta | null>(null);
+  const [view, setView] = useState<View>('overview');
   const [selectedEncounterId, setSelectedEncounterId] = useState<number | null>(null);
+  // How the encounter was entered — replayed as EncounterView's initial section/pull on mount.
+  const [entry, setEntry] = useState<{ section: Section; pullId: number | null }>({ section: 'byPlayer', pullId: null });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -27,23 +34,26 @@ export function App() {
     setLoading(true);
     setError(null);
     setReport(null);
+    // Land on the overview, never mid-encounter — a stale encounter must not flash on the new report.
+    setView('overview');
     setSelectedEncounterId(null);
     try {
       const meta = await api.report(code);
       setReport(meta);
-      // Default to the most-pulled encounter — the boss being progressed.
-      const enc = [...meta.encounters].sort((a, b) => b.pulls.length - a.pulls.length)[0];
-      if (!enc) {
-        setError('This report has no boss encounters.');
-        return;
-      }
-      setSelectedEncounterId(enc.encounterID);
+      if (meta.encounters.length === 0) setError('This report has no boss encounters.');
     } catch (e) {
       setError(errMsg(e));
       setReport(null);
     } finally {
       setLoading(false);
     }
+  }
+
+  /** Drill from the overview into an encounter (boss panel → across-pulls; pull card → by-pull). */
+  function openEncounter(encounterID: number, section: Section, pullId?: number) {
+    setEntry({ section, pullId: pullId ?? null });
+    setSelectedEncounterId(encounterID);
+    setView('encounter');
   }
 
   function onSubmitReport(e: React.FormEvent) {
@@ -58,6 +68,8 @@ export function App() {
     didInit.current = true;
     void loadReport(DEFAULT_REPORT);
   }, []);
+
+  const inEncounter = view === 'encounter' && report && selectedEncounterId != null;
 
   return (
     <div className="app">
@@ -81,13 +93,18 @@ export function App() {
 
       {error && <div className="banner error">{error}</div>}
 
-      {report && selectedEncounterId != null ? (
+      {inEncounter ? (
         <EncounterView
           key={selectedEncounterId}
-          report={report}
-          encounterID={selectedEncounterId}
-          onSelectEncounter={setSelectedEncounterId}
+          report={report!}
+          encounterID={selectedEncounterId!}
+          initialSection={entry.section}
+          initialPullId={entry.pullId}
+          onSelectEncounter={(id) => openEncounter(id, 'byPlayer')}
+          onBack={() => setView('overview')}
         />
+      ) : report ? (
+        <Overview report={report} onOpenEncounter={openEncounter} />
       ) : (
         !error && <div className="banner">{loading ? 'Loading…' : 'Paste a WCL report code to begin.'}</div>
       )}

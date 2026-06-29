@@ -234,6 +234,186 @@ button:disabled {
   padding: 6px 13px;
 }
 
+/* ---- Overview (report landing) --------------------------------------- */
+.overview {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px 16px 28px;
+}
+.ov-head {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  padding: 2px 2px 12px;
+}
+.ov-title {
+  font-weight: 700;
+  font-size: 16px;
+  letter-spacing: -0.01em;
+}
+.ov-summary-top {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.ov-phase-toggle {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+  user-select: none;
+}
+.ov-phase-toggle input {
+  accent-color: var(--accent);
+}
+
+.ov-panel {
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  margin-bottom: 10px;
+}
+.ov-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-bottom: 1px solid var(--border-soft);
+}
+.ov-collapse {
+  flex: 0 0 auto;
+  background: none;
+  border: none;
+  color: var(--muted);
+  padding: 0 6px 0 10px;
+  font-size: 11px;
+  align-self: stretch;
+}
+.ov-collapse:hover {
+  color: var(--text);
+  border-color: transparent;
+}
+.ov-panel-open {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: none;
+  border: none;
+  text-align: left;
+  padding: 9px 8px;
+  min-width: 0;
+}
+.ov-panel-open:hover {
+  background: var(--bg-elev2);
+  border-color: transparent;
+}
+.ov-boss-name {
+  font-weight: 700;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.ov-diff {
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 600;
+}
+.ov-summary {
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.ov-best {
+  flex: 0 0 auto;
+  padding: 0 14px;
+  font-weight: 700;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ov-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px 10px;
+}
+.ov-group-label {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--muted-dim);
+  padding: 6px 2px 4px;
+}
+.ov-group-count {
+  font-variant-numeric: tabular-nums;
+}
+.ov-cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px;
+}
+.ov-groups .ov-cards {
+  padding: 0;
+}
+/* A pull state card: boss-% (color = progress) + pull #, duration, phase, wall-clock time. */
+.ov-card {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 124px;
+  padding: 7px 9px 6px;
+  background: var(--bg-elev2);
+  border: 1px solid var(--border);
+  border-left-width: 3px; /* colored by boss-% progress (data) */
+  text-align: left;
+}
+.ov-card:hover {
+  background: var(--surface-3);
+}
+.ov-card-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+.ov-card-pct {
+  font-weight: 700;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.ov-card-num {
+  color: var(--muted);
+  font-weight: 700;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.ov-card-meta {
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.ov-card-clock {
+  color: var(--muted-dim);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.ov-card-bar {
+  margin-top: 2px;
+  height: 2px;
+  background: var(--bg-track-alt);
+  overflow: hidden;
+}
+.ov-card-bar-fill {
+  display: block;
+  height: 100%;
+}
+
 /* ---- Body / layout --------------------------------------------------- */
 .body {
   flex: 1;

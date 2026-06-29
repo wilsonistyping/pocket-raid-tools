@@ -1,0 +1,245 @@
+import { useMemo, useState } from 'react';
+import type { EncounterGroup, Fight, ReportMeta } from '@raid/core';
+import { reachedPhaseId } from '@raid/core';
+import { BossIcon } from './BossIcon.js';
+import { mmss, wallClock } from '../format.js';
+import { bossPctColor, difficultyLabel } from '../wow.js';
+
+export interface OverviewProps {
+  report: ReportMeta;
+  /** Drill into an encounter: a boss panel opens the across-pulls view, a pull card opens by-pull. */
+  onOpenEncounter: (encounterID: number, section: 'byPlayer' | 'byPull', pullId?: number) => void;
+}
+
+/** A pull, decorated with the display facts the overview cards need (computed from the report alone). */
+interface PullCard {
+  fightId: number;
+  pullNumber: number;
+  kill: boolean;
+  pct: number | null;
+  durationMs: number;
+  /** Wall-clock start, e.g. "5:52 PM". */
+  clock: string;
+  /** Phase reached (1-based); 1 when the fight had no mid-fight transitions. */
+  phase: number;
+}
+
+function toCards(enc: EncounterGroup, reportStart: number): PullCard[] {
+  return enc.pulls.map((f: Fight, i) => ({
+    fightId: f.id,
+    pullNumber: i + 1,
+    kill: !!f.kill,
+    pct: f.fightPercentage,
+    durationMs: f.endTime - f.startTime,
+    clock: wallClock(reportStart + f.startTime),
+    phase: reachedPhaseId(f),
+  }));
+}
+
+/**
+ * Overview-first report landing (comments.md #18): one collapsible panel per boss, each showing
+ * its pulls as state cards — boss-% (color = progress), pull #, duration, wall-clock time, phase.
+ * "Overview first, zoom and filter, details on demand": scan all bosses, then click a boss (→ the
+ * across-pulls cooldown view) or an individual pull (→ that pull in the by-pull view). Renders
+ * entirely from the already-loaded report metadata — no extra network on landing.
+ */
+export function Overview({ report, onOpenEncounter }: OverviewProps) {
+  const [collapsed, setCollapsed] = useState<Set<number>>(new Set());
+  const [byPhase, setByPhase] = useState(false);
+
+  const totals = useMemo(() => {
+    let kills = 0;
+    let pulls = 0;
+    for (const enc of report.encounters) {
+      pulls += enc.pulls.length;
+      kills += enc.pulls.filter((p) => p.kill).length;
+    }
+    return { kills, pulls, bosses: report.encounters.length };
+  }, [report]);
+
+  function toggle(encounterID: number) {
+    setCollapsed((prev) => {
+      const next = new Set(prev);
+      next.has(encounterID) ? next.delete(encounterID) : next.add(encounterID);
+      return next;
+    });
+  }
+
+  if (report.encounters.length === 0) {
+    return <div className="banner">This report has no boss encounters.</div>;
+  }
+
+  return (
+    <div className="overview">
+      <div className="ov-head">
+        <div className="ov-title">{report.title}</div>
+        <div className="ov-summary-top">
+          {totals.bosses} {totals.bosses === 1 ? 'boss' : 'bosses'} · {totals.kills}{' '}
+          {totals.kills === 1 ? 'kill' : 'kills'} · {totals.pulls} pulls
+        </div>
+        <label className="ov-phase-toggle" title="Group each boss's wipes by the phase they reached">
+          <input type="checkbox" checked={byPhase} onChange={(e) => setByPhase(e.target.checked)} />
+          Separate wipes by phase
+        </label>
+      </div>
+
+      {report.encounters.map((enc) => (
+        <EncounterPanel
+          key={enc.encounterID}
+          enc={enc}
+          cards={toCards(enc, report.startTime)}
+          collapsed={collapsed.has(enc.encounterID)}
+          byPhase={byPhase}
+          onToggle={() => toggle(enc.encounterID)}
+          onOpenEncounter={onOpenEncounter}
+        />
+      ))}
+    </div>
+  );
+}
+
+function EncounterPanel({
+  enc,
+  cards,
+  collapsed,
+  byPhase,
+  onToggle,
+  onOpenEncounter,
+}: {
+  enc: EncounterGroup;
+  cards: PullCard[];
+  collapsed: boolean;
+  byPhase: boolean;
+  onToggle: () => void;
+  onOpenEncounter: OverviewProps['onOpenEncounter'];
+}) {
+  const kills = cards.filter((c) => c.kill).length;
+  const wipes = cards.length - kills;
+  // Best result: a kill clears it; otherwise the lowest boss-% any pull reached.
+  const bestPct = kills > 0 ? 0 : cards.reduce<number | null>((m, c) => {
+    if (c.pct == null) return m;
+    return m == null ? c.pct : Math.min(m, c.pct);
+  }, null);
+  // Highest difficulty pulled (re-pulls can mix difficulties).
+  const difficulty = enc.pulls.reduce<number | null>((m, p) => Math.max(m ?? 0, p.difficulty ?? 0) || null, null);
+
+  const summary = [
+    kills > 0 ? `${kills} ${kills === 1 ? 'Kill' : 'Kills'}` : null,
+    wipes > 0 ? `${wipes} ${wipes === 1 ? 'Wipe' : 'Wipes'}` : null,
+  ]
+    .filter(Boolean)
+    .join(', ');
+
+  return (
+    <section className="ov-panel">
+      <header className="ov-panel-head">
+        <button className="ov-collapse" onClick={onToggle} title={collapsed ? 'Expand' : 'Collapse'}>
+          {collapsed ? '▸' : '▾'}
+        </button>
+        <button
+          className="ov-panel-open"
+          onClick={() => onOpenEncounter(enc.encounterID, 'byPlayer')}
+          title={`Open ${enc.name}`}
+        >
+          <BossIcon encounterID={enc.encounterID} name={enc.name} size={30} />
+          <span className="ov-boss-name">{enc.name}</span>
+          {difficulty != null && <span className="ov-diff">{difficultyLabel(difficulty)}</span>}
+          <span className="ov-summary">{summary}</span>
+        </button>
+        {kills === 0 && bestPct != null && (
+          <span className="ov-best" style={{ color: bossPctColor(bestPct, false) }} title="Best pull">
+            {bestPct}%
+          </span>
+        )}
+      </header>
+
+      {!collapsed && (
+        <PullGrid cards={cards} byPhase={byPhase} onOpenPull={(pullId) => onOpenEncounter(enc.encounterID, 'byPull', pullId)} />
+      )}
+    </section>
+  );
+}
+
+function PullGrid({
+  cards,
+  byPhase,
+  onOpenPull,
+}: {
+  cards: PullCard[];
+  byPhase: boolean;
+  onOpenPull: (fightId: number) => void;
+}) {
+  const phases = new Set(cards.filter((c) => !c.kill).map((c) => c.phase));
+  const grouped = byPhase && phases.size > 1;
+
+  if (!grouped) {
+    return (
+      <div className="ov-cards">
+        {cards.map((c) => (
+          <PullCardEl key={c.fightId} card={c} onOpen={() => onOpenPull(c.fightId)} />
+        ))}
+      </div>
+    );
+  }
+
+  // Kills first, then wipes bucketed by the phase they reached (ascending).
+  const killCards = cards.filter((c) => c.kill);
+  const wipeGroups = [...phases]
+    .sort((a, b) => a - b)
+    .map((ph) => ({ ph, items: cards.filter((c) => !c.kill && c.phase === ph) }));
+
+  return (
+    <div className="ov-groups">
+      {killCards.length > 0 && (
+        <div className="ov-group">
+          <div className="ov-group-label">Kills <span className="ov-group-count">{killCards.length}</span></div>
+          <div className="ov-cards">
+            {killCards.map((c) => (
+              <PullCardEl key={c.fightId} card={c} onOpen={() => onOpenPull(c.fightId)} />
+            ))}
+          </div>
+        </div>
+      )}
+      {wipeGroups.map(({ ph, items }) => (
+        <div className="ov-group" key={ph}>
+          <div className="ov-group-label">
+            P{ph} <span className="ov-group-count">{items.length}</span>
+          </div>
+          <div className="ov-cards">
+            {items.map((c) => (
+              <PullCardEl key={c.fightId} card={c} onOpen={() => onOpenPull(c.fightId)} />
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function PullCardEl({ card, onOpen }: { card: PullCard; onOpen: () => void }) {
+  const color = bossPctColor(card.pct, card.kill);
+  // Progress fill: how far into the fight the raid got (kill = full).
+  const fill = card.kill ? 100 : card.pct == null ? 0 : Math.max(0, Math.min(100, 100 - card.pct));
+  return (
+    <button
+      className={`ov-card${card.kill ? ' is-kill' : ''}`}
+      style={{ borderLeftColor: color }}
+      onClick={onOpen}
+      title={`Pull ${card.pullNumber} — ${card.kill ? 'Kill' : card.pct != null ? `Wipe (${card.pct}%)` : 'Wipe'}`}
+    >
+      <span className="ov-card-top">
+        <span className="ov-card-pct" style={{ color }}>
+          {card.kill ? 'KILL' : card.pct != null ? `${card.pct}%` : '—'}
+        </span>
+        <span className="ov-card-num">#{card.pullNumber}</span>
+      </span>
+      <span className="ov-card-meta">
+        {mmss(card.durationMs)} · P{card.phase}
+      </span>
+      <span className="ov-card-clock">{card.clock}</span>
+      <span className="ov-card-bar">
+        <span className="ov-card-bar-fill" style={{ width: `${fill}%`, background: color }} />
+      </span>
+    </button>
+  );
+}

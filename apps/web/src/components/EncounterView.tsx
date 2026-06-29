@@ -20,14 +20,13 @@ import { ContextMenu, type MenuItem } from './ContextMenu.js';
 import { Timeline, useKey, type TimelineRow } from './Timeline.js';
 import { BossIcon } from './BossIcon.js';
 import { mmss } from '../format.js';
-import { bossPctColor, classColor, classLabel, playerIconSlug } from '../wow.js';
+import { bossPctColor, classColor, classLabel, difficultyLabel, playerIconSlug } from '../wow.js';
 
 /** Per-encounter sections: per-player (across pulls), raid-wide (by pull), and deaths. */
 type Section = 'byPlayer' | 'byPull' | 'deaths';
 
 const ROLE_ORDER: Record<Role, number> = { tank: 0, healer: 1, dps: 2 };
 const ROLE_LABEL: Record<Role, string> = { tank: 'Tanks', healer: 'Healers', dps: 'DPS' };
-const DIFFICULTY: Record<number, string> = { 1: 'LFR', 2: 'LFR', 3: 'Normal', 4: 'Heroic', 5: 'Mythic' };
 
 function errMsg(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
@@ -488,7 +487,7 @@ export function EncounterView({
           onSelect={onSelectEncounter}
         />
         <div className="ctx-meta">
-          {difficulty != null && <span className="ctx-diff">{DIFFICULTY[difficulty] ?? `Diff ${difficulty}`}</span>}
+          {difficulty != null && <span className="ctx-diff">{difficultyLabel(difficulty)}</span>}
           {timeline && <span>{timeline.pulls.length} pulls</span>}
           <button
             type="button"
