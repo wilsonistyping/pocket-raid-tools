@@ -11,6 +11,7 @@ import type {
 } from './types.js';
 import { CATEGORY_TO_LANE } from './types.js';
 import type { BossAbilityDef } from './bossAbilities.js';
+import { phaseLabel } from './phases.js';
 
 /** Resolve a spellID to its taxonomy entry (server backs this with SQLite + the seed). */
 export type AbilityResolver = (abilityId: number) => AbilityDef | undefined;
@@ -211,7 +212,10 @@ export function buildEncounterCooldownTimeline(
         : [];
     const phases = (fight.phaseTransitions ?? [])
       .filter((pt) => pt.startTime > fight.startTime)
-      .map((pt) => ({ name: `P${pt.id}`, offsetMs: pt.startTime - fight.startTime }));
+      .map((pt) => ({
+        name: phaseLabel(encounter.encounterID, pt.id),
+        offsetMs: pt.startTime - fight.startTime,
+      }));
     return {
       pullId: fight.id,
       pullNumber: i + 1,

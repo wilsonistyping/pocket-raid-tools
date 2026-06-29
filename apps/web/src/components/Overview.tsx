@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { EncounterGroup, Fight, ReportMeta } from '@raid/core';
-import { reachedPhaseId } from '@raid/core';
+import { reachedPhaseId, phaseLabel } from '@raid/core';
 import { BossIcon } from './BossIcon.js';
 import { mmss, wallClock } from '../format.js';
 import { bossPctColor, difficultyLabel } from '../wow.js';
@@ -14,6 +14,7 @@ export interface OverviewProps {
 /** A pull, decorated with the display facts the overview cards need (computed from the report alone). */
 interface PullCard {
   fightId: number;
+  encounterID: number;
   pullNumber: number;
   kill: boolean;
   pct: number | null;
@@ -27,6 +28,7 @@ interface PullCard {
 function toCards(enc: EncounterGroup, reportStart: number): PullCard[] {
   return enc.pulls.map((f: Fight, i) => ({
     fightId: f.id,
+    encounterID: enc.encounterID,
     pullNumber: i + 1,
     kill: !!f.kill,
     pct: f.fightPercentage,
@@ -207,7 +209,12 @@ function PullGrid({
         <PullGroup label="Kills" items={killCards} kill onOpenPull={onOpenPull} />
       )}
       {wipeGroups.map(({ ph, items }) => (
-        <PullGroup key={ph} label={`P${ph}`} items={items} onOpenPull={onOpenPull} />
+        <PullGroup
+          key={ph}
+          label={phaseLabel(items[0]?.encounterID, ph)}
+          items={items}
+          onOpenPull={onOpenPull}
+        />
       ))}
     </div>
   );
@@ -274,7 +281,7 @@ function PullCardEl({ card, onOpen }: { card: PullCard; onOpen: () => void }) {
               '—'
             )}
           </span>
-          <span className="ov-card-phase">P{card.phase}</span>
+          <span className="ov-card-phase">{phaseLabel(card.encounterID, card.phase)}</span>
         </span>
         <span className="ov-card-right">
           <span className="ov-card-id">

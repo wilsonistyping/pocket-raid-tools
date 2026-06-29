@@ -27,6 +27,7 @@ import type {
   DeathReport,
   EncounterDeaths,
 } from './types.js';
+import { phaseLabel } from './phases.js';
 
 /** How far back the pre-death damage strip looks. */
 export const PRE_DEATH_WINDOW_MS = 10_000;
@@ -84,6 +85,7 @@ export function deathKey(pullId: number, actorId: number, offsetMs: number): str
 
 /** Resolve the phase label active at `offsetMs` from a fight's phase transitions. */
 function phaseAt(
+  encounterID: number | undefined,
   phaseTransitions: Array<{ id: number; startTime: number }> | undefined,
   fightStart: number,
   deathTs: number,
@@ -91,11 +93,11 @@ function phaseAt(
   if (!phaseTransitions?.length) return undefined;
   let label: string | undefined;
   for (const pt of [...phaseTransitions].sort((a, b) => a.startTime - b.startTime)) {
-    if (pt.startTime <= deathTs) label = `P${pt.id}`;
+    if (pt.startTime <= deathTs) label = phaseLabel(encounterID, pt.id);
     else break;
   }
   // A fight always starts in P1 even if the first transition is later.
-  return label ?? (deathTs >= fightStart ? 'P1' : undefined);
+  return label ?? (deathTs >= fightStart ? phaseLabel(encounterID, 1) : undefined);
 }
 
 /** Pull the killing-blow amount/overkill out of the lethal event sequence. */
@@ -473,7 +475,12 @@ export function buildDeathList(args: {
         spec: actorMap.get(e.id)?.spec,
         role: args.roleMap?.get(e.id),
         offsetMs,
-        phase: phaseAt(fight.phaseTransitions, fight.startTime, e.timestamp),
+        phase: phaseAt(
+          args.encounter.encounterID,
+          fight.phaseTransitions,
+          fight.startTime,
+          e.timestamp,
+        ),
         killingBlow: kb,
         damageBreakdown: damageBreakdown(e),
         // Baseline pre-death sequence from the table's embedded lethal events (always present);
