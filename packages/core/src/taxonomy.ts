@@ -84,10 +84,10 @@ export const SEED_ABILITIES: AbilityDef[] = [
   { id: 2139, name: 'Counterspell', category: 'interrupt', class: 'Mage', cooldownSec: 24, icon: 'spell_frost_iceshock' },
   { id: 47528, name: 'Mind Freeze', category: 'interrupt', class: 'DeathKnight', cooldownSec: 15, icon: 'spell_deathknight_mindfreeze' },
   { id: 57994, name: 'Wind Shear', category: 'interrupt', class: 'Shaman', cooldownSec: 12, icon: 'spell_nature_cyclone' },
-  { id: 116705, name: 'Spear Hand Strike', category: 'interrupt', class: 'Monk', cooldownSec: 15, icon: 'ability_monk_spearhandstrike' },
+  { id: 116705, name: 'Spear Hand Strike', category: 'interrupt', class: 'Monk', cooldownSec: 15, icon: 'ability_monk_spearhand' },
   { id: 183752, name: 'Disrupt', category: 'interrupt', class: 'DemonHunter', cooldownSec: 15, icon: 'ability_demonhunter_consumemagic' },
   { id: 351338, name: 'Quell', category: 'interrupt', class: 'Evoker', cooldownSec: 20, icon: 'ability_evoker_quell' },
-  { id: 187707, name: 'Muzzle', category: 'interrupt', class: 'Hunter', cooldownSec: 15, icon: 'ability_hunter_negativefeedback' },
+  { id: 187707, name: 'Muzzle', category: 'interrupt', class: 'Hunter', cooldownSec: 15, icon: 'ability_hunter_negate' },
   { id: 106839, name: 'Skull Bash', category: 'interrupt', class: 'Druid', cooldownSec: 15, icon: 'ability_druid_skullbash' },
   { id: 15487, name: 'Silence', category: 'interrupt', class: 'Priest', cooldownSec: 45, icon: 'ability_priest_silence' },
 
@@ -95,7 +95,7 @@ export const SEED_ABILITIES: AbilityDef[] = [
   { id: 6544, name: 'Heroic Leap', category: 'movement', class: 'Warrior', cooldownSec: 45, icon: 'ability_heroicleap' },
   { id: 1953, name: 'Blink', category: 'movement', class: 'Mage', cooldownSec: 15, icon: 'spell_arcane_blink' },
   { id: 109132, name: 'Roll', category: 'movement', class: 'Monk', cooldownSec: 20, icon: 'ability_monk_roll' },
-  { id: 358385, name: 'Landslide', category: 'utility', class: 'Evoker', cooldownSec: 90, icon: 'ability_evoker_landslide' },
+  { id: 358385, name: 'Landslide', category: 'utility', class: 'Evoker', cooldownSec: 90, icon: 'ability_earthen_pillar' },
 
   // ---- Battle rez / raid utility ---------------------------------------
   { id: 20484, name: 'Rebirth', category: 'utility', class: 'Druid', cooldownSec: 600, icon: 'spell_nature_reincarnation' },

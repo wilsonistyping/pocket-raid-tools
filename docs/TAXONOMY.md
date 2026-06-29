@@ -249,9 +249,9 @@ _17 spells._
 | Solar Beam | 78675 | Druid | — | — | — | `ability_vehicle_sonicshockwave` |
 | Quell | 351338 | Evoker | — | 20s | — | `ability_evoker_quell` |
 | Counter Shot | 147362 | Hunter | — | — | — | `inv_ammo_arrow_03` |
-| Muzzle | 187707 | Hunter | — | 15s | — | `ability_hunter_negativefeedback` |
+| Muzzle | 187707 | Hunter | — | 15s | — | `ability_hunter_negate` |
 | Counterspell | 2139 | Mage | — | 24s | — | `spell_frost_iceshock` |
-| Spear Hand Strike | 116705 | Monk | — | 15s | — | `ability_monk_spearhandstrike` |
+| Spear Hand Strike | 116705 | Monk | — | 15s | — | `ability_monk_spearhand` |
 | Rebuke | 96231 | Paladin | — | 15s | — | `spell_holy_rebuke` |
 | Silence | 15487 | Priest | — | 45s | — | `ability_priest_silence` |
 | Kick | 1766 | Rogue | — | 15s | — | `ability_kick` |
@@ -338,7 +338,7 @@ _60 spells._
 | Typhoon | 61391 | Druid | — | — | — | `ability_druid_typhoon` |
 | Ursol's Vortex | 102793 | Druid | — | — | — | `spell_druid_ursolsvortex` |
 | Fury of the Aspects | 390386 | Evoker | — | — | — | `ability_evoker_furyoftheaspects` |
-| Landslide | 358385 | Evoker | — | 90s | — | `ability_evoker_landslide` |
+| Landslide | 358385 | Evoker | — | 90s | — | `ability_earthen_pillar` |
 | Oppressing Roar | 372048 | Evoker | — | — | — | `ability_evoker_oppressingroar` |
 | Rescue | 370665 | Evoker | — | — | — | `ability_evoker_flywithme` |
 | Return | 361227 | Evoker | — | 600s | — | `ability_evoker_timedilation` |
