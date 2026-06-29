@@ -672,6 +672,34 @@ button:disabled {
   color: rgba(0, 0, 0, 0.75);
 }
 
+/* ---- Boss icon ------------------------------------------------------- */
+.boss-icon {
+  display: inline-block;
+  position: relative;
+  overflow: hidden; /* clip the zoomed art to a clean square edge */
+  border-radius: var(--radius);
+  vertical-align: middle;
+  flex: 0 0 auto;
+  border: 1px solid var(--border);
+}
+.boss-icon-art {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transform: scale(1.04); /* trim the art's own edge for a clean square */
+}
+/* Grayscale fallback — boss identity lives in the art, so a miss stays chrome, not color. */
+.boss-icon--fallback {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-elev2);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
 /* ---- Timeline -------------------------------------------------------- */
 /* Wrapper hosts the floating zoom-reset control outside the scroll area. */
 .tl-wrap {

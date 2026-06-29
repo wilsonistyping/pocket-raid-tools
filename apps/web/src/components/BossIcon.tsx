@@ -1,0 +1,45 @@
+import { useState } from 'react';
+import { bossIconUrl } from '../wow.js';
+
+interface Props {
+  /** WCL encounterID — keys the RPGLogs boss-art URL. */
+  encounterID: number;
+  /** Boss name, for the tooltip + the fallback glyph. */
+  name?: string;
+  /** Square edge length in px. */
+  size?: number;
+  className?: string;
+}
+
+/**
+ * A boss/encounter icon from the RPGLogs CDN, degrading to a grayscale square (the boss name's
+ * first letter) when the art is missing or 404s. Mirrors `SpellIcon`, but the fallback stays
+ * **grayscale chrome** — boss identity is carried by the art itself, so a colored fallback would
+ * read as data that isn't there (DESIGN.md §2).
+ */
+export function BossIcon({ encounterID, name, size = 28, className }: Props) {
+  const [broken, setBroken] = useState(false);
+  const wrapStyle = { width: size, height: size } as const;
+  const cls = `boss-icon ${className ?? ''}`;
+
+  if (broken || !encounterID) {
+    return (
+      <span className={`${cls} boss-icon--fallback`} style={wrapStyle} title={name} aria-label={name}>
+        {name?.[0]?.toUpperCase() ?? '?'}
+      </span>
+    );
+  }
+
+  return (
+    <span className={cls} style={wrapStyle} title={name}>
+      <img
+        className="boss-icon-art"
+        src={bossIconUrl(encounterID)}
+        alt={name ?? ''}
+        loading="lazy"
+        draggable={false}
+        onError={() => setBroken(true)}
+      />
+    </span>
+  );
+}
