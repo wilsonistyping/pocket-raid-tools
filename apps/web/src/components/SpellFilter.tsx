@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { LaneKind } from '@raid/core';
+import { UTILITY_SUBTYPES } from '@raid/core';
 import { SpellIcon } from './SpellIcon.js';
 import { useSpellTooltip } from './SpellTooltip.js';
 import { CATEGORY_META } from '../categories.js';
@@ -77,6 +78,32 @@ function groupByClass(list: TrackedAbility[]): ClassGroup[] {
   }));
   // Real classes alphabetically, then the shared group.
   groups.sort((a, b) => (a._cls ? 0 : 1) - (b._cls ? 0 : 1) || a.label.localeCompare(b.label));
+  return groups;
+}
+
+/**
+ * Group the Utility lane by tactical sub-type instead of by class (#32): Crowd Control, Movement,
+ * Dispels, Taunts, Misc, in that order. Each becomes a top-level toggle inside the expanded lane, so
+ * enabling e.g. "Dispels" flips every dispel across all classes. Abilities sort by class then name.
+ */
+function groupBySubtype(list: TrackedAbility[]): ClassGroup[] {
+  const groups: ClassGroup[] = [];
+  for (const { category, label } of UTILITY_SUBTYPES) {
+    const members = list.filter((a) =>
+      category === 'utility' ? a.category === 'utility' || a.category === 'other' : a.category === category,
+    );
+    if (members.length === 0) continue;
+    groups.push({
+      key: category,
+      label,
+      // Sub-types aren't class identity, so the header stays grayscale chrome (color = data only).
+      color: 'var(--muted)',
+      ids: members.map((a) => a.abilityId),
+      abilities: [...members].sort(
+        (x, y) => (x.class ?? '').localeCompare(y.class ?? '') || x.abilityName.localeCompare(y.abilityName),
+      ),
+    });
+  }
   return groups;
 }
 
@@ -197,35 +224,44 @@ export function SpellFilter({
 
         {lanes
           .filter((l) => l.kind === expanded)
-          .map(({ kind, label, inLane }) => (
-            <div className="ph-lane-detail" key={kind}>
-              {groupByClass(inLane).map((g) => {
-                const gVisible = g.ids.some((id) => !hidden.has(id));
-                return (
-                  <div className="ph-classgroup" key={g.key}>
-                    <button
-                      className={`ph-classgroup-label${gVisible ? '' : ' is-off'}`}
-                      style={{ color: g.color }}
-                      onClick={() => onToggleLane(g.ids, !gVisible)}
-                      onContextMenu={
-                        onLaneMenu
-                          ? (e) => {
-                              e.preventDefault();
-                              onLaneMenu(g.ids, `${g.label} ${label}`, e.clientX, e.clientY);
-                            }
-                          : undefined
-                      }
-                      title={`${gVisible ? 'Hide' : 'Show'} ${g.label} ${label} · right-click to show only these`}
-                    >
-                      {g.icon && <SpellIcon slug={g.icon} size={16} fallbackColor={g.color} />}
-                      <span>{g.label}</span>
-                    </button>
-                    <div className="ph-lane-icons">{g.abilities.map(renderIcon)}</div>
-                  </div>
-                );
-              })}
-            </div>
-          ))}
+          .map(({ kind, label, inLane }) => {
+            // The Utility lane groups by tactical sub-type (CC / Movement / Dispels / Taunts / Misc)
+            // so a sub-type toggles across all classes (#32); every other lane groups by class.
+            const bySubtype = kind === 'utility';
+            const groups = bySubtype ? groupBySubtype(inLane) : groupByClass(inLane);
+            return (
+              <div className="ph-lane-detail" key={kind}>
+                {groups.map((g) => {
+                  const gVisible = g.ids.some((id) => !hidden.has(id));
+                  // Sub-type headers already read as their own group ("Dispels"); class headers append
+                  // the lane name ("Monk Utility") for context.
+                  const groupName = bySubtype ? g.label : `${g.label} ${label}`;
+                  return (
+                    <div className="ph-classgroup" key={g.key}>
+                      <button
+                        className={`ph-classgroup-label${gVisible ? '' : ' is-off'}`}
+                        style={{ color: g.color }}
+                        onClick={() => onToggleLane(g.ids, !gVisible)}
+                        onContextMenu={
+                          onLaneMenu
+                            ? (e) => {
+                                e.preventDefault();
+                                onLaneMenu(g.ids, groupName, e.clientX, e.clientY);
+                              }
+                            : undefined
+                        }
+                        title={`${gVisible ? 'Hide' : 'Show'} ${groupName} · right-click to show only these`}
+                      >
+                        {g.icon && <SpellIcon slug={g.icon} size={16} fallbackColor={g.color} />}
+                        <span>{g.label}</span>
+                      </button>
+                      <div className="ph-lane-icons">{g.abilities.map(renderIcon)}</div>
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })}
         {tooltip}
       </div>
     );
