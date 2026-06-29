@@ -92,9 +92,15 @@ export const DEATHS_TABLE_QUERY = /* GraphQL */ `
 `;
 
 /**
- * Events filtered to a single target actor with an explicit hostility type — for M2 death
- * detail. DamageTaken on a friendly needs `hostilityType: Enemies` (the *source* is the boss);
- * Buffs on a friendly use `Friendlies`. (verified against the live API.)
+ * Events scoped to a single victim — for M2 death detail. Both DamageTaken (incoming hits) and
+ * Buffs (auras received, incl. externals from others) are filtered by `sourceID: <victimID>`
+ * under `hostilityType: Friendlies`: WCL binds the *friendly subject* to `sourceID` regardless
+ * of the literal damage/aura direction, so the returned events are exactly those happening *to*
+ * the victim.
+ *
+ * Verified against the live API (do NOT "simplify" back to the obvious-looking forms):
+ *   - `Enemies` + `targetID` wrongly returns the victim's *outgoing* damage (their DPS).
+ *   - `Friendlies` + `targetID` returns only self-buffs and drops externals cast on the victim.
  */
 export const TARGET_EVENTS_QUERY = /* GraphQL */ `
   query TargetEvents(
@@ -103,18 +109,17 @@ export const TARGET_EVENTS_QUERY = /* GraphQL */ `
     $end: Float!
     $fightIDs: [Int]!
     $dataType: EventDataType!
-    $hostility: HostilityType!
-    $targetID: Int!
+    $sourceID: Int!
   ) {
     reportData {
       report(code: $code) {
         events(
           dataType: $dataType
-          hostilityType: $hostility
+          hostilityType: Friendlies
           startTime: $start
           endTime: $end
           fightIDs: $fightIDs
-          targetID: $targetID
+          sourceID: $sourceID
           limit: 10000
         ) {
           data

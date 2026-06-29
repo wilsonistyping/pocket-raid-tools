@@ -49,15 +49,18 @@ async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promis
   return out;
 }
 
-/** Pull a target-scoped event stream (DamageTaken/Buffs), following pagination. */
+/**
+ * Pull a victim-scoped event stream (DamageTaken/Buffs), following pagination. `victimId` is the
+ * report actor id of the player the events happen *to* — see TARGET_EVENTS_QUERY for why this is
+ * passed as the query's `sourceID` under the Friendlies perspective.
+ */
 async function fetchTargetEvents(
   code: string,
   fightIDs: number[],
   start: number,
   end: number,
   dataType: 'DamageTaken' | 'Buffs',
-  hostility: 'Enemies' | 'Friendlies',
-  targetID: number,
+  victimId: number,
   cache: boolean,
 ): Promise<WclEvent[]> {
   const all: WclEvent[] = [];
@@ -65,7 +68,7 @@ async function fetchTargetEvents(
   for (let page = 0; page < 50; page++) {
     const res = await wclRequest<TargetEventsResult>(
       TARGET_EVENTS_QUERY,
-      { code, start: cursor, end, fightIDs, dataType, hostility, targetID },
+      { code, start: cursor, end, fightIDs, dataType, sourceID: victimId },
       { cache },
     );
     const events = res.reportData.report?.events;
@@ -191,8 +194,8 @@ export async function getDeathDetail(
 
   // Per-death windows (new queries, cached) + the reused all-fights cast stream (cache hit).
   const [damageEvents, buffEvents, castsByFight] = await Promise.all([
-    fetchTargetEvents(code, [fight.id], windowStart, deathTs, 'DamageTaken', 'Enemies', death.actorId, cache),
-    fetchTargetEvents(code, [fight.id], fight.startTime, deathTs, 'Buffs', 'Friendlies', death.actorId, cache),
+    fetchTargetEvents(code, [fight.id], windowStart, deathTs, 'DamageTaken', death.actorId, cache),
+    fetchTargetEvents(code, [fight.id], fight.startTime, deathTs, 'Buffs', death.actorId, cache),
     loadCastsByFight(code, encounter, resolve, [...abilityMap.keys()], cache),
   ]);
 
