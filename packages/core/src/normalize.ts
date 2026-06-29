@@ -44,6 +44,18 @@ export function pullLabel(fight: Fight, pullNumber: number): string {
 }
 
 /**
+ * The phase number the raid reached in a fight — the last mid-fight transition's id, or 1 when
+ * there were none. Mirrors the `pt.startTime > fight.startTime` filter used to build a pull's
+ * `phases` (see `buildEncounterCooldownTimeline`), so the overview and the timeline agree on
+ * which phase a pull got to. Works straight off raw `fight.phaseTransitions`, before the timeline
+ * (which needs a per-encounter event fetch) is built.
+ */
+export function reachedPhaseId(fight: Pick<Fight, 'startTime' | 'phaseTransitions'>): number {
+  const mid = (fight.phaseTransitions ?? []).filter((pt) => pt.startTime > fight.startTime);
+  return mid.length ? Math.max(...mid.map((pt) => pt.id)) : 1;
+}
+
+/**
  * Normalize raw "cast" events for a single pull into tracked CooldownUse markers.
  *
  * We key off `type === "cast"` (the successful press). Cast-time spells also emit

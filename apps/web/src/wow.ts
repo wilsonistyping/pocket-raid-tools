@@ -128,6 +128,15 @@ export function iconUrl(slug: string): string {
 }
 
 /**
+ * Boss/encounter icon on RPGLogs' CDN (the same asset host WCL itself serves boss art from),
+ * keyed by the report's own WCL `encounterID` — real, current art, not a guessed slug. The UI
+ * falls back to a grayscale badge on 404 (e.g. trash, or a brand-new encounter without art yet).
+ */
+export function bossIconUrl(encounterID: number): string {
+  return `https://assets.rpglogs.com/img/warcraft/bosses/${encounterID}-icon.jpg`;
+}
+
+/**
  * Color a boss-% remaining value by progress: lower remaining (deeper into the fight) is
  * greener, a kill is brightest green, an early wipe is red. Mirrors the references' habit
  * of color-coding pull rows by how far the raid got.

@@ -6,6 +6,11 @@ export function mmss(ms: number): string {
   return `${m}:${s.toString().padStart(2, '0')}`;
 }
 
+/** Wall-clock time of an epoch-ms instant, e.g. "5:52 PM" (the overview's per-pull timestamp). */
+export function wallClock(epochMs: number): string {
+  return new Date(epochMs).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+}
+
 /**
  * Pull the bare report code out of whatever the user pasted — a full Warcraft Logs URL
  * (any subdomain, with or without #fight/?type fragments or a trailing slash) or just the
