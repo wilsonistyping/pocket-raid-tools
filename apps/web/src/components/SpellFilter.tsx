@@ -99,7 +99,8 @@ export function SpellFilter({
   collapsible = false,
 }: Props) {
   const { anchorProps, tooltip } = useSpellTooltip();
-  const [expanded, setExpanded] = useState<Set<LaneKind>>(new Set());
+  // Accordion: only one lane's detail is open at a time (#41) — opening another closes the prior.
+  const [expanded, setExpanded] = useState<LaneKind | null>(null);
 
   // Full-kit toggle (#29), docked at the trailing edge of the lane row it augments.
   const kitToggle = onToggleUnused ? (
@@ -113,11 +114,7 @@ export function SpellFilter({
   ) : null;
 
   function toggleExpanded(kind: LaneKind) {
-    setExpanded((prev) => {
-      const next = new Set(prev);
-      next.has(kind) ? next.delete(kind) : next.add(kind);
-      return next;
-    });
+    setExpanded((prev) => (prev === kind ? null : kind));
   }
 
   /** One ability icon toggle (shared by the flat and expanded layouts). */
@@ -166,7 +163,7 @@ export function SpellFilter({
           {lanes.map(({ kind, label, inLane }) => {
             const ids = inLane.map((a) => a.abilityId);
             const anyVisible = ids.some((id) => !hidden.has(id));
-            const isExpanded = expanded.has(kind);
+            const isExpanded = expanded === kind;
             return (
               <div className={`ph-lane-head${isExpanded ? ' is-expanded' : ''}`} key={kind}>
                 <button
@@ -199,7 +196,7 @@ export function SpellFilter({
         </div>
 
         {lanes
-          .filter((l) => expanded.has(l.kind))
+          .filter((l) => l.kind === expanded)
           .map(({ kind, label, inLane }) => (
             <div className="ph-lane-detail" key={kind}>
               {groupByClass(inLane).map((g) => {
