@@ -1,0 +1,707 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type {
+  CooldownUse,
+  DeathReport,
+  EncounterCooldownTimeline,
+  EncounterDeaths,
+  ReportMeta,
+  Role,
+} from '@raid/core';
+import { api } from '../api.js';
+import { RosterSidebar, type RosterMember } from './RosterSidebar.js';
+import { PullSidebar } from './PullSidebar.js';
+import { PlayerHeader, type TrackedAbility } from './PlayerHeader.js';
+import { SpellFilter } from './SpellFilter.js';
+import { SpellIcon } from './SpellIcon.js';
+import { TaxonomyEditor } from './TaxonomyEditor.js';
+import { DeathsView } from './DeathsView.js';
+import { DeathDrawer } from './DeathDrawer.js';
+import { ContextMenu, type MenuItem } from './ContextMenu.js';
+import { Timeline, useKey, type TimelineRow } from './Timeline.js';
+import { BossIcon } from './BossIcon.js';
+import { mmss } from '../format.js';
+import { bossPctColor, classColor, classLabel, playerIconSlug } from '../wow.js';
+
+/** Per-encounter sections: per-player (across pulls), raid-wide (by pull), and deaths. */
+type Section = 'byPlayer' | 'byPull' | 'deaths';
+
+const ROLE_ORDER: Record<Role, number> = { tank: 0, healer: 1, dps: 2 };
+const ROLE_LABEL: Record<Role, string> = { tank: 'Tanks', healer: 'Healers', dps: 'DPS' };
+const DIFFICULTY: Record<number, string> = { 1: 'LFR', 2: 'LFR', 3: 'Normal', 4: 'Heroic', 5: 'Mythic' };
+
+function errMsg(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
+
+export interface EncounterViewProps {
+  report: ReportMeta;
+  /** The encounter being viewed. EncounterView is keyed on this by its parent, so a switch
+      remounts it — every selection/filter/death cache resets without manual bookkeeping. */
+  encounterID: number;
+  /** Switch to another encounter (parent re-keys → remount). */
+  onSelectEncounter: (encounterID: number) => void;
+  /** Section to open on mount (e.g. 'byPull' when a specific pull was clicked in the overview). */
+  initialSection?: Section;
+  /** Pull (fight id) to preselect once the timeline loads — for the by-pull deep link. */
+  initialPullId?: number | null;
+  /** Return to the overview (boss panels). */
+  onBack?: () => void;
+}
+
+/**
+ * The full per-encounter analysis surface: the context bar (section tabs + encounter switcher),
+ * the left rail (roster or pull list), and the cooldown / deaths views. Owns all encounter-scoped
+ * state and fetches its own timeline on mount; the parent only chooses which encounter is shown.
+ */
+export function EncounterView({
+  report,
+  encounterID,
+  onSelectEncounter,
+  initialSection,
+  initialPullId,
+  onBack,
+}: EncounterViewProps) {
+  const [timeline, setTimeline] = useState<EncounterCooldownTimeline | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const [section, setSection] = useState<Section>(initialSection ?? 'byPlayer');
+  const [selectedPullIdx, setSelectedPullIdx] = useState(0);
+  const [selectedActorId, setSelectedActorId] = useState<number | null>(null);
+  const [hiddenAbilities, setHiddenAbilities] = useState<Set<number>>(new Set());
+  const [selectedAbilities, setSelectedAbilities] = useState<Set<number>>(new Set());
+  const [abilityMenu, setAbilityMenu] = useState<{ x: number; y: number; targets: number[]; title: string } | null>(null);
+  const [selectedUse, setSelectedUse] = useState<CooldownUse | null>(null);
+  const [editorOpen, setEditorOpen] = useState(false);
+
+  // ---- M2 deaths state ----------------------------------------------------
+  const [deaths, setDeaths] = useState<EncounterDeaths | null>(null);
+  const [deathsLoading, setDeathsLoading] = useState(false);
+  const [deathsError, setDeathsError] = useState<string | null>(null);
+  const [deathPlayer, setDeathPlayer] = useState<number | null>(null); // deaths list player filter
+  const [selectedDeathKey, setSelectedDeathKey] = useState<string | null>(null);
+  const [deathDetail, setDeathDetail] = useState<DeathReport | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState<string | null>(null);
+  const detailCache = useRef<Map<string, DeathReport>>(new Map());
+  // Deep-link pull id is consumed once, after the timeline arrives.
+  const pendingPullId = useRef<number | null | undefined>(initialPullId);
+
+  // ---- Data loading -------------------------------------------------------
+  /** (Re)load the cooldown timeline for this encounter. `fresh` bypasses the cache (live report). */
+  async function loadTimeline(fresh: boolean): Promise<void> {
+    setError(null);
+    try {
+      const tl = await api.encounterCooldowns(report.code, encounterID, { fresh });
+      setTimeline(tl);
+      // Deaths are loaded lazily per encounter; reset so they refetch on demand.
+      detailCache.current.clear();
+      setDeaths(null);
+      setDeathsError(null);
+      setSelectedDeathKey(null);
+      setDeathDetail(null);
+    } catch (e) {
+      setError(errMsg(e));
+    }
+  }
+
+  // Fetch on mount. Keyed by encounterID upstream, so this runs once per encounter.
+  useEffect(() => {
+    setLoading(true);
+    void loadTimeline(false).finally(() => setLoading(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /** Lazy-load the encounter's death list (list tier). Returns the loaded list (or null). */
+  async function loadDeaths(opts: { fresh?: boolean } = {}): Promise<EncounterDeaths | null> {
+    if (deaths && !opts.fresh) return deaths;
+    setDeathsLoading(true);
+    setDeathsError(null);
+    try {
+      const d = await api.encounterDeaths(report.code, encounterID, { fresh: opts.fresh });
+      setDeaths(d);
+      return d;
+    } catch (e) {
+      setDeathsError(errMsg(e));
+      return null;
+    } finally {
+      setDeathsLoading(false);
+    }
+  }
+
+  /** Open a death's detail drawer, lazily fetching + caching the detail tier. */
+  async function openDeath(d: DeathReport) {
+    setSelectedDeathKey(d.key);
+    const cached = detailCache.current.get(d.key);
+    if (cached) {
+      setDeathDetail(cached);
+      setDetailError(null);
+      return;
+    }
+    // Show the list-tier report immediately while the detail loads.
+    setDeathDetail(d);
+    setDetailLoading(true);
+    setDetailError(null);
+    try {
+      const full = await api.deathDetail(report.code, encounterID, d.key);
+      detailCache.current.set(d.key, full);
+      // Only apply if this death is still the selected one (avoid races on fast clicks).
+      setSelectedDeathKey((cur) => {
+        if (cur === d.key) setDeathDetail(full);
+        return cur;
+      });
+    } catch (e) {
+      setDetailError(errMsg(e));
+    } finally {
+      setDetailLoading(false);
+    }
+  }
+
+  function closeDeath() {
+    setSelectedDeathKey(null);
+    setDeathDetail(null);
+    setDetailError(null);
+  }
+
+  /** Open a death from a timeline skull: find the matching list death by (pull, actor, ~offset). */
+  async function openDeathAt(pullId: number, actorId: number, offsetMs: number) {
+    const list = deaths ?? (await loadDeaths());
+    if (!list) return;
+    const candidates = list.deaths.filter((d) => d.pullId === pullId && d.actorId === actorId);
+    if (candidates.length === 0) return;
+    // Nearest by offset (cooldown markers come from Deaths events; the list from the table —
+    // same death moment, but match defensively rather than requiring an exact offset).
+    const best = candidates.reduce((a, b) =>
+      Math.abs(b.offsetMs - offsetMs) < Math.abs(a.offsetMs - offsetMs) ? b : a,
+    );
+    void openDeath(best);
+  }
+
+  async function refresh() {
+    setRefreshing(true);
+    await loadTimeline(true);
+    // loadTimeline clears deaths; if we're on the deaths tab, re-fetch them fresh too.
+    if (section === 'deaths') await loadDeaths({ fresh: true });
+    setRefreshing(false);
+  }
+
+  // ---- Derived ------------------------------------------------------------
+  const roster: RosterMember[] = useMemo(() => {
+    const map = new Map<number, RosterMember>();
+    for (const pull of timeline?.pulls ?? []) {
+      for (const p of pull.players) {
+        const ex = map.get(p.actorId);
+        if (!ex) map.set(p.actorId, { actorId: p.actorId, name: p.name, class: p.class, spec: p.spec, role: p.role });
+        else {
+          if (!ex.class && p.class) ex.class = p.class;
+          if (!ex.spec && p.spec) ex.spec = p.spec;
+          if (!ex.role && p.role) ex.role = p.role;
+        }
+      }
+    }
+    return [...map.values()];
+  }, [timeline]);
+
+  const useCountByActor = useMemo(() => {
+    const m = new Map<number, number>();
+    for (const pull of timeline?.pulls ?? []) {
+      for (const p of pull.players) m.set(p.actorId, (m.get(p.actorId) ?? 0) + p.uses.length);
+    }
+    return m;
+  }, [timeline]);
+
+  // Default selected player: the most-active healer (richest timeline), else most-active overall.
+  useEffect(() => {
+    if (roster.length === 0) return;
+    if (selectedActorId != null && roster.some((m) => m.actorId === selectedActorId)) return;
+    const healers = roster.filter((m) => m.role === 'healer');
+    const pool = healers.length ? healers : roster;
+    const best = [...pool].sort(
+      (a, b) => (useCountByActor.get(b.actorId) ?? 0) - (useCountByActor.get(a.actorId) ?? 0),
+    )[0]!;
+    setSelectedActorId(best.actorId);
+  }, [roster, selectedActorId, useCountByActor]);
+
+  const selectedMember = useMemo(
+    () => roster.find((m) => m.actorId === selectedActorId) ?? null,
+    [roster, selectedActorId],
+  );
+
+  // Resolve the deep-linked pull (fight id) to its index once the timeline is in.
+  useEffect(() => {
+    if (!timeline || pendingPullId.current == null) return;
+    const idx = timeline.pulls.findIndex((p) => p.pullId === pendingPullId.current);
+    pendingPullId.current = null;
+    if (idx >= 0) setSelectedPullIdx(idx);
+  }, [timeline]);
+
+  // Lazily load deaths the first time the Deaths section is opened for this encounter.
+  useEffect(() => {
+    if (section === 'deaths' && !deaths && !deathsLoading) void loadDeaths();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [section, deaths, deathsLoading]);
+
+  // Click anywhere that isn't an ability icon / lane label / the context menu → clear the
+  // shift-selection (standard "click empty space to deselect"). Only active while a selection
+  // exists; shift-clicking an icon keeps it (the target is inside .ph-ability/.tl-cast).
+  useEffect(() => {
+    if (selectedAbilities.size === 0) return;
+    const onDocClick = (e: MouseEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t?.closest('.tl-cast, .ph-ability, .ph-lane-label, .ctxmenu, .ctxmenu-backdrop')) return;
+      setSelectedAbilities(new Set());
+    };
+    document.addEventListener('click', onDocClick);
+    return () => document.removeEventListener('click', onDocClick);
+  }, [selectedAbilities.size]);
+
+  const playerAbilities = useMemo<TrackedAbility[]>(() => {
+    if (!timeline || selectedActorId == null) return [];
+    const map = new Map<number, TrackedAbility>();
+    for (const pull of timeline.pulls) {
+      const pl = pull.players.find((p) => p.actorId === selectedActorId);
+      if (!pl) continue;
+      for (const u of pl.uses) {
+        if (!map.has(u.abilityId)) {
+          map.set(u.abilityId, {
+            abilityId: u.abilityId,
+            abilityName: u.abilityName,
+            category: u.category,
+            lane: u.lane,
+            icon: u.icon,
+          });
+        }
+      }
+    }
+    return [...map.values()].sort(
+      (a, b) => a.lane.localeCompare(b.lane) || a.abilityName.localeCompare(b.abilityName),
+    );
+  }, [timeline, selectedActorId]);
+
+  const maxMs = useMemo(
+    () => Math.max(1, ...(timeline?.pulls ?? []).map((p) => p.durationMs)),
+    [timeline],
+  );
+
+  const rows: TimelineRow[] = useMemo(() => {
+    if (!timeline) return [];
+    const pass = (u: CooldownUse) => !hiddenAbilities.has(u.abilityId);
+
+    if (section === 'byPull') {
+      const pull = timeline.pulls[selectedPullIdx] ?? timeline.pulls[0];
+      if (!pull) return [];
+      return [...pull.players]
+        .sort(
+          (a, b) =>
+            (ROLE_ORDER[a.role ?? 'dps'] - ROLE_ORDER[b.role ?? 'dps']) ||
+            a.name.localeCompare(b.name),
+        )
+        .map((p) => ({
+          id: p.actorId,
+          group: ROLE_LABEL[p.role ?? 'dps'],
+          labelMain: (
+            <span className="row-player">
+              <SpellIcon slug={playerIconSlug(p.class, p.spec)} size={16} title={p.class} fallbackColor={classColor(p.class)} />
+              <span style={{ color: classColor(p.class) }}>{p.name}</span>
+            </span>
+          ),
+          labelSub: classLabel(p.class),
+          durationMs: pull.durationMs,
+          uses: p.uses.filter(pass),
+          deaths: p.deaths,
+          phases: pull.phases,
+        }));
+    }
+
+    // acrossPulls: rows are pulls, for the one selected player.
+    return timeline.pulls.map((pull) => {
+      const player = pull.players.find((p) => p.actorId === selectedActorId);
+      const col = bossPctColor(pull.fightPercentage, pull.kill);
+      const maxPhase = pull.phases.length ? pull.phases[pull.phases.length - 1]!.name : 'P1';
+      return {
+        id: pull.pullId,
+        labelMain: (
+          <span className="pull-head">
+            <span className="pull-num">#{pull.pullNumber}</span>
+            <span className="pull-pct" style={{ color: col }}>
+              {pull.kill ? 'Kill' : pull.fightPercentage != null ? `${pull.fightPercentage}%` : '—'}
+            </span>
+          </span>
+        ),
+        labelSub: (
+          <span className="pull-meta">
+            {mmss(pull.durationMs)} · {maxPhase}
+          </span>
+        ),
+        durationMs: pull.durationMs,
+        uses: (player?.uses ?? []).filter(pass),
+        deaths: player?.deaths,
+        phases: pull.phases,
+        accent: pull.kill ? '#48d17a' : undefined,
+      };
+    });
+  }, [timeline, section, selectedPullIdx, selectedActorId, hiddenAbilities]);
+
+  const selectedPull = timeline?.pulls[selectedPullIdx] ?? null;
+  const axisMax = section === 'byPull' ? (selectedPull?.durationMs ?? maxMs) : maxMs;
+  const axisPhases = section === 'byPull' ? selectedPull?.phases : undefined;
+
+  // Distinct abilities cast in the selected pull (the by-pull spell-selection filter).
+  const pullAbilities = useMemo<TrackedAbility[]>(() => {
+    if (!selectedPull) return [];
+    const map = new Map<number, TrackedAbility>();
+    for (const p of selectedPull.players) {
+      for (const u of p.uses) {
+        if (!map.has(u.abilityId)) {
+          map.set(u.abilityId, {
+            abilityId: u.abilityId,
+            abilityName: u.abilityName,
+            category: u.category,
+            lane: u.lane,
+            icon: u.icon,
+          });
+        }
+      }
+    }
+    return [...map.values()].sort(
+      (a, b) => a.lane.localeCompare(b.lane) || a.abilityName.localeCompare(b.abilityName),
+    );
+  }, [selectedPull]);
+
+  // ---- Filter handlers (per-ability; lanes toggle a whole group) ----------
+  function toggleAbility(abilityId: number) {
+    setHiddenAbilities((prev) => {
+      const next = new Set(prev);
+      next.has(abilityId) ? next.delete(abilityId) : next.add(abilityId);
+      return next;
+    });
+  }
+  function toggleLane(abilityIds: number[], makeVisible: boolean) {
+    setHiddenAbilities((prev) => {
+      const next = new Set(prev);
+      for (const id of abilityIds) (makeVisible ? next.delete(id) : next.add(id));
+      return next;
+    });
+  }
+
+  // The set of abilities the active section's filter can act on (for "isolate").
+  const scopeAbilityIds = useMemo(
+    () => (section === 'byPull' ? pullAbilities : playerAbilities).map((a) => a.abilityId),
+    [section, pullAbilities, playerAbilities],
+  );
+
+  // ---- Right-click filter ops + shift multi-select ------------------------
+  function toggleAbilitySelect(abilityId: number) {
+    setSelectedAbilities((prev) => {
+      const next = new Set(prev);
+      next.has(abilityId) ? next.delete(abilityId) : next.add(abilityId);
+      return next;
+    });
+  }
+  /** Show only `ids` (hide the rest of the current scope). */
+  function isolateAbilities(ids: number[]) {
+    const keep = new Set(ids);
+    setHiddenAbilities(new Set(scopeAbilityIds.filter((id) => !keep.has(id))));
+  }
+  function filterOutAbilities(ids: number[]) {
+    setHiddenAbilities((prev) => {
+      const next = new Set(prev);
+      for (const id of ids) next.add(id);
+      return next;
+    });
+  }
+  // Right-click an ability: act on the whole shift-selection if the clicked one is part of it.
+  function openAbilityMenu(abilityId: number, name: string, x: number, y: number) {
+    const targets =
+      selectedAbilities.has(abilityId) && selectedAbilities.size > 1
+        ? [...selectedAbilities]
+        : [abilityId];
+    setAbilityMenu({ x, y, targets, title: targets.length > 1 ? `${targets.length} abilities` : name });
+  }
+  function openLaneMenu(ids: number[], label: string, x: number, y: number) {
+    setAbilityMenu({ x, y, targets: ids, title: label });
+  }
+  const abilityMenuItems: MenuItem[] = useMemo(() => {
+    if (!abilityMenu) return [];
+    const t = abilityMenu.targets;
+    const n = t.length;
+    const items: MenuItem[] = [
+      { label: n > 1 ? `Isolate these ${n}` : 'Isolate', onClick: () => isolateAbilities(t) },
+      { label: n > 1 ? `Filter out these ${n}` : 'Filter out', onClick: () => filterOutAbilities(t) },
+    ];
+    if (selectedAbilities.size > 0)
+      items.push({ label: `Clear selection (${selectedAbilities.size})`, onClick: () => setSelectedAbilities(new Set()) });
+    return items;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [abilityMenu, hiddenAbilities, selectedAbilities, scopeAbilityIds]);
+
+  // A death skull on the cooldown timeline opens the same M2 detail drawer. The row id identifies
+  // the pull (across-pulls) or the player (by-pull); the other comes from the current selection.
+  function onTimelineDeathClick(rowId: string | number, offsetMs: number) {
+    if (!timeline) return;
+    if (section === 'byPlayer') {
+      if (selectedActorId == null) return;
+      void openDeathAt(Number(rowId), selectedActorId, offsetMs);
+    } else if (section === 'byPull') {
+      const pull = timeline.pulls[selectedPullIdx] ?? timeline.pulls[0];
+      if (pull) void openDeathAt(pull.pullId, Number(rowId), offsetMs);
+    }
+  }
+
+  const difficulty = report.encounters
+    .find((e) => e.encounterID === encounterID)
+    ?.pulls[0]?.difficulty;
+
+  return (
+    <>
+      <div className="context-bar">
+        {onBack && (
+          <button className="ctx-back" onClick={onBack} title="Back to the report overview">
+            ‹ Overview
+          </button>
+        )}
+        {/* Top-level view nav — same hierarchy as the encounter context, not a detail control. */}
+        <div className="seg ctx-tabs">
+          <button className={section === 'byPlayer' ? 'is-active' : ''} onClick={() => setSection('byPlayer')}>
+            By player
+          </button>
+          <button className={section === 'byPull' ? 'is-active' : ''} onClick={() => setSection('byPull')}>
+            By pull
+          </button>
+          <button
+            className={section === 'deaths' ? 'is-active' : ''}
+            onClick={() => {
+              // Default the deaths list to the player you were just looking at; only on entry,
+              // so an explicit "Everyone" pick isn't clobbered by re-clicking the active tab.
+              if (section !== 'deaths') setDeathPlayer(selectedActorId);
+              setSection('deaths');
+            }}
+          >
+            Deaths
+          </button>
+        </div>
+        <EncounterSwitcher
+          report={report}
+          encounterID={encounterID}
+          name={timeline?.encounterName ?? report.title}
+          onSelect={onSelectEncounter}
+        />
+        <div className="ctx-meta">
+          {difficulty != null && <span className="ctx-diff">{DIFFICULTY[difficulty] ?? `Diff ${difficulty}`}</span>}
+          {timeline && <span>{timeline.pulls.length} pulls</span>}
+          <button
+            type="button"
+            className="refresh"
+            onClick={() => void refresh()}
+            disabled={refreshing}
+            title="Re-fetch this encounter, bypassing the cache (for a live, in-progress report)"
+          >
+            <span className={refreshing ? 'spin' : ''}>⟳</span> Refresh
+          </button>
+          <button
+            type="button"
+            className="refresh"
+            onClick={() => setEditorOpen(true)}
+            title="Edit the tracked-ability taxonomy; discover abilities this report cast that aren't tracked yet"
+          >
+            Abilities
+          </button>
+        </div>
+      </div>
+
+      {error && <div className="banner error">{error}</div>}
+
+      <div className="body">
+        {/* The left rail is the selector for the active section: roster for player/deaths,
+            pull list for the raid-wide by-pull view. */}
+        {section === 'byPull' ? (
+          <PullSidebar
+            pulls={timeline?.pulls ?? []}
+            selectedPullIdx={selectedPullIdx}
+            onSelect={setSelectedPullIdx}
+          />
+        ) : (
+          <RosterSidebar
+            members={roster}
+            // In Deaths the rail selects the list's player filter (with an "Everyone" entry);
+            // elsewhere it selects the across-pulls timeline player.
+            selectedActorId={section === 'deaths' ? deathPlayer : selectedActorId}
+            allOption={section === 'deaths'}
+            onSelect={(id) => {
+              if (section === 'deaths') {
+                setDeathPlayer(id);
+                if (id != null) setSelectedActorId(id); // keep By-player in sync for the next switch
+              } else if (id != null) {
+                setSelectedActorId(id);
+              }
+            }}
+          />
+        )}
+
+        <main className="main">
+          {section === 'byPlayer' && (
+            <>
+              {selectedMember && (
+                <PlayerHeader
+                  member={selectedMember}
+                  abilities={playerAbilities}
+                  hiddenAbilities={hiddenAbilities}
+                  onToggleAbility={toggleAbility}
+                  onToggleLane={toggleLane}
+                  selected={selectedAbilities}
+                  onToggleSelect={toggleAbilitySelect}
+                  onAbilityMenu={openAbilityMenu}
+                  onLaneMenu={openLaneMenu}
+                />
+              )}
+              {timeline ? (
+                <Timeline
+                  rows={rows}
+                  maxMs={axisMax}
+                  selectedUseKey={selectedUse ? useKey(selectedUse) : null}
+                  onSelectUse={setSelectedUse}
+                  onDeathClick={onTimelineDeathClick}
+                  selectedAbilities={selectedAbilities}
+                  onToggleSelect={toggleAbilitySelect}
+                  onAbilityMenu={openAbilityMenu}
+                />
+              ) : (
+                <div className="banner">{loading ? 'Loading…' : 'No data.'}</div>
+              )}
+            </>
+          )}
+
+          {section === 'byPull' && (
+            <>
+              {selectedPull && (
+                <div className="bypull-head">
+                  <span className="bypull-title">{selectedPull.label}</span>
+                  <span
+                    className="bypull-pct"
+                    style={{ color: bossPctColor(selectedPull.fightPercentage, selectedPull.kill) }}
+                  >
+                    {selectedPull.kill
+                      ? 'Kill'
+                      : selectedPull.fightPercentage != null
+                        ? `${selectedPull.fightPercentage}%`
+                        : '—'}
+                  </span>
+                  <span className="bypull-meta">{mmss(selectedPull.durationMs)}</span>
+                </div>
+              )}
+              {pullAbilities.length > 0 && (
+                <div className="filter-card">
+                  <SpellFilter
+                    abilities={pullAbilities}
+                    hidden={hiddenAbilities}
+                    onToggleAbility={toggleAbility}
+                    onToggleLane={toggleLane}
+                    selected={selectedAbilities}
+                    onToggleSelect={toggleAbilitySelect}
+                    onAbilityMenu={openAbilityMenu}
+                    onLaneMenu={openLaneMenu}
+                  />
+                </div>
+              )}
+              {timeline ? (
+                <Timeline
+                  rows={rows}
+                  maxMs={axisMax}
+                  axisPhases={axisPhases}
+                  selectedUseKey={selectedUse ? useKey(selectedUse) : null}
+                  onSelectUse={setSelectedUse}
+                  onDeathClick={onTimelineDeathClick}
+                  selectedAbilities={selectedAbilities}
+                  onToggleSelect={toggleAbilitySelect}
+                  onAbilityMenu={openAbilityMenu}
+                />
+              ) : (
+                <div className="banner">{loading ? 'Loading…' : 'No data.'}</div>
+              )}
+            </>
+          )}
+
+          {section === 'deaths' && (
+            <DeathsView
+              deaths={deaths?.deaths ?? null}
+              loading={deathsLoading}
+              error={deathsError}
+              playerFilter={deathPlayer}
+              selectedDeathKey={selectedDeathKey}
+              onSelectDeath={openDeath}
+            />
+          )}
+        </main>
+      </div>
+
+      {deathDetail && (
+        <DeathDrawer death={deathDetail} loading={detailLoading} error={detailError} onClose={closeDeath} />
+      )}
+
+      {abilityMenu && (
+        <ContextMenu
+          x={abilityMenu.x}
+          y={abilityMenu.y}
+          title={abilityMenu.title}
+          items={abilityMenuItems}
+          onClose={() => setAbilityMenu(null)}
+        />
+      )}
+
+      {editorOpen && (
+        <TaxonomyEditor
+          onClose={() => setEditorOpen(false)}
+          onChanged={() => {
+            // Taxonomy changed → rebuild the timeline (cooldowns are derived from it per request).
+            void loadTimeline(false);
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Encounter switcher — a compact boss-icon dropdown replacing the old centered title pill +
+// overflowing chip row (comments.md #18: "by-boss selection is colliding with the title").
+// ---------------------------------------------------------------------------
+function EncounterSwitcher({
+  report,
+  encounterID,
+  name,
+  onSelect,
+}: {
+  report: ReportMeta;
+  encounterID: number;
+  name: string;
+  onSelect: (id: number) => void;
+}) {
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const many = report.encounters.length > 1;
+  const items: MenuItem[] = report.encounters.map((enc) => ({
+    label: `${enc.name}  (${enc.pulls.length})`,
+    onClick: () => onSelect(enc.encounterID),
+  }));
+
+  return (
+    <>
+      <button
+        className="enc-switch"
+        disabled={!many}
+        onClick={(e) => {
+          const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+          setMenu({ x: r.left, y: r.bottom + 2 });
+        }}
+        title={many ? 'Switch encounter' : name}
+      >
+        <BossIcon encounterID={encounterID} name={name} size={20} />
+        <span className="enc-switch-name">{name}</span>
+        {many && <span className="enc-switch-caret">▾</span>}
+      </button>
+      {menu && (
+        <ContextMenu x={menu.x} y={menu.y} title="Encounters" items={items} onClose={() => setMenu(null)} />
+      )}
+    </>
+  );
+}
