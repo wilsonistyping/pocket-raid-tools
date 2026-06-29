@@ -13,6 +13,8 @@ export const CATEGORY_META: Record<AbilityCategory, { label: string; color: stri
   movement: { label: 'Movement', color: '#5fb878' },
   interrupt: { label: 'Kicks', color: '#e056a0' },
   dispel: { label: 'Dispel', color: '#3fb6d3' },
+  crowd_control: { label: 'Crowd Control', color: '#c98bd9' },
+  taunt: { label: 'Taunt', color: '#c77b4a' },
   utility: { label: 'Utility', color: '#9aa0aa' },
   custom: { label: 'Custom', color: '#9aa0aa' },
   other: { label: 'Other', color: '#6b7280' },

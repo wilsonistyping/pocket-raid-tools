@@ -15,11 +15,13 @@ export type AbilityCategory =
   | 'raid_dr' // group damage reduction (Rallying Cry, Anti-Magic Zone, Darkness, Zephyr, Aura Mastery)
   | 'healer_cd' // healer throughput/raid-heal cooldown (Divine Hymn, Tranquility, Revival, Rewind)
   | 'major_dps' // major offensive (DPS) cooldown (Avatar, Combustion, Metamorphosis)
-  | 'movement' // mobility (Blink, Heroic Leap, Roll)
+  | 'movement' // mobility (Blink, Heroic Leap, Roll) — a Utility sub-group (#32)
   | 'interrupt' // kick/counterspell
-  | 'dispel' // offensive/defensive dispel
+  | 'dispel' // offensive/defensive dispel — a Utility sub-group (#32)
+  | 'crowd_control' // CC on enemies (stuns, fears, roots, knockbacks) — a Utility sub-group (#32)
+  | 'taunt' // taunts / threat grips (Taunt, Hand of Reckoning, Death Grip) — a Utility sub-group (#32)
   | 'consumable' // pots / healthstones (health pot, power pot, Healthstone) — its own section (#30)
-  | 'utility' // everything else worth tracking (Battle Rez, Bloodlust, taunts, CC)
+  | 'utility' // misc utility worth tracking (Battle Rez, Bloodlust, Innervate) — the Utility "Misc" sub-group
   | 'custom' // user-added via spell search, deliberately left uncategorized for now
   | 'other';
 
@@ -46,10 +48,25 @@ export const CATEGORY_TO_LANE: Record<AbilityCategory, LaneKind> = {
   movement: 'utility',
   interrupt: 'interrupt',
   dispel: 'utility',
+  crowd_control: 'utility',
+  taunt: 'utility',
   utility: 'utility',
   custom: 'custom',
   other: 'utility',
 };
+
+/**
+ * Sub-groups within the Utility lane, in display order (#32). Each is a top-level toggle inside the
+ * expanded Utility lane: enabling one (e.g. "Dispels") flips every ability of that category across
+ * all classes. `other` folds into Misc alongside `utility`.
+ */
+export const UTILITY_SUBTYPES: Array<{ category: AbilityCategory; label: string }> = [
+  { category: 'crowd_control', label: 'Crowd Control' },
+  { category: 'movement', label: 'Movement' },
+  { category: 'dispel', label: 'Dispels' },
+  { category: 'taunt', label: 'Taunts' },
+  { category: 'utility', label: 'Misc' },
+];
 
 /** A tracked ability in the taxonomy (seed lives in taxonomy.ts; editable at runtime). */
 export interface AbilityDef {
