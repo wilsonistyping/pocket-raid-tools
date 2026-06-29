@@ -141,7 +141,7 @@ function EncounterPanel({
           onClick={() => onOpenEncounter(enc.encounterID, 'byPlayer')}
           title={`Open ${enc.name}`}
         >
-          <BossIcon encounterID={enc.encounterID} name={enc.name} size={30} />
+          <BossIcon encounterID={enc.encounterID} name={enc.name} size={22} />
           <span className="ov-boss-name">{enc.name}</span>
           {difficulty != null && <span className="ov-diff">{difficultyLabel(difficulty)}</span>}
           <span className="ov-summary">{summary}</span>

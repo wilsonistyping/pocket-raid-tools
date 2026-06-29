@@ -459,7 +459,7 @@ button:disabled {
 .ov-panel {
   background: var(--bg-elev);
   border: 1px solid var(--border);
-  margin-bottom: 10px;
+  margin-bottom: 6px;
 }
 .ov-panel-head {
   display: flex;
@@ -484,11 +484,11 @@ button:disabled {
   flex: 1 1 auto;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   background: none;
   border: none;
   text-align: left;
-  padding: 9px 8px;
+  padding: 4px 8px;
   min-width: 0;
 }
 .ov-panel-open:hover {
@@ -522,7 +522,7 @@ button:disabled {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 8px 10px 10px;
+  padding: 4px 8px 6px;
 }
 .ov-group-label {
   display: flex;
@@ -532,7 +532,7 @@ button:disabled {
   text-transform: uppercase;
   letter-spacing: 0.1em;
   color: var(--muted-dim);
-  padding: 6px 2px 4px;
+  padding: 4px 2px 2px;
 }
 .ov-group-count {
   font-variant-numeric: tabular-nums;
@@ -540,8 +540,8 @@ button:disabled {
 .ov-cards {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  padding: 10px;
+  gap: 5px;
+  padding: 6px 8px;
 }
 .ov-groups .ov-cards {
   padding: 0;
