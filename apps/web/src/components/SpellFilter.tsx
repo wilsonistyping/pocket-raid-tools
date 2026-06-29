@@ -1,7 +1,9 @@
+import { useState } from 'react';
 import type { LaneKind } from '@raid/core';
 import { SpellIcon } from './SpellIcon.js';
 import { useSpellTooltip } from './SpellTooltip.js';
 import { CATEGORY_META } from '../categories.js';
+import { classColor, classLabel, playerIconSlug } from '../wow.js';
 import type { TrackedAbility } from './PlayerHeader.js';
 
 interface Props {
@@ -9,7 +11,7 @@ interface Props {
   abilities: TrackedAbility[];
   hidden: Set<number>;
   onToggleAbility: (abilityId: number) => void;
-  /** Toggle every ability in a lane on/off at once. */
+  /** Toggle every ability in a lane (or sub-group) on/off at once. */
   onToggleLane: (abilityIds: number[], makeVisible: boolean) => void;
   /** Abilities picked for a batch operation (shift-click). */
   selected?: Set<number>;
@@ -19,6 +21,12 @@ interface Props {
   onAbilityMenu?: (abilityId: number, name: string, x: number, y: number) => void;
   /** Right-click a lane label → isolate/filter-out the whole lane. */
   onLaneMenu?: (abilityIds: number[], label: string, x: number, y: number) => void;
+  /**
+   * Two-level mode (by-pull): the default view is just the lane buttons (the primary show/hide
+   * control); expanding a lane reveals its abilities grouped by class for fine-grained toggling.
+   * Off (default) = the flat single-player layout used by the player header.
+   */
+  collapsible?: boolean;
 }
 
 const LANE_ORDER: Array<{ kind: LaneKind; label: string }> = [
@@ -29,9 +37,45 @@ const LANE_ORDER: Array<{ kind: LaneKind; label: string }> = [
   { kind: 'custom', label: 'Custom added' },
 ];
 
+/** A class (or shared) sub-group within a lane, for the expanded second level. */
+interface ClassGroup {
+  key: string;
+  label: string;
+  color: string;
+  icon?: string;
+  ids: number[];
+  abilities: TrackedAbility[];
+}
+
+/** Group a lane's abilities by owning class (shared/class-less last), each sorted spec→name. */
+function groupByClass(list: TrackedAbility[]): ClassGroup[] {
+  const byClass = new Map<string, TrackedAbility[]>();
+  for (const a of list) {
+    const key = a.class ?? '';
+    const arr = byClass.get(key);
+    if (arr) arr.push(a);
+    else byClass.set(key, [a]);
+  }
+  const groups = [...byClass.entries()].map(([cls, abilities]) => ({
+    key: cls || 'shared',
+    label: cls ? classLabel(cls) : 'Shared',
+    color: cls ? classColor(cls) : 'var(--muted)',
+    icon: cls ? playerIconSlug(cls) : undefined,
+    ids: abilities.map((a) => a.abilityId),
+    abilities: [...abilities].sort(
+      (x, y) => (x.spec ?? '').localeCompare(y.spec ?? '') || x.abilityName.localeCompare(y.abilityName),
+    ),
+    _cls: cls,
+  }));
+  // Real classes alphabetically, then the shared group.
+  groups.sort((a, b) => (a._cls ? 0 : 1) - (b._cls ? 0 : 1) || a.label.localeCompare(b.label));
+  return groups;
+}
+
 /**
- * Lorrgs-style "spell selection" filter: real ability icons grouped by lane, each a toggle
- * with a tooltip; the lane label toggles the whole group. No color chips, no pills.
+ * Lorrgs-style "spell selection" filter: real ability icons grouped by lane, each a toggle with a
+ * tooltip; the lane label toggles the whole group. In `collapsible` mode the lanes start collapsed
+ * to just their four buttons, and expand into class-grouped detail. No color chips, no pills.
  */
 export function SpellFilter({
   abilities,
@@ -42,14 +86,134 @@ export function SpellFilter({
   onToggleSelect,
   onAbilityMenu,
   onLaneMenu,
+  collapsible = false,
 }: Props) {
   const { anchorProps, tooltip } = useSpellTooltip();
+  const [expanded, setExpanded] = useState<Set<LaneKind>>(new Set());
 
+  function toggleExpanded(kind: LaneKind) {
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      next.has(kind) ? next.delete(kind) : next.add(kind);
+      return next;
+    });
+  }
+
+  /** One ability icon toggle (shared by the flat and expanded layouts). */
+  const renderIcon = (a: TrackedAbility) => {
+    const off = hidden.has(a.abilityId);
+    const picked = selected?.has(a.abilityId) ?? false;
+    return (
+      <button
+        key={a.abilityId}
+        className={`ph-ability${off ? ' is-off' : ''}${picked ? ' is-picked' : ''}${
+          a.used === false ? ' is-unused' : ''
+        }`}
+        onClick={(e) =>
+          e.shiftKey && onToggleSelect ? onToggleSelect(a.abilityId) : onToggleAbility(a.abilityId)
+        }
+        onContextMenu={
+          onAbilityMenu
+            ? (e) => {
+                e.preventDefault();
+                onAbilityMenu(a.abilityId, a.abilityName, e.clientX, e.clientY);
+              }
+            : undefined
+        }
+        // Hover shows the interactive Wowhead tooltip (comments.md #14).
+        {...anchorProps(a.abilityId)}
+        aria-label={a.abilityName}
+      >
+        <SpellIcon slug={a.icon} size={26} fallbackColor={CATEGORY_META[a.category].color} />
+      </button>
+    );
+  };
+
+  const lanes = LANE_ORDER.map(({ kind, label }) => ({
+    kind,
+    label,
+    inLane: abilities.filter((a) => a.lane === kind),
+  })).filter((l) => l.inLane.length > 0);
+
+  // ---- Collapsible (by-pull) two-level layout ----------------------------
+  if (collapsible) {
+    return (
+      <div className="ph-lanes is-collapsible">
+        <div className="ph-lane-heads">
+          {lanes.map(({ kind, label, inLane }) => {
+            const ids = inLane.map((a) => a.abilityId);
+            const anyVisible = ids.some((id) => !hidden.has(id));
+            const isExpanded = expanded.has(kind);
+            return (
+              <div className={`ph-lane-head${isExpanded ? ' is-expanded' : ''}`} key={kind}>
+                <button
+                  className="ph-lane-expand"
+                  onClick={() => toggleExpanded(kind)}
+                  aria-expanded={isExpanded}
+                  title={isExpanded ? `Collapse ${label}` : `Expand ${label} (toggle by class)`}
+                >
+                  {isExpanded ? '▾' : '▸'}
+                </button>
+                <button
+                  className={`ph-lane-btn${anyVisible ? '' : ' is-off'}`}
+                  onClick={() => onToggleLane(ids, !anyVisible)}
+                  onContextMenu={
+                    onLaneMenu
+                      ? (e) => {
+                          e.preventDefault();
+                          onLaneMenu(ids, label, e.clientX, e.clientY);
+                        }
+                      : undefined
+                  }
+                  title={`${anyVisible ? `Hide all ${label}` : `Show all ${label}`} · right-click to isolate`}
+                >
+                  {label}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+
+        {lanes
+          .filter((l) => expanded.has(l.kind))
+          .map(({ kind, label, inLane }) => (
+            <div className="ph-lane-detail" key={kind}>
+              {groupByClass(inLane).map((g) => {
+                const gVisible = g.ids.some((id) => !hidden.has(id));
+                return (
+                  <div className="ph-classgroup" key={g.key}>
+                    <button
+                      className={`ph-classgroup-label${gVisible ? '' : ' is-off'}`}
+                      style={{ color: g.color }}
+                      onClick={() => onToggleLane(g.ids, !gVisible)}
+                      onContextMenu={
+                        onLaneMenu
+                          ? (e) => {
+                              e.preventDefault();
+                              onLaneMenu(g.ids, `${g.label} ${label}`, e.clientX, e.clientY);
+                            }
+                          : undefined
+                      }
+                      title={`${gVisible ? 'Hide' : 'Show'} ${g.label} ${label} · right-click to isolate`}
+                    >
+                      {g.icon && <SpellIcon slug={g.icon} size={16} fallbackColor={g.color} />}
+                      <span>{g.label}</span>
+                    </button>
+                    <div className="ph-lane-icons">{g.abilities.map(renderIcon)}</div>
+                  </div>
+                );
+              })}
+            </div>
+          ))}
+        {tooltip}
+      </div>
+    );
+  }
+
+  // ---- Flat layout (player header) ---------------------------------------
   return (
     <div className="ph-lanes">
-      {LANE_ORDER.map(({ kind, label }) => {
-        const inLane = abilities.filter((a) => a.lane === kind);
-        if (inLane.length === 0) return null;
+      {lanes.map(({ kind, label, inLane }) => {
         const ids = inLane.map((a) => a.abilityId);
         const anyVisible = ids.some((id) => !hidden.has(id));
         return (
@@ -69,42 +233,7 @@ export function SpellFilter({
             >
               {label}
             </button>
-            <div className="ph-lane-icons">
-              {inLane.map((a) => {
-                const off = hidden.has(a.abilityId);
-                const picked = selected?.has(a.abilityId) ?? false;
-                return (
-                  <button
-                    key={a.abilityId}
-                    className={`ph-ability${off ? ' is-off' : ''}${picked ? ' is-picked' : ''}${
-                      a.used === false ? ' is-unused' : ''
-                    }`}
-                    onClick={(e) =>
-                      e.shiftKey && onToggleSelect
-                        ? onToggleSelect(a.abilityId)
-                        : onToggleAbility(a.abilityId)
-                    }
-                    onContextMenu={
-                      onAbilityMenu
-                        ? (e) => {
-                            e.preventDefault();
-                            onAbilityMenu(a.abilityId, a.abilityName, e.clientX, e.clientY);
-                          }
-                        : undefined
-                    }
-                    // Hover shows the interactive Wowhead tooltip (comments.md #14).
-                    {...anchorProps(a.abilityId)}
-                    aria-label={a.abilityName}
-                  >
-                    <SpellIcon
-                      slug={a.icon}
-                      size={26}
-                      fallbackColor={CATEGORY_META[a.category].color}
-                    />
-                  </button>
-                );
-              })}
-            </div>
+            <div className="ph-lane-icons">{inLane.map(renderIcon)}</div>
           </div>
         );
       })}

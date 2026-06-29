@@ -12,6 +12,11 @@ export interface TrackedAbility {
   icon?: string;
   /** False for abilities tracked for this class but not cast this encounter (shown dimmed). */
   used?: boolean;
+  /** Owning class token (e.g. "Monk"); undefined for shared/racial/item abilities. Drives the
+      class grouping in the by-pull filter's expanded (second-level) view. */
+  class?: string;
+  /** Spec token when the ability is spec-specific; orders abilities within a class group. */
+  spec?: string;
 }
 
 interface Props {

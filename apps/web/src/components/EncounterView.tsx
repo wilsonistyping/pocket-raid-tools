@@ -534,11 +534,14 @@ export function EncounterView({
   // Distinct abilities cast in the selected pull (the by-pull spell-selection filter).
   const pullAbilities = useMemo<TrackedAbility[]>(() => {
     if (!selectedPull) return [];
+    const taxById = new Map(taxonomy.map((a) => [a.id, a]));
     const map = new Map<number, TrackedAbility>();
-    // Abilities actually cast this pull (used).
+    // Abilities actually cast this pull (used). Class/spec come from the taxonomy (casts don't
+    // carry them) so the expanded filter can group them by class like the overlaid kit.
     for (const p of selectedPull.players) {
       for (const u of p.uses) {
         if (!map.has(u.abilityId)) {
+          const def = taxById.get(u.abilityId);
           map.set(u.abilityId, {
             abilityId: u.abilityId,
             abilityName: u.abilityName,
@@ -546,6 +549,8 @@ export function EncounterView({
             lane: u.lane,
             icon: u.icon,
             used: true,
+            class: def?.class,
+            spec: def?.spec,
           });
         }
       }
@@ -573,6 +578,8 @@ export function EncounterView({
         lane: CATEGORY_TO_LANE[a.category],
         icon: a.icon,
         used: false,
+        class: a.class,
+        spec: a.spec,
       });
     }
     return [...map.values()].sort(
@@ -863,6 +870,7 @@ export function EncounterView({
                     onToggleSelect={toggleAbilitySelect}
                     onAbilityMenu={openAbilityMenu}
                     onLaneMenu={openLaneMenu}
+                    collapsible
                   />
                 </div>
               )}

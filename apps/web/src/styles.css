@@ -1145,6 +1145,95 @@ button:disabled {
   outline-offset: 1px;
 }
 
+/* ---- Collapsible two-level filter (by-pull) -------------------------------
+   Default view = the four lane buttons (the primary show/hide control); a caret expands a lane
+   into its abilities grouped by class for fine-grained per-class / per-ability toggling. */
+.ph-lanes.is-collapsible {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  width: 100%;
+}
+.ph-lane-heads {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ph-lane-head {
+  display: inline-flex;
+  align-items: stretch;
+  border: 1px solid var(--border);
+  background: var(--bg-elev2);
+}
+.ph-lane-head.is-expanded {
+  border-color: var(--border-strong);
+}
+.ph-lane-expand {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 6px;
+  background: none;
+  border: none;
+  border-right: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 10px;
+  cursor: pointer;
+}
+.ph-lane-expand:hover {
+  color: var(--text);
+}
+.ph-lane-btn {
+  background: none;
+  border: none;
+  padding: 5px 12px;
+  color: var(--text);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+}
+.ph-lane-btn:hover {
+  background: var(--bg-elev);
+}
+.ph-lane-btn.is-off {
+  color: var(--muted-dim);
+  text-decoration: line-through;
+}
+.ph-lane-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 7px 8px;
+  background: var(--bg-elev2);
+  border: 1px solid var(--border);
+}
+.ph-classgroup {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.ph-classgroup-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: 0 0 132px;
+  background: none;
+  border: none;
+  padding: 3px 0;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  text-align: left;
+}
+.ph-classgroup-label.is-off {
+  opacity: 0.5;
+  text-decoration: line-through;
+}
+.ph-classgroup .ph-lane-icons {
+  flex-wrap: wrap;
+}
+
 /* ---- Spell icon ------------------------------------------------------ */
 .spell-icon {
   display: inline-block;
