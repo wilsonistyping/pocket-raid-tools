@@ -535,6 +535,7 @@ export function EncounterView({
   const pullAbilities = useMemo<TrackedAbility[]>(() => {
     if (!selectedPull) return [];
     const map = new Map<number, TrackedAbility>();
+    // Abilities actually cast this pull (used).
     for (const p of selectedPull.players) {
       for (const u of p.uses) {
         if (!map.has(u.abilityId)) {
@@ -544,14 +545,40 @@ export function EncounterView({
             category: u.category,
             lane: u.lane,
             icon: u.icon,
+            used: true,
           });
         }
       }
     }
+    // Overlay the full tracked kit for every class/spec on the encounter roster, so the filter lists
+    // the complete set (e.g. every defensive) consistently on every pull — uncast ones render dimmed
+    // rather than vanishing. Keyed on the roster (not just this pull's casters) so the list is stable
+    // pull-to-pull. Class-scoped + spec-scoped, mirroring the by-player player-header overlay.
+    const presentSpecs = new Map<string, Set<string | undefined>>();
+    for (const m of roster) {
+      if (!m.class) continue;
+      const specs = presentSpecs.get(m.class) ?? new Set<string | undefined>();
+      specs.add(m.spec);
+      presentSpecs.set(m.class, specs);
+    }
+    for (const a of taxonomy) {
+      if (!a.class || map.has(a.id)) continue;
+      const specs = presentSpecs.get(a.class);
+      if (!specs) continue; // no player of this class on the roster
+      if (a.spec && !specs.has(a.spec)) continue; // spec-scoped ability, that spec not present
+      map.set(a.id, {
+        abilityId: a.id,
+        abilityName: a.name,
+        category: a.category,
+        lane: CATEGORY_TO_LANE[a.category],
+        icon: a.icon,
+        used: false,
+      });
+    }
     return [...map.values()].sort(
       (a, b) => a.lane.localeCompare(b.lane) || a.abilityName.localeCompare(b.abilityName),
     );
-  }, [selectedPull]);
+  }, [selectedPull, taxonomy, roster]);
 
   // ---- Filter handlers (per-ability; lanes toggle a whole group) ----------
   function toggleAbility(abilityId: number) {
