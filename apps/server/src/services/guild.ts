@@ -1,6 +1,40 @@
-import type { GuildReportsPage } from '@raid/core';
+import type { GuildRef, GuildReportsPage } from '@raid/core';
 import { wclRequest } from '../wcl/client.js';
-import { GUILD_REPORTS_QUERY } from '../wcl/queries.js';
+import { GUILD_LOOKUP_QUERY, GUILD_REPORTS_QUERY } from '../wcl/queries.js';
+
+interface GuildLookupResult {
+  guildData: {
+    guild: {
+      id: number;
+      name: string;
+      server?: { slug?: string | null; region?: { slug?: string | null } | null } | null;
+    } | null;
+  } | null;
+}
+
+/**
+ * Resolve a guild by name + server + region against WCL. Returns null when no such guild exists
+ * (a miss, not an error). Uncached — a one-off user lookup.
+ */
+export async function resolveGuild(
+  name: string,
+  serverSlug: string,
+  serverRegion: string,
+): Promise<GuildRef | null> {
+  const res = await wclRequest<GuildLookupResult>(
+    GUILD_LOOKUP_QUERY,
+    { name, serverSlug, serverRegion },
+    { cache: false },
+  );
+  const g = res.guildData?.guild;
+  if (!g) return null;
+  return {
+    id: g.id,
+    name: g.name,
+    serverSlug: g.server?.slug ?? undefined,
+    serverRegion: g.server?.region?.slug ?? undefined,
+  };
+}
 
 interface GuildReportsResult {
   reportData: {

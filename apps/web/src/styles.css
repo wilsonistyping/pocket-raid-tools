@@ -272,6 +272,43 @@ input {
   background: var(--surface-3);
   border-color: var(--border-soft);
 }
+/* Look up any guild by name + realm + region. */
+.gb-lookup {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px;
+  border-bottom: 1px solid var(--border);
+}
+.gb-in {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 6px 8px;
+  outline: none;
+}
+.gb-in:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-dim);
+}
+.gb-name {
+  flex: 1 1 100%;
+}
+.gb-realm {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.gb-region {
+  flex: 0 0 auto;
+}
+.gb-find {
+  flex: 0 0 auto;
+}
+.gb-err {
+  color: var(--danger);
+  text-align: left;
+  padding: 8px 10px;
+}
 .report-form input {
   background: var(--bg);
   border: 1px solid var(--border);

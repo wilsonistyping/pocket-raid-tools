@@ -209,6 +209,13 @@ export function listGuilds(): Guild[] {
   }));
 }
 
+const deleteGuildStmt = db.prepare('DELETE FROM guilds WHERE id = ?');
+
+/** Forget a guild. Returns true if a row was removed. */
+export function deleteGuild(id: number): boolean {
+  return deleteGuildStmt.run(id).changes > 0;
+}
+
 // ---- Ability taxonomy store ----------------------------------------------
 interface AbilityRow {
   id: number;

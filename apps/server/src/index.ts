@@ -12,13 +12,14 @@ import {
   deleteRecent,
   upsertGuild,
   listGuilds,
+  deleteGuild,
 } from './cache/db.js';
 import { CATEGORY_TO_LANE, type AbilityCategory, type AbilityDef } from '@raid/core';
 import { verifyAuth } from './wcl/auth.js';
 import { getReportMeta } from './services/report.js';
 import { getEncounterCooldowns } from './services/cooldowns.js';
 import { getEncounterDeaths, getDeathDetail } from './services/deaths.js';
-import { getGuildReports } from './services/guild.js';
+import { getGuildReports, resolveGuild } from './services/guild.js';
 import { searchSpells, lookupSpell, lookupSpellTooltip } from './services/spelldb.js';
 
 const VALID_CATEGORIES = new Set(Object.keys(CATEGORY_TO_LANE) as AbilityCategory[]);
@@ -133,6 +134,37 @@ app.delete('/api/recent/:code', (c) => c.json({ deleted: deleteRecent(c.req.para
 
 // Guilds captured from opened reports, and a guild's PUBLIC reports (paginated).
 app.get('/api/guilds', (c) => c.json(listGuilds()));
+
+// Look up any guild by name + server + region (not just ones seen on opened reports). Stores it
+// on success so it joins the picker. A realm name is slugified ("Tarren Mill" -> "tarren-mill").
+app.get('/api/guilds/lookup', async (c) => {
+  const name = (c.req.query('name') ?? '').trim();
+  const server = (c.req.query('server') ?? '').trim();
+  const region = (c.req.query('region') ?? '').trim();
+  if (!name || !server || !region) {
+    return c.json({ error: 'name, server, and region are all required' }, 400);
+  }
+  const serverSlug = server.toLowerCase().replace(/['']/g, '').replace(/\s+/g, '-');
+  try {
+    const guild = await resolveGuild(name, serverSlug, region);
+    if (!guild) {
+      return c.json(
+        { error: `No guild "${name}" found on ${server} (${region}). Check the name, realm, and region.` },
+        404,
+      );
+    }
+    upsertGuild(guild);
+    return c.json({ ...guild, lastSeenAt: Date.now() });
+  } catch (err) {
+    return fail(c, err);
+  }
+});
+
+app.delete('/api/guilds/:id', (c) => {
+  const id = Number(c.req.param('id'));
+  if (!Number.isFinite(id)) return c.json({ error: 'id must be a number' }, 400);
+  return c.json({ deleted: deleteGuild(id) });
+});
 
 app.get('/api/guilds/:id/reports', async (c) => {
   const id = Number(c.req.param('id'));

@@ -145,6 +145,28 @@ export const TARGET_EVENTS_QUERY = /* GraphQL */ `
 `;
 
 /**
+ * Resolve a guild by name + server slug + region slug (the WCL guild-page coordinates), so a user
+ * can look up any guild — not only ones captured from reports they've opened. Returns null when no
+ * such guild exists.
+ */
+export const GUILD_LOOKUP_QUERY = /* GraphQL */ `
+  query GuildLookup($name: String!, $serverSlug: String!, $serverRegion: String!) {
+    guildData {
+      guild(name: $name, serverSlug: $serverSlug, serverRegion: $serverRegion) {
+        id
+        name
+        server {
+          slug
+          region {
+            slug
+          }
+        }
+      }
+    }
+  }
+`;
+
+/**
  * A page of a guild's PUBLIC reports, newest first. Client-credentials auth only sees public
  * uploads, so private/guild-only logs are absent (we label the list "Public" accordingly).
  * `has_more_pages` drives pagination; `limit` caps the page size.

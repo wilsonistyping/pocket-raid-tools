@@ -29,6 +29,12 @@ export function GuildBrowser({ currentCode, onPick }: Props) {
   const [page, setPage] = useState<GuildReportsPage | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Look-up form (find any guild by name + realm + region).
+  const [lname, setLname] = useState('');
+  const [lserver, setLserver] = useState('');
+  const [lregion, setLregion] = useState('US');
+  const [lerr, setLerr] = useState<string | null>(null);
+  const [lbusy, setLbusy] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
   async function fetchGuilds() {
@@ -44,6 +50,7 @@ export function GuildBrowser({ currentCode, onPick }: Props) {
     if (!open) return;
     setSel(null);
     setError(null);
+    setLerr(null);
     void fetchGuilds();
   }, [open]);
 
@@ -78,6 +85,31 @@ export function GuildBrowser({ currentCode, onPick }: Props) {
     }
   }
 
+  async function onLookup(e: React.FormEvent) {
+    e.preventDefault();
+    if (!lname.trim() || !lserver.trim() || lbusy) return;
+    setLbusy(true);
+    setLerr(null);
+    try {
+      const g = await api.lookupGuild(lname.trim(), lserver.trim(), lregion);
+      await fetchGuilds();
+      void pickGuild(g); // jump straight into the found guild's reports
+    } catch (err) {
+      setLerr(errMsg(err));
+    } finally {
+      setLbusy(false);
+    }
+  }
+
+  async function removeGuild(id: number, e: React.MouseEvent) {
+    e.stopPropagation();
+    try {
+      await api.deleteGuild(id);
+    } finally {
+      void fetchGuilds();
+    }
+  }
+
   async function loadMore() {
     if (!sel || !page?.hasMorePages || loading) return;
     setLoading(true);
@@ -105,23 +137,55 @@ export function GuildBrowser({ currentCode, onPick }: Props) {
       {open && (
         <div className="recents-menu gb-menu">
           {!sel ? (
-            guilds == null ? (
-              <div className="recents-empty">Loading…</div>
-            ) : guilds.length === 0 ? (
-              <div className="recents-empty">No guilds yet — open a report uploaded by a guild.</div>
-            ) : (
-              guilds.map((g) => (
-                <div key={g.id} className="recents-item" onClick={() => void pickGuild(g)}>
-                  <div className="recents-text">
-                    <span className="recents-title">{g.name}</span>
-                    <span className="recents-sub">
-                      {[g.serverSlug, g.serverRegion].filter(Boolean).join(' · ')}
-                    </span>
+            <>
+              <form className="gb-lookup" onSubmit={onLookup}>
+                <input
+                  className="gb-in gb-name"
+                  placeholder="Guild name"
+                  value={lname}
+                  onChange={(e) => setLname(e.target.value)}
+                  spellCheck={false}
+                />
+                <input
+                  className="gb-in gb-realm"
+                  placeholder="Realm"
+                  value={lserver}
+                  onChange={(e) => setLserver(e.target.value)}
+                  spellCheck={false}
+                />
+                <select className="gb-in gb-region" value={lregion} onChange={(e) => setLregion(e.target.value)}>
+                  <option>US</option>
+                  <option>EU</option>
+                  <option>KR</option>
+                  <option>TW</option>
+                  <option>CN</option>
+                </select>
+                <button className="gb-find" type="submit" disabled={lbusy}>
+                  {lbusy ? '…' : 'Find'}
+                </button>
+              </form>
+              {lerr && <div className="recents-empty gb-err">{lerr}</div>}
+              {guilds == null ? (
+                <div className="recents-empty">Loading…</div>
+              ) : guilds.length === 0 ? (
+                <div className="recents-empty">No saved guilds yet — look one up above.</div>
+              ) : (
+                guilds.map((g) => (
+                  <div key={g.id} className="recents-item" onClick={() => void pickGuild(g)}>
+                    <div className="recents-text">
+                      <span className="recents-title">{g.name}</span>
+                      <span className="recents-sub">
+                        {[g.serverSlug, g.serverRegion].filter(Boolean).join(' · ')}
+                      </span>
+                    </div>
+                    <span className="recents-caret">›</span>
+                    <button className="recents-del" onClick={(e) => removeGuild(g.id, e)} title="Forget this guild">
+                      ×
+                    </button>
                   </div>
-                  <span className="recents-caret">›</span>
-                </div>
-              ))
-            )
+                ))
+              )}
+            </>
           ) : (
             <>
               <div className="gb-head">

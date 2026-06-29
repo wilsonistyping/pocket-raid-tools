@@ -72,6 +72,14 @@ export const api = {
   guilds: () => get<Guild[]>('/api/guilds'),
   guildReports: (id: number, page = 1) =>
     get<GuildReportsPage>(`/api/guilds/${id}/reports?page=${page}`),
+  // Look up any guild by name + realm + region; throws "No guild …" on a miss.
+  lookupGuild: (name: string, server: string, region: string) =>
+    get<Guild>(
+      `/api/guilds/lookup?name=${encodeURIComponent(name)}&server=${encodeURIComponent(
+        server,
+      )}&region=${encodeURIComponent(region)}`,
+    ),
+  deleteGuild: (id: number) => send<{ deleted: boolean }>('DELETE', `/api/guilds/${id}`),
   abilities: () => get<AbilityDef[]>('/api/abilities'),
   // M1.5 taxonomy editor: search a trusted spell DB (Wowhead) by name or id, then add.
   searchSpells: (q: string) => get<SpellCandidate[]>(`/api/spells/search?q=${encodeURIComponent(q)}`),
