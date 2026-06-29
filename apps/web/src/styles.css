@@ -981,8 +981,9 @@ button:disabled {
   font-variant-numeric: tabular-nums;
 }
 
-/* Boss-abilities overlay toggle (context bar, comments.md #11). */
-.boss-toggle {
+/* Context-bar checkbox toggles (boss-abilities overlay #11; full-kit/unused #29). */
+.boss-toggle,
+.ctx-toggle {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -991,7 +992,8 @@ button:disabled {
   cursor: pointer;
   user-select: none;
 }
-.boss-toggle input {
+.boss-toggle input,
+.ctx-toggle input {
   accent-color: var(--text);
   cursor: pointer;
 }
@@ -1128,12 +1130,6 @@ button:disabled {
 .ph-ability.is-off {
   opacity: 0.3;
   filter: grayscale(1);
-}
-/* Tracked for this class but not cast this encounter: muted (when its lane is shown) so it's clear
-   the ability is tracked yet wasn't used. `is-off` (filtered out) takes precedence. */
-.ph-ability.is-unused:not(.is-off) {
-  opacity: 0.4;
-  filter: grayscale(0.7);
 }
 /* Shift-selected for a batch filter op (right-click → isolate/filter-out these). */
 .ph-ability.is-picked .spell-icon {

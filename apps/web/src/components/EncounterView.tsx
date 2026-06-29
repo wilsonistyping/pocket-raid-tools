@@ -80,6 +80,9 @@ export function EncounterView({
   const [selectedPullIdx, setSelectedPullIdx] = useState(0);
   // Show the boss major-ability mechanics row atop the by-pull timeline (comments.md #11).
   const [showBoss, setShowBoss] = useState(true);
+  // Full-kit toggle (comments.md #29): off (default) lists only abilities actually cast; on adds the
+  // rest of the tracked kit. Either way icons are fully saturated — no half-dimmed "unused" middle.
+  const [showUnused, setShowUnused] = useState(false);
   // Boss-ability filter (which mechanics show on the boss row) + the boss-ability-bar sort order.
   // Kept separate from the player `hiddenAbilities` set so player switches / role defaults don't
   // reset it, and so it persists across By player / By pull.
@@ -322,8 +325,9 @@ export function EncounterView({
         }
       }
     }
-    // Overlay the rest of this class's tracked kit (not cast this encounter) so it's apparent the
-    // ability is tracked. These render dimmed and carry no markers on the timeline.
+    // Overlay the rest of this class's tracked kit (not cast this encounter), flagged `used: false`.
+    // The "Full kit" toggle (#29) decides whether these reach the filter; they carry no timeline
+    // markers either way.
     if (cls) {
       for (const a of taxonomy) {
         // Class match, and — for spec-scoped abilities (e.g. the per-spec Incarnations) — only this
@@ -344,6 +348,14 @@ export function EncounterView({
       (a, b) => a.lane.localeCompare(b.lane) || a.abilityName.localeCompare(b.abilityName),
     );
   }, [timeline, selectedActorId, taxonomy]);
+
+  // What the filter actually lists: only-cast by default, the full kit when "Full kit" is on (#29).
+  // (Role-default lane hiding seeds off the full `playerAbilities`, so a kit ability revealed here
+  // still respects its lane's default visibility.)
+  const visiblePlayerAbilities = useMemo(
+    () => (showUnused ? playerAbilities : playerAbilities.filter((a) => a.used !== false)),
+    [playerAbilities, showUnused],
+  );
 
   // Seed the by-player filter with role-based defaults each time a new player is selected (after the
   // kit is loaded so unused-but-tracked lanes are hidden too). Re-runs only on player change, so a
@@ -555,9 +567,9 @@ export function EncounterView({
         }
       }
     }
-    // Overlay the full tracked kit for every class/spec on the encounter roster, so the filter lists
-    // the complete set (e.g. every defensive) consistently on every pull — uncast ones render dimmed
-    // rather than vanishing. Keyed on the roster (not just this pull's casters) so the list is stable
+    // Overlay the full tracked kit for every class/spec on the encounter roster, flagged
+    // `used: false`, so the "Full kit" toggle (#29) can list the complete set (e.g. every defensive)
+    // consistently on every pull. Keyed on the roster (not just this pull's casters) so the list is stable
     // pull-to-pull. Class-scoped + spec-scoped, mirroring the by-player player-header overlay.
     const presentSpecs = new Map<string, Set<string | undefined>>();
     for (const m of roster) {
@@ -586,6 +598,11 @@ export function EncounterView({
       (a, b) => a.lane.localeCompare(b.lane) || a.abilityName.localeCompare(b.abilityName),
     );
   }, [selectedPull, taxonomy, roster]);
+
+  const visiblePullAbilities = useMemo(
+    () => (showUnused ? pullAbilities : pullAbilities.filter((a) => a.used !== false)),
+    [pullAbilities, showUnused],
+  );
 
   // ---- Filter handlers (per-ability; lanes toggle a whole group) ----------
   function toggleAbility(abilityId: number) {
@@ -758,6 +775,15 @@ export function EncounterView({
               Boss
             </label>
           )}
+          {section !== 'deaths' && (
+            <label
+              className="ctx-toggle"
+              title="Show every tracked ability, including ones not cast (off lists only abilities actually used)"
+            >
+              <input type="checkbox" checked={showUnused} onChange={(e) => setShowUnused(e.target.checked)} />
+              Full kit
+            </label>
+          )}
           <button
             type="button"
             className="refresh"
@@ -813,7 +839,7 @@ export function EncounterView({
               {selectedMember && (
                 <PlayerHeader
                   member={selectedMember}
-                  abilities={playerAbilities}
+                  abilities={visiblePlayerAbilities}
                   hiddenAbilities={hiddenAbilities}
                   onToggleAbility={toggleAbility}
                   onToggleLane={toggleLane}
@@ -859,10 +885,10 @@ export function EncounterView({
                   <span className="bypull-meta">{mmss(selectedPull.durationMs)}</span>
                 </div>
               )}
-              {pullAbilities.length > 0 && (
+              {visiblePullAbilities.length > 0 && (
                 <div className="filter-card">
                   <SpellFilter
-                    abilities={pullAbilities}
+                    abilities={visiblePullAbilities}
                     hidden={hiddenAbilities}
                     onToggleAbility={toggleAbility}
                     onToggleLane={toggleLane}

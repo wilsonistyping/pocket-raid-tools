@@ -106,9 +106,7 @@ export function SpellFilter({
     return (
       <button
         key={a.abilityId}
-        className={`ph-ability${off ? ' is-off' : ''}${picked ? ' is-picked' : ''}${
-          a.used === false ? ' is-unused' : ''
-        }`}
+        className={`ph-ability${off ? ' is-off' : ''}${picked ? ' is-picked' : ''}`}
         onClick={(e) =>
           e.shiftKey && onToggleSelect ? onToggleSelect(a.abilityId) : onToggleAbility(a.abilityId)
         }
