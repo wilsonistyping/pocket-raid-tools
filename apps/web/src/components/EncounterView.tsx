@@ -459,7 +459,9 @@ export function EncounterView({
       if (bossUses.length) {
         const bossRow: TimelineRow = {
           id: 'boss',
-          group: 'Boss',
+          // Pinned below the ruler (no group header, which would scroll away); the boss icon +
+          // name in the row label identify it.
+          sticky: true,
           labelMain: (
             <span className="row-player">
               <BossIcon encounterID={encounterID} name={timeline.encounterName} size={16} />

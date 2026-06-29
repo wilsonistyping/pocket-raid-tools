@@ -1195,6 +1195,18 @@ button:disabled {
 .tl-row:last-child {
   border-bottom: none;
 }
+/* Boss reference row pinned below the time ruler (by-player, #11), so it stays in view while the
+   pull rows scroll under it. Top = the sticky ruler's offset (header height) + the ruler's height. */
+.tl-row--sticky {
+  position: sticky;
+  top: calc(var(--tl-axis-top, 0px) + 24px);
+  z-index: 8; /* above scrolling row labels (z 5), below the axis ruler (z 10) */
+  border-bottom: 1px solid var(--border-strong);
+}
+.tl-row--sticky .tl-label,
+.tl-row--sticky .tl-track {
+  background: var(--bg); /* opaque, matching the ruler — rows scroll cleanly beneath */
+}
 .tl-row:nth-child(even) .tl-track {
   background: var(--bg-track-alt);
 }

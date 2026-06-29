@@ -19,6 +19,9 @@ export interface TimelineRow {
   accent?: string;
   /** Optional group label (e.g. role). A header row is drawn when it changes (by-pull view). */
   group?: string;
+  /** Pin this row just below the time ruler so it stays visible while the rest scrolls (boss
+      reference row in the by-player view). */
+  sticky?: boolean;
 }
 
 interface Props {
@@ -254,7 +257,7 @@ export function Timeline({
             <span>{row.group}</span>
           </div>
         )}
-        <div className="tl-row">
+        <div className={`tl-row${row.sticky ? ' tl-row--sticky' : ''}`}>
           <div
             className="tl-label"
             style={row.accent ? { borderLeftColor: row.accent } : undefined}
