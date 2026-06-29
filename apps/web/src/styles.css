@@ -981,17 +981,19 @@ button:disabled {
   font-variant-numeric: tabular-nums;
 }
 
-/* Context-bar checkbox toggle (full-kit/unused #29). */
-.ctx-toggle {
+/* Full-kit checkbox toggle (#29), docked at the trailing edge of the spell-selection filter it
+   augments (margin-left:auto pushes it past the lane controls). */
+.kit-toggle {
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  margin-left: auto;
   font-size: 11px;
   color: var(--muted);
   cursor: pointer;
   user-select: none;
 }
-.ctx-toggle input {
+.kit-toggle input {
   accent-color: var(--text);
   cursor: pointer;
 }

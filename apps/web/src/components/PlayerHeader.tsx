@@ -31,6 +31,9 @@ interface Props {
   onToggleSelect?: (abilityId: number) => void;
   onAbilityMenu?: (abilityId: number, name: string, x: number, y: number) => void;
   onLaneMenu?: (abilityIds: number[], label: string, x: number, y: number) => void;
+  /** "Full kit" toggle (#29), rendered inside the spell-selection filter it augments. */
+  showUnused?: boolean;
+  onToggleUnused?: (value: boolean) => void;
 }
 
 const ROLE_LABEL: Record<string, string> = { tank: 'Tank', healer: 'Healer', dps: 'DPS' };
@@ -49,6 +52,8 @@ export function PlayerHeader({
   onToggleSelect,
   onAbilityMenu,
   onLaneMenu,
+  showUnused,
+  onToggleUnused,
 }: Props) {
   const color = classColor(member.class);
   // e.g. "Blood Death Knight" (or just "Death Knight" when the player ran multiple specs).
@@ -75,6 +80,8 @@ export function PlayerHeader({
         onToggleSelect={onToggleSelect}
         onAbilityMenu={onAbilityMenu}
         onLaneMenu={onLaneMenu}
+        showUnused={showUnused}
+        onToggleUnused={onToggleUnused}
       />
     </div>
   );

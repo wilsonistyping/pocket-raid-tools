@@ -862,15 +862,6 @@ export function EncounterView({
         <div className="ctx-meta">
           {difficulty != null && <span className="ctx-diff">{difficultyLabel(difficulty)}</span>}
           {timeline && <span>{timeline.pulls.length} pulls</span>}
-          {section !== 'deaths' && (
-            <label
-              className="ctx-toggle"
-              title="Show every tracked ability, including ones not cast (off lists only abilities actually used)"
-            >
-              <input type="checkbox" checked={showUnused} onChange={(e) => setShowUnused(e.target.checked)} />
-              Full kit
-            </label>
-          )}
           <button
             type="button"
             className="refresh"
@@ -926,6 +917,8 @@ export function EncounterView({
                   onToggleSelect={toggleAbilitySelect}
                   onAbilityMenu={openAbilityMenu}
                   onLaneMenu={openLaneMenu}
+                  showUnused={showUnused}
+                  onToggleUnused={setShowUnused}
                 />
               )}
               {bossBar}
@@ -975,6 +968,8 @@ export function EncounterView({
                     onToggleSelect={toggleAbilitySelect}
                     onAbilityMenu={openAbilityMenu}
                     onLaneMenu={openLaneMenu}
+                    showUnused={showUnused}
+                    onToggleUnused={setShowUnused}
                     collapsible
                   />
                 </div>

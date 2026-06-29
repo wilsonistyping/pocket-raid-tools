@@ -21,6 +21,10 @@ interface Props {
   onAbilityMenu?: (abilityId: number, name: string, x: number, y: number) => void;
   /** Right-click a lane label → isolate/filter-out the whole lane. */
   onLaneMenu?: (abilityIds: number[], label: string, x: number, y: number) => void;
+  /** "Full kit" toggle (#29): when wired, a checkbox docks at the trailing edge of the lane row so
+      the control that augments this filter sits with it. Omit to hide the toggle entirely. */
+  showUnused?: boolean;
+  onToggleUnused?: (value: boolean) => void;
   /**
    * Two-level mode (by-pull): the default view is just the lane buttons (the primary show/hide
    * control); expanding a lane reveals its abilities grouped by class for fine-grained toggling.
@@ -90,10 +94,23 @@ export function SpellFilter({
   onToggleSelect,
   onAbilityMenu,
   onLaneMenu,
+  showUnused,
+  onToggleUnused,
   collapsible = false,
 }: Props) {
   const { anchorProps, tooltip } = useSpellTooltip();
   const [expanded, setExpanded] = useState<Set<LaneKind>>(new Set());
+
+  // Full-kit toggle (#29), docked at the trailing edge of the lane row it augments.
+  const kitToggle = onToggleUnused ? (
+    <label
+      className="kit-toggle"
+      title="Show every tracked ability, including ones not cast (off lists only abilities actually used)"
+    >
+      <input type="checkbox" checked={!!showUnused} onChange={(e) => onToggleUnused(e.target.checked)} />
+      Full kit
+    </label>
+  ) : null;
 
   function toggleExpanded(kind: LaneKind) {
     setExpanded((prev) => {
@@ -178,6 +195,7 @@ export function SpellFilter({
               </div>
             );
           })}
+          {kitToggle}
         </div>
 
         {lanes
@@ -243,6 +261,7 @@ export function SpellFilter({
           </div>
         );
       })}
+      {kitToggle}
       {tooltip}
     </div>
   );
