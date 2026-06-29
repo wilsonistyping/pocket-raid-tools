@@ -23,7 +23,7 @@ interface Props {
 
 const LANE_ORDER: Array<{ kind: LaneKind; label: string }> = [
   { kind: 'defensive', label: 'Defensive' },
-  { kind: 'offensive', label: 'Offensive' },
+  { kind: 'offensive', label: 'Cooldowns' },
   { kind: 'interrupt', label: 'Interrupt' },
   { kind: 'utility', label: 'Utility' },
   { kind: 'custom', label: 'Custom added' },
@@ -76,7 +76,9 @@ export function SpellFilter({
                 return (
                   <button
                     key={a.abilityId}
-                    className={`ph-ability${off ? ' is-off' : ''}${picked ? ' is-picked' : ''}`}
+                    className={`ph-ability${off ? ' is-off' : ''}${picked ? ' is-picked' : ''}${
+                      a.used === false ? ' is-unused' : ''
+                    }`}
                     onClick={(e) =>
                       e.shiftKey && onToggleSelect
                         ? onToggleSelect(a.abilityId)

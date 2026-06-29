@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type {
   CooldownUse,
   DeathReport,
@@ -6,7 +6,10 @@ import type {
   EncounterDeaths,
   ReportMeta,
   Role,
+  LaneKind,
+  AbilityDef,
 } from '@raid/core';
+import { CATEGORY_TO_LANE } from '@raid/core';
 import { api } from '../api.js';
 import { RosterSidebar, type RosterMember } from './RosterSidebar.js';
 import { PullSidebar } from './PullSidebar.js';
@@ -27,6 +30,13 @@ type Section = 'byPlayer' | 'byPull' | 'deaths';
 
 const ROLE_ORDER: Record<Role, number> = { tank: 0, healer: 1, dps: 2 };
 const ROLE_LABEL: Record<Role, string> = { tank: 'Tanks', healer: 'Healers', dps: 'DPS' };
+
+// Which lanes start hidden in the by-player filter, by role: tanks keep defensives + cooldowns;
+// everyone else sees only cooldowns. Interrupt + utility (+ custom) are always off by default.
+const TANK_HIDDEN_LANES = new Set<LaneKind>(['interrupt', 'utility', 'custom']);
+const OTHER_HIDDEN_LANES = new Set<LaneKind>(['defensive', 'interrupt', 'utility', 'custom']);
+const hiddenLanesForRole = (role?: Role): Set<LaneKind> =>
+  role === 'tank' ? TANK_HIDDEN_LANES : OTHER_HIDDEN_LANES;
 
 function errMsg(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
@@ -69,6 +79,10 @@ export function EncounterView({
   const [selectedPullIdx, setSelectedPullIdx] = useState(0);
   const [selectedActorId, setSelectedActorId] = useState<number | null>(null);
   const [hiddenAbilities, setHiddenAbilities] = useState<Set<number>>(new Set());
+  // Full tracked taxonomy, so the player header can show a class's whole kit (apparent it's tracked)
+  // even for abilities not cast this encounter. `taxReady` gates the role-based default below.
+  const [taxonomy, setTaxonomy] = useState<AbilityDef[]>([]);
+  const [taxReady, setTaxReady] = useState(false);
   const [selectedAbilities, setSelectedAbilities] = useState<Set<number>>(new Set());
   const [abilityMenu, setAbilityMenu] = useState<{ x: number; y: number; targets: number[]; title: string } | null>(null);
   const [selectedUse, setSelectedUse] = useState<CooldownUse | null>(null);
@@ -86,6 +100,12 @@ export function EncounterView({
   const detailCache = useRef<Map<string, DeathReport>>(new Map());
   // Deep-link pull id is consumed once, after the timeline arrives.
   const pendingPullId = useRef<number | null | undefined>(initialPullId);
+  // The player we last applied role-based filter defaults for; lets manual toggles persist while
+  // on the same player, and re-applies defaults when a different player is selected.
+  const defaultedFor = useRef<number | null>(null);
+  // The scrolling content column; we publish the sticky player-header's height as --tl-axis-top on
+  // it so the (also sticky) timeline ruler pins flush *below* the header rather than under it.
+  const mainRef = useRef<HTMLElement>(null);
 
   // ---- Data loading -------------------------------------------------------
   /** (Re)load the cooldown timeline for this encounter. `fresh` bypasses the cache (live report). */
@@ -110,6 +130,15 @@ export function EncounterView({
     setLoading(true);
     void loadTimeline(false).finally(() => setLoading(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Load the full taxonomy once, for the class-kit overlay in the player header.
+  useEffect(() => {
+    api
+      .abilities()
+      .then(setTaxonomy)
+      .catch(() => {})
+      .finally(() => setTaxReady(true));
   }, []);
 
   /** Lazy-load the encounter's death list (list tier). Returns the loaded list (or null). */
@@ -258,9 +287,13 @@ export function EncounterView({
   const playerAbilities = useMemo<TrackedAbility[]>(() => {
     if (!timeline || selectedActorId == null) return [];
     const map = new Map<number, TrackedAbility>();
+    let cls: string | undefined;
+    let spc: string | undefined;
     for (const pull of timeline.pulls) {
       const pl = pull.players.find((p) => p.actorId === selectedActorId);
       if (!pl) continue;
+      if (!cls) cls = pl.class;
+      if (!spc) spc = pl.spec;
       for (const u of pl.uses) {
         if (!map.has(u.abilityId)) {
           map.set(u.abilityId, {
@@ -269,6 +302,25 @@ export function EncounterView({
             category: u.category,
             lane: u.lane,
             icon: u.icon,
+            used: true,
+          });
+        }
+      }
+    }
+    // Overlay the rest of this class's tracked kit (not cast this encounter) so it's apparent the
+    // ability is tracked. These render dimmed and carry no markers on the timeline.
+    if (cls) {
+      for (const a of taxonomy) {
+        // Class match, and — for spec-scoped abilities (e.g. the per-spec Incarnations) — only this
+        // player's spec. Spec-less entries are class-wide. Already-cast ids are kept as-is.
+        if (a.class === cls && (!a.spec || a.spec === spc) && !map.has(a.id)) {
+          map.set(a.id, {
+            abilityId: a.id,
+            abilityName: a.name,
+            category: a.category,
+            lane: CATEGORY_TO_LANE[a.category],
+            icon: a.icon,
+            used: false,
           });
         }
       }
@@ -276,7 +328,38 @@ export function EncounterView({
     return [...map.values()].sort(
       (a, b) => a.lane.localeCompare(b.lane) || a.abilityName.localeCompare(b.abilityName),
     );
-  }, [timeline, selectedActorId]);
+  }, [timeline, selectedActorId, taxonomy]);
+
+  // Seed the by-player filter with role-based defaults each time a new player is selected (after the
+  // kit is loaded so unused-but-tracked lanes are hidden too). Re-runs only on player change, so a
+  // user's manual lane/ability toggles persist while they stay on that player.
+  useEffect(() => {
+    if (!taxReady || selectedActorId == null || playerAbilities.length === 0) return;
+    if (defaultedFor.current === selectedActorId) return;
+    defaultedFor.current = selectedActorId;
+    const hide = hiddenLanesForRole(selectedMember?.role);
+    const hidden = new Set<number>();
+    for (const a of playerAbilities) if (hide.has(a.lane)) hidden.add(a.abilityId);
+    setHiddenAbilities(hidden);
+  }, [taxReady, selectedActorId, playerAbilities, selectedMember]);
+
+  // Publish the sticky player-header's height to --tl-axis-top so the sticky timeline ruler pins
+  // just below it. 0 when there's no header (by-pull / deaths), so the ruler pins to the top there.
+  useLayoutEffect(() => {
+    const main = mainRef.current;
+    if (!main) return;
+    const header = main.querySelector('.player-header') as HTMLElement | null;
+    if (!header) {
+      // No sticky header (by-pull / deaths) — pin flush to the top, cancelling .main's 8px padding.
+      main.style.setProperty('--tl-axis-top', '-8px');
+      return;
+    }
+    const apply = () => main.style.setProperty('--tl-axis-top', `${header.offsetHeight}px`);
+    apply();
+    const ro = new ResizeObserver(apply);
+    ro.observe(header);
+    return () => ro.disconnect();
+  }, [section, selectedActorId, playerAbilities]);
 
   const maxMs = useMemo(
     () => Math.max(1, ...(timeline?.pulls ?? []).map((p) => p.durationMs)),
@@ -537,7 +620,7 @@ export function EncounterView({
           />
         )}
 
-        <main className="main">
+        <main className="main" ref={mainRef}>
           {section === 'byPlayer' && (
             <>
               {selectedMember && (

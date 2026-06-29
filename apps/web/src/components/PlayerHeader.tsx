@@ -10,6 +10,8 @@ export interface TrackedAbility {
   category: AbilityCategory;
   lane: LaneKind;
   icon?: string;
+  /** False for abilities tracked for this class but not cast this encounter (shown dimmed). */
+  used?: boolean;
 }
 
 interface Props {

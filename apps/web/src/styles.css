@@ -1005,6 +1005,16 @@ button:disabled {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   margin-bottom: 8px;
+  /* Keep identity + the spell-selection filter in view while scrolling a long timeline. Sticks to
+     the top of the scrolling .main; z above the timeline's panned content (axis/labels/zoom-reset,
+     max z 12) but below the detail drawer (z 20). The negative top cancels .main's 8px top padding
+     so it docks flush under the context bar instead of leaving a band where rows bleed through. */
+  position: sticky;
+  top: -8px;
+  z-index: 15;
+  /* Mask the 8px the header is pulled up by (top) and its 8px bottom margin, so rows never peek
+     through the gaps above or below it while scrolling under the header. */
+  box-shadow: 0 -8px 0 var(--bg), 0 8px 0 var(--bg);
 }
 .ph-identity {
   display: flex;
@@ -1069,6 +1079,12 @@ button:disabled {
 .ph-ability.is-off {
   opacity: 0.3;
   filter: grayscale(1);
+}
+/* Tracked for this class but not cast this encounter: muted (when its lane is shown) so it's clear
+   the ability is tracked yet wasn't used. `is-off` (filtered out) takes precedence. */
+.ph-ability.is-unused:not(.is-off) {
+  opacity: 0.4;
+  filter: grayscale(0.7);
 }
 /* Shift-selected for a batch filter op (right-click → isolate/filter-out these). */
 .ph-ability.is-picked .spell-icon {
@@ -1137,10 +1153,11 @@ button:disabled {
 .timeline {
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  /* At 1× the tracks fit; clip the few cast labels that poke past the edge.
-     Ctrl+zoom (.is-zoomed) widens the tracks → horizontal scroll/pan. */
-  overflow-x: hidden;
-  overflow-y: hidden;
+  /* At 1× the tracks fit; `clip` hides the few cast labels poking past the edge WITHOUT making this
+     a vertical scroll container — so .tl-axis can stick to the outer .main scroll, not to .timeline.
+     Ctrl+zoom (.is-zoomed) switches to horizontal scroll/pan. */
+  overflow-x: clip;
+  overflow-y: visible;
   background: var(--bg-elev);
 }
 .timeline.is-zoomed {
@@ -1168,8 +1185,10 @@ button:disabled {
 }
 .tl-axis {
   min-height: 24px;
+  /* Lock the time ruler to the page scroll, pinned just below the sticky player header
+     (--tl-axis-top is the header's measured height; 0 in views without one). */
   position: sticky;
-  top: 0;
+  top: var(--tl-axis-top, 0px);
   z-index: 10; /* above sticky row labels (z 5) so rows scroll under the axis */
   background: var(--bg);
 }
