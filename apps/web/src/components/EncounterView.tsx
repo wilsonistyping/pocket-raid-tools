@@ -21,6 +21,7 @@ import { DeathsView } from './DeathsView.js';
 import { DeathDrawer } from './DeathDrawer.js';
 import { ContextMenu, type MenuItem } from './ContextMenu.js';
 import { Timeline, useKey, type TimelineRow } from './Timeline.js';
+import { BossAbilityBar, type BossAbilityChip, type BossSort } from './BossAbilityBar.js';
 import { BossIcon } from './BossIcon.js';
 import { mmss } from '../format.js';
 import { bossPctColor, classColor, difficultyLabel, playerIconSlug } from '../wow.js';
@@ -79,6 +80,11 @@ export function EncounterView({
   const [selectedPullIdx, setSelectedPullIdx] = useState(0);
   // Show the boss major-ability mechanics row atop the by-pull timeline (comments.md #11).
   const [showBoss, setShowBoss] = useState(true);
+  // Boss-ability filter (which mechanics show on the boss row) + the boss-ability-bar sort order.
+  // Kept separate from the player `hiddenAbilities` set so player switches / role defaults don't
+  // reset it, and so it persists across By player / By pull.
+  const [hiddenBossAbilities, setHiddenBossAbilities] = useState<Set<number>>(new Set());
+  const [bossSort, setBossSort] = useState<BossSort>('count');
   const [selectedActorId, setSelectedActorId] = useState<number | null>(null);
   const [hiddenAbilities, setHiddenAbilities] = useState<Set<number>>(new Set());
   // Full tracked taxonomy, so the player header can show a class's whole kit (apparent it's tracked)
@@ -375,9 +381,50 @@ export function EncounterView({
     [timeline],
   );
 
+  // The distinct boss mechanics across the whole encounter — the chips in the boss-ability bar
+  // (sort + filter, comments.md #11). `count` = total casts across pulls; `firstMs` = earliest
+  // cast offset (for the "first cast" sort).
+  const bossAbilityList = useMemo<BossAbilityChip[]>(() => {
+    const m = new Map<number, BossAbilityChip>();
+    for (const pull of timeline?.pulls ?? []) {
+      for (const u of pull.bossUses) {
+        const ex = m.get(u.abilityId);
+        if (ex) {
+          ex.count += 1;
+          ex.firstMs = Math.min(ex.firstMs, u.offsetMs);
+        } else {
+          m.set(u.abilityId, {
+            abilityId: u.abilityId,
+            abilityName: u.abilityName,
+            icon: u.icon,
+            count: 1,
+            firstMs: u.offsetMs,
+          });
+        }
+      }
+    }
+    return [...m.values()];
+  }, [timeline]);
+
+  function toggleBossAbility(abilityId: number) {
+    setHiddenBossAbilities((prev) => {
+      const next = new Set(prev);
+      next.has(abilityId) ? next.delete(abilityId) : next.add(abilityId);
+      return next;
+    });
+  }
+  function toggleBossLane(abilityIds: number[], makeVisible: boolean) {
+    setHiddenBossAbilities((prev) => {
+      const next = new Set(prev);
+      for (const id of abilityIds) (makeVisible ? next.delete(id) : next.add(id));
+      return next;
+    });
+  }
+
   const rows: TimelineRow[] = useMemo(() => {
     if (!timeline) return [];
     const pass = (u: CooldownUse) => !hiddenAbilities.has(u.abilityId);
+    const bossPass = (u: CooldownUse) => !hiddenBossAbilities.has(u.abilityId);
 
     if (section === 'byPull') {
       const pull = timeline.pulls[selectedPullIdx] ?? timeline.pulls[0];
@@ -415,7 +462,7 @@ export function EncounterView({
             </span>
           ),
           durationMs: pull.durationMs,
-          uses: pull.bossUses.filter(pass),
+          uses: pull.bossUses.filter(bossPass),
           phases: pull.phases,
         };
         return [bossRow, ...playerRows];
@@ -455,7 +502,7 @@ export function EncounterView({
     // against roughly when the boss acts; precise per-pull phase alignment is comments.md #10.
     if (showBoss && timeline.pulls.length) {
       const ref = timeline.pulls.reduce((a, b) => (b.durationMs > a.durationMs ? b : a));
-      const bossUses = ref.bossUses.filter(pass);
+      const bossUses = ref.bossUses.filter(bossPass);
       if (bossUses.length) {
         const bossRow: TimelineRow = {
           id: 'boss',
@@ -476,7 +523,7 @@ export function EncounterView({
       }
     }
     return playerRows;
-  }, [timeline, section, selectedPullIdx, selectedActorId, hiddenAbilities, showBoss, encounterID]);
+  }, [timeline, section, selectedPullIdx, selectedActorId, hiddenAbilities, hiddenBossAbilities, showBoss, encounterID]);
 
   const selectedPull = timeline?.pulls[selectedPullIdx] ?? null;
   const axisMax = section === 'byPull' ? (selectedPull?.durationMs ?? maxMs) : maxMs;
@@ -588,6 +635,19 @@ export function EncounterView({
     .find((e) => e.encounterID === encounterID)
     ?.pulls[0]?.difficulty;
 
+  // The boss-ability sort/filter bar, shown above the timeline in both views when the boss row is on.
+  const bossBar =
+    showBoss && bossAbilityList.length > 0 ? (
+      <BossAbilityBar
+        abilities={bossAbilityList}
+        hidden={hiddenBossAbilities}
+        sort={bossSort}
+        onSort={setBossSort}
+        onToggle={toggleBossAbility}
+        onToggleAll={toggleBossLane}
+      />
+    ) : null;
+
   return (
     <>
       <div className="context-bar">
@@ -628,7 +688,7 @@ export function EncounterView({
           {hasBossAbilities && (
             <label
               className="boss-toggle"
-              title="Overlay the boss's major-ability casts on the timeline (a row in By pull, a top sub-lane per pull in By player)"
+              title="Show the boss's major-ability casts as a timeline row (atop the raid in By pull; a pinned reference row in By player)"
             >
               <input type="checkbox" checked={showBoss} onChange={(e) => setShowBoss(e.target.checked)} />
               Boss
@@ -699,6 +759,7 @@ export function EncounterView({
                   onLaneMenu={openLaneMenu}
                 />
               )}
+              {bossBar}
               {timeline ? (
                 <Timeline
                   rows={rows}
@@ -748,6 +809,7 @@ export function EncounterView({
                   />
                 </div>
               )}
+              {bossBar}
               {timeline ? (
                 <Timeline
                   rows={rows}
