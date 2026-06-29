@@ -30,8 +30,13 @@ import type {
 
 /** How far back the pre-death damage strip looks. */
 export const PRE_DEATH_WINDOW_MS = 10_000;
-/** Cap on pre-death strip entries — AoE/DoT can emit 1000s of ticks; keep the biggest hits. */
-const MAX_RECENT_DAMAGE = 60;
+/**
+ * How many pre-death hits the strip surfaces — the *most recent* by time (comments.md #23). A
+ * passive rot/DoT (e.g. Shattered Sky) is often the literal killing blow while the real cause is
+ * the hit just before it; showing the last-N chronologically keeps that lethal hit visible
+ * instead of burying it under a flood of identical DoT ticks (which keeping the biggest hits did).
+ */
+const RECENT_DAMAGE_COUNT = 5;
 /** Max ability rows in the death-window damage breakdown. */
 const TOP_SOURCES = 6;
 /** Overkill ≥ this multiple of the killing-blow amount ⇒ effectively a one-shot. */
@@ -572,11 +577,10 @@ export function buildDeathDetail(args: {
         overkill: typeof e.overkill === 'number' ? e.overkill : undefined,
       };
     });
-  // AoE/DoT can flood the window with tiny ticks; keep the biggest hits, then re-sort by time.
-  if (windowed.length > MAX_RECENT_DAMAGE) {
-    windowed = [...windowed].sort((a, b) => b.amount - a.amount).slice(0, MAX_RECENT_DAMAGE);
-  }
+  // Keep the *most recent* hits by time, not the biggest (comments.md #23): a rot/DoT killing
+  // blow shouldn't bury the lethal hit that came just before it under a flood of identical ticks.
   windowed.sort((a, b) => a.offsetMs - b.offsetMs);
+  if (windowed.length > RECENT_DAMAGE_COUNT) windowed = windowed.slice(-RECENT_DAMAGE_COUNT);
   const recentDamage = windowed.length ? windowed : death.recentDamage;
 
   const audit = survivalAudit({

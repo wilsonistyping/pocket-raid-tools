@@ -50,8 +50,10 @@ export function DeathDrawer({ death, loading, error, onClose }: Props) {
   const kb = death.killingBlow;
   const prev = PREVENTABILITY_META[death.preventability];
 
-  // Pre-death strip geometry: right edge = death; scale to the furthest event (≥10s).
-  const maxBefore = Math.max(10_000, ...death.recentDamage.map((d) => d.msBeforeDeath));
+  // Pre-death strip geometry: right edge = death; scale to the furthest *shown* hit. We surface
+  // only the last few hits by time (comments.md #23), so a fixed 10s axis would imply a quiet
+  // stretch that isn't real — let the span fit the hits actually leading into death.
+  const maxBefore = Math.max(1, ...death.recentDamage.map((d) => d.msBeforeDeath));
   const stripX = (msBefore: number) => Math.max(0, Math.min(100, (1 - msBefore / maxBefore) * 100));
 
   return (
@@ -111,7 +113,12 @@ export function DeathDrawer({ death, loading, error, onClose }: Props) {
       {/* Pre-death damage strip */}
       <section className="dd-section">
         <div className="dd-section-title">
-          Pre-death damage{loading ? ' · loading…' : death.recentDamage.length ? ` · last ${Math.round(maxBefore / 1000)}s` : ''}
+          Pre-death damage
+          {loading
+            ? ' · loading…'
+            : death.recentDamage.length
+              ? ` · last ${death.recentDamage.length} hit${death.recentDamage.length === 1 ? '' : 's'}`
+              : ''}
         </div>
         {death.recentDamage.length === 0 ? (
           <div className="dd-empty">{loading ? '…' : 'No damage events recorded.'}</div>
