@@ -21,8 +21,8 @@ function phaseNum(name: string): number {
 
 /**
  * The by-pull section's left rail: a list of pulls to pick from (the raid-wide counterpart of the
- * roster rail). Each row shows pull #, boss-% (color-coded by progress — data), duration, phase,
- * and a death count. A "Phase" toggle additionally groups the pulls by the phase they reached
+ * roster rail). Each row shows pull #, boss-% (color-coded by progress — data), duration, and
+ * phase. A "Phase" toggle additionally groups the pulls by the phase they reached
  * (P1 / P2 / P3 …), so progress tiers cluster together. Selecting a pull drives the raid timeline.
  */
 export function PullSidebar({ pulls, selectedPullIdx, onSelect }: Props) {
@@ -76,7 +76,6 @@ export function PullSidebar({ pulls, selectedPullIdx, onSelect }: Props) {
           {g.items.map(({ p, i }) => {
             const color = bossPctColor(p.fightPercentage, p.kill);
             const active = i === selectedPullIdx;
-            const deaths = p.players.reduce((n, pl) => n + (pl.deaths?.length ?? 0), 0);
             const lastPhase = reachedPhase(p);
             return (
               <button
@@ -92,7 +91,6 @@ export function PullSidebar({ pulls, selectedPullIdx, onSelect }: Props) {
                 </span>
                 <span className="pull-row-meta">
                   {mmss(p.durationMs)} · {lastPhase}
-                  {deaths > 0 && <span className="pull-row-deaths"> · {deaths}💀</span>}
                 </span>
               </button>
             );

@@ -815,10 +815,6 @@ button:disabled {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.pull-row-deaths {
-  color: var(--muted-dim);
-}
-
 /* ---- Main ------------------------------------------------------------ */
 .main {
   overflow-y: auto;
