@@ -21,7 +21,7 @@ import { DeathsView } from './DeathsView.js';
 import { DeathDrawer } from './DeathDrawer.js';
 import { ContextMenu, type MenuItem } from './ContextMenu.js';
 import { Timeline, useKey, type TimelineRow } from './Timeline.js';
-import { BossAbilityBar, type BossAbilityChip, type BossSort } from './BossAbilityBar.js';
+import { BossAbilityBar, type BossAbilityChip } from './BossAbilityBar.js';
 import { BossIcon } from './BossIcon.js';
 import { mmss } from '../format.js';
 import { bossPctColor, classColor, difficultyLabel, playerIconSlug } from '../wow.js';
@@ -84,7 +84,6 @@ export function EncounterView({
   // Kept separate from the player `hiddenAbilities` set so player switches / role defaults don't
   // reset it, and so it persists across By player / By pull.
   const [hiddenBossAbilities, setHiddenBossAbilities] = useState<Set<number>>(new Set());
-  const [bossSort, setBossSort] = useState<BossSort>('count');
   const [selectedActorId, setSelectedActorId] = useState<number | null>(null);
   const [hiddenAbilities, setHiddenAbilities] = useState<Set<number>>(new Set());
   // Full tracked taxonomy, so the player header can show a class's whole kit (apparent it's tracked)
@@ -92,7 +91,15 @@ export function EncounterView({
   const [taxonomy, setTaxonomy] = useState<AbilityDef[]>([]);
   const [taxReady, setTaxReady] = useState(false);
   const [selectedAbilities, setSelectedAbilities] = useState<Set<number>>(new Set());
-  const [abilityMenu, setAbilityMenu] = useState<{ x: number; y: number; targets: number[]; title: string } | null>(null);
+  // `scope` routes Isolate/Filter-out to the ally (`hiddenAbilities`) or boss (`hiddenBossAbilities`)
+  // set, so filtering enemy mechanics never touches ally abilities and vice versa.
+  const [abilityMenu, setAbilityMenu] = useState<{
+    x: number;
+    y: number;
+    targets: number[];
+    title: string;
+    scope: 'ally' | 'boss';
+  } | null>(null);
   const [selectedUse, setSelectedUse] = useState<CooldownUse | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
 
@@ -382,25 +389,20 @@ export function EncounterView({
   );
 
   // The distinct boss mechanics across the whole encounter — the chips in the boss-ability bar
-  // (sort + filter, comments.md #11). `count` = total casts across pulls; `firstMs` = earliest
-  // cast offset (for the "first cast" sort).
+  // (filter, comments.md #11). `firstMs` = earliest cast offset, ordering the chips chronologically.
   const bossAbilityList = useMemo<BossAbilityChip[]>(() => {
     const m = new Map<number, BossAbilityChip>();
     for (const pull of timeline?.pulls ?? []) {
       for (const u of pull.bossUses) {
         const ex = m.get(u.abilityId);
-        if (ex) {
-          ex.count += 1;
-          ex.firstMs = Math.min(ex.firstMs, u.offsetMs);
-        } else {
+        if (ex) ex.firstMs = Math.min(ex.firstMs, u.offsetMs);
+        else
           m.set(u.abilityId, {
             abilityId: u.abilityId,
             abilityName: u.abilityName,
             icon: u.icon,
-            count: 1,
             firstMs: u.offsetMs,
           });
-        }
       }
     }
     return [...m.values()];
@@ -593,30 +595,59 @@ export function EncounterView({
       return next;
     });
   }
-  // Right-click an ability: act on the whole shift-selection if the clicked one is part of it.
+
+  // Boss-scoped Isolate/Filter-out — the same behavior on the enemy set, fully decoupled from the
+  // ally abilities (a boss isolate hides only other boss mechanics, never ally cooldowns).
+  const bossAbilityIds = useMemo(() => new Set(bossAbilityList.map((a) => a.abilityId)), [bossAbilityList]);
+  function isolateBossAbilities(ids: number[]) {
+    const keep = new Set(ids);
+    setHiddenBossAbilities(new Set([...bossAbilityIds].filter((id) => !keep.has(id))));
+  }
+  function filterOutBossAbilities(ids: number[]) {
+    setHiddenBossAbilities((prev) => {
+      const next = new Set(prev);
+      for (const id of ids) next.add(id);
+      return next;
+    });
+  }
+
+  // Right-click an ability: route by scope (boss ids are disjoint from ally ids, so membership
+  // disambiguates). Ally acts on the whole shift-selection if the clicked one is part of it; boss
+  // is single-target (the boss bar has no shift-selection).
   function openAbilityMenu(abilityId: number, name: string, x: number, y: number) {
+    if (bossAbilityIds.has(abilityId)) {
+      setAbilityMenu({ x, y, targets: [abilityId], title: name, scope: 'boss' });
+      return;
+    }
     const targets =
       selectedAbilities.has(abilityId) && selectedAbilities.size > 1
         ? [...selectedAbilities]
         : [abilityId];
-    setAbilityMenu({ x, y, targets, title: targets.length > 1 ? `${targets.length} abilities` : name });
+    setAbilityMenu({ x, y, targets, title: targets.length > 1 ? `${targets.length} abilities` : name, scope: 'ally' });
   }
   function openLaneMenu(ids: number[], label: string, x: number, y: number) {
-    setAbilityMenu({ x, y, targets: ids, title: label });
+    setAbilityMenu({ x, y, targets: ids, title: label, scope: 'ally' });
   }
   const abilityMenuItems: MenuItem[] = useMemo(() => {
     if (!abilityMenu) return [];
     const t = abilityMenu.targets;
     const n = t.length;
+    const isBoss = abilityMenu.scope === 'boss';
     const items: MenuItem[] = [
-      { label: n > 1 ? `Isolate these ${n}` : 'Isolate', onClick: () => isolateAbilities(t) },
-      { label: n > 1 ? `Filter out these ${n}` : 'Filter out', onClick: () => filterOutAbilities(t) },
+      {
+        label: n > 1 ? `Isolate these ${n}` : 'Isolate',
+        onClick: () => (isBoss ? isolateBossAbilities(t) : isolateAbilities(t)),
+      },
+      {
+        label: n > 1 ? `Filter out these ${n}` : 'Filter out',
+        onClick: () => (isBoss ? filterOutBossAbilities(t) : filterOutAbilities(t)),
+      },
     ];
-    if (selectedAbilities.size > 0)
+    if (!isBoss && selectedAbilities.size > 0)
       items.push({ label: `Clear selection (${selectedAbilities.size})`, onClick: () => setSelectedAbilities(new Set()) });
     return items;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [abilityMenu, hiddenAbilities, selectedAbilities, scopeAbilityIds]);
+  }, [abilityMenu, hiddenAbilities, hiddenBossAbilities, selectedAbilities, scopeAbilityIds, bossAbilityIds]);
 
   // A death skull on the cooldown timeline opens the same M2 detail drawer. The row id identifies
   // the pull (across-pulls) or the player (by-pull); the other comes from the current selection.
@@ -641,10 +672,9 @@ export function EncounterView({
       <BossAbilityBar
         abilities={bossAbilityList}
         hidden={hiddenBossAbilities}
-        sort={bossSort}
-        onSort={setBossSort}
         onToggle={toggleBossAbility}
         onToggleAll={toggleBossLane}
+        onAbilityMenu={openAbilityMenu}
       />
     ) : null;
 

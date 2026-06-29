@@ -1069,52 +1069,6 @@ button:disabled {
   flex-wrap: wrap;
   flex: 1 1 auto;
 }
-/* A boss-ability chip: icon toggle with a small cast-count badge. Reuses .ph-ability behavior. */
-.boss-chip {
-  position: relative;
-}
-.boss-chip-count {
-  position: absolute;
-  right: -2px;
-  bottom: -3px;
-  font-size: 9px;
-  line-height: 1;
-  padding: 1px 2px;
-  color: var(--muted);
-  background: var(--bg-elev2);
-  border: 1px solid var(--border);
-  font-variant-numeric: tabular-nums;
-  pointer-events: none;
-}
-/* Sort control — small segmented text buttons (grayscale; active = elevated). */
-.boss-bar-sort {
-  display: inline-flex;
-  margin-left: auto;
-  border: 1px solid var(--border);
-  flex: 0 0 auto;
-}
-.boss-bar-sort button {
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--muted-dim);
-  background: var(--bg-elev);
-  border: none;
-  border-left: 1px solid var(--border);
-  padding: 3px 7px;
-  cursor: pointer;
-}
-.boss-bar-sort button:first-child {
-  border-left: none;
-}
-.boss-bar-sort button:hover {
-  color: var(--muted);
-}
-.boss-bar-sort button.is-active {
-  color: var(--text);
-  background: var(--bg-elev2);
-}
-
 .ph-identity {
   display: flex;
   align-items: center;
