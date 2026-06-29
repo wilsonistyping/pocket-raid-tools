@@ -25,8 +25,8 @@ The user also drops async UI/feature feedback into `comments.md` (a queue, not a
 - `apps/server` — Hono on Node (run via `tsx`). WCL OAuth (`src/wcl/auth.ts`), GraphQL client +
   response cache (`src/wcl/client.ts`), queries (`src/wcl/queries.ts`), SQLite store
   (`src/cache/db.ts`), feature services (`src/services/*.ts`), REST routes (`src/index.ts`).
-- `packages/core` — shared TS types, event normalizers, ability taxonomy
-  (`src/types.ts`, `src/normalize.ts`, `src/taxonomy.ts`). Consumed as **raw source** (package `main`
+- `packages/core` — shared TS types, event normalizers, ability taxonomy, hero-talent detection
+  (`src/types.ts`, `src/normalize.ts`, `src/taxonomy.ts`, `src/heroTalents.ts`). Consumed as **raw source** (package `main`
   points at `src/index.ts`); there is no build step for core.
 
 ## Data flow & endpoints
@@ -35,7 +35,7 @@ WCL v2 GraphQL → server normalizes → REST JSON → web renders.
 
 - `GET /api/reports/:code` — actors, roles, encounters (pulls grouped by boss)
 - `GET /api/reports/:code/encounters/:id/cooldowns` — the M1 timeline payload; `?fresh=1` bypasses cache
-- `GET /api/abilities` — the editable taxonomy · `GET /api/health`, `GET /api/health/wcl`
+- `GET /api/abilities` — the curated taxonomy (read-only; seeded from `packages/core`) · `GET /api/health`, `GET /api/health/wcl`
 
 Caching: `wclRequest` caches **raw GraphQL responses** by `(query, variables)` in SQLite (report data
 is immutable once a log finishes). The cooldown timeline is **rebuilt per request** from cached raw

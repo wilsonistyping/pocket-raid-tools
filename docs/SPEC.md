@@ -207,7 +207,7 @@ Per-feature budget kept low via server-side `filterExpression` (e.g. `ability.id
 | Ability meta | `gameData.ability` / `masterData` icons & names | **current** names/icons — don't rely on training memory |
 
 **Not in the API (must curate):** ability tactical category (defensive/major/utility) and "avoidable"
-classification. Curated from current sources + editable store (§7).
+classification. Curated from current sources into the seed-authoritative store (§7).
 
 ---
 
@@ -236,9 +236,17 @@ The classification WCL doesn't provide is the linchpin of M1 — and it must sta
 - **Category classification** (defensive/major/utility) is more stable than numbers but still seeded
   from **versioned community datasets** (LibPlayerSpells-1.0 flags, WeakAuras defensive packs, Wowhead
   categorized lists) tracking the live patch — then validated against the loaded report.
-- **Storage:** SQLite, **editable at runtime** (per-patch tuning needs no code change); in-app editor (M1.5).
-- The existing ~76-ability seed is a **bootstrap for offline tests only** — to be validated and expanded
-  against live data for retail current tier; not authoritative.
+- **Storage:** SQLite, **seeded read-only** from `packages/core/src/taxonomy.ts` (the seed is
+  authoritative for categories/lanes; the DB is reseeded from it on startup). `GET /api/abilities`
+  serves it read-only. The earlier runtime editor (M1.5) was built and then removed: tuning happens by
+  editing the seed and regenerating `docs/TAXONOMY.md` (`pnpm gen:taxonomy`), so changes are reviewable
+  in git rather than mutating a runtime store.
+- **Hero-talent scoping** is a third axis on top of class/spec. `packages/core/src/heroTalents.ts`
+  detects a player's hero tree from WCL `combatantInfo.talents` (`detectHeroSpec`, sourced from the
+  trusted spell DB, never memory); `AbilityDef.heroSpec` then AND-gates an ability to its tree when the
+  player's hero spec is known, falling back to class/spec rules on older logs that carry no talent data.
+- The seed expands per-class against live data for the retail current tier; cooldown/duration seconds
+  still drift per patch and are validated against the loaded report, not trusted from the seed.
 
 ---
 
@@ -327,7 +335,7 @@ tooltip), `DetailDrawer`.
 
 ## 12. Risks & mitigations
 
-- **Taxonomy currency** → names/icons from live WCL; categories from versioned datasets + editable store;
+- **Taxonomy currency** → names/icons from live WCL; categories from versioned datasets in the seed store;
   never from assistant memory for live specifics.
 - **Avoidable damage has no API flag** (M3) → curated, explainable, per-encounter, user-overridable rules.
 - **Rate limits** → aggressive immutable-report caching; filtered queries; surface points usage.
@@ -356,7 +364,8 @@ Deployment architecture decided (always-on Node + embedded SQLite on a volume; s
 
 1. **M0 live ingestion** — *next, #1 priority.* Needs WCL creds + a report code. Retire demo path.
 2. **M1 cooldown timeline** — on real data; Lorrgs/Consistency look; phases/roles/deaths from API.
-3. **M1.5** — taxonomy editor; expand per-class coverage (retail current tier).
+3. **M1.5** — taxonomy hardening: seed-authoritative read-only DB (the runtime editor was tried and
+   removed), hero-talent scoping, expand per-class coverage (retail current tier).
 4. **M2 deaths** — *write dedicated spec, then build.*
 5. **M3 avoidable damage** — *dedicated spec, then build.*
 6. **M4 tables/events** — *dedicated spec, then build.*
