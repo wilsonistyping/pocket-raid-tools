@@ -985,6 +985,22 @@ button:disabled {
   font-variant-numeric: tabular-nums;
 }
 
+/* Boss-abilities row toggle (by-pull head, comments.md #11). */
+.boss-toggle {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--muted);
+  cursor: pointer;
+  user-select: none;
+}
+.boss-toggle input {
+  accent-color: var(--text);
+  cursor: pointer;
+}
+
 /* By-pull spell-selection filter card (by-player uses the player header). */
 .filter-card {
   padding: 8px 12px;

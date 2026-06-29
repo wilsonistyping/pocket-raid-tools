@@ -77,6 +77,8 @@ export function EncounterView({
 
   const [section, setSection] = useState<Section>(initialSection ?? 'byPlayer');
   const [selectedPullIdx, setSelectedPullIdx] = useState(0);
+  // Show the boss major-ability mechanics row atop the by-pull timeline (comments.md #11).
+  const [showBoss, setShowBoss] = useState(true);
   const [selectedActorId, setSelectedActorId] = useState<number | null>(null);
   const [hiddenAbilities, setHiddenAbilities] = useState<Set<number>>(new Set());
   // Full tracked taxonomy, so the player header can show a class's whole kit (apparent it's tracked)
@@ -373,7 +375,7 @@ export function EncounterView({
     if (section === 'byPull') {
       const pull = timeline.pulls[selectedPullIdx] ?? timeline.pulls[0];
       if (!pull) return [];
-      return [...pull.players]
+      const playerRows: TimelineRow[] = [...pull.players]
         .sort(
           (a, b) =>
             (ROLE_ORDER[a.role ?? 'dps'] - ROLE_ORDER[b.role ?? 'dps']) ||
@@ -393,6 +395,25 @@ export function EncounterView({
           deaths: p.deaths,
           phases: pull.phases,
         }));
+      // Boss mechanics row at the top (Lorrgs layout): the boss's major casts above the raid, so
+      // player cooldowns read against the mechanic that prompted them. Only when tracked + enabled.
+      if (showBoss && pull.bossUses.length > 0) {
+        const bossRow: TimelineRow = {
+          id: 'boss',
+          group: 'Boss',
+          labelMain: (
+            <span className="row-player">
+              <BossIcon encounterID={encounterID} name={timeline.encounterName} size={16} />
+              <span>{timeline.encounterName}</span>
+            </span>
+          ),
+          durationMs: pull.durationMs,
+          uses: pull.bossUses.filter(pass),
+          phases: pull.phases,
+        };
+        return [bossRow, ...playerRows];
+      }
+      return playerRows;
     }
 
     // acrossPulls: rows are pulls, for the one selected player.
@@ -422,7 +443,7 @@ export function EncounterView({
         accent: pull.kill ? '#48d17a' : undefined,
       };
     });
-  }, [timeline, section, selectedPullIdx, selectedActorId, hiddenAbilities]);
+  }, [timeline, section, selectedPullIdx, selectedActorId, hiddenAbilities, showBoss, encounterID]);
 
   const selectedPull = timeline?.pulls[selectedPullIdx] ?? null;
   const axisMax = section === 'byPull' ? (selectedPull?.durationMs ?? maxMs) : maxMs;
@@ -669,6 +690,16 @@ export function EncounterView({
                         : '—'}
                   </span>
                   <span className="bypull-meta">{mmss(selectedPull.durationMs)}</span>
+                  {selectedPull.bossUses.length > 0 && (
+                    <label className="boss-toggle" title="Show the boss's major-ability casts as a row atop the timeline">
+                      <input
+                        type="checkbox"
+                        checked={showBoss}
+                        onChange={(e) => setShowBoss(e.target.checked)}
+                      />
+                      Boss abilities
+                    </label>
+                  )}
                 </div>
               )}
               {pullAbilities.length > 0 && (
