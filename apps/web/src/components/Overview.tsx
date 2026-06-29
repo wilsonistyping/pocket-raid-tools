@@ -227,16 +227,19 @@ function PullCardEl({ card, onOpen }: { card: PullCard; onOpen: () => void }) {
       onClick={onOpen}
       title={`Pull ${card.pullNumber} — ${card.kill ? 'Kill' : card.pct != null ? `Wipe (${card.pct}%)` : 'Wipe'}`}
     >
-      <span className="ov-card-top">
+      {/* WarcraftLogs-style 2×2: %/phase on the left, pull·duration/time on the right. */}
+      <span className="ov-card-line">
         <span className="ov-card-pct" style={{ color }}>
           {card.kill ? 'KILL' : card.pct != null ? `${card.pct}%` : '—'}
         </span>
-        <span className="ov-card-num">#{card.pullNumber}</span>
+        <span className="ov-card-id">
+          #{card.pullNumber} · {mmss(card.durationMs)}
+        </span>
       </span>
-      <span className="ov-card-meta">
-        {mmss(card.durationMs)} · P{card.phase}
+      <span className="ov-card-line">
+        <span className="ov-card-phase">P{card.phase}</span>
+        <span className="ov-card-clock">{card.clock}</span>
       </span>
-      <span className="ov-card-clock">{card.clock}</span>
       <span className="ov-card-bar">
         <span className="ov-card-bar-fill" style={{ width: `${fill}%`, background: color }} />
       </span>

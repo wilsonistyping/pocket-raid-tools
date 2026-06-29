@@ -509,13 +509,14 @@ button:disabled {
 .ov-groups .ov-cards {
   padding: 0;
 }
-/* A pull state card: boss-% (color = progress) + pull #, duration, phase, wall-clock time. */
+/* A pull state card (WarcraftLogs-compact): two lines — %/phase left, pull·duration/time right —
+   over a thin boss-% progress bar. Color = progress (data); chrome stays grayscale. */
 .ov-card {
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  width: 124px;
-  padding: 7px 9px 6px;
+  gap: 1px;
+  width: 138px;
+  padding: 4px 8px 3px;
   background: var(--bg-elev2);
   border: 1px solid var(--border);
   border-left-width: 3px; /* colored by boss-% progress (data) */
@@ -524,7 +525,7 @@ button:disabled {
 .ov-card:hover {
   background: var(--surface-3);
 }
-.ov-card-top {
+.ov-card-line {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
@@ -535,15 +536,14 @@ button:disabled {
   font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
-.ov-card-num {
+.ov-card-id {
   color: var(--muted);
-  font-weight: 700;
   font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
-.ov-card-meta {
-  color: var(--muted);
-  font-size: 11px;
+.ov-card-phase {
+  color: var(--muted-dim);
+  font-size: 10px;
   font-variant-numeric: tabular-nums;
 }
 .ov-card-clock {
@@ -552,7 +552,7 @@ button:disabled {
   font-variant-numeric: tabular-nums;
 }
 .ov-card-bar {
-  margin-top: 2px;
+  margin-top: 3px;
   height: 2px;
   background: var(--bg-track-alt);
   overflow: hidden;
