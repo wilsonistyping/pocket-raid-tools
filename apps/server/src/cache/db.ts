@@ -2,7 +2,7 @@ import Database from 'better-sqlite3';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { SEED_ABILITIES } from '@raid/core';
-import type { AbilityDef, AbilityCategory, RecentReport, GuildRef } from '@raid/core';
+import type { AbilityDef, AbilityCategory, RecentReport, GuildRef, Guild } from '@raid/core';
 import { env } from '../env.js';
 
 mkdirSync(dirname(env.CACHE_DB_PATH), { recursive: true });
@@ -186,6 +186,27 @@ export function upsertGuild(g: GuildRef): void {
     server_region: g.serverRegion ?? null,
     last_seen_at: Date.now(),
   });
+}
+
+interface GuildRow {
+  id: number;
+  name: string;
+  server_slug: string | null;
+  server_region: string | null;
+  last_seen_at: number;
+}
+
+const listGuildsStmt = db.prepare('SELECT * FROM guilds ORDER BY last_seen_at DESC');
+
+/** Captured guilds, most-recently-seen first (for the guild picker). */
+export function listGuilds(): Guild[] {
+  return (listGuildsStmt.all() as GuildRow[]).map((r) => ({
+    id: r.id,
+    name: r.name,
+    serverSlug: r.server_slug ?? undefined,
+    serverRegion: r.server_region ?? undefined,
+    lastSeenAt: r.last_seen_at,
+  }));
 }
 
 // ---- Ability taxonomy store ----------------------------------------------

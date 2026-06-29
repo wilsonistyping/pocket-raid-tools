@@ -4,6 +4,8 @@ import type {
   DeathReport,
   ReportMeta,
   RecentReport,
+  Guild,
+  GuildReportsPage,
   AbilityDef,
   SpellCandidate,
   SpellTooltip,
@@ -66,6 +68,10 @@ export const api = {
   recent: () => get<RecentReport[]>('/api/recent'),
   deleteRecent: (code: string) =>
     send<{ deleted: boolean }>('DELETE', `/api/recent/${encodeURIComponent(code)}`),
+  // Guilds captured from opened reports, and a guild's public reports (paginated).
+  guilds: () => get<Guild[]>('/api/guilds'),
+  guildReports: (id: number, page = 1) =>
+    get<GuildReportsPage>(`/api/guilds/${id}/reports?page=${page}`),
   abilities: () => get<AbilityDef[]>('/api/abilities'),
   // M1.5 taxonomy editor: search a trusted spell DB (Wowhead) by name or id, then add.
   searchSpells: (q: string) => get<SpellCandidate[]>(`/api/spells/search?q=${encodeURIComponent(q)}`),

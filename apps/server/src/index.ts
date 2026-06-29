@@ -11,12 +11,14 @@ import {
   listRecent,
   deleteRecent,
   upsertGuild,
+  listGuilds,
 } from './cache/db.js';
 import { CATEGORY_TO_LANE, type AbilityCategory, type AbilityDef } from '@raid/core';
 import { verifyAuth } from './wcl/auth.js';
 import { getReportMeta } from './services/report.js';
 import { getEncounterCooldowns } from './services/cooldowns.js';
 import { getEncounterDeaths, getDeathDetail } from './services/deaths.js';
+import { getGuildReports } from './services/guild.js';
 import { searchSpells, lookupSpell, lookupSpellTooltip } from './services/spelldb.js';
 
 const VALID_CATEGORIES = new Set(Object.keys(CATEGORY_TO_LANE) as AbilityCategory[]);
@@ -128,6 +130,22 @@ app.get('/api/reports/:code', async (c) => {
 app.get('/api/recent', (c) => c.json(listRecent()));
 
 app.delete('/api/recent/:code', (c) => c.json({ deleted: deleteRecent(c.req.param('code')) }));
+
+// Guilds captured from opened reports, and a guild's PUBLIC reports (paginated).
+app.get('/api/guilds', (c) => c.json(listGuilds()));
+
+app.get('/api/guilds/:id/reports', async (c) => {
+  const id = Number(c.req.param('id'));
+  if (!Number.isFinite(id) || id <= 0) {
+    return c.json({ error: 'guild id must be a positive number' }, 400);
+  }
+  const page = Math.max(1, Number(c.req.query('page') ?? '1') || 1);
+  try {
+    return c.json(await getGuildReports(id, page));
+  } catch (err) {
+    return fail(c, err);
+  }
+});
 
 // v1: cross-pull cooldown timeline for one encounter.
 app.get('/api/reports/:code/encounters/:encounterID/cooldowns', async (c) => {

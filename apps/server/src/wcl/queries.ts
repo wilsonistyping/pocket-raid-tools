@@ -144,6 +144,32 @@ export const TARGET_EVENTS_QUERY = /* GraphQL */ `
   }
 `;
 
+/**
+ * A page of a guild's PUBLIC reports, newest first. Client-credentials auth only sees public
+ * uploads, so private/guild-only logs are absent (we label the list "Public" accordingly).
+ * `has_more_pages` drives pagination; `limit` caps the page size.
+ */
+export const GUILD_REPORTS_QUERY = /* GraphQL */ `
+  query GuildReports($guildID: Int!, $page: Int!) {
+    reportData {
+      reports(guildID: $guildID, page: $page, limit: 25) {
+        total
+        current_page
+        has_more_pages
+        data {
+          code
+          title
+          startTime
+          endTime
+          zone {
+            name
+          }
+        }
+      }
+    }
+  }
+`;
+
 /** Player roles (tanks/healers/dps + spec) for a set of fights, as opaque JSON. */
 export const PLAYER_DETAILS_QUERY = /* GraphQL */ `
   query PlayerDetails($code: String!, $fightIDs: [Int]) {

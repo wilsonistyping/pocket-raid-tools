@@ -171,6 +171,30 @@ export interface GuildRef {
   serverRegion?: string;
 }
 
+/** A guild captured from an opened report, for the guild picker (extends GuildRef with recency). */
+export interface Guild extends GuildRef {
+  /** Epoch ms the guild was last seen on an opened report. */
+  lastSeenAt: number;
+}
+
+/** One public report in a guild's report list (WCL `reportData.reports`). */
+export interface GuildReportRow {
+  code: string;
+  title: string;
+  /** Epoch ms bounds of the report. */
+  startTime: number;
+  endTime: number;
+  zoneName?: string;
+}
+
+/** A page of a guild's PUBLIC reports. Private uploads are not visible to client-credentials auth. */
+export interface GuildReportsPage {
+  reports: GuildReportRow[];
+  total: number;
+  hasMorePages: boolean;
+  page: number;
+}
+
 export interface ReportMeta {
   code: string;
   title: string;
