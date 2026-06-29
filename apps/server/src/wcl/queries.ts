@@ -7,6 +7,20 @@ export const REPORT_QUERY = /* GraphQL */ `
         title
         startTime
         endTime
+        zone {
+          id
+          name
+        }
+        guild {
+          id
+          name
+          server {
+            slug
+            region {
+              slug
+            }
+          }
+        }
         masterData {
           actors {
             id

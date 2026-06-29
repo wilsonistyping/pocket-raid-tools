@@ -162,6 +162,15 @@ export interface ReportAbility {
   icon?: string;
 }
 
+/** The guild that uploaded a report (when it was a guild upload, not a personal log). */
+export interface GuildRef {
+  id: number;
+  name: string;
+  /** WCL server slug + region slug — the keys needed to query the guild's reports. */
+  serverSlug?: string;
+  serverRegion?: string;
+}
+
 export interface ReportMeta {
   code: string;
   title: string;
@@ -172,6 +181,10 @@ export interface ReportMeta {
   /** Ability names/icons straight from WCL masterData — current, overrides seed cosmetics. */
   abilities: ReportAbility[];
   encounters: EncounterGroup[];
+  /** Uploading guild, when the report is a guild log (absent for personal/anonymous uploads). */
+  guild?: GuildRef;
+  /** WCL zone/raid name (e.g. the current raid tier). */
+  zoneName?: string;
 }
 
 // ---------------------------------------------------------------------------

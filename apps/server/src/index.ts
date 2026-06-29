@@ -3,7 +3,15 @@ import { Hono } from 'hono';
 import type { Context } from 'hono';
 import { cors } from 'hono/cors';
 import { env, hasWclCredentials } from './env.js';
-import { allAbilities, upsertAbility, deleteAbility, upsertRecent, listRecent, deleteRecent } from './cache/db.js';
+import {
+  allAbilities,
+  upsertAbility,
+  deleteAbility,
+  upsertRecent,
+  listRecent,
+  deleteRecent,
+  upsertGuild,
+} from './cache/db.js';
 import { CATEGORY_TO_LANE, type AbilityCategory, type AbilityDef } from '@raid/core';
 import { verifyAuth } from './wcl/auth.js';
 import { getReportMeta } from './services/report.js';
@@ -91,11 +99,16 @@ app.delete('/api/abilities/:id', (c) => {
 app.get('/api/reports/:code', async (c) => {
   try {
     const meta = await getReportMeta(c.req.param('code'));
-    // Record the open in the history. Best-effort — a recents failure must not 502 the load.
+    // Record the open in the history + remember its guild. Best-effort — a write failure here
+    // must not 502 the load.
     try {
+      if (meta.guild) upsertGuild(meta.guild);
       upsertRecent({
         code: meta.code,
         title: meta.title,
+        guildId: meta.guild?.id,
+        guildName: meta.guild?.name,
+        zoneName: meta.zoneName,
         startTime: meta.startTime,
         endTime: meta.endTime,
         bossCount: meta.encounters.length,

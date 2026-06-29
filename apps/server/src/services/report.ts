@@ -16,6 +16,8 @@ interface ReportQueryResult {
       title: string;
       startTime: number;
       endTime: number;
+      zone?: { id: number; name: string } | null;
+      guild?: { id: number; name: string; server?: { slug?: string; region?: { slug?: string } | null } | null } | null;
       masterData: { actors: Actor[]; abilities?: RawAbility[] };
       fights: Fight[];
     } | null;
@@ -93,6 +95,15 @@ export async function getReportMeta(code: string, opts: { cache?: boolean } = {}
     specMap.has(a.id) ? { ...a, spec: specMap.get(a.id) } : a,
   );
 
+  const guild = report.guild
+    ? {
+        id: report.guild.id,
+        name: report.guild.name,
+        serverSlug: report.guild.server?.slug ?? undefined,
+        serverRegion: report.guild.server?.region?.slug ?? undefined,
+      }
+    : undefined;
+
   return {
     code: report.code,
     title: report.title,
@@ -105,5 +116,7 @@ export async function getReportMeta(code: string, opts: { cache?: boolean } = {}
       icon: iconSlug(a.icon),
     })),
     encounters: groupFightsByEncounter(report.fights ?? []),
+    guild,
+    zoneName: report.zone?.name ?? undefined,
   };
 }

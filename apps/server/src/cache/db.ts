@@ -2,7 +2,7 @@ import Database from 'better-sqlite3';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { SEED_ABILITIES } from '@raid/core';
-import type { AbilityDef, AbilityCategory, RecentReport } from '@raid/core';
+import type { AbilityDef, AbilityCategory, RecentReport, GuildRef } from '@raid/core';
 import { env } from '../env.js';
 
 mkdirSync(dirname(env.CACHE_DB_PATH), { recursive: true });
@@ -37,6 +37,13 @@ db.exec(`
     pull_count INTEGER,
     kill_count INTEGER,
     last_opened_at INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS guilds (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    server_slug TEXT,
+    server_region TEXT,
+    last_seen_at INTEGER NOT NULL
   );
 `);
 
@@ -157,6 +164,28 @@ const deleteRecentStmt = db.prepare('DELETE FROM recent_reports WHERE code = ?')
 /** Drop a report from the history. Returns true if a row was removed. */
 export function deleteRecent(code: string): boolean {
   return deleteRecentStmt.run(code).changes > 0;
+}
+
+// ---- Guilds (captured from opened reports) -------------------------------
+const upsertGuildStmt = db.prepare(
+  `INSERT INTO guilds (id, name, server_slug, server_region, last_seen_at)
+   VALUES (@id, @name, @server_slug, @server_region, @last_seen_at)
+   ON CONFLICT(id) DO UPDATE SET
+     name = excluded.name,
+     server_slug = COALESCE(excluded.server_slug, guilds.server_slug),
+     server_region = COALESCE(excluded.server_region, guilds.server_region),
+     last_seen_at = excluded.last_seen_at`,
+);
+
+/** Remember a guild seen on an opened report, so its reports can be browsed later. */
+export function upsertGuild(g: GuildRef): void {
+  upsertGuildStmt.run({
+    id: g.id,
+    name: g.name,
+    server_slug: g.serverSlug ?? null,
+    server_region: g.serverRegion ?? null,
+    last_seen_at: Date.now(),
+  });
 }
 
 // ---- Ability taxonomy store ----------------------------------------------
