@@ -11,11 +11,6 @@ export interface TimelineRow {
   /** Length of this row's pull in ms; area beyond is shaded "not in fight". */
   durationMs: number;
   uses: CooldownUse[];
-  /**
-   * Boss mechanic casts to overlay in a top sub-lane (by-player view), so a player's cooldowns
-   * read against the boss mechanics of that same pull. Empty/undefined → the row renders flat.
-   */
-  bossUses?: CooldownUse[];
   /** ms offsets of deaths to mark on this row. */
   deaths?: number[];
   /** Phase transitions to draw as vertical lines on this row. */
@@ -168,16 +163,16 @@ export function Timeline({
   // <body>, so it's never clipped by the scrolling timeline (the old CSS `.tl-tip` was — #11).
   const { anchorProps, tooltip } = useSpellTooltip();
 
-  /** One cast marker (icon + time). `boss` shrinks it for the top sub-lane of a stacked row. */
-  const renderCast = (u: CooldownUse, idx: number, boss: boolean) => {
+  /** One cast marker (icon + time) with the shared interactive Wowhead tooltip. */
+  const renderCast = (u: CooldownUse, idx: number) => {
     const key = useKey(u);
     const selected = selectedUseKey === key;
     const picked = selectedAbilities?.has(u.abilityId) ?? false;
     return (
       <button
         type="button"
-        key={`${boss ? 'b' : 'c'}:${key}:${idx}`}
-        className={`tl-cast${selected ? ' is-selected' : ''}${picked ? ' is-picked' : ''}${boss ? ' tl-cast--boss' : ''}`}
+        key={`${key}:${idx}`}
+        className={`tl-cast${selected ? ' is-selected' : ''}${picked ? ' is-picked' : ''}`}
         style={{ left: `${pct(u.offsetMs, maxMs)}%` }}
         onClick={(e) =>
           e.shiftKey && onToggleSelect ? onToggleSelect(u.abilityId) : onSelectUse?.(u)
@@ -252,8 +247,6 @@ export function Timeline({
       {rows.map((row, idx) => {
         // Role/group header when the group changes (by-pull view).
         const showGroup = row.group != null && row.group !== rows[idx - 1]?.group;
-        const bossUses = row.bossUses ?? [];
-        const stacked = bossUses.length > 0;
         return (
         <Fragment key={row.id}>
         {showGroup && (
@@ -261,7 +254,7 @@ export function Timeline({
             <span>{row.group}</span>
           </div>
         )}
-        <div className={`tl-row${stacked ? ' tl-row--stacked' : ''}`}>
+        <div className="tl-row">
           <div
             className="tl-label"
             style={row.accent ? { borderLeftColor: row.accent } : undefined}
@@ -323,12 +316,8 @@ export function Timeline({
                 </div>
               ),
             )}
-            {/* boss mechanics sub-lane (top) — only when this row carries boss casts */}
-            {stacked && (
-              <div className="tl-bosslane">{bossUses.map((u, i) => renderCast(u, i, true))}</div>
-            )}
-            {/* cast icons (player) */}
-            {row.uses.map((u, i) => renderCast(u, i, false))}
+            {/* cast icons */}
+            {row.uses.map((u, i) => renderCast(u, i))}
             {row.uses.length === 0 && <div className="tl-empty">no tracked casts</div>}
           </div>
         </div>

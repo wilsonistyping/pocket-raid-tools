@@ -1418,39 +1418,6 @@ button:disabled {
 
 /* Cast markers use the shared interactive Wowhead tooltip (.spell-tip, portaled to <body> so it's
    never clipped by the scrolling timeline) — see useSpellTooltip / comments.md #11, #14. */
-
-/* Stacked row (by-player boss overlay, #11): boss mechanics ride a thin top sub-lane while the
-   player's own casts drop to a lower lane, so the two read as distinct without colliding. */
-.tl-row--stacked {
-  min-height: 46px;
-}
-.tl-bosslane {
-  position: absolute;
-  top: 1px;
-  left: 0;
-  right: 0;
-  height: 20px;
-  z-index: 2;
-}
-/* Boss casts: smaller, so a player's own (full-size, lower-lane) casts stay the visual focus. */
-.tl-cast--boss {
-  height: 18px;
-  transform: translate(-9px, -50%);
-}
-.tl-cast--boss .tl-cast-img {
-  width: 18px;
-  height: 18px;
-}
-.tl-cast--boss .tl-cast-time {
-  font-size: 8.5px;
-}
-/* Pin the player's casts to the lower lane in a stacked row (boss casts live in .tl-bosslane,
-   so this direct-child selector leaves them untouched). */
-.tl-row--stacked > .tl-track > .tl-cast {
-  top: auto;
-  bottom: 2px;
-  transform: translate(-12px, 0);
-}
 .tl-empty {
   position: absolute;
   left: 10px;

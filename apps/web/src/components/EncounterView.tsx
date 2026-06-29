@@ -424,7 +424,7 @@ export function EncounterView({
     }
 
     // acrossPulls: rows are pulls, for the one selected player.
-    return timeline.pulls.map((pull) => {
+    const playerRows: TimelineRow[] = timeline.pulls.map((pull) => {
       const player = pull.players.find((p) => p.actorId === selectedActorId);
       const col = bossPctColor(pull.fightPercentage, pull.kill);
       const maxPhase = pull.phases.length ? pull.phases[pull.phases.length - 1]!.name : 'P1';
@@ -445,14 +445,35 @@ export function EncounterView({
         ),
         durationMs: pull.durationMs,
         uses: (player?.uses ?? []).filter(pass),
-        // Overlay this pull's boss mechanics in a top sub-lane (#11), so the player's cooldowns
-        // read against the mechanic that prompted them. Per-pull, since boss timings vary.
-        bossUses: showBoss ? pull.bossUses.filter(pass) : undefined,
         deaths: player?.deaths,
         phases: pull.phases,
         accent: pull.kill ? '#48d17a' : undefined,
       };
     });
+    // A single boss reference row at the very top (#11), drawn from the longest pull (fullest
+    // mechanic coverage; spans the shared axis). Lets a player's per-pull cooldowns be scanned
+    // against roughly when the boss acts; precise per-pull phase alignment is comments.md #10.
+    if (showBoss && timeline.pulls.length) {
+      const ref = timeline.pulls.reduce((a, b) => (b.durationMs > a.durationMs ? b : a));
+      const bossUses = ref.bossUses.filter(pass);
+      if (bossUses.length) {
+        const bossRow: TimelineRow = {
+          id: 'boss',
+          group: 'Boss',
+          labelMain: (
+            <span className="row-player">
+              <BossIcon encounterID={encounterID} name={timeline.encounterName} size={16} />
+              <span>{timeline.encounterName}</span>
+            </span>
+          ),
+          durationMs: ref.durationMs,
+          uses: bossUses,
+          phases: ref.phases,
+        };
+        return [bossRow, ...playerRows];
+      }
+    }
+    return playerRows;
   }, [timeline, section, selectedPullIdx, selectedActorId, hiddenAbilities, showBoss, encounterID]);
 
   const selectedPull = timeline?.pulls[selectedPullIdx] ?? null;
