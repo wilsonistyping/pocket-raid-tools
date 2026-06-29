@@ -5,8 +5,6 @@ import { cors } from 'hono/cors';
 import { env, hasWclCredentials } from './env.js';
 import {
   allAbilities,
-  upsertAbility,
-  deleteAbility,
   upsertRecent,
   listRecent,
   deleteRecent,
@@ -14,58 +12,12 @@ import {
   listGuilds,
   deleteGuild,
 } from './cache/db.js';
-import { CATEGORY_TO_LANE, type AbilityCategory, type AbilityDef } from '@raid/core';
 import { verifyAuth } from './wcl/auth.js';
 import { getReportMeta } from './services/report.js';
 import { getEncounterCooldowns } from './services/cooldowns.js';
 import { getEncounterDeaths, getDeathDetail } from './services/deaths.js';
 import { getGuildReports, resolveGuild } from './services/guild.js';
-import { searchSpells, lookupSpell, lookupSpellTooltip } from './services/spelldb.js';
-
-const VALID_CATEGORIES = new Set(Object.keys(CATEGORY_TO_LANE) as AbilityCategory[]);
-
-/** Validate + normalize a taxonomy edit from a request body. Throws on bad input. */
-function parseAbility(body: unknown, idFromPath?: number): AbilityDef {
-  const b = (body ?? {}) as Record<string, unknown>;
-  const id = idFromPath ?? Number(b.id);
-  if (!Number.isFinite(id) || id <= 0) throw new Error('ability id must be a positive number');
-  const name = typeof b.name === 'string' ? b.name.trim() : '';
-  if (!name) throw new Error('ability name is required');
-  const category = b.category as AbilityCategory;
-  if (!VALID_CATEGORIES.has(category)) throw new Error(`invalid category: ${String(b.category)}`);
-  const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
-  const excludeSpecs = Array.isArray(b.excludeSpecs)
-    ? b.excludeSpecs.filter((s): s is string => typeof s === 'string' && s.length > 0)
-    : undefined;
-  // A token→category map (used by spec_category / class_category), keeping only valid categories.
-  const categoryMap = (v: unknown): Record<string, AbilityCategory> | undefined =>
-    v && typeof v === 'object' && !Array.isArray(v)
-      ? (Object.fromEntries(
-          Object.entries(v as Record<string, unknown>).filter(
-            ([, val]) => typeof val === 'string' && VALID_CATEGORIES.has(val as AbilityCategory),
-          ),
-        ) as Record<string, AbilityCategory>)
-      : undefined;
-  const specCategory = categoryMap(b.specCategory);
-  const classCategory = categoryMap(b.classCategory);
-  const aliases = Array.isArray(b.aliases)
-    ? b.aliases.filter((n): n is number => typeof n === 'number' && Number.isFinite(n) && n > 0)
-    : undefined;
-  return {
-    id,
-    name,
-    category,
-    class: typeof b.class === 'string' && b.class ? b.class : undefined,
-    spec: typeof b.spec === 'string' && b.spec ? b.spec : undefined,
-    cooldownSec: num(b.cooldownSec),
-    durationSec: num(b.durationSec),
-    icon: typeof b.icon === 'string' && b.icon ? b.icon : undefined,
-    excludeSpecs: excludeSpecs && excludeSpecs.length ? excludeSpecs : undefined,
-    specCategory: specCategory && Object.keys(specCategory).length ? specCategory : undefined,
-    classCategory: classCategory && Object.keys(classCategory).length ? classCategory : undefined,
-    aliases: aliases && aliases.length ? aliases : undefined,
-  };
-}
+import { lookupSpell, lookupSpellTooltip } from './services/spelldb.js';
 
 const app = new Hono();
 app.use('*', cors());
@@ -89,36 +41,8 @@ app.get('/api/health/wcl', async (c) => {
   }
 });
 
-// The editable defensive/cooldown/utility taxonomy.
+// The curated defensive/cooldown/utility taxonomy (read-only; seeded from packages/core).
 app.get('/api/abilities', (c) => c.json(allAbilities()));
-
-// Add or update one ability in the taxonomy (M1.5 editor). Upsert keyed by spell id.
-app.put('/api/abilities/:id', async (c) => {
-  const id = Number(c.req.param('id'));
-  try {
-    const def = parseAbility(await c.req.json().catch(() => ({})), id);
-    upsertAbility(def);
-    return c.json(def);
-  } catch (err) {
-    return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
-  }
-});
-
-app.post('/api/abilities', async (c) => {
-  try {
-    const def = parseAbility(await c.req.json().catch(() => ({})));
-    upsertAbility(def);
-    return c.json(def, 201);
-  } catch (err) {
-    return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
-  }
-});
-
-app.delete('/api/abilities/:id', (c) => {
-  const id = Number(c.req.param('id'));
-  if (!Number.isFinite(id)) return c.json({ error: 'id must be a number' }, 400);
-  return c.json({ deleted: deleteAbility(id) });
-});
 
 // Report metadata: actors + encounters (each with its pulls).
 app.get('/api/reports/:code', async (c) => {
@@ -252,18 +176,8 @@ app.get('/api/reports/:code/encounters/:encounterID/deaths/:key', async (c) => {
   }
 });
 
-// M1.5 spell search (Wowhead-backed): look up a spell to add to the taxonomy.
-// `?q=` searches by name (returns candidates); a numeric `q` / `:id` resolves one spell.
-app.get('/api/spells/search', async (c) => {
-  const q = (c.req.query('q') ?? '').trim();
-  if (!q) return c.json([]);
-  try {
-    return c.json(await searchSpells(q));
-  } catch (err) {
-    return fail(c, err);
-  }
-});
-
+// Resolve one spell by id against the trusted spell DB (Wowhead). Identity never comes from
+// model memory (spec §7); used to back the interactive tooltip + any id lookups.
 app.get('/api/spells/:id', async (c) => {
   const id = Number(c.req.param('id'));
   if (!Number.isFinite(id) || id <= 0) return c.json({ error: 'id must be a positive number' }, 400);

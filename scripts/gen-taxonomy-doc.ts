@@ -49,8 +49,8 @@ const LANES: Array<{ lane: string; cats: Array<{ cat: AbilityCategory; label: st
     ],
   },
   {
-    lane: 'Interrupt',
-    cats: [{ cat: 'interrupt', label: 'Interrupt', def: 'Kick / counterspell. Hidden from each class’s healer spec via excludeSpecs (only Resto Shaman keeps one).' }],
+    lane: 'Kicks',
+    cats: [{ cat: 'interrupt', label: 'Kicks', def: 'Kick / counterspell / interrupt. Hidden from each class’s healer spec via excludeSpecs (only Resto Shaman keeps one).' }],
   },
   {
     lane: 'Utility',
@@ -69,11 +69,11 @@ const LANES: Array<{ lane: string; cats: Array<{ cat: AbilityCategory; label: st
 
 const secs = (n?: number): string => (n ? `${n}s` : '—');
 
-/** Spec scope: an explicit spec, an `excludeSpecs` "all but …", or class-wide (—). */
+/** Spec scope: an explicit spec, an `excludeSpecs` "all but …", or class-wide (—), plus any hero tree. */
 const specCell = (d: AbilityDef): string => {
-  if (d.spec) return d.spec;
-  if (d.excludeSpecs?.length) return `all but ${d.excludeSpecs.join('/')}`;
-  return '—';
+  const hero = d.heroSpec ? ` · hero:${d.heroSpec}` : '';
+  const base = d.spec ? d.spec : d.excludeSpecs?.length ? `all but ${d.excludeSpecs.join('/')}` : '—';
+  return base + hero;
 };
 
 const row = (d: AbilityDef): string => {

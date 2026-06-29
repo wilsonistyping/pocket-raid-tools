@@ -170,6 +170,7 @@ export function buildPlayerTimelines(args: {
       name: actor?.name ?? `#${actorId}`,
       class: actor?.subType,
       spec: actor?.spec,
+      heroSpec: actor?.heroSpec,
       role: args.roleMap?.get(actorId),
       uses: usesByActor.get(actorId) ?? [],
       deaths: deaths ? deaths.sort((a, b) => a - b) : undefined,

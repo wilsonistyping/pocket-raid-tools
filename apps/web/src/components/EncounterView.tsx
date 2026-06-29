@@ -17,7 +17,6 @@ import { PullSidebar } from './PullSidebar.js';
 import { PlayerHeader, type TrackedAbility } from './PlayerHeader.js';
 import { SpellFilter } from './SpellFilter.js';
 import { SpellIcon } from './SpellIcon.js';
-import { TaxonomyEditor } from './TaxonomyEditor.js';
 import { DeathsView } from './DeathsView.js';
 import { DeathDrawer } from './DeathDrawer.js';
 import { ContextMenu, type MenuItem } from './ContextMenu.js';
@@ -89,8 +88,6 @@ export function EncounterView({
 
   const [section, setSection] = useState<Section>(initialSection ?? 'byPlayer');
   const [selectedPullIdx, setSelectedPullIdx] = useState(0);
-  // Show the boss major-ability mechanics row atop the by-pull timeline (comments.md #11).
-  const [showBoss, setShowBoss] = useState(true);
   // Full-kit toggle (comments.md #29): on (default) lists the whole tracked kit — so a class's
   // defensives/healer CDs show even in a pull where they weren't pressed, and By pull and By player
   // stay at parity. Off narrows to only abilities actually cast. Either way icons are fully
@@ -121,7 +118,6 @@ export function EncounterView({
     scope: 'ally' | 'boss';
   } | null>(null);
   const [selectedUse, setSelectedUse] = useState<CooldownUse | null>(null);
-  const [editorOpen, setEditorOpen] = useState(false);
 
   // ---- M2 deaths state ----------------------------------------------------
   const [deaths, setDeaths] = useState<EncounterDeaths | null>(null);
@@ -258,10 +254,19 @@ export function EncounterView({
     for (const pull of timeline?.pulls ?? []) {
       for (const p of pull.players) {
         const ex = map.get(p.actorId);
-        if (!ex) map.set(p.actorId, { actorId: p.actorId, name: p.name, class: p.class, spec: p.spec, role: p.role });
+        if (!ex)
+          map.set(p.actorId, {
+            actorId: p.actorId,
+            name: p.name,
+            class: p.class,
+            spec: p.spec,
+            heroSpec: p.heroSpec,
+            role: p.role,
+          });
         else {
           if (!ex.class && p.class) ex.class = p.class;
           if (!ex.spec && p.spec) ex.spec = p.spec;
+          if (!ex.heroSpec && p.heroSpec) ex.heroSpec = p.heroSpec;
           if (!ex.role && p.role) ex.role = p.role;
         }
       }
@@ -337,6 +342,12 @@ export function EncounterView({
     // is dropped even if it was cast, so the section truly disappears for that spec.
     const excludedForSpec = (def?: AbilityDef): boolean =>
       !!(def?.excludeSpecs && spc && def.excludeSpecs.includes(spc));
+    // Hero-talent gate for the uncast-kit overlay (#35): an ability tagged with a `heroSpec` is shown
+    // only if this player's detected hero spec matches. When the player's hero spec is unknown (older
+    // logs without WCL talent data) the gate is skipped, so the class/spec rules approximate it. Cast
+    // abilities always show regardless — pressing one proves the tree.
+    const heroSpc = selectedMember?.heroSpec;
+    const heroOk = (def?: AbilityDef): boolean => !def?.heroSpec || !heroSpc || def.heroSpec === heroSpc;
 
     for (const pull of timeline.pulls) {
       const pl = pull.players.find((p) => p.actorId === selectedActorId);
@@ -373,6 +384,7 @@ export function EncounterView({
       const classMatch =
         !!cls && a.class === cls && (!a.spec || a.spec === spc) && !excludedForSpec(a);
       if (!classMatch && !shared) continue;
+      if (!heroOk(a)) continue; // hero-tree ability the player doesn't run (when hero spec is known)
       const category = effCat(a.category, a);
       map.set(a.id, {
         abilityId: a.id,
@@ -429,13 +441,6 @@ export function EncounterView({
 
   const maxMs = useMemo(
     () => Math.max(1, ...(timeline?.pulls ?? []).map((p) => p.durationMs)),
-    [timeline],
-  );
-
-  // Whether this encounter has any tracked boss abilities (drives the context-bar "Boss" toggle,
-  // shown for both By player and By pull; comments.md #11).
-  const hasBossAbilities = useMemo(
-    () => (timeline?.pulls ?? []).some((p) => p.bossUses.length > 0),
     [timeline],
   );
 
@@ -505,7 +510,7 @@ export function EncounterView({
         }));
       // Boss mechanics row at the top (Lorrgs layout): the boss's major casts above the raid, so
       // player cooldowns read against the mechanic that prompted them. Only when tracked + enabled.
-      if (showBoss && pull.bossUses.length > 0) {
+      if (pull.bossUses.length > 0) {
         const bossRow: TimelineRow = {
           id: 'boss',
           group: 'Boss',
@@ -554,7 +559,7 @@ export function EncounterView({
     // A single boss reference row at the very top (#11), drawn from the longest pull (fullest
     // mechanic coverage; spans the shared axis). Lets a player's per-pull cooldowns be scanned
     // against roughly when the boss acts; precise per-pull phase alignment is comments.md #10.
-    if (showBoss && timeline.pulls.length) {
+    if (timeline.pulls.length) {
       const ref = timeline.pulls.reduce((a, b) => (b.durationMs > a.durationMs ? b : a));
       const bossUses = ref.bossUses.filter(bossPass);
       if (bossUses.length) {
@@ -577,7 +582,7 @@ export function EncounterView({
       }
     }
     return playerRows;
-  }, [timeline, section, selectedPullIdx, selectedActorId, hiddenAbilities, hiddenPullAbilities, hiddenBossAbilities, showBoss, encounterID]);
+  }, [timeline, section, selectedPullIdx, selectedActorId, hiddenAbilities, hiddenPullAbilities, hiddenBossAbilities, encounterID]);
 
   const selectedPull = timeline?.pulls[selectedPullIdx] ?? null;
   const axisMax = section === 'byPull' ? (selectedPull?.durationMs ?? maxMs) : maxMs;
@@ -613,11 +618,17 @@ export function EncounterView({
     // consistently on every pull. Keyed on the roster (not just this pull's casters) so the list is stable
     // pull-to-pull. Class-scoped + spec-scoped, mirroring the by-player player-header overlay.
     const presentSpecs = new Map<string, Set<string | undefined>>();
+    // Per class, the hero specs present on the roster (undefined = a member with no detected hero
+    // spec). Drives the hero-tree gate below (#35).
+    const presentHeroSpecs = new Map<string, Set<string | undefined>>();
     for (const m of roster) {
       if (!m.class) continue;
       const specs = presentSpecs.get(m.class) ?? new Set<string | undefined>();
       specs.add(m.spec);
       presentSpecs.set(m.class, specs);
+      const heroes = presentHeroSpecs.get(m.class) ?? new Set<string | undefined>();
+      heroes.add(m.heroSpec);
+      presentHeroSpecs.set(m.class, heroes);
     }
     for (const a of taxonomy) {
       if (map.has(a.id)) continue;
@@ -646,6 +657,13 @@ export function EncounterView({
       // present spec of this class still has it.
       if (a.excludeSpecs?.length) {
         const someAllowed = [...specs].some((s) => !s || !a.excludeSpecs!.includes(s));
+        if (!someAllowed) continue;
+      }
+      // Hero-tree gate (#35): keep a heroSpec-tagged ability only if some present member of its class
+      // either runs that tree or has no detected hero spec (unknown -> approximate via class/spec).
+      if (a.heroSpec) {
+        const heroes = presentHeroSpecs.get(a.class) ?? new Set<string | undefined>();
+        const someAllowed = [...heroes].some((h) => !h || h === a.heroSpec);
         if (!someAllowed) continue;
       }
       map.set(a.id, {
@@ -764,11 +782,11 @@ export function EncounterView({
     const isBoss = abilityMenu.scope === 'boss';
     const items: MenuItem[] = [
       {
-        label: n > 1 ? `Isolate these ${n}` : 'Isolate',
+        label: n > 1 ? `Show only these ${n}` : 'Show only this',
         onClick: () => (isBoss ? isolateBossAbilities(t) : isolateAbilities(t)),
       },
       {
-        label: n > 1 ? `Filter out these ${n}` : 'Filter out',
+        label: n > 1 ? `Hide these ${n}` : 'Hide this',
         onClick: () => (isBoss ? filterOutBossAbilities(t) : filterOutAbilities(t)),
       },
     ];
@@ -797,7 +815,7 @@ export function EncounterView({
 
   // The boss-ability sort/filter bar, shown above the timeline in both views when the boss row is on.
   const bossBar =
-    showBoss && bossAbilityList.length > 0 ? (
+    bossAbilityList.length > 0 ? (
       <BossAbilityBar
         abilities={bossAbilityList}
         hidden={hiddenBossAbilities}
@@ -844,15 +862,6 @@ export function EncounterView({
         <div className="ctx-meta">
           {difficulty != null && <span className="ctx-diff">{difficultyLabel(difficulty)}</span>}
           {timeline && <span>{timeline.pulls.length} pulls</span>}
-          {hasBossAbilities && (
-            <label
-              className="boss-toggle"
-              title="Show the boss's major-ability casts as a timeline row (atop the raid in By pull; a pinned reference row in By player)"
-            >
-              <input type="checkbox" checked={showBoss} onChange={(e) => setShowBoss(e.target.checked)} />
-              Boss
-            </label>
-          )}
           {section !== 'deaths' && (
             <label
               className="ctx-toggle"
@@ -870,14 +879,6 @@ export function EncounterView({
             title="Re-fetch this encounter, bypassing the cache (for a live, in-progress report)"
           >
             <span className={refreshing ? 'spin' : ''}>⟳</span> Refresh
-          </button>
-          <button
-            type="button"
-            className="refresh"
-            onClick={() => setEditorOpen(true)}
-            title="Edit the tracked-ability taxonomy; discover abilities this report cast that aren't tracked yet"
-          >
-            Abilities
           </button>
         </div>
       </div>
@@ -1024,15 +1025,6 @@ export function EncounterView({
         />
       )}
 
-      {editorOpen && (
-        <TaxonomyEditor
-          onClose={() => setEditorOpen(false)}
-          onChanged={() => {
-            // Taxonomy changed → rebuild the timeline (cooldowns are derived from it per request).
-            void loadTimeline(false);
-          }}
-        />
-      )}
     </>
   );
 }

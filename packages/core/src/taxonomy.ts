@@ -33,7 +33,6 @@ export const SEED_ABILITIES: AbilityDef[] = [
   { id: 55233, name: 'Vampiric Blood', category: 'defensive_personal', class: 'DeathKnight', cooldownSec: 90, durationSec: 10, icon: 'spell_deathknight_vampiricblood' },
   { id: 109304, name: 'Exhilaration', category: 'defensive_personal', class: 'Hunter', cooldownSec: 120, icon: 'ability_hunter_onewithnature' },
   { id: 11426, name: 'Ice Barrier', category: 'defensive_personal', class: 'Mage', cooldownSec: 25, durationSec: 60, icon: 'spell_ice_lament' },
-  { id: 122278, name: 'Dampen Harm', category: 'defensive_personal', class: 'Monk', cooldownSec: 120, durationSec: 10, icon: 'ability_monk_dampenharm' },
   { id: 115203, name: 'Fortifying Brew', category: 'defensive_personal', class: 'Monk', cooldownSec: 360, durationSec: 15, icon: 'ability_monk_fortifyingale_new' },
   { id: 19236, name: 'Desperate Prayer', category: 'defensive_personal', class: 'Priest', cooldownSec: 90, durationSec: 10, icon: 'spell_holy_testoffaith' },
   { id: 47585, name: 'Dispersion', category: 'defensive_personal', class: 'Priest', spec: 'Shadow', cooldownSec: 120, durationSec: 6, icon: 'spell_shadow_dispersion' },
@@ -71,7 +70,7 @@ export const SEED_ABILITIES: AbilityDef[] = [
   { id: 107574, name: 'Avatar', category: 'major_dps', class: 'Warrior', cooldownSec: 90, durationSec: 20, icon: 'warrior_talent_icon_avatar' },
   { id: 1719, name: 'Recklessness', category: 'major_dps', class: 'Warrior', cooldownSec: 90, durationSec: 12, icon: 'warrior_talent_icon_innerrage' },
   { id: 31884, name: 'Avenging Wrath', category: 'major_dps', class: 'Paladin', cooldownSec: 120, durationSec: 20, icon: 'spell_holy_avenginewrath' },
-  { id: 190319, name: 'Combustion', category: 'major_dps', class: 'Mage', cooldownSec: 120, durationSec: 10, icon: 'spell_fire_sealoffire' },
+  { id: 190319, name: 'Combustion', category: 'major_dps', class: 'Mage', spec: 'Fire', cooldownSec: 120, durationSec: 10, icon: 'spell_fire_sealoffire' },
   // Icy Veins removed in 12.0.x; Ray of Frost is Frost's major CD (#26). See the Mage block below.
   { id: 191427, name: 'Metamorphosis', category: 'major_dps', class: 'DemonHunter', cooldownSec: 240, durationSec: 20, icon: 'ability_demonhunter_metamorphasisdps' },
   { id: 13750, name: 'Adrenaline Rush', category: 'major_dps', class: 'Rogue', cooldownSec: 180, durationSec: 20, icon: 'spell_shadow_shadowworddominate' },
@@ -200,27 +199,33 @@ export const SEED_ABILITIES: AbilityDef[] = [
   { id: 34477, name: 'Misdirection', category: 'utility', class: 'Hunter', icon: 'ability_hunter_misdirection' },
   { id: 272678, name: 'Primal Rage', category: 'utility', class: 'Hunter', icon: 'spell_shadow_unholyfrenzy' },
   // ---- Mage ----
-  { id: 342245, name: 'Alter Time', category: 'defensive_personal', class: 'Mage', icon: 'spell_mage_altertime' },
-  { id: 235313, name: 'Blazing Barrier', category: 'defensive_personal', class: 'Mage', icon: 'ability_mage_moltenarmor' },
+  // Alter Time is a utility tool (rewinds position/health), not a defensive (#35).
+  { id: 342245, name: 'Alter Time', category: 'utility', class: 'Mage', icon: 'spell_mage_altertime' },
+  // Barriers/surges are spec-locked: Blazing Barrier + Combustion are Fire, Prismatic Barrier +
+  // Arcane Surge are Arcane (#35).
+  { id: 235313, name: 'Blazing Barrier', category: 'defensive_personal', class: 'Mage', spec: 'Fire', icon: 'ability_mage_moltenarmor' },
   { id: 110959, name: 'Greater Invisibility', category: 'defensive_personal', class: 'Mage', icon: 'ability_mage_greaterinvisibility' },
-  { id: 235450, name: 'Prismatic Barrier', category: 'defensive_personal', class: 'Mage', icon: 'spell_magearmor' },
-  { id: 365350, name: 'Arcane Surge', category: 'major_dps', class: 'Mage', icon: 'ability_mage_arcanesurge' },
+  { id: 235450, name: 'Prismatic Barrier', category: 'defensive_personal', class: 'Mage', spec: 'Arcane', icon: 'spell_magearmor' },
+  // Ice Cold (Frostfire hero talent): a flat 70% DR on a 4 min CD — a Mage personal defensive (#35).
+  { id: 414658, name: 'Ice Cold', category: 'defensive_personal', class: 'Mage', cooldownSec: 240, durationSec: 6, icon: 'spell_fire_bluefire' },
+  { id: 365350, name: 'Arcane Surge', category: 'major_dps', class: 'Mage', spec: 'Arcane', icon: 'ability_mage_arcanesurge' },
+  { id: 84714, name: 'Frozen Orb', category: 'major_dps', class: 'Mage', spec: 'Frost', cooldownSec: 60, icon: 'spell_frost_frozenorb' },
   { id: 205021, name: 'Ray of Frost', category: 'major_dps', class: 'Mage', spec: 'Frost', cooldownSec: 60, durationSec: 4, icon: 'ability_mage_rayoffrost' },
   { id: 475, name: 'Remove Curse', category: 'dispel', class: 'Mage', icon: 'spell_nature_removecurse' },
   { id: 212653, name: 'Shimmer', category: 'movement', class: 'Mage', icon: 'spell_arcane_massdispel' },
-  { id: 383121, name: 'Mass Polymorph', category: 'utility', class: 'Mage', icon: 'spell_nature_doublepolymorph1' },
   // ---- Monk ----
-  { id: 322507, name: 'Celestial Brew', category: 'defensive_personal', class: 'Monk', icon: 'ability_monk_ironskinbrew' },
-  { id: 1243287, name: 'Diffuse Magic', category: 'defensive_personal', class: 'Monk', icon: 'spell_monk_diffusemagic' },
-  { id: 388917, name: 'Fortifying Brew', category: 'defensive_personal', class: 'Monk', icon: 'ability_monk_fortifyingale_new' },
+  { id: 322507, name: 'Celestial Brew', category: 'defensive_personal', class: 'Monk', spec: 'Brewmaster', icon: 'ability_monk_ironskinbrew' },
   { id: 122470, name: 'Touch of Karma', category: 'defensive_personal', class: 'Monk', icon: 'ability_monk_touchofkarma' },
   { id: 325197, name: 'Invoke Chi-Ji, the Red Crane', category: 'healer_cd', class: 'Monk', spec: 'Mistweaver', icon: 'inv_pet_cranegod' },
   { id: 322118, name: 'Invoke Yu\'lon, the Jade Serpent', category: 'healer_cd', class: 'Monk', spec: 'Mistweaver', icon: 'ability_monk_dragonkick' },
   { id: 388615, name: 'Restoral', category: 'healer_cd', class: 'Monk', spec: 'Mistweaver', icon: 'ability_monk_tigerstyle' },
-  { id: 443028, name: 'Celestial Conduit', category: 'major_dps', class: 'Monk', icon: 'inv_ability_conduitofthecelestialsmonk_celestialconduit' },
-  { id: 132578, name: 'Invoke Niuzao, the Black Ox', category: 'major_dps', class: 'Monk', icon: 'spell_monk_brewmaster_spec' },
-  { id: 123904, name: 'Invoke Xuen, the White Tiger', category: 'major_dps', class: 'Monk', icon: 'ability_monk_summontigerstatue' },
-  { id: 1249625, name: 'Zenith', category: 'major_dps', class: 'Monk', icon: 'inv_ability_monk_weaponsoforder' },
+  // Celestial Conduit is a Conduit of the Celestials hero-talent ability: a healer CD for Mistweaver,
+  // a DPS CD for Windwalker (#35). `heroSpec` gates it precisely to that hero tree when the log carries
+  // WCL talent data; `excludeSpecs` is the no-talent-data fallback (Brewmaster can't take that tree).
+  { id: 443028, name: 'Celestial Conduit', category: 'major_dps', class: 'Monk', heroSpec: 'ConduitOfTheCelestials', excludeSpecs: ['Brewmaster'], specCategory: { Mistweaver: 'healer_cd' }, icon: 'inv_ability_conduitofthecelestialsmonk_celestialconduit' },
+  { id: 132578, name: 'Invoke Niuzao, the Black Ox', category: 'major_dps', class: 'Monk', spec: 'Brewmaster', icon: 'spell_monk_brewmaster_spec' },
+  { id: 123904, name: 'Invoke Xuen, the White Tiger', category: 'major_dps', class: 'Monk', spec: 'Windwalker', icon: 'ability_monk_summontigerstatue' },
+  { id: 1249625, name: 'Zenith', category: 'major_dps', class: 'Monk', spec: 'Windwalker', icon: 'inv_ability_monk_weaponsoforder' },
   { id: 218164, name: 'Detox', category: 'dispel', class: 'Monk', icon: 'ability_rogue_imrovedrecuperate' },
   { id: 101643, name: 'Transcendence', category: 'movement', class: 'Monk', icon: 'monk_ability_transcendence' },
   { id: 119996, name: 'Transcendence: Transfer', category: 'movement', class: 'Monk', icon: 'spell_shaman_spectraltransformation' },

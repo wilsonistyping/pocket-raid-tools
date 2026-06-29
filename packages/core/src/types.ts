@@ -71,6 +71,15 @@ export interface AbilityDef {
    */
   excludeSpecs?: string[];
   /**
+   * Hero-talent requirement: a hero-spec token (e.g. "ConduitOfTheCelestials") when the ability is
+   * only available to players in that hero-talent tree. In the full-kit overlay it is an AND-gate on
+   * top of the class/spec rules: when the player's hero spec is KNOWN (captured from WCL talents) the
+   * ability shows only if it matches; when unknown (older logs without talent data) the gate is
+   * skipped and the class/spec rules (e.g. {@link excludeSpecs}) approximate it. Scoped per
+   * {@link Actor.heroSpec}. See `HERO_SPECS` for the curated trees + detection.
+   */
+  heroSpec?: string;
+  /**
    * Per-spec category override: when a spell's tactical role differs by spec, remap its category for
    * those specs (e.g. Divine Toll is a DPS cooldown for Ret/Prot but a healer cooldown for Holy).
    * The base `category` applies to any spec not listed here.
@@ -171,6 +180,12 @@ export interface Actor {
    * player ran multiple specs in the report, so the UI falls back to the class icon.
    */
   spec?: string;
+  /**
+   * Hero-talent tree token (e.g. "ConduitOfTheCelestials"), detected from the player's WCL talent
+   * loadout (`combatantInfo.talents`) via `HERO_SPECS`. Undefined when the log carries no talent
+   * data or the player runs no recognized hero tree — callers then fall back to class/spec scoping.
+   */
+  heroSpec?: string;
   /** Pet/guardian owner id when type === "Pet". */
   petOwner?: number | null;
 }
@@ -317,6 +332,8 @@ export interface PlayerPullTimeline {
   class?: string;
   /** Spec name when the player ran a single spec this report; else undefined (class fallback). */
   spec?: string;
+  /** Hero-talent tree token (see {@link Actor.heroSpec}); undefined when undetected. */
+  heroSpec?: string;
   role?: Role;
   uses: CooldownUse[];
   /** ms offsets at which this player died during the pull (for death markers). */

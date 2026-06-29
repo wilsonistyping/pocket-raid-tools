@@ -4,7 +4,7 @@ The source-of-truth list of which spells the analyzer tracks and **what category
 
 **Sourcing rule (CLAUDE.md):** ability *names/icons* come from WCL `masterData` at request time; *category* is curated from versioned community datasets (LibPlayerSpells-1.0 / WeakAuras / Wowhead), never from model memory. Cooldown/duration seconds drift per patch — treat them as a bootstrap, not gospel.
 
-_283 spells tracked across 11 categories._
+_281 spells tracked across 11 categories._
 
 ## Lanes & categories
 
@@ -16,7 +16,7 @@ The timeline groups categories into lanes:
 - **Healer CDs** — Healer cooldown (`healer_cd`)
 - **DPS CDs** — DPS cooldown (`major_dps`)
 - **Consumables** — Consumable (`consumable`)
-- **Interrupt** — Interrupt (`interrupt`)
+- **Kicks** — Kicks (`interrupt`)
 - **Utility** — Dispel (`dispel`), Movement (`movement`), Utility (`utility`), Other (`other`)
 - **Custom** — Custom (`custom`)
 
@@ -42,7 +42,7 @@ _5 spells._
 
 > Self-cast survival cooldown (Shield Wall, Barkskin, Icebound Fortitude). Also the shared consumables Healthstone + health potion.
 
-_51 spells._
+_48 spells._
 
 | Spell | ID | Class | Spec | Cooldown | Duration | Icon |
 |---|---|---|---|---|---|---|
@@ -64,16 +64,13 @@ _51 spells._
 | Obsidian Scales | 363916 | Evoker | — | 90s | 12s | `ability_evoker_obsidianscales` |
 | Exhilaration | 109304 | Hunter | — | 120s | — | `ability_hunter_onewithnature` |
 | Survival of the Fittest | 264735 | Hunter | — | — | — | `spell_nature_spiritarmor` |
-| Alter Time | 342245 | Mage | — | — | — | `spell_mage_altertime` |
-| Blazing Barrier | 235313 | Mage | — | — | — | `ability_mage_moltenarmor` |
+| Blazing Barrier | 235313 | Mage | Fire | — | — | `ability_mage_moltenarmor` |
 | Greater Invisibility | 110959 | Mage | — | — | — | `ability_mage_greaterinvisibility` |
 | Ice Barrier | 11426 | Mage | — | 25s | 60s | `spell_ice_lament` |
-| Prismatic Barrier | 235450 | Mage | — | — | — | `spell_magearmor` |
-| Celestial Brew | 322507 | Monk | — | — | — | `ability_monk_ironskinbrew` |
-| Dampen Harm | 122278 | Monk | — | 120s | 10s | `ability_monk_dampenharm` |
-| Diffuse Magic | 1243287 | Monk | — | — | — | `spell_monk_diffusemagic` |
+| Ice Cold | 414658 | Mage | — | 240s | 6s | `spell_fire_bluefire` |
+| Prismatic Barrier | 235450 | Mage | Arcane | — | — | `spell_magearmor` |
+| Celestial Brew | 322507 | Monk | Brewmaster | — | — | `ability_monk_ironskinbrew` |
 | Fortifying Brew | 115203 | Monk | — | 360s | 15s | `ability_monk_fortifyingale_new` |
-| Fortifying Brew | 388917 | Monk | — | — | — | `ability_monk_fortifyingale_new` |
 | Touch of Karma | 122470 | Monk | — | — | — | `ability_monk_touchofkarma` |
 | Ardent Defender | 31850 | Paladin | — | — | — | `spell_holy_ardentdefender` |
 | Divine Protection | 498 | Paladin | — | 60s | 8s | `spell_holy_divineprotection` |
@@ -165,7 +162,7 @@ _19 spells._
 
 > Major offensive throughput cooldown (Combustion, Avatar, Metamorphosis, Ray of Frost).
 
-_75 spells._
+_76 spells._
 
 | Spell | ID | Class | Spec | Cooldown | Duration | Icon |
 |---|---|---|---|---|---|---|
@@ -201,13 +198,14 @@ _75 spells._
 | Bloodshed | 321530 | Hunter | — | — | — | `ability_druid_primaltenacity` |
 | Takedown | 1250646 | Hunter | — | — | — | `inv12_ability_hunter_takedown` |
 | Trueshot | 288613 | Hunter | — | — | — | `ability_trueshot` |
-| Arcane Surge | 365350 | Mage | — | — | — | `ability_mage_arcanesurge` |
-| Combustion | 190319 | Mage | — | 120s | 10s | `spell_fire_sealoffire` |
+| Arcane Surge | 365350 | Mage | Arcane | — | — | `ability_mage_arcanesurge` |
+| Combustion | 190319 | Mage | Fire | 120s | 10s | `spell_fire_sealoffire` |
+| Frozen Orb | 84714 | Mage | Frost | 60s | — | `spell_frost_frozenorb` |
 | Ray of Frost | 205021 | Mage | Frost | 60s | 4s | `ability_mage_rayoffrost` |
-| Celestial Conduit | 443028 | Monk | — | — | — | `inv_ability_conduitofthecelestialsmonk_celestialconduit` |
-| Invoke Niuzao, the Black Ox | 132578 | Monk | — | — | — | `spell_monk_brewmaster_spec` |
-| Invoke Xuen, the White Tiger | 123904 | Monk | — | — | — | `ability_monk_summontigerstatue` |
-| Zenith | 1249625 | Monk | — | — | — | `inv_ability_monk_weaponsoforder` |
+| Celestial Conduit (Mistweaver→healer_cd) | 443028 | Monk | all but Brewmaster · hero:ConduitOfTheCelestials | — | — | `inv_ability_conduitofthecelestialsmonk_celestialconduit` |
+| Invoke Niuzao, the Black Ox | 132578 | Monk | Brewmaster | — | — | `spell_monk_brewmaster_spec` |
+| Invoke Xuen, the White Tiger | 123904 | Monk | Windwalker | — | — | `ability_monk_summontigerstatue` |
+| Zenith | 1249625 | Monk | Windwalker | — | — | `inv_ability_monk_weaponsoforder` |
 | Avenging Wrath | 31884 | Paladin | — | 120s | 20s | `spell_holy_avenginewrath` |
 | Crusade | 384392 | Paladin | — | — | — | `ability_paladin_sanctifiedwrath` |
 | Divine Toll (Holy→healer_cd) | 375576 | Paladin | — | — | — | `inv_ability_paladin_divinetoll` |
@@ -258,9 +256,9 @@ _4 spells._
 | Mana Potion | 1236648 | — | — | 300s | — | `inv_12_profession_alchemy_lightpotion_blue` |
 | Power Potion [folds 1236616] | 1236994 | — | — | 300s | — | `inv_12_profession_alchemy_lightpotion_yellow` |
 
-## Interrupt `interrupt` · Interrupt lane
+## Kicks `interrupt` · Kicks lane
 
-> Kick / counterspell. Hidden from each class’s healer spec via excludeSpecs (only Resto Shaman keeps one).
+> Kick / counterspell / interrupt. Hidden from each class’s healer spec via excludeSpecs (only Resto Shaman keeps one).
 
 _17 spells._
 
@@ -373,7 +371,7 @@ _59 spells._
 | Master's Call | 53271 | Hunter | — | — | — | `ability_hunter_masterscall` |
 | Misdirection | 34477 | Hunter | — | — | — | `ability_hunter_misdirection` |
 | Primal Rage | 272678 | Hunter | — | — | — | `spell_shadow_unholyfrenzy` |
-| Mass Polymorph | 383121 | Mage | — | — | — | `spell_nature_doublepolymorph1` |
+| Alter Time | 342245 | Mage | — | — | — | `spell_mage_altertime` |
 | Time Warp | 80353 | Mage | — | 300s | 40s | `ability_mage_timewarp` |
 | Leg Sweep | 119381 | Monk | — | — | — | `ability_monk_legsweep` |
 | Paralysis | 115078 | Monk | — | — | — | `ability_monk_paralysis` |

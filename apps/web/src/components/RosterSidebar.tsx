@@ -8,6 +8,8 @@ export interface RosterMember {
   class?: string;
   /** Spec name when single-spec this report; undefined for multi-spec (class-icon fallback). */
   spec?: string;
+  /** Hero-talent tree token (from WCL talents); undefined when undetected. */
+  heroSpec?: string;
   role?: Role;
 }
 

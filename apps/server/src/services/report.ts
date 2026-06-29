@@ -1,5 +1,5 @@
-import { groupFightsByEncounter } from '@raid/core';
-import type { ReportMeta, Fight, Actor } from '@raid/core';
+import { groupFightsByEncounter, detectHeroSpec } from '@raid/core';
+import type { ReportMeta, Fight, Actor, RawTalent } from '@raid/core';
 import { wclRequest } from '../wcl/client.js';
 import { PLAYER_DETAILS_QUERY, REPORT_QUERY } from '../wcl/queries.js';
 
@@ -45,6 +45,15 @@ interface RawPlayerDetail {
   icon?: string;
   /** Specs the player ran across the queried fights; length > 1 means they swapped. */
   specs?: Array<string | { spec?: string }>;
+  /** Selected talent loadout (present on logs with combatant info) — read for hero-spec detection. */
+  combatantInfo?: { talents?: RawTalent[] };
+}
+
+/** Class token from a WCL "Class-Spec" icon string ("DeathKnight-Blood" -> "DeathKnight"). */
+function classFromIcon(icon?: string): string | undefined {
+  if (!icon) return undefined;
+  const i = icon.indexOf('-');
+  return (i >= 0 ? icon.slice(0, i) : icon).replace(/\s+/g, '') || undefined;
 }
 
 /** Spec from a WCL "Class-Spec" icon string ("DeathKnight-Blood" -> "Blood"); spaces stripped. */
@@ -54,13 +63,24 @@ function specFromIcon(icon?: string): string | undefined {
   return i >= 0 ? icon.slice(i + 1).replace(/\s+/g, '') : undefined;
 }
 
+/** A player's resolved scope: single spec (raid-night) + detected hero-talent tree. */
+interface PlayerScope {
+  spec?: string;
+  heroSpec?: string;
+}
+
 /**
- * Map actorId -> the player's single spec across the whole report (raid night). When a player ran
- * more than one spec we omit them, so the UI falls back to the class icon (comments.md #21).
- * Best-effort: spec is cosmetic, so any failure leaves players class-only.
+ * Map actorId -> the player's spec + hero spec across the whole report (raid night). Spec: when a
+ * player ran more than one spec we omit it, so the UI falls back to the class icon (comments.md #21).
+ * Hero spec: detected from `combatantInfo.talents` (absent on older logs -> undefined). Both are
+ * best-effort — any failure leaves players class-only.
  */
-async function getSpecMap(code: string, fightIDs: number[], cache: boolean): Promise<Map<number, string>> {
-  const map = new Map<number, string>();
+async function getPlayerScopeMap(
+  code: string,
+  fightIDs: number[],
+  cache: boolean,
+): Promise<Map<number, PlayerScope>> {
+  const map = new Map<number, PlayerScope>();
   try {
     const res = await wclRequest<PlayerDetailsResult>(PLAYER_DETAILS_QUERY, { code, fightIDs }, { cache });
     const pd = res.reportData.report?.playerDetails?.data?.playerDetails;
@@ -72,12 +92,12 @@ async function getSpecMap(code: string, fightIDs: number[], cache: boolean): Pro
           .filter((s): s is string => !!s)
           .map((s) => s.replace(/\s+/g, '')),
       );
-      if (distinct.size > 1) continue; // multi-spec across the night -> class fallback
-      const spec = distinct.size === 1 ? [...distinct][0] : specFromIcon(p.icon);
-      if (spec) map.set(p.id, spec);
+      const spec = distinct.size > 1 ? undefined : distinct.size === 1 ? [...distinct][0] : specFromIcon(p.icon);
+      const heroSpec = detectHeroSpec(p.combatantInfo?.talents, classFromIcon(p.icon));
+      if (spec || heroSpec) map.set(p.id, { spec, heroSpec });
     }
   } catch {
-    // spec is best-effort; the UI falls back to class icons
+    // best-effort; the UI falls back to class icons / class-spec scoping
   }
   return map;
 }
@@ -89,11 +109,13 @@ export async function getReportMeta(code: string, opts: { cache?: boolean } = {}
   const report = data.reportData.report;
   if (!report) throw new Error(`Report not found or not accessible: ${code}`);
 
-  // Spec is keyed off the whole report (raid night) so a spec-swapper resolves to multi -> class.
-  const specMap = await getSpecMap(code, (report.fights ?? []).map((f) => f.id), cache);
-  const actors = (report.masterData.actors ?? []).map((a) =>
-    specMap.has(a.id) ? { ...a, spec: specMap.get(a.id) } : a,
-  );
+  // Spec is keyed off the whole report (raid night) so a spec-swapper resolves to multi -> class;
+  // hero spec rides along from the same playerDetails fetch.
+  const scopeMap = await getPlayerScopeMap(code, (report.fights ?? []).map((f) => f.id), cache);
+  const actors = (report.masterData.actors ?? []).map((a) => {
+    const scope = scopeMap.get(a.id);
+    return scope ? { ...a, spec: scope.spec ?? a.spec, heroSpec: scope.heroSpec } : a;
+  });
 
   const guild = report.guild
     ? {

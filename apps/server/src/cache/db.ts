@@ -25,6 +25,7 @@ db.exec(`
     duration_sec INTEGER,
     icon TEXT,
     spec TEXT,
+    hero_spec TEXT,
     exclude_specs TEXT,
     spec_category TEXT,
     class_category TEXT,
@@ -60,6 +61,9 @@ if (!abilityCols.some((c) => c.name === 'icon')) {
 }
 if (!abilityCols.some((c) => c.name === 'spec')) {
   db.exec('ALTER TABLE abilities ADD COLUMN spec TEXT');
+}
+if (!abilityCols.some((c) => c.name === 'hero_spec')) {
+  db.exec('ALTER TABLE abilities ADD COLUMN hero_spec TEXT');
 }
 if (!abilityCols.some((c) => c.name === 'exclude_specs')) {
   db.exec('ALTER TABLE abilities ADD COLUMN exclude_specs TEXT');
@@ -247,6 +251,7 @@ interface AbilityRow {
   duration_sec: number | null;
   icon: string | null;
   spec: string | null;
+  hero_spec: string | null;
   exclude_specs: string | null;
   spec_category: string | null;
   class_category: string | null;
@@ -273,6 +278,7 @@ function rowToDef(r: AbilityRow): AbilityDef {
     durationSec: r.duration_sec ?? undefined,
     icon: r.icon ?? undefined,
     spec: r.spec ?? undefined,
+    heroSpec: r.hero_spec ?? undefined,
     excludeSpecs: parseJson<string[]>(r.exclude_specs),
     specCategory: parseJson<Record<string, AbilityCategory>>(r.spec_category),
     classCategory: parseJson<Record<string, AbilityCategory>>(r.class_category),
@@ -282,9 +288,9 @@ function rowToDef(r: AbilityRow): AbilityDef {
 
 const upsertAbilityStmt = db.prepare(
   `INSERT INTO abilities
-     (id, name, category, class, cooldown_sec, duration_sec, icon, spec, exclude_specs, spec_category, class_category, aliases)
+     (id, name, category, class, cooldown_sec, duration_sec, icon, spec, hero_spec, exclude_specs, spec_category, class_category, aliases)
    VALUES
-     (@id, @name, @category, @class, @cooldown_sec, @duration_sec, @icon, @spec, @exclude_specs, @spec_category, @class_category, @aliases)
+     (@id, @name, @category, @class, @cooldown_sec, @duration_sec, @icon, @spec, @hero_spec, @exclude_specs, @spec_category, @class_category, @aliases)
    ON CONFLICT(id) DO UPDATE SET
      name = excluded.name,
      category = excluded.category,
@@ -293,6 +299,7 @@ const upsertAbilityStmt = db.prepare(
      duration_sec = excluded.duration_sec,
      icon = excluded.icon,
      spec = excluded.spec,
+     hero_spec = excluded.hero_spec,
      exclude_specs = excluded.exclude_specs,
      spec_category = excluded.spec_category,
      class_category = excluded.class_category,
@@ -309,6 +316,7 @@ export function upsertAbility(d: AbilityDef): void {
     duration_sec: d.durationSec ?? null,
     icon: d.icon ?? null,
     spec: d.spec ?? null,
+    hero_spec: d.heroSpec ?? null,
     exclude_specs: d.excludeSpecs?.length ? JSON.stringify(d.excludeSpecs) : null,
     spec_category:
       d.specCategory && Object.keys(d.specCategory).length ? JSON.stringify(d.specCategory) : null,
@@ -321,8 +329,8 @@ export function upsertAbility(d: AbilityDef): void {
 // The seed in packages/core is the authoritative source for the curated taxonomy (and is mirrored,
 // human-readable, in docs/TAXONOMY.md). On every startup we sync the table to it: upsert every seed
 // row so category/icon/field edits in taxonomy.ts take effect, and drop any previously-seeded row
-// the seed no longer lists. Runtime "add ability" entries carry category 'custom' and are left
-// untouched, so the spell-search flow keeps working across restarts.
+// the seed no longer lists. Any legacy category-'custom' rows (from the removed runtime
+// "add ability" editor) are left untouched rather than dropped.
 const seedTaxonomy = db.transaction((defs: AbilityDef[]) => {
   for (const d of defs) upsertAbility(d);
   const seedIds = new Set(defs.map((d) => d.id));
@@ -333,13 +341,6 @@ const seedTaxonomy = db.transaction((defs: AbilityDef[]) => {
   for (const r of existing) if (!seedIds.has(r.id)) del.run(r.id);
 });
 seedTaxonomy(SEED_ABILITIES);
-
-const deleteAbilityStmt = db.prepare('DELETE FROM abilities WHERE id = ?');
-
-/** Remove an ability from the taxonomy. Returns true if a row was deleted. */
-export function deleteAbility(id: number): boolean {
-  return deleteAbilityStmt.run(id).changes > 0;
-}
 
 export function loadAbilityMap(): Map<number, AbilityDef> {
   const rows = db.prepare('SELECT * FROM abilities').all() as AbilityRow[];

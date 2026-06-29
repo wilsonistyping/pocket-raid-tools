@@ -50,7 +50,7 @@ const FAQ_ENTRIES: FaqEntry[] = [
 
         <p className="faq-note">
           Each verdict is justified per death under <strong>Why</strong>. Coverage depends on the
-          taxonomy; extend it via <strong>Abilities</strong>.
+          curated ability taxonomy.
         </p>
       </>
     ),

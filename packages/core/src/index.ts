@@ -3,3 +3,4 @@ export * from './taxonomy.js';
 export * from './normalize.js';
 export * from './deaths.js';
 export * from './bossAbilities.js';
+export * from './heroTalents.js';

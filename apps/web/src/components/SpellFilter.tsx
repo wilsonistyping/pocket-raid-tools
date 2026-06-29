@@ -36,7 +36,7 @@ const LANE_ORDER: Array<{ kind: LaneKind; label: string }> = [
   { kind: 'healer', label: 'Healer CDs' },
   { kind: 'offensive', label: 'DPS CDs' },
   { kind: 'consumable', label: 'Consumables' },
-  { kind: 'interrupt', label: 'Interrupt' },
+  { kind: 'interrupt', label: 'Kicks' },
   { kind: 'utility', label: 'Utility' },
   { kind: 'custom', label: 'Custom added' },
 ];
@@ -171,7 +171,7 @@ export function SpellFilter({
                         }
                       : undefined
                   }
-                  title={`${anyVisible ? `Hide all ${label}` : `Show all ${label}`} · right-click to isolate`}
+                  title={`${anyVisible ? `Hide all ${label}` : `Show all ${label}`} · right-click to show only these`}
                 >
                   {label}
                 </button>
@@ -200,7 +200,7 @@ export function SpellFilter({
                             }
                           : undefined
                       }
-                      title={`${gVisible ? 'Hide' : 'Show'} ${g.label} ${label} · right-click to isolate`}
+                      title={`${gVisible ? 'Hide' : 'Show'} ${g.label} ${label} · right-click to show only these`}
                     >
                       {g.icon && <SpellIcon slug={g.icon} size={16} fallbackColor={g.color} />}
                       <span>{g.label}</span>
@@ -235,7 +235,7 @@ export function SpellFilter({
                     }
                   : undefined
               }
-              title={`${anyVisible ? `Hide all ${label}` : `Show all ${label}`} · right-click to isolate`}
+              title={`${anyVisible ? `Hide all ${label}` : `Show all ${label}`} · right-click to show only these`}
             >
               {label}
             </button>
