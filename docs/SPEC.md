@@ -252,8 +252,9 @@ Monorepo (pnpm workspaces).
 - **`packages/core`** — shared types, event normalizers, ability taxonomy.
 
 **Caching:** `(query,variables)` → response in SQLite; no TTL for finished reports; refresh/bypass for
-in-progress logs. **Deployment (hosted):** static web build + Node server + SQLite volume; secrets via
-env. Host target TBD at deploy time.
+in-progress logs. **Deployment (hosted):** always-on Node server with embedded SQLite on a persistent volume, static
+web build served alongside, secrets via env. Architecture decided; exact host pick (Railway-leaning)
+deferred to deploy time. Full rationale + deploy checklist: `docs/DEPLOYMENT.md`.
 
 **Endpoints (current + planned)**
 - `GET /health`, `GET /api/abilities` (taxonomy)
@@ -314,7 +315,7 @@ tooltip), `DetailDrawer`.
 | Decision | Choice | Why |
 |---|---|---|
 | Build mode | Mostly autonomous, **spec-first for big features** | Your preference |
-| Deployment | Hosted web app (host TBD) | Shareable; second-monitor use |
+| Deployment | Hosted: always-on Node + embedded SQLite on a volume (see `docs/DEPLOYMENT.md`) | Shareable; second-monitor use; fastest data path |
 | Stack | TS + React (Vite) + Hono + SQLite | Interactive timelines; cache-friendly |
 | Data | WCL v2 API, **live-first, real data only** | Can't fabricate current-patch-accurate data |
 | Game flavor | Retail, current tier | Your call |
@@ -346,7 +347,8 @@ tooltip), `DetailDrawer`.
 6. **Replay:** ✅ Descoped.
 7. **Live/second-monitor use:** ✅ In-scope via in-progress report refresh.
 
-Still open (defer): hosting target (Render / Fly / Railway / VPS) — decide at deploy time.
+Deployment architecture decided (always-on Node + embedded SQLite on a volume; see
+`docs/DEPLOYMENT.md`). Still open (defer): the exact host pick (Railway-leaning vs Fly), at deploy time.
 
 ---
 

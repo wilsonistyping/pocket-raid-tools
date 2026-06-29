@@ -39,3 +39,9 @@ pnpm dev               # runs server + web together
 
 Create a WCL API client at <https://www.warcraftlogs.com/api/clients> to get your
 `client_id` / `client_secret`. Without them the server runs but WCL calls will fail.
+
+## Deployment
+
+Not deployed yet. The plan is to host it as-is: an always-on Node server with the embedded SQLite
+database on a persistent volume, web build served alongside. Rationale and a step-by-step checklist
+live in [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
