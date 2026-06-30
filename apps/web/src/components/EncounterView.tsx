@@ -99,6 +99,10 @@ export function EncounterView({
   const [hiddenBossAbilities, setHiddenBossAbilities] = useState<Set<number>>(new Set());
   const [selectedActorId, setSelectedActorId] = useState<number | null>(null);
   const [hiddenAbilities, setHiddenAbilities] = useState<Set<number>>(new Set());
+  // The by-player lane filter is sticky across players (#user): toggling a lane on/off records that
+  // choice here, and each newly selected player inherits it rather than resetting to role defaults.
+  // Null until seeded from the first selected player's role defaults; lane-level (not per-ability).
+  const [hiddenLanes, setHiddenLanes] = useState<Set<LaneKind> | null>(null);
   // The by-pull view filters the whole raid (not one player), so it gets its own hidden set rather
   // than sharing the by-player one — otherwise a player's role defaults would leak across, and vice
   // versa. Seeded below to show only Healer CDs + Defensives by default.
@@ -408,18 +412,21 @@ export function EncounterView({
     [playerAbilities, showUnused],
   );
 
-  // Seed the by-player filter with role-based defaults each time a new player is selected (after the
-  // kit is loaded so unused-but-tracked lanes are hidden too). Re-runs only on player change, so a
-  // user's manual lane/ability toggles persist while they stay on that player.
+  // Seed the by-player filter each time a new player is selected (after the kit is loaded so
+  // unused-but-tracked lanes are hidden too). The sticky lane set (#user) is the source of truth:
+  // seeded once from the first player's role defaults, then carried across players so manual lane
+  // toggles persist when switching. Re-runs only on player change (the ref guard), so per-ability
+  // toggles within a player aren't disturbed; lane toggles update `hiddenLanes` directly.
   useEffect(() => {
     if (!taxReady || selectedActorId == null || playerAbilities.length === 0) return;
     if (defaultedFor.current === selectedActorId) return;
     defaultedFor.current = selectedActorId;
-    const hide = hiddenLanesForRole(selectedMember?.role);
+    const lanes = hiddenLanes ?? new Set(hiddenLanesForRole(selectedMember?.role));
+    if (hiddenLanes == null) setHiddenLanes(lanes);
     const hidden = new Set<number>();
-    for (const a of playerAbilities) if (hide.has(a.lane)) hidden.add(a.abilityId);
+    for (const a of playerAbilities) if (lanes.has(a.lane)) hidden.add(a.abilityId);
     setHiddenAbilities(hidden);
-  }, [taxReady, selectedActorId, playerAbilities, selectedMember]);
+  }, [taxReady, selectedActorId, playerAbilities, selectedMember, hiddenLanes]);
 
   // Publish the sticky player-header's height to --tl-axis-top so the sticky timeline ruler pins
   // just below it. 0 when there's no header (by-pull / deaths), so the ruler pins to the top there.
@@ -689,6 +696,21 @@ export function EncounterView({
       for (const id of abilityIds) (makeVisible ? next.delete(id) : next.add(id));
       return next;
     });
+    // By player, record the lane choice so it sticks across player switches (#user). The by-pull
+    // view keeps its own once-seeded set and isn't affected by per-player stickiness.
+    if (section !== 'byPull') {
+      const laneById = new Map(playerAbilities.map((a) => [a.abilityId, a.lane]));
+      const lanes = new Set<LaneKind>();
+      for (const id of abilityIds) {
+        const lane = laneById.get(id);
+        if (lane) lanes.add(lane);
+      }
+      setHiddenLanes((prev) => {
+        const next = new Set(prev ?? []);
+        for (const lane of lanes) (makeVisible ? next.delete(lane) : next.add(lane));
+        return next;
+      });
+    }
   }
 
   // The set of abilities the active section's filter can act on (for "isolate").
