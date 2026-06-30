@@ -2,6 +2,8 @@ import type {
   EncounterCooldownTimeline,
   EncounterDeaths,
   DeathReport,
+  EncounterDamageTimeline,
+  DamageMechanic,
   ReportMeta,
   RecentReport,
   Guild,
@@ -9,6 +11,13 @@ import type {
   AbilityDef,
   SpellTooltip,
 } from '@raid/core';
+
+/** Tier-1 damage-taken response: the mechanic picker list for an encounter (M3.1). */
+export interface DamageMechanicsResponse {
+  encounterID: number;
+  encounterName: string;
+  mechanics: DamageMechanic[];
+}
 
 const BASE = (import.meta.env.VITE_API_BASE as string | undefined) ?? 'http://localhost:8787';
 
@@ -64,6 +73,27 @@ export const api = {
         key,
       )}${opts.fresh ? '?fresh=1' : ''}`,
     ),
+  // M3.1 damage-taken — Tier 1 (mechanic picker) and Tier 2 (per-pull marks for the chosen ids).
+  damageMechanics: (code: string, encounterID: number, opts: { fresh?: boolean } = {}) =>
+    get<DamageMechanicsResponse>(
+      `/api/reports/${encodeURIComponent(code)}/encounters/${encounterID}/damage-taken/mechanics${
+        opts.fresh ? '?fresh=1' : ''
+      }`,
+    ),
+  damageTimeline: (
+    code: string,
+    encounterID: number,
+    abilityIds: number[],
+    opts: { fresh?: boolean } = {},
+  ) => {
+    const params = new URLSearchParams();
+    if (abilityIds.length) params.set('abilities', abilityIds.join(','));
+    if (opts.fresh) params.set('fresh', '1');
+    const qs = params.toString();
+    return get<EncounterDamageTimeline>(
+      `/api/reports/${encodeURIComponent(code)}/encounters/${encounterID}/damage-taken${qs ? `?${qs}` : ''}`,
+    );
+  },
   // History of opened reports (comments.md #18).
   recent: () => get<RecentReport[]>('/api/recent'),
   deleteRecent: (code: string) =>

@@ -1,7 +1,17 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import type { CooldownUse, PhaseMarker } from '@raid/core';
-import { mmss } from '../format.js';
+import type { CooldownUse, DamageTakenMark, PhaseMarker } from '@raid/core';
+import { mmss, fmtAmount } from '../format.js';
 import { useSpellTooltip } from './SpellTooltip.js';
+
+/**
+ * A marker the timeline can draw: a cooldown cast (M1) or a damage-taken instance (M3.1). Both share
+ * `{ pullId, actorId, abilityId, abilityName, icon, offsetMs, durationMs? }`; `kind: 'damage'`
+ * discriminates the damage variant (different tooltip + lethal/absorbed treatment).
+ */
+export type TimelineMark = CooldownUse | DamageTakenMark;
+
+const isDamageMark = (m: TimelineMark): m is DamageTakenMark =>
+  (m as DamageTakenMark).kind === 'damage';
 
 export interface TimelineRow {
   id: string | number;
@@ -10,7 +20,7 @@ export interface TimelineRow {
   labelSub?: ReactNode;
   /** Length of this row's pull in ms; area beyond is shaded "not in fight". */
   durationMs: number;
-  uses: CooldownUse[];
+  uses: TimelineMark[];
   /** ms offsets of deaths to mark on this row. */
   deaths?: number[];
   /** Phase transitions to draw as vertical lines on this row. */
@@ -40,6 +50,8 @@ interface Props {
   onToggleSelect?: (abilityId: number) => void;
   /** Right-click a cast → open the isolate/filter-out menu. */
   onAbilityMenu?: (abilityId: number, name: string, x: number, y: number) => void;
+  /** Placeholder for an empty row's track (defaults to the cooldown wording). */
+  emptyLabel?: string;
 }
 
 const TICK_SEC = 30;
@@ -51,8 +63,21 @@ const MAX_ZOOM = 40;
 /** Pointer travel (px) before a left-drag becomes a pan rather than a click. */
 const DRAG_THRESHOLD = 4;
 
-export function useKey(u: CooldownUse): string {
+export function useKey(u: TimelineMark): string {
   return `${u.pullId}:${u.actorId}:${u.abilityId}:${u.offsetMs}`;
+}
+
+/** Native-title summary for a damage mark (amount / absorbed / overkill / coalesced window / source). */
+function damageTitle(m: DamageTakenMark): string {
+  const bits = [`${fmtAmount(m.amount)} taken`];
+  if (m.absorbed) bits.push(`${fmtAmount(m.absorbed)} absorbed`);
+  if (m.overkill) bits.push(`LETHAL +${fmtAmount(m.overkill)} overkill`);
+  if (m.hitCount > 1) {
+    const span = m.durationMs ? ` over ${(m.durationMs / 1000).toFixed(1)}s` : '';
+    bits.push(`${m.hitCount} hits${span}`);
+  }
+  if (m.sourceName) bits.push(`from ${m.sourceName}`);
+  return `${m.abilityName} @ ${mmss(m.offsetMs)}\n${bits.join(' · ')}`;
 }
 
 function pct(ms: number, maxMs: number): number {
@@ -72,6 +97,7 @@ export function Timeline({
   selectedAbilities,
   onToggleSelect,
   onAbilityMenu,
+  emptyLabel,
 }: Props) {
   const ticks: number[] = [];
   for (let t = 0; t <= maxMs; t += TICK_SEC * 1000) ticks.push(t);
@@ -207,6 +233,42 @@ export function Timeline({
     );
   };
 
+  /**
+   * One damage-taken marker (M3.1): the mechanic icon at hit time, an amount label, and a native
+   * tooltip with the damage detail. A lethal hit (overkill) reads in the death-red data color; a
+   * fully-absorbed hit reads dimmed/outlined ("landed but shielded"). Non-interactive (the mechanic
+   * bar drives filtering); the faint coalesced-window bar is drawn by the shared duration-window pass.
+   */
+  const renderDamage = (m: DamageTakenMark, idx: number) => {
+    const lethal = (m.overkill ?? 0) > 0;
+    const absorbedOnly = m.amount === 0 && (m.absorbed ?? 0) > 0;
+    return (
+      <div
+        key={`${useKey(m)}:${idx}`}
+        className={`tl-cast tl-dmg${lethal ? ' tl-dmg-lethal' : ''}${absorbedOnly ? ' tl-dmg-absorbed' : ''}`}
+        style={{ left: `${pct(m.offsetMs, maxMs)}%` }}
+        title={damageTitle(m)}
+      >
+        {m.icon ? (
+          <span className="tl-cast-img">
+            <img
+              className="tl-cast-art"
+              src={`https://wow.zamimg.com/images/wow/icons/large/${m.icon}.jpg`}
+              alt=""
+              draggable={false}
+            />
+          </span>
+        ) : (
+          <span className="tl-cast-img tl-cast-fallback" />
+        )}
+        <span className="tl-cast-time tl-dmg-amt">
+          {fmtAmount(m.amount)}
+          {m.hitCount > 1 ? `×${m.hitCount}` : ''}
+        </span>
+      </div>
+    );
+  };
+
   return (
     <div className="tl-wrap">
       {zoom > 1 && (
@@ -319,9 +381,9 @@ export function Timeline({
                 </div>
               ),
             )}
-            {/* cast icons */}
-            {row.uses.map((u, i) => renderCast(u, i))}
-            {row.uses.length === 0 && <div className="tl-empty">no tracked casts</div>}
+            {/* markers — cooldown casts (M1) or damage-taken hits (M3.1) */}
+            {row.uses.map((u, i) => (isDamageMark(u) ? renderDamage(u, i) : renderCast(u, i)))}
+            {row.uses.length === 0 && <div className="tl-empty">{emptyLabel ?? 'no tracked casts'}</div>}
           </div>
         </div>
         </Fragment>

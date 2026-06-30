@@ -3,8 +3,18 @@ import type { TimelinePull } from '@raid/core';
 import { bossPctColor } from '../wow.js';
 import { mmss } from '../format.js';
 
+/**
+ * The pull-level fields the rail renders — shared by the cooldown ({@link TimelinePull}) and the
+ * damage-taken (`PullDamageTimeline`) timelines, which differ only in their per-player payload. So
+ * the rail drives either view's by-pull selection.
+ */
+type PullRowInfo = Pick<
+  TimelinePull,
+  'pullId' | 'pullNumber' | 'label' | 'kill' | 'fightPercentage' | 'durationMs' | 'phases'
+>;
+
 interface Props {
-  pulls: TimelinePull[];
+  pulls: PullRowInfo[];
   selectedPullIdx: number;
   onSelect: (idx: number) => void;
 }
@@ -14,7 +24,7 @@ interface Props {
  * (chronological, 1-based) to order by — so a named phase like "Intermission" sorts by when it
  * actually happens, not by parsing its label. Falls back to P1/id 1 when there were no transitions.
  */
-function reachedPhase(p: TimelinePull): { label: string; id: number } {
+function reachedPhase(p: PullRowInfo): { label: string; id: number } {
   const last = p.phases[p.phases.length - 1];
   return last ? { label: last.name, id: last.id } : { label: 'P1', id: 1 };
 }
@@ -34,7 +44,7 @@ export function PullSidebar({ pulls, selectedPullIdx, onSelect }: Props) {
 
   // Build display groups: one per reached-phase (chronological by WCL phase id) when grouping,
   // else a single list. Each item keeps its original index so the selection/handler stay correct.
-  type Item = { p: TimelinePull; i: number };
+  type Item = { p: PullRowInfo; i: number };
   let groups: Array<{ label: string | null; items: Item[] }>;
   if (grouped) {
     const byPhase = new Map<number, { label: string; items: Item[] }>();

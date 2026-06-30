@@ -1644,6 +1644,71 @@ button:disabled {
   font-size: 10px;
   font-style: italic;
 }
+
+/* ---- M3.1 damage-taken view ----------------------------------------------
+   Damage markers reuse the cast-marker shell (.tl-cast layout) with damage-specific cues: a lethal
+   hit reads in the death-red data color, a fully-absorbed hit reads dimmed/outlined ("landed but
+   shielded"). Color stays data-only (DESIGN.md). The mechanic picker reuses the boss-bar chrome. */
+.tl-dmg {
+  cursor: default;
+}
+.tl-dmg .tl-dmg-amt {
+  color: var(--muted);
+}
+.tl-dmg-lethal .tl-cast-img {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 1px var(--danger), 0 1px 2px rgba(0, 0, 0, 0.5);
+}
+.tl-dmg-lethal .tl-dmg-amt {
+  color: var(--danger);
+  font-weight: 600;
+}
+.tl-dmg-absorbed .tl-cast-img {
+  opacity: 0.5;
+  border-style: dashed;
+}
+.tl-dmg-absorbed .tl-dmg-amt {
+  color: var(--muted-dim);
+}
+.tl-dmg:hover .tl-cast-img {
+  outline: 2px solid rgba(255, 255, 255, 0.55);
+}
+
+/* Mechanic picker chips (icon + name), reusing the boss-bar shell + .ph-ability is-off dimming. */
+.dmg-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 1px 2px;
+}
+.dmg-chip-name {
+  font-size: 11px;
+  color: var(--text);
+  white-space: nowrap;
+}
+.dmg-chip.is-off .dmg-chip-name {
+  color: var(--muted);
+}
+
+/* Damage sub-nav: the By pull / By player toggle + the pull-or-player head, on one row. */
+.dmg-subnav {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+.dmg-pullhead {
+  margin-bottom: 0;
+}
+.dmg-playerhead {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 600;
+}
 /* Floating zoom readout / reset — only shown while zoomed. */
 .tl-zoom-reset {
   position: absolute;

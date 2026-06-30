@@ -6,6 +6,13 @@ export function mmss(ms: number): string {
   return `${m}:${s.toString().padStart(2, '0')}`;
 }
 
+/** Compact damage/number formatting, e.g. 2_959_571 -> "3.0M", 249_018 -> "249k" (M3.1 marks). */
+export function fmtAmount(n: number): string {
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
+  if (n >= 1_000) return `${Math.round(n / 1_000)}k`;
+  return `${Math.round(n)}`;
+}
+
 /** Wall-clock time of an epoch-ms instant, e.g. "5:52 PM" (the overview's per-pull timestamp). */
 export function wallClock(epochMs: number): string {
   return new Date(epochMs).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
