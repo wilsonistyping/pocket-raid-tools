@@ -1675,65 +1675,6 @@ button:disabled {
   outline: 2px solid rgba(255, 255, 255, 0.55);
 }
 
-/* Sustained damage band: a DoT/debuff's active window + dps, stacked in packed sub-lanes so
-   overlapping effects read distinctly (M3.1). `top`/`left`/`width` are positioned inline. */
-.tl-band {
-  position: absolute;
-  height: 14px;
-  min-width: 14px;
-  box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding-right: 4px;
-  /* Fill opacity scales with dps intensity (--dmg-i, 0..1) so heavy ticks read at a glance without a
-     label on every tile; grayscale only (color = data, per DESIGN.md). */
-  background: rgba(255, 255, 255, calc(0.05 + 0.3 * var(--dmg-i, 0.4)));
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  border-left: 2px solid rgba(255, 255, 255, calc(0.3 + 0.45 * var(--dmg-i, 0.4)));
-  border-radius: var(--radius);
-  overflow: hidden;
-  white-space: nowrap;
-  cursor: default;
-  z-index: 2;
-  container-type: inline-size; /* the dps label hides itself when the band is too narrow to fit it */
-}
-@container (max-width: 44px) {
-  .tl-band-label {
-    display: none;
-  }
-}
-.tl-band:hover {
-  background: rgba(255, 255, 255, 0.16);
-  border-color: rgba(255, 255, 255, 0.4);
-}
-.tl-band-icon {
-  width: 12px;
-  height: 12px;
-  flex: 0 0 auto;
-  overflow: hidden;
-  border-radius: var(--radius);
-}
-.tl-band-label {
-  font-size: 9.5px;
-  font-variant-numeric: tabular-nums;
-  color: var(--muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-/* Lethal sustained tick -> death-red; fully-absorbed -> dimmed/dashed (matches the burst markers). */
-.tl-band-lethal {
-  border-color: var(--danger);
-  background: rgba(255, 92, 108, 0.14);
-}
-.tl-band-lethal .tl-band-label {
-  color: var(--danger);
-}
-.tl-band-absorbed {
-  border-style: dashed;
-  opacity: 0.6;
-}
-
 /* Mechanic picker chips (icon + name), reusing the boss-bar shell + .ph-ability is-off dimming. */
 .dmg-chip {
   display: inline-flex;
