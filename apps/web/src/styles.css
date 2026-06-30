@@ -2457,6 +2457,10 @@ button:disabled {
   position: fixed;
   z-index: 55; /* above page chrome, below the right-click menu (60) */
   max-width: 360px;
+  /* Bounded to the room beside the icon (maxHeight set inline) so it never overlaps the anchor; the
+     body scrolls past that while head/foot stay pinned. */
+  display: flex;
+  flex-direction: column;
   background: var(--bg-elev2);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius);
@@ -2466,6 +2470,14 @@ button:disabled {
   font-size: 12px;
   line-height: 1.45;
   color: var(--text);
+}
+.spell-tip-head,
+.spell-tip-foot {
+  flex: 0 0 auto;
+}
+.spell-tip-body {
+  overflow-y: auto;
+  min-height: 0; /* let the flex child actually shrink so overflow engages */
 }
 /* Invisible hover bridge spanning the icon→tooltip gap, so the cursor can cross into the box
    without the hover dropping (the "slippery tooltip" fix). Height must match GAP in SpellTooltip.tsx. */

@@ -139,9 +139,12 @@ function TooltipLayer({
   const [data, setData] = useState<SpellTooltipData | null | undefined>(() =>
     cache.has(anchor.id) ? cache.get(anchor.id) : undefined,
   );
-  const [pos, setPos] = useState<{ left: number; top: number; placement: 'below' | 'above' } | null>(
-    null,
-  );
+  const [pos, setPos] = useState<{
+    left: number;
+    top: number;
+    placement: 'below' | 'above';
+    maxHeight: number;
+  } | null>(null);
 
   // Fetch (and cache) the tooltip HTML for this spell.
   useEffect(() => {
@@ -175,17 +178,22 @@ function TooltipLayer({
     const { rect } = anchor;
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    // Below by default; flip above only if it overflows the bottom and there's room above.
-    let placement: 'below' | 'above' = 'below';
-    let top = rect.bottom + GAP;
-    if (top + tip.height > vh - MARGIN && rect.top - GAP - tip.height >= MARGIN) {
-      placement = 'above';
-      top = rect.top - GAP - tip.height;
-    }
-    top = Math.max(MARGIN, Math.min(top, vh - tip.height - MARGIN));
+    // Room between the icon and each viewport edge. We bound the tooltip to the chosen side's room
+    // (it scrolls internally past that) so it can NEVER grow back over the anchor icon — which at
+    // high browser zoom used to happen: a tooltip taller than the (shrunken) viewport got clamped
+    // on top of the icon, hiding it and stealing the click (#user).
+    const spaceBelow = vh - rect.bottom - GAP - MARGIN;
+    const spaceAbove = rect.top - GAP - MARGIN;
+    let placement: 'below' | 'above';
+    if (tip.height <= spaceBelow) placement = 'below';
+    else if (tip.height <= spaceAbove) placement = 'above';
+    else placement = spaceBelow >= spaceAbove ? 'below' : 'above';
+    const maxHeight = Math.max(0, placement === 'below' ? spaceBelow : spaceAbove);
+    const h = Math.min(tip.height, maxHeight);
+    const top = placement === 'below' ? rect.bottom + GAP : rect.top - GAP - h;
     // Left-align with the icon so a straight-down move lands inside; clamp to the viewport.
     const left = Math.max(MARGIN, Math.min(rect.left, vw - tip.width - MARGIN));
-    setPos({ left, top, placement });
+    setPos({ left, top, placement, maxHeight });
   }, [anchor, data]);
 
   const open = () =>
@@ -198,6 +206,7 @@ function TooltipLayer({
       style={{
         left: pos?.left ?? 0,
         top: pos?.top ?? 0,
+        maxHeight: pos?.maxHeight,
         visibility: pos ? 'visible' : 'hidden',
       }}
       onMouseEnter={onEnter}
