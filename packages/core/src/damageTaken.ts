@@ -37,6 +37,16 @@ export const COALESCE_GAP_MS = 1500;
 /** How many top-by-total mechanics are marquee (default-on) when not name-matched. SPEC-M3 §5. */
 const MARQUEE_TOP_N = 4;
 
+/**
+ * Spell ids the DamageTaken table surfaces that are NOT enemy mechanics — friendly self-inflicted
+ * damage (a class's own talent ticking on its owner), which pollutes the mechanic picker. Curated by
+ * id from real reports (never model memory), the inverse of the `bossAbilities` whitelist. Extend as
+ * more surface.
+ */
+const NON_MECHANIC_IDS = new Set<number>([
+  210380, // Blessing of Dawn — Paladin self-damage, not a boss mechanic
+]);
+
 /** A name-only resolver (WCL masterData override) for mechanic identity. */
 export type DamageAbilityResolver = (abilityId: number) => { name?: string; icon?: string } | undefined;
 
@@ -89,6 +99,7 @@ export function buildDamageMechanics(args: {
   const agg = new Map<number, { total: number; victims: Set<number>; name: string; icon?: string }>();
   for (const victim of args.entries) {
     for (const a of victim.abilities ?? []) {
+      if (NON_MECHANIC_IDS.has(a.guid)) continue; // drop friendly self-damage (e.g. Blessing of Dawn)
       const cur = agg.get(a.guid) ?? { total: 0, victims: new Set<number>(), name: a.name, icon: iconSlug(a.icon) };
       cur.total += a.total ?? 0;
       cur.victims.add(victim.id);
