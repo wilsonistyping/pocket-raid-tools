@@ -1686,17 +1686,25 @@ button:disabled {
   align-items: center;
   gap: 4px;
   padding-right: 4px;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  border-left-width: 2px;
+  /* Fill opacity scales with dps intensity (--dmg-i, 0..1) so heavy ticks read at a glance without a
+     label on every tile; grayscale only (color = data, per DESIGN.md). */
+  background: rgba(255, 255, 255, calc(0.05 + 0.3 * var(--dmg-i, 0.4)));
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-left: 2px solid rgba(255, 255, 255, calc(0.3 + 0.45 * var(--dmg-i, 0.4)));
   border-radius: var(--radius);
   overflow: hidden;
   white-space: nowrap;
   cursor: default;
   z-index: 2;
+  container-type: inline-size; /* the dps label hides itself when the band is too narrow to fit it */
+}
+@container (max-width: 44px) {
+  .tl-band-label {
+    display: none;
+  }
 }
 .tl-band:hover {
-  background: rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.16);
   border-color: rgba(255, 255, 255, 0.4);
 }
 .tl-band-icon {
