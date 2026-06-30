@@ -615,26 +615,15 @@ export function EncounterView({
         }
       }
     }
-    // Overlay the full tracked kit for every class/spec on the encounter roster, flagged
-    // `used: false`, so the "Full kit" toggle (#29) can list the complete set (e.g. every defensive)
-    // consistently on every pull. Keyed on the roster (not just this pull's casters) so the list is stable
-    // pull-to-pull. Class-scoped + spec-scoped, mirroring the by-player player-header overlay.
-    const presentSpecs = new Map<string, Set<string | undefined>>();
-    // Per class, the hero specs present on the roster (undefined = a member with no detected hero
-    // spec). Drives the hero-tree gate below (#35).
-    const presentHeroSpecs = new Map<string, Set<string | undefined>>();
-    for (const m of roster) {
-      if (!m.class) continue;
-      const specs = presentSpecs.get(m.class) ?? new Set<string | undefined>();
-      specs.add(m.spec);
-      presentSpecs.set(m.class, specs);
-      const heroes = presentHeroSpecs.get(m.class) ?? new Set<string | undefined>();
-      heroes.add(m.heroSpec);
-      presentHeroSpecs.set(m.class, heroes);
-    }
+    // Overlay the ENTIRE tracked taxonomy — every class and spec, even ones not on this raid's roster
+    // (#39 follow-up: the by-pull CD filter is a complete reference, not a roster mirror). All flagged
+    // `used: false`, so they surface only when "Full kit" (#29) is on; an absent class simply has no
+    // casts (no timeline markers) — it's just available to toggle. The spec breakdown in SpellFilter
+    // splits each class's abilities into its specs, so no roster/spec gating is applied here.
     for (const a of taxonomy) {
       if (map.has(a.id)) continue;
-      // Class-less consumables + shared defensives overlay onto every roster (#26/#30).
+      // Class-less consumables + shared defensives overlay for everyone (#26/#30); other class-less
+      // entries aren't tied to a player kit, so skip them.
       if (!a.class) {
         if (
           a.category !== 'defensive_personal' &&
@@ -652,22 +641,6 @@ export function EncounterView({
         });
         continue;
       }
-      const specs = presentSpecs.get(a.class);
-      if (!specs) continue; // no player of this class on the roster
-      if (a.spec && !specs.has(a.spec)) continue; // spec-scoped ability, that spec not present
-      // Excluded-from-spec abilities (e.g. interrupts hidden from a healer spec): keep only if some
-      // present spec of this class still has it.
-      if (a.excludeSpecs?.length) {
-        const someAllowed = [...specs].some((s) => !s || !a.excludeSpecs!.includes(s));
-        if (!someAllowed) continue;
-      }
-      // Hero-tree gate (#35): keep a heroSpec-tagged ability only if some present member of its class
-      // either runs that tree or has no detected hero spec (unknown -> approximate via class/spec).
-      if (a.heroSpec) {
-        const heroes = presentHeroSpecs.get(a.class) ?? new Set<string | undefined>();
-        const someAllowed = [...heroes].some((h) => !h || h === a.heroSpec);
-        if (!someAllowed) continue;
-      }
       map.set(a.id, {
         abilityId: a.id,
         abilityName: a.name,
@@ -682,7 +655,7 @@ export function EncounterView({
     return [...map.values()].sort(
       (a, b) => a.lane.localeCompare(b.lane) || a.abilityName.localeCompare(b.abilityName),
     );
-  }, [selectedPull, taxonomy, roster]);
+  }, [selectedPull, taxonomy]);
 
   const visiblePullAbilities = useMemo(
     () => (showUnused ? pullAbilities : pullAbilities.filter((a) => a.used !== false)),

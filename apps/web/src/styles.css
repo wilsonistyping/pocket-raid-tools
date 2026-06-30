@@ -1224,15 +1224,22 @@ button:disabled {
 }
 .ph-class-expand {
   flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: stretch;
+  width: 20px;
+  min-height: 22px;
+  padding: 0;
   background: none;
   border: none;
-  padding: 0 2px;
   color: var(--muted);
-  font-size: 9px;
+  font-size: 11px;
   cursor: pointer;
 }
 .ph-class-expand:hover {
   color: var(--text);
+  background: var(--bg-elev);
 }
 .ph-classgroup-label {
   display: inline-flex;
