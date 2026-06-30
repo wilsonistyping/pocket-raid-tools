@@ -351,6 +351,7 @@ button:disabled {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  color: var(--text); /* explicit so the context-bar copy doesn't inherit .ctx-meta's --muted */
 }
 .refresh .spin {
   display: inline-block;
