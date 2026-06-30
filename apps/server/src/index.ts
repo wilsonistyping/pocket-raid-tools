@@ -16,6 +16,7 @@ import { verifyAuth } from './wcl/auth.js';
 import { getReportMeta } from './services/report.js';
 import { getEncounterCooldowns } from './services/cooldowns.js';
 import { getEncounterDeaths, getDeathDetail } from './services/deaths.js';
+import { getDamageMechanics, getDamageTimeline } from './services/damageTaken.js';
 import { getGuildReports, resolveGuild } from './services/guild.js';
 import { lookupSpell, lookupSpellTooltip } from './services/spelldb.js';
 
@@ -175,6 +176,43 @@ app.get('/api/reports/:code/encounters/:encounterID/deaths/:key', async (c) => {
   const fresh = freshParam === '1' || freshParam === 'true';
   try {
     return c.json(await getDeathDetail(code, encounterID, key, { fresh }));
+  } catch (err) {
+    return fail(c, err);
+  }
+});
+
+// M3.1 Tier 1: the ranked damage-taken mechanic list for an encounter (the picker).
+app.get('/api/reports/:code/encounters/:encounterID/damage-taken/mechanics', async (c) => {
+  const code = c.req.param('code');
+  const encounterID = Number(c.req.param('encounterID'));
+  if (!Number.isFinite(encounterID)) {
+    return c.json({ error: 'encounterID must be a number' }, 400);
+  }
+  const freshParam = c.req.query('fresh');
+  const fresh = freshParam === '1' || freshParam === 'true';
+  try {
+    return c.json(await getDamageMechanics(code, encounterID, { fresh }));
+  } catch (err) {
+    return fail(c, err);
+  }
+});
+
+// M3.1 Tier 2: per-pull, per-player damage marks for the selected mechanics. `?abilities=1,2,3`
+// selects which mechanics to plot (empty -> mechanic list + empty marks).
+app.get('/api/reports/:code/encounters/:encounterID/damage-taken', async (c) => {
+  const code = c.req.param('code');
+  const encounterID = Number(c.req.param('encounterID'));
+  if (!Number.isFinite(encounterID)) {
+    return c.json({ error: 'encounterID must be a number' }, 400);
+  }
+  const abilityIds = (c.req.query('abilities') ?? '')
+    .split(',')
+    .map((s) => Number(s.trim()))
+    .filter((n) => Number.isFinite(n) && n > 0);
+  const freshParam = c.req.query('fresh');
+  const fresh = freshParam === '1' || freshParam === 'true';
+  try {
+    return c.json(await getDamageTimeline(code, encounterID, abilityIds, { fresh }));
   } catch (err) {
     return fail(c, err);
   }
