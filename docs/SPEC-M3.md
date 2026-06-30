@@ -1,6 +1,8 @@
 # raid-analyst: M3 Damage-Taken Timeline Spec
 
-**Status:** APPROVED v1.0 (2026-06-29) · owner signed off on the §11 decisions; ready to build · **Owner:** Wilson
+**Status:** BUILT (2026-06-29) · core + server + web on real data; typecheck/build/live-API verified.
+Pending: a visual/console pass (needed a browser tool) and the `EncounterView.tsx` integration commit
+(left out to avoid bundling a concurrent in-progress feature). · **Owner:** Wilson
 **Parent:** `docs/SPEC.md` (§4 M3, §5 WCL mapping, §6 model, §9 UI). This is the dedicated spec the
 parent requires before M3 code. **Source request:** `comments/comments.md` #45.
 
