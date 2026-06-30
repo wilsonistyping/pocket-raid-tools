@@ -340,6 +340,8 @@ export const SEED_ABILITIES: AbilityDef[] = [
   // per-variant icon, so Shadow renders the shadow halo and Holy the standard one. Ids verified
   // against live report casts (Shadow source -> 120644, Holy source -> 120517), not model memory.
   { id: 120517, name: 'Halo', category: 'major_dps', class: 'Priest', aliases: [120644], icon: 'ability_priest_halo' },
+  // Void Torrent — Shadow-only channeled void spike; logs under 263165 (verified in live casts).
+  { id: 263165, name: 'Void Torrent', category: 'major_dps', class: 'Priest', spec: 'Shadow', icon: 'spell_priest_voidsear' },
   { id: 102793, name: "Ursol's Vortex", category: 'crowd_control', class: 'Druid', icon: 'spell_druid_ursolsvortex' },
   // Typhoon logs under 61391 in current reports (the 132469 talent id never appears in cast events).
   { id: 61391, name: 'Typhoon', category: 'crowd_control', class: 'Druid', icon: 'ability_druid_typhoon' },

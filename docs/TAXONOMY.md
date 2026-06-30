@@ -4,7 +4,7 @@ The source-of-truth list of which spells the analyzer tracks and **what category
 
 **Sourcing rule (CLAUDE.md):** ability *names/icons* come from WCL `masterData` at request time; *category* is curated from versioned community datasets (LibPlayerSpells-1.0 / WeakAuras / Wowhead), never from model memory. Cooldown/duration seconds drift per patch — treat them as a bootstrap, not gospel.
 
-_266 spells tracked across 13 categories._
+_267 spells tracked across 13 categories._
 
 ## Lanes & categories
 
@@ -154,7 +154,7 @@ _16 spells._
 
 > Major offensive throughput cooldown (Combustion, Avatar, Metamorphosis, Ray of Frost).
 
-_69 spells._
+_70 spells._
 
 | Spell | ID | Class | Spec | Cooldown | Duration | Icon |
 |---|---|---|---|---|---|---|
@@ -203,6 +203,7 @@ _69 spells._
 | Wake of Ashes | 255937 | Paladin | Retribution | — | — | `inv_sword_2h_artifactashbringerfire_d_03` |
 | Dark Ascension | 391109 | Priest | Shadow | — | — | `ability_priest_darkarchangel` |
 | Halo [folds 120644] | 120517 | Priest | — | — | — | `ability_priest_halo` |
+| Void Torrent | 263165 | Priest | Shadow | — | — | `spell_priest_voidsear` |
 | Voidform | 228260 | Priest | Shadow | — | — | `spell_priest_void-blast` |
 | Adrenaline Rush | 13750 | Rogue | — | 180s | 20s | `spell_shadow_shadowworddominate` |
 | Deathmark | 360194 | Rogue | — | — | — | `ability_rogue_deathmark` |
