@@ -1228,18 +1228,19 @@ button:disabled {
   align-items: center;
   justify-content: center;
   align-self: stretch;
-  width: 20px;
-  min-height: 22px;
+  width: 30px;
+  min-height: 30px;
   padding: 0;
-  background: none;
-  border: none;
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
   color: var(--muted);
-  font-size: 11px;
+  font-size: 13px;
   cursor: pointer;
 }
 .ph-class-expand:hover {
   color: var(--text);
-  background: var(--bg-elev);
+  background: var(--bg-elev2);
+  border-color: var(--border-strong);
 }
 .ph-classgroup-label {
   display: inline-flex;

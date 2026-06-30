@@ -4,7 +4,7 @@ The source-of-truth list of which spells the analyzer tracks and **what category
 
 **Sourcing rule (CLAUDE.md):** ability *names/icons* come from WCL `masterData` at request time; *category* is curated from versioned community datasets (LibPlayerSpells-1.0 / WeakAuras / Wowhead), never from model memory. Cooldown/duration seconds drift per patch — treat them as a bootstrap, not gospel.
 
-_264 spells tracked across 13 categories._
+_267 spells tracked across 13 categories._
 
 ## Lanes & categories
 
@@ -155,23 +155,22 @@ _16 spells._
 
 > Major offensive throughput cooldown (Combustion, Avatar, Metamorphosis, Ray of Frost).
 
-_66 spells._
+_69 spells._
 
 | Spell | ID | Class | Spec | Cooldown | Duration | Icon |
 |---|---|---|---|---|---|---|
-| Army of the Dead | 42650 | DeathKnight | — | — | — | `spell_deathknight_armyofthedead` |
-| Breath of Sindragosa | 152279 | DeathKnight | — | — | — | `spell_deathknight_breathofsindragosa` |
+| Army of the Dead | 42650 | DeathKnight | Unholy | — | — | `spell_deathknight_armyofthedead` |
+| Breath of Sindragosa | 152279 | DeathKnight | Frost | — | — | `spell_deathknight_breathofsindragosa` |
 | Dancing Rune Weapon | 49028 | DeathKnight | — | — | — | `inv_sword_07` |
-| Dark Transformation | 63560 | DeathKnight | — | — | — | `achievement_boss_festergutrotface` |
-| Empower Rune Weapon | 47568 | DeathKnight | — | — | — | `inv_sword_62` |
-| Frostwyrm's Fury | 279302 | DeathKnight | — | — | — | `achievement_boss_sindragosa` |
-| Pillar of Frost | 51271 | DeathKnight | — | — | — | `ability_deathknight_pillaroffrost` |
+| Dark Transformation | 63560 | DeathKnight | Unholy | — | — | `achievement_boss_festergutrotface` |
+| Empower Rune Weapon | 47568 | DeathKnight | Frost | — | — | `inv_sword_62` |
+| Frostwyrm's Fury | 279302 | DeathKnight | Frost | — | — | `achievement_boss_sindragosa` |
+| Pillar of Frost | 51271 | DeathKnight | Frost | — | — | `ability_deathknight_pillaroffrost` |
 | Essence Break | 258860 | DemonHunter | Havoc | 40s | — | `spell_shadow_ritualofsacrifice` |
 | Eye Beam | 198013 | DemonHunter | — | — | — | `ability_demonhunter_eyebeam` |
-| Fel Devastation | 212084 | DemonHunter | — | — | — | `ability_demonhunter_feldevastation` |
+| Fel Devastation | 212084 | DemonHunter | Vengeance | — | — | `ability_demonhunter_feldevastation` |
 | Metamorphosis | 191427 | DemonHunter | — | 240s | 20s | `ability_demonhunter_metamorphasisdps` |
-| Reaver's Glaive | 442294 | DemonHunter | — | — | — | `inv_ability_aldrachireaverdemonhunter_reaversglaive` |
-| The Hunt | 370965 | DemonHunter | — | — | — | `inv_ability_demonhunter_thehunt` |
+| The Hunt | 370965 | DemonHunter | all but Vengeance | — | — | `inv_ability_demonhunter_thehunt` |
 | Berserk | 106951 | Druid | Feral | — | — | `ability_druid_berserk` |
 | Berserk | 50334 | Druid | Guardian | — | — | `ability_druid_berserk` |
 | Celestial Alignment | 194223 | Druid | Balance | — | — | `spell_nature_natureguardian` |
@@ -179,14 +178,18 @@ _66 spells._
 | Incarnation: Avatar of Ashamane | 102543 | Druid | Feral | — | — | `spell_druid_incarnation` |
 | Incarnation: Chosen of Elune | 102560 | Druid | Balance | — | — | `spell_druid_incarnation` |
 | Incarnation: Guardian of Ursoc | 102558 | Druid | Guardian | — | — | `spell_druid_incarnation` |
-| Breath of Eons | 403631 | Evoker | — | — | — | `ability_evoker_breathofeons` |
+| Breath of Eons | 403631 | Evoker | Augmentation | — | — | `ability_evoker_breathofeons` |
 | Deep Breath | 357210 | Evoker | — | — | — | `ability_evoker_deepbreath` |
-| Dragonrage | 375087 | Evoker | — | 120s | 18s | `ability_evoker_dragonrage` |
-| Aspect of the Wild | 193530 | Hunter | — | — | — | `spell_nature_protectionformnature` |
-| Bestial Wrath | 19574 | Hunter | — | — | — | `ability_druid_ferociousbite` |
-| Bloodshed | 321530 | Hunter | — | — | — | `ability_druid_primaltenacity` |
+| Dragonrage | 375087 | Evoker | Devastation | 120s | 18s | `ability_evoker_dragonrage` |
+| Fire Breath | 357208 | Evoker | — | — | — | `ability_evoker_firebreath` |
+| Aspect of the Wild | 193530 | Hunter | BeastMastery | — | — | `spell_nature_protectionformnature` |
+| Bestial Wrath | 19574 | Hunter | BeastMastery | — | — | `ability_druid_ferociousbite` |
+| Bloodshed | 321530 | Hunter | BeastMastery | — | — | `ability_druid_primaltenacity` |
+| Call of the Wild | 359844 | Hunter | BeastMastery | — | — | `ability_hunter_callofthewild` |
+| Coordinated Assault | 266779 | Hunter | Survival | — | — | `inv_coordinatedassault` |
+| Spearhead | 360966 | Hunter | Survival | — | — | `ability_hunter_spearhead` |
 | Takedown | 1250646 | Hunter | — | — | — | `inv12_ability_hunter_takedown` |
-| Trueshot | 288613 | Hunter | — | — | — | `ability_trueshot` |
+| Trueshot | 288613 | Hunter | Marksmanship | — | — | `ability_trueshot` |
 | Arcane Surge | 365350 | Mage | Arcane | — | — | `ability_mage_arcanesurge` |
 | Combustion | 190319 | Mage | Fire | 120s | 10s | `spell_fire_sealoffire` |
 | Frozen Orb | 84714 | Mage | Frost | 60s | — | `spell_frost_frozenorb` |

@@ -76,7 +76,7 @@ export const SEED_ABILITIES: AbilityDef[] = [
   { id: 191427, name: 'Metamorphosis', category: 'major_dps', class: 'DemonHunter', cooldownSec: 240, durationSec: 20, icon: 'ability_demonhunter_metamorphasisdps' },
   { id: 13750, name: 'Adrenaline Rush', category: 'major_dps', class: 'Rogue', cooldownSec: 180, durationSec: 20, icon: 'spell_shadow_shadowworddominate' },
   { id: 1856, name: 'Vanish', category: 'utility', class: 'Rogue', cooldownSec: 120, icon: 'ability_vanish' },
-  { id: 375087, name: 'Dragonrage', category: 'major_dps', class: 'Evoker', cooldownSec: 120, durationSec: 18, icon: 'ability_evoker_dragonrage' },
+  { id: 375087, name: 'Dragonrage', category: 'major_dps', class: 'Evoker', spec: 'Devastation', cooldownSec: 120, durationSec: 18, icon: 'ability_evoker_dragonrage' },
 
   // ---- Interrupts -------------------------------------------------------
   // Interrupts are hidden from each class's healer spec via `excludeSpecs` — only Resto Shaman
@@ -116,11 +116,11 @@ export const SEED_ABILITIES: AbilityDef[] = [
   // ---- DeathKnight ----
   { id: 49028, name: 'Dancing Rune Weapon', category: 'major_dps', class: 'DeathKnight', icon: 'inv_sword_07' },
   { id: 194679, name: 'Rune Tap', category: 'defensive_personal', class: 'DeathKnight', icon: 'spell_deathknight_runetap' },
-  { id: 42650, name: 'Army of the Dead', category: 'major_dps', class: 'DeathKnight', icon: 'spell_deathknight_armyofthedead' },
-  { id: 152279, name: 'Breath of Sindragosa', category: 'major_dps', class: 'DeathKnight', icon: 'spell_deathknight_breathofsindragosa' },
-  { id: 47568, name: 'Empower Rune Weapon', category: 'major_dps', class: 'DeathKnight', icon: 'inv_sword_62' },
-  { id: 279302, name: 'Frostwyrm\'s Fury', category: 'major_dps', class: 'DeathKnight', icon: 'achievement_boss_sindragosa' },
-  { id: 51271, name: 'Pillar of Frost', category: 'major_dps', class: 'DeathKnight', icon: 'ability_deathknight_pillaroffrost' },
+  { id: 42650, name: 'Army of the Dead', category: 'major_dps', class: 'DeathKnight', spec: 'Unholy', icon: 'spell_deathknight_armyofthedead' },
+  { id: 152279, name: 'Breath of Sindragosa', category: 'major_dps', class: 'DeathKnight', spec: 'Frost', icon: 'spell_deathknight_breathofsindragosa' },
+  { id: 47568, name: 'Empower Rune Weapon', category: 'major_dps', class: 'DeathKnight', spec: 'Frost', icon: 'inv_sword_62' },
+  { id: 279302, name: 'Frostwyrm\'s Fury', category: 'major_dps', class: 'DeathKnight', spec: 'Frost', icon: 'achievement_boss_sindragosa' },
+  { id: 51271, name: 'Pillar of Frost', category: 'major_dps', class: 'DeathKnight', spec: 'Frost', icon: 'ability_deathknight_pillaroffrost' },
   { id: 48265, name: 'Death\'s Advance', category: 'movement', class: 'DeathKnight', icon: 'spell_shadow_demonicempathy' },
   { id: 212552, name: 'Wraith Walk', category: 'movement', class: 'DeathKnight', icon: 'inv_helm_plate_raiddeathknight_p_01' },
   { id: 49576, name: 'Death Grip', category: 'taunt', class: 'DeathKnight', icon: 'spell_deathknight_strangulate' },
@@ -131,9 +131,10 @@ export const SEED_ABILITIES: AbilityDef[] = [
   { id: 187827, name: 'Metamorphosis', category: 'defensive_personal', class: 'DemonHunter', icon: 'ability_demonhunter_metamorphasistank' },
   { id: 198013, name: 'Eye Beam', category: 'major_dps', class: 'DemonHunter', icon: 'ability_demonhunter_eyebeam' },
   { id: 258860, name: 'Essence Break', category: 'major_dps', class: 'DemonHunter', spec: 'Havoc', cooldownSec: 40, icon: 'spell_shadow_ritualofsacrifice' },
-  { id: 212084, name: 'Fel Devastation', category: 'major_dps', class: 'DemonHunter', icon: 'ability_demonhunter_feldevastation' },
-  { id: 442294, name: 'Reaver\'s Glaive', category: 'major_dps', class: 'DemonHunter', icon: 'inv_ability_aldrachireaverdemonhunter_reaversglaive' },
-  { id: 370965, name: 'The Hunt', category: 'major_dps', class: 'DemonHunter', icon: 'inv_ability_demonhunter_thehunt' },
+  { id: 212084, name: 'Fel Devastation', category: 'major_dps', class: 'DemonHunter', spec: 'Vengeance', icon: 'ability_demonhunter_feldevastation' },
+  // The Hunt is a Havoc + Devourer CD (exclude Vengeance). Devourer casts a re-skinned version with a
+  // different icon; the per-cast icon still comes from WCL masterData, so the live marker stays correct.
+  { id: 370965, name: 'The Hunt', category: 'major_dps', class: 'DemonHunter', excludeSpecs: ['Vengeance'], icon: 'inv_ability_demonhunter_thehunt' },
   { id: 202137, name: 'Sigil of Silence', category: 'interrupt', class: 'DemonHunter', icon: 'ability_demonhunter_sigilofsilence' },
   { id: 278326, name: 'Consume Magic', category: 'dispel', class: 'DemonHunter', icon: 'spell_misc_zandalari_council_soulswap' },
   { id: 344865, name: 'Fel Rush', category: 'movement', class: 'DemonHunter', icon: 'ability_demonhunter_felrush' },
@@ -163,7 +164,8 @@ export const SEED_ABILITIES: AbilityDef[] = [
   { id: 363534, name: 'Rewind', category: 'healer_cd', class: 'Evoker', spec: 'Preservation', icon: 'ability_evoker_rewind' },
   { id: 370537, name: 'Stasis', category: 'healer_cd', class: 'Evoker', spec: 'Preservation', icon: 'ability_evoker_stasis' },
   { id: 374227, name: 'Zephyr', category: 'raid_dr', class: 'Evoker', icon: 'ability_evoker_hoverblack' },
-  { id: 403631, name: 'Breath of Eons', category: 'major_dps', class: 'Evoker', icon: 'ability_evoker_breathofeons' },
+  { id: 403631, name: 'Breath of Eons', category: 'major_dps', class: 'Evoker', spec: 'Augmentation', icon: 'ability_evoker_breathofeons' },
+  { id: 357208, name: 'Fire Breath', category: 'major_dps', class: 'Evoker', icon: 'ability_evoker_firebreath' },
   { id: 357210, name: 'Deep Breath', category: 'major_dps', class: 'Evoker', icon: 'ability_evoker_deepbreath' },
   { id: 374251, name: 'Cauterizing Flame', category: 'dispel', class: 'Evoker', icon: 'ability_evoker_fontofmagic_red' },
   { id: 360823, name: 'Naturalize', category: 'dispel', class: 'Evoker', icon: 'ability_evoker_fontofmagic_green' },
@@ -178,11 +180,16 @@ export const SEED_ABILITIES: AbilityDef[] = [
   // ---- Hunter ----
   { id: 264735, name: 'Survival of the Fittest', category: 'defensive_personal', class: 'Hunter', icon: 'spell_nature_spiritarmor' },
   { id: 53480, name: 'Roar of Sacrifice', category: 'defensive_external', class: 'Hunter', icon: 'ability_hunter_fervor' },
-  { id: 193530, name: 'Aspect of the Wild', category: 'major_dps', class: 'Hunter', icon: 'spell_nature_protectionformnature' },
-  { id: 19574, name: 'Bestial Wrath', category: 'major_dps', class: 'Hunter', icon: 'ability_druid_ferociousbite' },
-  { id: 321530, name: 'Bloodshed', category: 'major_dps', class: 'Hunter', icon: 'ability_druid_primaltenacity' },
+  { id: 193530, name: 'Aspect of the Wild', category: 'major_dps', class: 'Hunter', spec: 'BeastMastery', icon: 'spell_nature_protectionformnature' },
+  { id: 19574, name: 'Bestial Wrath', category: 'major_dps', class: 'Hunter', spec: 'BeastMastery', icon: 'ability_druid_ferociousbite' },
+  { id: 321530, name: 'Bloodshed', category: 'major_dps', class: 'Hunter', spec: 'BeastMastery', icon: 'ability_druid_primaltenacity' },
+  { id: 359844, name: 'Call of the Wild', category: 'major_dps', class: 'Hunter', spec: 'BeastMastery', icon: 'ability_hunter_callofthewild' },
+  // Takedown is a Pack Leader (hero tree) ability shared by BM + Survival; left class-wide (no Hunter
+  // hero-spec detection yet) so it isn't wrongly hidden from either.
   { id: 1250646, name: 'Takedown', category: 'major_dps', class: 'Hunter', icon: 'inv12_ability_hunter_takedown' },
-  { id: 288613, name: 'Trueshot', category: 'major_dps', class: 'Hunter', icon: 'ability_trueshot' },
+  { id: 288613, name: 'Trueshot', category: 'major_dps', class: 'Hunter', spec: 'Marksmanship', icon: 'ability_trueshot' },
+  { id: 266779, name: 'Coordinated Assault', category: 'major_dps', class: 'Hunter', spec: 'Survival', icon: 'inv_coordinatedassault' },
+  { id: 360966, name: 'Spearhead', category: 'major_dps', class: 'Hunter', spec: 'Survival', icon: 'ability_hunter_spearhead' },
   { id: 147362, name: 'Counter Shot', category: 'interrupt', class: 'Hunter', icon: 'inv_ammo_arrow_03' },
   { id: 19801, name: 'Tranquilizing Shot', category: 'dispel', class: 'Hunter', icon: 'spell_nature_drowsy' },
   { id: 186257, name: 'Aspect of the Cheetah', category: 'movement', class: 'Hunter', icon: 'ability_mount_jungletiger' },
@@ -325,7 +332,7 @@ export const SEED_ABILITIES: AbilityDef[] = [
   // spell DB (Wowhead via /api/spells), never model memory.
   // ===========================================================================
   { id: 274156, name: 'Consumption', category: 'defensive_personal', class: 'DeathKnight', icon: 'inv_axe_2h_artifactmaw_d_01' },
-  { id: 63560, name: 'Dark Transformation', category: 'major_dps', class: 'DeathKnight', icon: 'achievement_boss_festergutrotface' },
+  { id: 63560, name: 'Dark Transformation', category: 'major_dps', class: 'DeathKnight', spec: 'Unholy', icon: 'achievement_boss_festergutrotface' },
   { id: 120517, name: 'Halo', category: 'major_dps', class: 'Priest', icon: 'ability_priest_halo' },
   { id: 102793, name: "Ursol's Vortex", category: 'crowd_control', class: 'Druid', icon: 'spell_druid_ursolsvortex' },
   // Typhoon logs under 61391 in current reports (the 132469 talent id never appears in cast events).
