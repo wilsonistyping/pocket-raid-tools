@@ -17,6 +17,7 @@ import { getReportMeta } from './services/report.js';
 import { getEncounterCooldowns } from './services/cooldowns.js';
 import { getEncounterDeaths, getDeathDetail } from './services/deaths.js';
 import { getDamageMechanics, getDamageTimeline } from './services/damageTaken.js';
+import { getEncounterKicks } from './services/kicks.js';
 import { getGuildReports, resolveGuild } from './services/guild.js';
 import { lookupSpell, lookupSpellTooltip } from './services/spelldb.js';
 
@@ -213,6 +214,22 @@ app.get('/api/reports/:code/encounters/:encounterID/damage-taken', async (c) => 
   const fresh = freshParam === '1' || freshParam === 'true';
   try {
     return c.json(await getDamageTimeline(code, encounterID, abilityIds, { fresh }));
+  } catch (err) {
+    return fail(c, err);
+  }
+});
+
+// Bespoke L'ura view: the Termination Matrix kick (interrupt) order per frame/set/pull.
+app.get('/api/reports/:code/encounters/:encounterID/kicks', async (c) => {
+  const code = c.req.param('code');
+  const encounterID = Number(c.req.param('encounterID'));
+  if (!Number.isFinite(encounterID)) {
+    return c.json({ error: 'encounterID must be a number' }, 400);
+  }
+  const freshParam = c.req.query('fresh');
+  const fresh = freshParam === '1' || freshParam === 'true';
+  try {
+    return c.json(await getEncounterKicks(code, encounterID, { fresh }));
   } catch (err) {
     return fail(c, err);
   }

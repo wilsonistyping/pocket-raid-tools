@@ -2551,3 +2551,174 @@ button:disabled {
   font-size: 12px;
   line-height: 1.5;
 }
+
+/* ---- L'ura kick-order view (bespoke) --------------------------------- */
+.kicks-view {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.kicks-intro {
+  padding: 8px 12px;
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.kicks-intro strong {
+  color: var(--text);
+}
+.kick-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  color: var(--muted-dim);
+}
+.kick-leak-inline {
+  color: var(--danger);
+}
+
+.kick-sets {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+  gap: 10px;
+  align-items: start;
+}
+.kick-set {
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.kick-set-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 7px 10px;
+  background: var(--bg-elev2);
+  border-bottom: 1px solid var(--border);
+}
+.kick-set-title {
+  font-weight: 700;
+  font-size: 13px;
+}
+.kick-set-time {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+}
+.kick-set-total {
+  margin-left: auto;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-dim);
+}
+/* Kick-count states — color is data (correct / short / over), restrained. */
+.kick-set-total.is-ok {
+  color: var(--muted-dim);
+}
+.kick-set-total.is-short {
+  color: var(--danger);
+  font-weight: 700;
+}
+.kick-set-total.is-over {
+  color: var(--pct-amber);
+  font-weight: 700;
+}
+.kick-set-leaks {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--danger);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Per-frame rows — the spreadsheet-style grid: frame label, kicks in slot order, leak flag. */
+.kick-grid {
+  display: flex;
+  flex-direction: column;
+}
+.kick-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--bg-track);
+}
+.kick-row:last-child {
+  border-bottom: 0;
+}
+/* A frame that leaked / was short reads red; an over-kick reads amber. Tint the row label only. */
+.kick-row.is-short .kick-row-name {
+  color: var(--danger);
+}
+.kick-row.is-over .kick-row-name {
+  color: var(--pct-amber);
+}
+.kick-row-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: 88px;
+  flex: 0 0 88px;
+}
+.kick-row-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+}
+.kick-glyph {
+  display: block;
+  flex: none;
+}
+/* The openers row has no marker yet — a hollow neutral square stands in for the glyph. */
+.kick-glyph--opener {
+  width: 11px;
+  height: 11px;
+  border: 1px dashed var(--muted-dim);
+  border-radius: var(--radius);
+  box-sizing: border-box;
+}
+.kick-row-kicks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.kick-empty {
+  font-size: 11px;
+  color: var(--muted-dim);
+  font-style: italic;
+}
+.kick-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.kick-ord {
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-dim);
+  min-width: 8px;
+  text-align: right;
+}
+.kick-name {
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.kick-leak {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--danger);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

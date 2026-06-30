@@ -5,4 +5,5 @@ export * from './phases.js';
 export * from './deaths.js';
 export * from './damageTaken.js';
 export * from './bossAbilities.js';
+export * from './terminationKicks.js';
 export * from './heroTalents.js';

@@ -32,7 +32,7 @@ export async function fetchEvents(
   fightIDs: number[],
   start: number,
   end: number,
-  dataType: 'Casts' | 'Deaths' | 'DamageTaken',
+  dataType: 'Casts' | 'Deaths' | 'DamageTaken' | 'Interrupts',
   filter: string | null,
   cache: boolean,
 ): Promise<WclEvent[]> {
@@ -61,7 +61,7 @@ export async function fetchEvents(
 }
 
 /** Pull enemy (boss/add) cast events across a set of fights, following pagination. */
-async function fetchEnemyCasts(
+export async function fetchEnemyCasts(
   code: string,
   fightIDs: number[],
   start: number,
