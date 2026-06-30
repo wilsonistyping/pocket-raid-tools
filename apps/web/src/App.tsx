@@ -131,7 +131,12 @@ export function App() {
           onBack={() => setView('overview')}
         />
       ) : report ? (
-        <Overview report={report} onOpenEncounter={openEncounter} />
+        <Overview
+          report={report}
+          onOpenEncounter={openEncounter}
+          onRefresh={() => void loadReport(report.code, { fresh: true })}
+          refreshing={loading}
+        />
       ) : (
         !error && <div className="banner">{loading ? 'Loading…' : 'Paste a WCL report code to begin.'}</div>
       )}

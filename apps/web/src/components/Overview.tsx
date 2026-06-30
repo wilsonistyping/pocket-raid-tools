@@ -9,6 +9,10 @@ export interface OverviewProps {
   report: ReportMeta;
   /** Drill into an encounter: a boss panel opens the across-pulls view, a pull card opens by-pull. */
   onOpenEncounter: (encounterID: number, section: 'byPlayer' | 'byPull', pullId?: number) => void;
+  /** Re-pull the report from WCL, bypassing the cache (for a live, in-progress report). */
+  onRefresh: () => void;
+  /** Whether a refresh is currently in flight (spins the icon, disables the button). */
+  refreshing: boolean;
 }
 
 /** A pull, decorated with the display facts the overview cards need (computed from the report alone). */
@@ -45,7 +49,7 @@ function toCards(enc: EncounterGroup, reportStart: number): PullCard[] {
  * across-pulls cooldown view) or an individual pull (→ that pull in the by-pull view). Renders
  * entirely from the already-loaded report metadata — no extra network on landing.
  */
-export function Overview({ report, onOpenEncounter }: OverviewProps) {
+export function Overview({ report, onOpenEncounter, onRefresh, refreshing }: OverviewProps) {
   const [collapsed, setCollapsed] = useState<Set<number>>(new Set());
   // Phase grouping is the default lens — wipe depth reads best bucketed by the phase reached.
   const [byPhase, setByPhase] = useState(true);
@@ -95,6 +99,15 @@ export function Overview({ report, onOpenEncounter }: OverviewProps) {
             <input type="checkbox" checked={byPhase} onChange={(e) => setByPhase(e.target.checked)} />
             Separate wipes by phase
           </label>
+          <button
+            type="button"
+            className="refresh"
+            onClick={onRefresh}
+            disabled={refreshing}
+            title="Re-fetch this report, bypassing the cache (for a live, in-progress report)"
+          >
+            <span className={refreshing ? 'spin' : ''}>⟳</span> Refresh
+          </button>
         </div>
 
         {report.encounters.map((enc) => (
