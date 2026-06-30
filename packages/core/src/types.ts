@@ -512,3 +512,104 @@ export interface EncounterDeaths {
    */
   totalDeaths: number;
 }
+
+// ---------------------------------------------------------------------------
+// M3.1 — damage-taken timeline (see docs/SPEC-M3.md)
+// ---------------------------------------------------------------------------
+
+/**
+ * One damage-taken instance on a player within a pull, OR a coalesced DoT window (`hitCount > 1`).
+ * `kind: 'damage'` discriminates it from {@link CooldownUse} on the shared Timeline marker union, so
+ * the same icon-at-offset renderer draws both. A coalesced window sums the ticks and carries a
+ * `durationMs` span (drawn as the faint duration bar) — see `normalizeDamageTaken`.
+ */
+export interface DamageTakenMark {
+  kind: 'damage';
+  pullId: number;
+  /** The friendly victim (WCL `targetID` under the Friendlies perspective). */
+  actorId: number;
+  /** The damage-effect spellID — NOT necessarily the cast id of the boss ability (SPEC-M3 §5). */
+  abilityId: number;
+  abilityName: string;
+  /** WoW icon slug (from WCL masterData; current per patch). */
+  icon?: string;
+  /** ms from pull start (the first hit's offset, for a coalesced window). */
+  offsetMs: number;
+  /** Damage taken (post-mitigation, post-absorb); summed over a coalesced window. */
+  amount: number;
+  /** Pre-mitigation amount, when present; summed over a coalesced window. */
+  unmitigatedAmount?: number;
+  /** Shield-eaten portion; a fully-absorbed hit (amount 0, absorbed > 0) still registers. Summed. */
+  absorbed?: number;
+  /** > 0 means the hit was lethal (ties to the M2 death); the max over a coalesced window. */
+  overkill?: number;
+  /** 1 for a discrete hit; N for a coalesced DoT window. */
+  hitCount: number;
+  /** Tick-window span (ms) when coalesced (drawn as the faint bar); absent for a single hit. */
+  durationMs?: number;
+  /** Amount as a fraction (0..1) of the victim's max HP, when resolvable. Reserved (omitted in v1). */
+  hpPctMax?: number;
+  /** The source actor (boss / NPC / environment) that dealt it. */
+  sourceId?: number;
+  sourceName?: string;
+}
+
+/**
+ * One mechanic in the picker — the Tier-1 ranked list, aggregated from the DamageTaken table's
+ * per-player ability breakdowns (`buildDamageMechanics`). Ranked by `total`.
+ */
+export interface DamageMechanic {
+  /** The damage-effect spellID. */
+  abilityId: number;
+  name: string;
+  icon?: string;
+  /** Total damage taken by the raid this encounter. */
+  total: number;
+  /** Distinct players hit (a spread / soak read), from the table aggregation. */
+  victimCount: number;
+  /**
+   * Default-selected in the picker: name-matched against the encounter's boss-cast whitelist
+   * (`bossAbilities.ts`) OR among the top mechanics by total (excluding melee/auto). SPEC-M3 §5.
+   */
+  marquee?: boolean;
+}
+
+/** One player's damage-taken marks within a single pull (parallels {@link PlayerPullTimeline}). */
+export interface PlayerPullDamage {
+  actorId: number;
+  name: string;
+  class?: string;
+  spec?: string;
+  heroSpec?: string;
+  role?: Role;
+  marks: DamageTakenMark[];
+  /** ms offsets at which this player died (reuses the timeline's death markers). */
+  deaths?: number[];
+}
+
+/** One pull's damage timeline (parallels {@link TimelinePull}). */
+export interface PullDamageTimeline {
+  pullId: number;
+  pullNumber: number;
+  label: string;
+  kill: boolean | null;
+  fightPercentage: number | null;
+  durationMs: number;
+  phases: PhaseMarker[];
+  players: PlayerPullDamage[];
+  /** The boss-cast reference row (#11), reused as-is from the cooldown timeline for context. */
+  bossUses: CooldownUse[];
+}
+
+/**
+ * The M3.1 payload: the encounter's damage-mechanic list (always present, for the picker) plus, for
+ * the requested mechanic ids, every player's marks across every pull.
+ */
+export interface EncounterDamageTimeline {
+  encounterID: number;
+  encounterName: string;
+  /** Tier-1 ranked mechanic list. */
+  mechanics: DamageMechanic[];
+  /** Per-pull timelines; `players[].marks` populated only for the requested ability ids. */
+  pulls: PullDamageTimeline[];
+}
