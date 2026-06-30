@@ -19,7 +19,7 @@ import { api } from '../api.js';
 import { RosterSidebar, type RosterMember } from './RosterSidebar.js';
 import { PullSidebar } from './PullSidebar.js';
 import { PlayerHeader, type TrackedAbility } from './PlayerHeader.js';
-import { SpellFilter } from './SpellFilter.js';
+import { SpellFilter, PULL_TABS, type PullTab } from './SpellFilter.js';
 import { SpellIcon } from './SpellIcon.js';
 import { DeathsView } from './DeathsView.js';
 import { DeathDrawer } from './DeathDrawer.js';
@@ -116,6 +116,10 @@ export function EncounterView({
   // than sharing the by-player one — otherwise a player's role defaults would leak across, and vice
   // versa. Seeded below to show only Healer CDs + Defensives by default.
   const [hiddenPullAbilities, setHiddenPullAbilities] = useState<Set<number>>(new Set());
+  // By-pull is a single-select tab strip (one category at a time): this is the active tab. The
+  // timeline shows exactly this tab's lane(s); `hiddenPullAbilities` is derived to hide every other.
+  // Most tabs are one lane; Throughput spans Healer + DPS (see `PULL_TABS`).
+  const [activePullTab, setActivePullTab] = useState<PullTab>('defensive');
   // Full tracked taxonomy, so the player header can show a class's whole kit (apparent it's tracked)
   // even for abilities not cast this encounter. `taxReady` gates the role-based default below.
   const [taxonomy, setTaxonomy] = useState<AbilityDef[]>([]);
@@ -921,15 +925,31 @@ export function EncounterView({
     [pullAbilities, showUnused],
   );
 
-  // By-pull default: show only Healer CDs + Defensives (the raid-wide read most analysts want first);
-  // every other lane starts hidden. Seeded once when the kit is known, so manual toggles then persist.
+  // By-pull default: open on the Defensives tab (the raid-wide read most analysts want first),
+  // falling back to Throughput (Healer + DPS CDs) then whatever tab has casts. Seeded once when the
+  // kit is known.
   useEffect(() => {
     if (!taxReady || pullAbilities.length === 0 || pullDefaulted.current) return;
     pullDefaulted.current = true;
-    const hidden = new Set<number>();
-    for (const a of pullAbilities) if (a.lane !== 'healer' && a.lane !== 'defensive') hidden.add(a.abilityId);
-    setHiddenPullAbilities(hidden);
+    const present = new Set(pullAbilities.map((a) => a.lane));
+    const tab: PullTab = present.has('defensive')
+      ? 'defensive'
+      : present.has('healer') || present.has('offensive')
+        ? 'throughput'
+        : (PULL_TABS.find((t) => t.lanes.some((l) => present.has(l)))?.key ?? 'defensive');
+    selectPullTab(tab);
   }, [taxReady, pullAbilities]);
+
+  /** Pick the active by-pull category tab: show that tab's lane(s), hide every other (single-select).
+   *  Entering a multi-lane tab (Throughput) shows all its lanes — the All/Healer/DPS segment in the
+   *  filter then narrows within. */
+  function selectPullTab(tab: PullTab) {
+    setActivePullTab(tab);
+    const lanes = PULL_TABS.find((t) => t.key === tab)?.lanes ?? [];
+    const hidden = new Set<number>();
+    for (const a of pullAbilities) if (!lanes.includes(a.lane)) hidden.add(a.abilityId);
+    setHiddenPullAbilities(hidden);
+  }
 
   // ---- Filter handlers (per-ability; lanes toggle a whole group) ----------
   // The by-pull view owns its own hidden set; route every filter op to the active section's set so
@@ -1236,7 +1256,9 @@ export function EncounterView({
                     onLaneMenu={openLaneMenu}
                     showUnused={showUnused}
                     onToggleUnused={setShowUnused}
-                    collapsible
+                    tabbed
+                    activeTab={activePullTab}
+                    onSelectTab={selectPullTab}
                   />
                 </div>
               )}

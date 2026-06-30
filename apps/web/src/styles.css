@@ -1157,6 +1157,167 @@ button:disabled {
   flex-wrap: wrap;
   gap: 6px;
 }
+/* By-pull single-select tab strip: one category lane shown at a time (#46). */
+.ph-lane-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  border-bottom: 1px solid var(--border-strong);
+  margin-bottom: 7px;
+}
+.ph-lane-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: none;
+  border: 1px solid transparent;
+  border-bottom: none;
+  margin-bottom: -1px;
+  padding: 6px 12px;
+  color: var(--muted);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+}
+.ph-lane-tabs button:hover {
+  color: var(--text);
+  background: var(--bg-elev);
+}
+.ph-lane-tabs button.is-active {
+  color: var(--text);
+  font-weight: 700;
+  background: var(--bg-elev2);
+  border-color: var(--border-strong);
+  border-bottom-color: var(--bg-elev2);
+}
+/* Per-tab cast count — grayscale chrome, color stays reserved for data. */
+.ph-tab-count {
+  color: var(--muted-dim);
+  font-size: 10px;
+  font-weight: 400;
+}
+.ph-lane-tabs button.is-active .ph-tab-count {
+  color: var(--muted);
+}
+/* The refinement detail is hidden by default; "Refine ▾" opens it as a dropdown that overlays the
+   timeline, so the timeline stays pinned directly under the tab strip regardless of category. */
+.ph-lanes.is-tabbed {
+  position: relative;
+  z-index: 20; /* lift the (absolutely-positioned) popover above the timeline that follows in flow */
+  /* Override the row/wrap base so the tab strip, the controls row, and the popover stack vertically. */
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  width: 100%;
+}
+/* Secondary controls row, below (and lower in hierarchy than) the category tabs. */
+.ph-lane-controls {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+/* Throughput role segment (All / Healer / DPS): grayscale chrome, sharp, buttons share borders so
+   they read as one control. The selected role brightens (no hue — color stays reserved for data). */
+.ph-seg {
+  display: inline-flex;
+  border: 1px solid var(--border);
+}
+.ph-seg button {
+  padding: 4px 10px;
+  border: 0;
+  border-left: 1px solid var(--border);
+  background: var(--bg-elev2);
+  color: var(--muted);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+}
+.ph-seg button:first-child {
+  border-left: 0;
+}
+.ph-seg button:hover {
+  color: var(--text);
+  background: var(--bg-elev);
+}
+.ph-seg button.is-active {
+  color: var(--text);
+  font-weight: 700;
+  background: var(--surface-3);
+}
+.ph-refine-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--bg-elev2);
+  border: 1px solid var(--border);
+  padding: 4px 10px;
+  color: var(--muted);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+}
+.ph-refine-toggle:hover,
+.ph-refine-toggle.is-open {
+  color: var(--text);
+  border-color: var(--border-strong);
+  background: var(--bg-elev);
+}
+.ph-refine-pop {
+  position: absolute;
+  left: 0;
+  top: 100%;
+  z-index: 30;
+  /* Shrink to the content (widest class row), not full width — no trailing whitespace. The cap +
+     wrap keep a class with many icons from overflowing the filter card. */
+  width: max-content;
+  max-width: 100%;
+  max-height: 60vh;
+  overflow-y: auto;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+}
+.ph-refine-pop .ph-lane-detail {
+  border-color: var(--border-strong);
+  /* Match the timeline's tight row rhythm: no inter-row gap or outer padding — rows are separated by
+     a hairline border and packed to ~25px like .tl-row, not floated apart. */
+  gap: 0;
+  padding: 0;
+}
+.ph-refine-pop .ph-classgroup:not(.is-spec-open) {
+  align-items: center;
+  gap: 8px;
+  min-height: 25px;
+  padding: 1px 8px;
+  border-bottom: 1px solid var(--border-soft);
+}
+.ph-refine-pop .ph-classgroup:last-child {
+  border-bottom: none;
+}
+/* Snug the class-name column so spell icons hug the names (no wide empty gutter). */
+.ph-refine-pop .ph-classgroup-head {
+  width: 112px;
+  gap: 4px;
+}
+.ph-refine-pop .ph-class-expand {
+  width: 18px;
+  min-height: 22px;
+  font-size: 11px;
+}
+.ph-refine-pop .ph-lane-icons {
+  gap: 4px;
+}
+/* Spec breakout stays tight too. */
+.ph-refine-pop .ph-classgroup.is-spec-open {
+  gap: 2px;
+  padding: 2px 8px;
+  border-bottom: 1px solid var(--border-soft);
+}
+.ph-refine-pop .ph-specgroups {
+  gap: 2px;
+}
 .ph-lane-head {
   display: inline-flex;
   align-items: stretch;

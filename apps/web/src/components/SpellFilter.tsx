@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { LaneKind } from '@raid/core';
 import { UTILITY_SUBTYPES } from '@raid/core';
 import { SpellIcon } from './SpellIcon.js';
@@ -32,6 +32,15 @@ interface Props {
    * Off (default) = the flat single-player layout used by the player header.
    */
   collapsible?: boolean;
+  /**
+   * Single-select tab mode (by-pull): instead of multiselect lane checkboxes, each category is a tab
+   * and exactly one is shown at a time. `activeTab`/`onSelectTab` drive which one (see `PULL_TABS`;
+   * the Throughput tab spans two lanes). Within the active tab the class/spec refinement still works.
+   * Takes precedence over `collapsible`.
+   */
+  tabbed?: boolean;
+  activeTab?: PullTab | null;
+  onSelectTab?: (key: PullTab) => void;
 }
 
 const LANE_ORDER: Array<{ kind: LaneKind; label: string }> = [
@@ -44,6 +53,30 @@ const LANE_ORDER: Array<{ kind: LaneKind; label: string }> = [
   { kind: 'interrupt', label: 'Kicks' },
   { kind: 'utility', label: 'Utility' },
   { kind: 'custom', label: 'Custom added' },
+];
+
+/** By-pull category tabs. Most map 1:1 to a lane; **Throughput** folds the Healer + DPS cooldown
+ *  lanes into one tab so a pull's burst windows read together, with an All/Healer/DPS role segment in
+ *  the lane controls to drill into one side. */
+export type PullTab =
+  | 'defensive'
+  | 'external'
+  | 'raid_dr'
+  | 'throughput'
+  | 'consumable'
+  | 'interrupt'
+  | 'utility'
+  | 'custom';
+
+export const PULL_TABS: ReadonlyArray<{ key: PullTab; label: string; lanes: LaneKind[] }> = [
+  { key: 'defensive', label: 'Defensive', lanes: ['defensive'] },
+  { key: 'external', label: 'Externals', lanes: ['external'] },
+  { key: 'raid_dr', label: 'Raid DR', lanes: ['raid_dr'] },
+  { key: 'throughput', label: 'Throughput', lanes: ['healer', 'offensive'] },
+  { key: 'consumable', label: 'Consumables', lanes: ['consumable'] },
+  { key: 'interrupt', label: 'Kicks', lanes: ['interrupt'] },
+  { key: 'utility', label: 'Utility', lanes: ['utility'] },
+  { key: 'custom', label: 'Custom added', lanes: ['custom'] },
 ];
 
 /** A class (or shared) sub-group within a lane, for the expanded second level. */
@@ -159,6 +192,9 @@ export function SpellFilter({
   showUnused,
   onToggleUnused,
   collapsible = false,
+  tabbed = false,
+  activeTab = null,
+  onSelectTab,
 }: Props) {
   const { anchorProps, tooltip } = useSpellTooltip();
   // Accordion: only one lane's detail is open at a time (#41) — opening another closes the prior.
@@ -166,6 +202,25 @@ export function SpellFilter({
   // Which class groups are broken out into their spec sub-groups (#39). Keyed by class group key;
   // only the open lane's groups render, so keys can't collide across lanes.
   const [expandedClasses, setExpandedClasses] = useState<Set<string>>(new Set());
+  // Tabbed mode: the class/spec refinement is hidden by default and opens as a dropdown that overlays
+  // the timeline (so it never displaces it). Closed on outside-click / Escape.
+  const [refineOpen, setRefineOpen] = useState(false);
+  const tabbedRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!refineOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (!tabbedRef.current?.contains(e.target as Node)) setRefineOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setRefineOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [refineOpen]);
 
   // Full-kit toggle (#29), docked at the trailing edge of the lane row it augments.
   const kitToggle = onToggleUnused ? (
@@ -191,7 +246,7 @@ export function SpellFilter({
   }
 
   /** One ability icon toggle (shared by the flat and expanded layouts). */
-  const renderIcon = (a: TrackedAbility) => {
+  const renderIcon = (a: TrackedAbility, size = 26) => {
     const off = hidden.has(a.abilityId);
     const picked = selected?.has(a.abilityId) ?? false;
     // Consumables are folds of many item variants under one generic identity, so a per-id Wowhead
@@ -217,7 +272,7 @@ export function SpellFilter({
         {...(isConsumable ? { title: a.abilityName } : anchorProps(a.abilityId))}
         aria-label={a.abilityName}
       >
-        <SpellIcon slug={a.icon} size={26} fallbackColor={CATEGORY_META[a.category].color} />
+        <SpellIcon slug={a.icon} size={size} fallbackColor={CATEGORY_META[a.category].color} />
       </button>
     );
   };
@@ -227,6 +282,191 @@ export function SpellFilter({
     label,
     inLane: abilities.filter((a) => a.lane === kind),
   })).filter((l) => l.inLane.length > 0);
+
+  /**
+   * The class/spec-grouped detail rows for one lane (shared by the collapsible accordion and the
+   * tabbed layout). Utility groups by tactical sub-type; every other lane by class, with an optional
+   * per-spec breakdown.
+   */
+  const renderLaneGroups = (
+    kind: LaneKind,
+    label: string,
+    inLane: TrackedAbility[],
+    live = true,
+    iconSize = 26,
+  ) => {
+    const bySubtype = kind === 'utility';
+    const groups = bySubtype ? groupBySubtype(inLane) : groupByClass(inLane);
+    return groups.map((g) => {
+      const gVisible = g.ids.some((id) => !hidden.has(id));
+      // Sub-type headers already read as their own group ("Dispels"); class headers append
+      // the lane name ("Monk Utility") for context.
+      const groupName = bySubtype ? g.label : `${g.label} ${label}`;
+      // A class with spec-specific CDs can break out into per-spec toggle rows (#39); the
+      // utility sub-type groups (and class-wide-only classes) stay flat. Only the live tab honors
+      // the open state — hidden (height-reserving) tabs render collapsed so they don't grow the box.
+      const canSpec = !bySubtype && hasSpecs(g);
+      const classOpen = live && canSpec && expandedClasses.has(g.key);
+      return (
+        <div className={`ph-classgroup${classOpen ? ' is-spec-open' : ''}`} key={g.key}>
+          <div className="ph-classgroup-head">
+            {canSpec && (
+              <button
+                className="ph-class-expand"
+                onClick={() => toggleClassExpanded(g.key)}
+                aria-expanded={classOpen}
+                title={classOpen ? `Collapse ${g.label}` : `Break ${g.label} out by spec`}
+              >
+                {classOpen ? '▾' : '▸'}
+              </button>
+            )}
+            <button
+              className={`ph-classgroup-label${gVisible ? '' : ' is-off'}`}
+              style={{ color: g.color }}
+              onClick={() => onToggleLane(g.ids, !gVisible)}
+              onContextMenu={
+                onLaneMenu
+                  ? (e) => {
+                      e.preventDefault();
+                      onLaneMenu(g.ids, groupName, e.clientX, e.clientY);
+                    }
+                  : undefined
+              }
+              title={`${gVisible ? 'Hide' : 'Show'} ${groupName} · right-click to show only these`}
+            >
+              {g.icon && <SpellIcon slug={g.icon} size={16} fallbackColor={g.color} />}
+              <span>{g.label}</span>
+            </button>
+          </div>
+          {classOpen ? (
+            <div className="ph-specgroups">
+              {splitBySpec(g.abilities).map((sg) => {
+                const sgVisible = sg.ids.some((id) => !hidden.has(id));
+                const sgName = `${sg.label} ${g.label}`;
+                return (
+                  <div className="ph-specgroup" key={sg.key}>
+                    <button
+                      className={`ph-specgroup-label${sgVisible ? '' : ' is-off'}`}
+                      onClick={() => onToggleLane(sg.ids, !sgVisible)}
+                      onContextMenu={
+                        onLaneMenu
+                          ? (e) => {
+                              e.preventDefault();
+                              onLaneMenu(sg.ids, sgName, e.clientX, e.clientY);
+                            }
+                          : undefined
+                      }
+                      title={`${sgVisible ? 'Hide' : 'Show'} ${sgName} · right-click to show only these`}
+                    >
+                      {sg.label}
+                    </button>
+                    <div className="ph-lane-icons">{sg.abilities.map((a) => renderIcon(a, iconSize))}</div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="ph-lane-icons">{g.abilities.map((a) => renderIcon(a, iconSize))}</div>
+          )}
+        </div>
+      );
+    });
+  };
+
+  // ---- Tabbed (by-pull) single-select layout -----------------------------
+  // One lane shown at a time: the tab strip picks the lane (single-select). The class/spec refinement
+  // is hidden by default and opens as a dropdown overlaying the timeline (so it never displaces it).
+  if (tabbed) {
+    // Build the tab strip from PULL_TABS (a tab may span >1 lane — Throughput folds Healer + DPS);
+    // drop tabs with nothing to show this pull.
+    const tabs = PULL_TABS.map((t) => ({
+      ...t,
+      inTab: abilities.filter((a) => t.lanes.includes(a.lane)),
+    })).filter((t) => t.inTab.length > 0);
+    const active = tabs.find((t) => t.key === activeTab) ?? tabs[0];
+    const combined = !!active && active.lanes.length > 1;
+
+    // Throughput role segment (All/Healer/DPS): derived from which roles currently have a visible
+    // ability, so it tracks the live hidden set; clicking flips the two lanes' visibility in bulk.
+    const healerIds = combined ? active!.inTab.filter((a) => a.lane === 'healer').map((a) => a.abilityId) : [];
+    const dpsIds = combined ? active!.inTab.filter((a) => a.lane === 'offensive').map((a) => a.abilityId) : [];
+    const healerOn = healerIds.some((id) => !hidden.has(id));
+    const dpsOn = dpsIds.some((id) => !hidden.has(id));
+    const segment: 'all' | 'healer' | 'dps' = healerOn && dpsOn ? 'all' : dpsOn ? 'dps' : 'healer';
+    const setSegment = (seg: 'all' | 'healer' | 'dps') => {
+      onToggleLane(healerIds, seg !== 'dps');
+      onToggleLane(dpsIds, seg !== 'healer');
+    };
+
+    return (
+      <div className="ph-lanes is-tabbed" ref={tabbedRef}>
+        <div className="ph-lane-tabs" role="tablist">
+          {tabs.map(({ key, label, inTab }) => {
+            const isActive = active?.key === key;
+            return (
+              <button
+                key={key}
+                role="tab"
+                aria-selected={isActive}
+                className={isActive ? 'is-active' : ''}
+                onClick={() => onSelectTab?.(key)}
+                title={`Show ${label}`}
+              >
+                {label}
+                <span className="ph-tab-count">{inTab.length}</span>
+              </button>
+            );
+          })}
+        </div>
+        {/* Secondary controls live on their own row below the tabs — they're not categories, so they
+            sit at a lower hierarchy. The Throughput tab also gets an All/Healer/DPS role segment here;
+            Refine opens the class/spec detail as an overlay (no displacement). */}
+        <div className="ph-lane-controls">
+          {combined && (
+            <div className="ph-seg" role="group" aria-label="Throughput role">
+              {(
+                [
+                  ['all', 'All', 'Healer + DPS cooldowns'],
+                  ['healer', 'Healer', 'Healer cooldowns only'],
+                  ['dps', 'DPS', 'DPS cooldowns only'],
+                ] as const
+              ).map(([seg, lbl, hint]) => (
+                <button
+                  key={seg}
+                  className={segment === seg ? 'is-active' : ''}
+                  aria-pressed={segment === seg}
+                  onClick={() => setSegment(seg)}
+                  title={hint}
+                >
+                  {lbl}
+                </button>
+              ))}
+            </div>
+          )}
+          <button
+            className={`ph-refine-toggle${refineOpen ? ' is-open' : ''}`}
+            onClick={() => setRefineOpen((v) => !v)}
+            aria-expanded={refineOpen}
+            title="Filter by class / spec within this category"
+          >
+            Refine
+            <span className="ph-lane-caret">{refineOpen ? '▴' : '▾'}</span>
+          </button>
+          {kitToggle}
+        </div>
+        {refineOpen && active && (
+          <div className="ph-refine-pop" role="dialog" aria-label={`${active.label} — filter by class`}>
+            <div className="ph-lane-detail">
+              {/* `lanes[0]` only steers utility's by-subtype grouping; Throughput (healer→class) groups
+                  by class, mixing both roles under each class. */}
+              {renderLaneGroups(active.lanes[0]!, active.label, active.inTab, true, 24)}
+            </div>
+          </div>
+        )}
+        {tooltip}
+      </div>
+    );
+  }
 
   // ---- Collapsible (by-pull) two-level layout ----------------------------
   if (collapsible) {
@@ -273,89 +513,11 @@ export function SpellFilter({
 
         {lanes
           .filter((l) => l.kind === expanded)
-          .map(({ kind, label, inLane }) => {
-            // The Utility lane groups by tactical sub-type (CC / Movement / Dispels / Taunts / Misc)
-            // so a sub-type toggles across all classes (#32); every other lane groups by class.
-            const bySubtype = kind === 'utility';
-            const groups = bySubtype ? groupBySubtype(inLane) : groupByClass(inLane);
-            return (
-              <div className="ph-lane-detail" key={kind}>
-                {groups.map((g) => {
-                  const gVisible = g.ids.some((id) => !hidden.has(id));
-                  // Sub-type headers already read as their own group ("Dispels"); class headers append
-                  // the lane name ("Monk Utility") for context.
-                  const groupName = bySubtype ? g.label : `${g.label} ${label}`;
-                  // A class with spec-specific CDs can break out into per-spec toggle rows (#39); the
-                  // utility sub-type groups (and class-wide-only classes) stay flat.
-                  const canSpec = !bySubtype && hasSpecs(g);
-                  const classOpen = canSpec && expandedClasses.has(g.key);
-                  return (
-                    <div className={`ph-classgroup${classOpen ? ' is-spec-open' : ''}`} key={g.key}>
-                      <div className="ph-classgroup-head">
-                        {canSpec && (
-                          <button
-                            className="ph-class-expand"
-                            onClick={() => toggleClassExpanded(g.key)}
-                            aria-expanded={classOpen}
-                            title={classOpen ? `Collapse ${g.label}` : `Break ${g.label} out by spec`}
-                          >
-                            {classOpen ? '▾' : '▸'}
-                          </button>
-                        )}
-                        <button
-                          className={`ph-classgroup-label${gVisible ? '' : ' is-off'}`}
-                          style={{ color: g.color }}
-                          onClick={() => onToggleLane(g.ids, !gVisible)}
-                          onContextMenu={
-                            onLaneMenu
-                              ? (e) => {
-                                  e.preventDefault();
-                                  onLaneMenu(g.ids, groupName, e.clientX, e.clientY);
-                                }
-                              : undefined
-                          }
-                          title={`${gVisible ? 'Hide' : 'Show'} ${groupName} · right-click to show only these`}
-                        >
-                          {g.icon && <SpellIcon slug={g.icon} size={16} fallbackColor={g.color} />}
-                          <span>{g.label}</span>
-                        </button>
-                      </div>
-                      {classOpen ? (
-                        <div className="ph-specgroups">
-                          {splitBySpec(g.abilities).map((sg) => {
-                            const sgVisible = sg.ids.some((id) => !hidden.has(id));
-                            const sgName = `${sg.label} ${g.label}`;
-                            return (
-                              <div className="ph-specgroup" key={sg.key}>
-                                <button
-                                  className={`ph-specgroup-label${sgVisible ? '' : ' is-off'}`}
-                                  onClick={() => onToggleLane(sg.ids, !sgVisible)}
-                                  onContextMenu={
-                                    onLaneMenu
-                                      ? (e) => {
-                                          e.preventDefault();
-                                          onLaneMenu(sg.ids, sgName, e.clientX, e.clientY);
-                                        }
-                                      : undefined
-                                  }
-                                  title={`${sgVisible ? 'Hide' : 'Show'} ${sgName} · right-click to show only these`}
-                                >
-                                  {sg.label}
-                                </button>
-                                <div className="ph-lane-icons">{sg.abilities.map(renderIcon)}</div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      ) : (
-                        <div className="ph-lane-icons">{g.abilities.map(renderIcon)}</div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            );
-          })}
+          .map(({ kind, label, inLane }) => (
+            <div className="ph-lane-detail" key={kind}>
+              {renderLaneGroups(kind, label, inLane)}
+            </div>
+          ))}
         {tooltip}
       </div>
     );
@@ -384,7 +546,7 @@ export function SpellFilter({
             >
               {label}
             </button>
-            <div className="ph-lane-icons">{inLane.map(renderIcon)}</div>
+            <div className="ph-lane-icons">{inLane.map((a) => renderIcon(a))}</div>
           </div>
         );
       })}
