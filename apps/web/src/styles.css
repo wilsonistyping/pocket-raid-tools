@@ -1159,27 +1159,40 @@ button:disabled {
 .ph-lane-head {
   display: inline-flex;
   align-items: stretch;
+  height: 28px;
   border: 1px solid var(--border);
   background: var(--bg-elev2);
 }
 .ph-lane-head.is-expanded {
   border-color: var(--border-strong);
 }
-.ph-lane-expand {
+/* The whole leading cell is the show/hide checkbox (#44). */
+.ph-lane-check {
+  flex: none;
+  box-sizing: border-box;
   display: inline-flex;
   align-items: center;
-  padding: 0 6px;
+  justify-content: center;
+  width: 28px;
   background: none;
   border: none;
   border-right: 1px solid var(--border);
-  color: var(--muted);
-  font-size: 10px;
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1;
   cursor: pointer;
 }
-.ph-lane-expand:hover {
-  color: var(--text);
+.ph-lane-check:hover {
+  background: var(--bg-elev);
 }
+.ph-lane-check.is-off {
+  color: var(--muted-dim);
+}
+/* The wide name button now expands the lane by class (#44). */
 .ph-lane-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   background: none;
   border: none;
   padding: 5px 12px;
@@ -1194,7 +1207,13 @@ button:disabled {
 }
 .ph-lane-btn.is-off {
   color: var(--muted-dim);
+}
+.ph-lane-btn.is-off .ph-lane-label {
   text-decoration: line-through;
+}
+.ph-lane-caret {
+  color: var(--muted);
+  font-size: 10px;
 }
 .ph-lane-detail {
   display: flex;

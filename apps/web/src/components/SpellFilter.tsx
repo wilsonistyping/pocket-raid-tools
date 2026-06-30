@@ -239,16 +239,9 @@ export function SpellFilter({
             const isExpanded = expanded === kind;
             return (
               <div className={`ph-lane-head${isExpanded ? ' is-expanded' : ''}`} key={kind}>
+                {/* Left box is the show/hide checkbox; the wide name button expands by class (#44). */}
                 <button
-                  className="ph-lane-expand"
-                  onClick={() => toggleExpanded(kind)}
-                  aria-expanded={isExpanded}
-                  title={isExpanded ? `Collapse ${label}` : `Expand ${label} (toggle by class)`}
-                >
-                  {isExpanded ? '▾' : '▸'}
-                </button>
-                <button
-                  className={`ph-lane-btn${anyVisible ? '' : ' is-off'}`}
+                  className={`ph-lane-check${anyVisible ? '' : ' is-off'}`}
                   onClick={() => onToggleLane(ids, !anyVisible)}
                   onContextMenu={
                     onLaneMenu
@@ -258,9 +251,19 @@ export function SpellFilter({
                         }
                       : undefined
                   }
+                  aria-pressed={anyVisible}
                   title={`${anyVisible ? `Hide all ${label}` : `Show all ${label}`} · right-click to show only these`}
                 >
-                  {label}
+                  {anyVisible ? '✓' : ''}
+                </button>
+                <button
+                  className={`ph-lane-btn${anyVisible ? '' : ' is-off'}`}
+                  onClick={() => toggleExpanded(kind)}
+                  aria-expanded={isExpanded}
+                  title={isExpanded ? `Collapse ${label}` : `Expand ${label} (toggle by class)`}
+                >
+                  <span className="ph-lane-label">{label}</span>
+                  <span className="ph-lane-caret">{isExpanded ? '▾' : '▸'}</span>
                 </button>
               </div>
             );
