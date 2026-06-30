@@ -4,7 +4,7 @@ import { UTILITY_SUBTYPES } from '@raid/core';
 import { SpellIcon } from './SpellIcon.js';
 import { useSpellTooltip } from './SpellTooltip.js';
 import { CATEGORY_META } from '../categories.js';
-import { classColor, classLabel, playerIconSlug } from '../wow.js';
+import { classColor, classLabel, playerIconSlug, specLabel } from '../wow.js';
 import type { TrackedAbility } from './PlayerHeader.js';
 
 interface Props {
@@ -81,6 +81,41 @@ function groupByClass(list: TrackedAbility[]): ClassGroup[] {
   return groups;
 }
 
+/** A spec sub-group within a class group, for the third (spec) disclosure level (#39). */
+interface SpecGroup {
+  key: string;
+  label: string;
+  ids: number[];
+  abilities: TrackedAbility[];
+}
+
+/**
+ * Split a class group's abilities by spec for the optional spec-level disclosure (#39): a leading
+ * "Class-wide" bucket (abilities with no spec) followed by each spec alphabetically. Lets a player
+ * filter by spec (e.g. only Holy Paladin's CDs) rather than the whole class.
+ */
+function splitBySpec(list: TrackedAbility[]): SpecGroup[] {
+  const wide = list.filter((a) => !a.spec);
+  const bySpec = new Map<string, TrackedAbility[]>();
+  for (const a of list) {
+    if (!a.spec) continue;
+    const arr = bySpec.get(a.spec);
+    if (arr) arr.push(a);
+    else bySpec.set(a.spec, [a]);
+  }
+  const groups: SpecGroup[] = [];
+  if (wide.length)
+    groups.push({ key: '__wide', label: 'Class-wide', ids: wide.map((a) => a.abilityId), abilities: wide });
+  for (const spec of [...bySpec.keys()].sort()) {
+    const abilities = bySpec.get(spec)!;
+    groups.push({ key: spec, label: specLabel(spec), ids: abilities.map((a) => a.abilityId), abilities });
+  }
+  return groups;
+}
+
+/** True when a class group has at least one spec-specific ability worth a spec-level breakdown. */
+const hasSpecs = (g: ClassGroup): boolean => g.abilities.some((a) => a.spec);
+
 /**
  * Group the Utility lane by tactical sub-type instead of by class (#32): Crowd Control, Movement,
  * Dispels, Taunts, Misc, in that order. Each becomes a top-level toggle inside the expanded lane, so
@@ -128,6 +163,9 @@ export function SpellFilter({
   const { anchorProps, tooltip } = useSpellTooltip();
   // Accordion: only one lane's detail is open at a time (#41) — opening another closes the prior.
   const [expanded, setExpanded] = useState<LaneKind | null>(null);
+  // Which class groups are broken out into their spec sub-groups (#39). Keyed by class group key;
+  // only the open lane's groups render, so keys can't collide across lanes.
+  const [expandedClasses, setExpandedClasses] = useState<Set<string>>(new Set());
 
   // Full-kit toggle (#29), docked at the trailing edge of the lane row it augments.
   const kitToggle = onToggleUnused ? (
@@ -142,6 +180,14 @@ export function SpellFilter({
 
   function toggleExpanded(kind: LaneKind) {
     setExpanded((prev) => (prev === kind ? null : kind));
+  }
+
+  function toggleClassExpanded(key: string) {
+    setExpandedClasses((prev) => {
+      const next = new Set(prev);
+      next.has(key) ? next.delete(key) : next.add(key);
+      return next;
+    });
   }
 
   /** One ability icon toggle (shared by the flat and expanded layouts). */
@@ -236,26 +282,71 @@ export function SpellFilter({
                   // Sub-type headers already read as their own group ("Dispels"); class headers append
                   // the lane name ("Monk Utility") for context.
                   const groupName = bySubtype ? g.label : `${g.label} ${label}`;
+                  // A class with spec-specific CDs can break out into per-spec toggle rows (#39); the
+                  // utility sub-type groups (and class-wide-only classes) stay flat.
+                  const canSpec = !bySubtype && hasSpecs(g);
+                  const classOpen = canSpec && expandedClasses.has(g.key);
                   return (
-                    <div className="ph-classgroup" key={g.key}>
-                      <button
-                        className={`ph-classgroup-label${gVisible ? '' : ' is-off'}`}
-                        style={{ color: g.color }}
-                        onClick={() => onToggleLane(g.ids, !gVisible)}
-                        onContextMenu={
-                          onLaneMenu
-                            ? (e) => {
-                                e.preventDefault();
-                                onLaneMenu(g.ids, groupName, e.clientX, e.clientY);
-                              }
-                            : undefined
-                        }
-                        title={`${gVisible ? 'Hide' : 'Show'} ${groupName} · right-click to show only these`}
-                      >
-                        {g.icon && <SpellIcon slug={g.icon} size={16} fallbackColor={g.color} />}
-                        <span>{g.label}</span>
-                      </button>
-                      <div className="ph-lane-icons">{g.abilities.map(renderIcon)}</div>
+                    <div className={`ph-classgroup${classOpen ? ' is-spec-open' : ''}`} key={g.key}>
+                      <div className="ph-classgroup-head">
+                        {canSpec && (
+                          <button
+                            className="ph-class-expand"
+                            onClick={() => toggleClassExpanded(g.key)}
+                            aria-expanded={classOpen}
+                            title={classOpen ? `Collapse ${g.label}` : `Break ${g.label} out by spec`}
+                          >
+                            {classOpen ? '▾' : '▸'}
+                          </button>
+                        )}
+                        <button
+                          className={`ph-classgroup-label${gVisible ? '' : ' is-off'}`}
+                          style={{ color: g.color }}
+                          onClick={() => onToggleLane(g.ids, !gVisible)}
+                          onContextMenu={
+                            onLaneMenu
+                              ? (e) => {
+                                  e.preventDefault();
+                                  onLaneMenu(g.ids, groupName, e.clientX, e.clientY);
+                                }
+                              : undefined
+                          }
+                          title={`${gVisible ? 'Hide' : 'Show'} ${groupName} · right-click to show only these`}
+                        >
+                          {g.icon && <SpellIcon slug={g.icon} size={16} fallbackColor={g.color} />}
+                          <span>{g.label}</span>
+                        </button>
+                      </div>
+                      {classOpen ? (
+                        <div className="ph-specgroups">
+                          {splitBySpec(g.abilities).map((sg) => {
+                            const sgVisible = sg.ids.some((id) => !hidden.has(id));
+                            const sgName = `${sg.label} ${g.label}`;
+                            return (
+                              <div className="ph-specgroup" key={sg.key}>
+                                <button
+                                  className={`ph-specgroup-label${sgVisible ? '' : ' is-off'}`}
+                                  onClick={() => onToggleLane(sg.ids, !sgVisible)}
+                                  onContextMenu={
+                                    onLaneMenu
+                                      ? (e) => {
+                                          e.preventDefault();
+                                          onLaneMenu(sg.ids, sgName, e.clientX, e.clientY);
+                                        }
+                                      : undefined
+                                  }
+                                  title={`${sgVisible ? 'Hide' : 'Show'} ${sgName} · right-click to show only these`}
+                                >
+                                  {sg.label}
+                                </button>
+                                <div className="ph-lane-icons">{sg.abilities.map(renderIcon)}</div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <div className="ph-lane-icons">{g.abilities.map(renderIcon)}</div>
+                      )}
                     </div>
                   );
                 })}
