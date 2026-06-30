@@ -10,8 +10,8 @@
   --border-soft: #141619;
   --border-strong: #2f343c;
   --text: #e7eaf0;
-  --muted: #868d99;
-  --muted-dim: #6b7380; /* dimmest text tier; lifted to ~4.2:1 on --bg for legibility */
+  --muted: #c2c7d0; /* secondary text — brightened toward white, sits just under --text */
+  --muted-dim: #a3a9b4; /* dimmest text tier — brightened; still a step below --muted */
 
   /* Chrome is GRAYSCALE — hierarchy comes from shade/elevation, never a hue accent.
      Color is reserved for data: class identity, spell icons, phases (green), deaths (red). */
@@ -2390,6 +2390,38 @@ button:disabled {
   font-size: 10px;
   text-transform: uppercase;
   letter-spacing: 0.08em;
+}
+
+/* M3.1 damage-mark tooltip header: the stats block above the spell's Wowhead card. */
+.spell-tip-head {
+  margin-bottom: 6px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border-soft);
+}
+.dmg-tip-amt {
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+.dmg-tip-unit,
+.dmg-tip-x {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.dmg-tip-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 8px;
+  margin-top: 3px;
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.dmg-tip-lethal {
+  color: var(--danger);
+  font-weight: 600;
 }
 
 /* ---- Global FAQ footer (collapsible, general-purpose) --------------- */

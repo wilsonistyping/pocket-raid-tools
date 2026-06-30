@@ -67,17 +67,29 @@ export function useKey(u: TimelineMark): string {
   return `${u.pullId}:${u.actorId}:${u.abilityId}:${u.offsetMs}`;
 }
 
-/** Native-title summary for a damage mark (amount / absorbed / overkill / coalesced window / source). */
-function damageTitle(m: DamageTakenMark): string {
-  const bits = [`${fmtAmount(m.amount)} taken`];
-  if (m.absorbed) bits.push(`${fmtAmount(m.absorbed)} absorbed`);
-  if (m.overkill) bits.push(`LETHAL +${fmtAmount(m.overkill)} overkill`);
-  if (m.hitCount > 1) {
-    const span = m.durationMs ? ` over ${(m.durationMs / 1000).toFixed(1)}s` : '';
-    bits.push(`${m.hitCount} hits${span}`);
-  }
-  if (m.sourceName) bits.push(`from ${m.sourceName}`);
-  return `${m.abilityName} @ ${mmss(m.offsetMs)}\n${bits.join(' · ')}`;
+/**
+ * Styled header for a damage mark's tooltip (the M3.1 stats), shown above the spell's Wowhead card
+ * in the shared interactive tooltip. Lethal reads in the death-red data color.
+ */
+function damageHeader(m: DamageTakenMark): ReactNode {
+  return (
+    <div className="dmg-tip">
+      <div className="dmg-tip-amt">
+        {fmtAmount(m.amount)} <span className="dmg-tip-unit">taken</span>
+        {m.hitCount > 1 ? <span className="dmg-tip-x"> ×{m.hitCount}</span> : null}
+      </div>
+      <div className="dmg-tip-meta">
+        {m.overkill ? <span className="dmg-tip-lethal">LETHAL +{fmtAmount(m.overkill)}</span> : null}
+        {m.absorbed ? <span>{fmtAmount(m.absorbed)} absorbed</span> : null}
+        {m.unmitigatedAmount && m.unmitigatedAmount > m.amount ? (
+          <span>{fmtAmount(m.unmitigatedAmount)} unmit</span>
+        ) : null}
+        {m.hitCount > 1 && m.durationMs ? <span>over {(m.durationMs / 1000).toFixed(1)}s</span> : null}
+        <span>@ {mmss(m.offsetMs)}</span>
+        {m.sourceName ? <span>from {m.sourceName}</span> : null}
+      </div>
+    </div>
+  );
 }
 
 function pct(ms: number, maxMs: number): number {
@@ -247,7 +259,7 @@ export function Timeline({
         key={`${useKey(m)}:${idx}`}
         className={`tl-cast tl-dmg${lethal ? ' tl-dmg-lethal' : ''}${absorbedOnly ? ' tl-dmg-absorbed' : ''}`}
         style={{ left: `${pct(m.offsetMs, maxMs)}%` }}
-        title={damageTitle(m)}
+        {...anchorProps(m.abilityId, damageHeader(m))}
       >
         {m.icon ? (
           <span className="tl-cast-img">

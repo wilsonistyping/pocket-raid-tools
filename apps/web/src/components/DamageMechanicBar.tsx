@@ -1,5 +1,6 @@
 import type { DamageMechanic } from '@raid/core';
 import { SpellIcon } from './SpellIcon.js';
+import { useSpellTooltip } from './SpellTooltip.js';
 import { fmtAmount } from '../format.js';
 
 interface Props {
@@ -20,6 +21,9 @@ interface Props {
  * arrive ranked by total; the marquee ones are pre-selected by the caller.
  */
 export function DamageMechanicBar({ mechanics, selected, onToggle, onToggleAll }: Props) {
+  // The same interactive tooltip the cast/boss markers use: hover a chip → its stats header + the
+  // mechanic's Wowhead card, move in and click through to Wowhead (the user's "Wowhead link" ask).
+  const { anchorProps, tooltip } = useSpellTooltip();
   const ids = mechanics.map((m) => m.abilityId);
   const anyOn = ids.some((id) => selected.has(id));
 
@@ -37,13 +41,20 @@ export function DamageMechanicBar({ mechanics, selected, onToggle, onToggleAll }
         {mechanics.map((m) => {
           const off = !selected.has(m.abilityId);
           const players = m.victimCount === 1 ? 'player' : 'players';
+          const header = (
+            <div className="dmg-tip">
+              <div className="dmg-tip-amt">
+                {fmtAmount(m.total)} <span className="dmg-tip-unit">to {m.victimCount} {players}</span>
+              </div>
+            </div>
+          );
           return (
             <button
               key={m.abilityId}
               className={`ph-ability dmg-chip${off ? ' is-off' : ''}`}
               onClick={() => onToggle(m.abilityId)}
-              title={`${m.name} · ${fmtAmount(m.total)} to ${m.victimCount} ${players}`}
               aria-label={m.name}
+              {...anchorProps(m.abilityId, header)}
             >
               <SpellIcon slug={m.icon} size={22} fallbackColor="#4a4a52" />
               <span className="dmg-chip-name">{m.name}</span>
@@ -51,6 +62,8 @@ export function DamageMechanicBar({ mechanics, selected, onToggle, onToggleAll }
           );
         })}
       </div>
+
+      {tooltip}
     </div>
   );
 }

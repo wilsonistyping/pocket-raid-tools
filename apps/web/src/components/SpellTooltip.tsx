@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { SpellTooltip as SpellTooltipData } from '@raid/core';
 import { api } from '../api.js';
@@ -25,11 +25,16 @@ const cache = new Map<number, SpellTooltipData | null>();
 interface Anchor {
   id: number;
   rect: DOMRect;
+  /** Optional styled content shown above the Wowhead body (e.g. M3.1 damage stats). */
+  header?: ReactNode;
 }
 
 export interface SpellTooltipHandle {
-  /** Spread onto a hover target (the spell-icon button) to drive the shared tooltip. */
-  anchorProps: (id: number) => {
+  /**
+   * Spread onto a hover target to drive the shared tooltip. Pass `header` to prepend custom styled
+   * content (the damage stats for a damage mark) above the spell's Wowhead card.
+   */
+  anchorProps: (id: number, header?: ReactNode) => {
     onMouseEnter: (e: React.MouseEvent) => void;
     onMouseLeave: () => void;
   };
@@ -66,7 +71,7 @@ export function useSpellTooltip(): SpellTooltipHandle {
   }, [apply, cancelHide]);
 
   const show = useCallback(
-    (id: number, el: HTMLElement) => {
+    (id: number, el: HTMLElement, header?: ReactNode) => {
       cancelHide();
       const rect = el.getBoundingClientRect();
       if (showTimer.current) {
@@ -74,8 +79,8 @@ export function useSpellTooltip(): SpellTooltipHandle {
         showTimer.current = undefined;
       }
       // Switch instantly while a tooltip is already open; otherwise debounce the first show.
-      if (anchorRef.current) apply({ id, rect });
-      else showTimer.current = window.setTimeout(() => apply({ id, rect }), SHOW_DELAY);
+      if (anchorRef.current) apply({ id, rect, header });
+      else showTimer.current = window.setTimeout(() => apply({ id, rect, header }), SHOW_DELAY);
     },
     [apply, cancelHide],
   );
@@ -102,8 +107,8 @@ export function useSpellTooltip(): SpellTooltipHandle {
   }, [anchor, apply]);
 
   const anchorProps = useCallback(
-    (id: number) => ({
-      onMouseEnter: (e: React.MouseEvent) => show(id, e.currentTarget as HTMLElement),
+    (id: number, header?: ReactNode) => ({
+      onMouseEnter: (e: React.MouseEvent) => show(id, e.currentTarget as HTMLElement, header),
       onMouseLeave: scheduleHide,
     }),
     [show, scheduleHide],
@@ -201,10 +206,13 @@ function TooltipLayer({
       role="link"
       aria-label="Open on Wowhead"
     >
+      {anchor.header && <div className="spell-tip-head">{anchor.header}</div>}
       {data === undefined ? (
         <div className="spell-tip-note">Loading…</div>
       ) : data === null ? (
-        <div className="spell-tip-note">No Wowhead tooltip.</div>
+        // With a header (damage stats), the missing Wowhead body is unremarkable — show nothing
+        // rather than a "No Wowhead tooltip" note; the foot link still reaches the spell page.
+        anchor.header ? null : <div className="spell-tip-note">No Wowhead tooltip.</div>
       ) : (
         // Trusted source (our server proxies Wowhead, same as power.js already injects).
         <div className="spell-tip-body" dangerouslySetInnerHTML={{ __html: data.tooltip }} />
