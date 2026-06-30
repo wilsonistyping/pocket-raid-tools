@@ -1,4 +1,4 @@
-import { buildEncounterCooldownTimeline, bossAbilitiesFor } from '@raid/core';
+import { buildEncounterCooldownTimeline, bossAbilitiesFor, normalizeBossCasts } from '@raid/core';
 import type {
   WclEvent,
   Role,
@@ -6,6 +6,8 @@ import type {
   BossAbilityDef,
   ReportMeta,
   EncounterCooldownTimeline,
+  EncounterGroup,
+  CooldownUse,
   DeathRecord,
 } from '@raid/core';
 import { wclRequest } from '../wcl/client.js';
@@ -30,7 +32,7 @@ export async function fetchEvents(
   fightIDs: number[],
   start: number,
   end: number,
-  dataType: 'Casts' | 'Deaths',
+  dataType: 'Casts' | 'Deaths' | 'DamageTaken',
   filter: string | null,
   cache: boolean,
 ): Promise<WclEvent[]> {
@@ -197,7 +199,7 @@ export async function getEncounterCooldowns(
 ): Promise<EncounterCooldownTimeline> {
   // For an in-progress (live) report, `fresh` bypasses the cache so newly-uploaded pulls show.
   const cache = !opts.fresh;
-  const meta = await getReportMeta(code, { cache });
+  const meta = await getReportMeta(code, { fresh: opts.fresh });
   const encounter = meta.encounters.find((e) => e.encounterID === encounterID);
   if (!encounter) {
     throw new Error(`Encounter ${encounterID} not found in report ${code}`);
@@ -225,9 +227,9 @@ export async function getEncounterCooldowns(
   const start = Math.min(...encounter.pulls.map((f) => f.startTime));
   const end = Math.max(...encounter.pulls.map((f) => f.endTime));
 
-  const [castEvents, deathEvents, roleMap, bossCastEvents] = await Promise.all([
+  const [castEvents, deathsByPull, roleMap, bossCastEvents] = await Promise.all([
     fetchEvents(code, fightIDs, start, end, 'Casts', filter, cache),
-    fetchEvents(code, fightIDs, start, end, 'Deaths', null, cache),
+    getDeathsByPull(code, encounter, cache),
     getRoleMap(code, fightIDs, cache),
     bossFilter ? fetchEnemyCasts(code, fightIDs, start, end, bossFilter, cache) : Promise.resolve([]),
   ]);
@@ -235,7 +237,64 @@ export async function getEncounterCooldowns(
   const eventsByPull = groupByFight(castEvents);
   const bossEventsByPull = groupByFight(bossCastEvents);
 
-  // Deaths -> per-fight DeathRecord (offset relative to that fight's start).
+  return buildEncounterCooldownTimeline(
+    encounter,
+    meta.actors,
+    eventsByPull,
+    resolve,
+    { roleMap, deathsByPull, bossEventsByPull, bossResolve },
+  );
+}
+
+/**
+ * The boss-cast reference row per pull (#11), normalized to `CooldownUse`. Issues the SAME
+ * `ENEMY_CASTS_QUERY` (same variables) the cooldown timeline uses, so it's a cache hit whenever the
+ * cooldown view loaded this encounter — and cached for the damage view otherwise. Empty when the
+ * encounter has no tracked boss abilities. Shared by the cooldown and damage-taken services.
+ */
+export async function getBossUsesByPull(
+  code: string,
+  encounter: EncounterGroup,
+  meta: ReportMeta,
+  cache: boolean,
+): Promise<Map<number, CooldownUse[]>> {
+  const bossAbilities = bossAbilitiesFor(encounter.encounterID);
+  if (!bossAbilities.length) return new Map();
+  const resolve = makeBossAbilityResolver(meta, bossAbilities);
+  const fightIDs = encounter.pulls.map((f) => f.id);
+  const start = Math.min(...encounter.pulls.map((f) => f.startTime));
+  const end = Math.max(...encounter.pulls.map((f) => f.endTime));
+  const filter = `ability.id in (${bossAbilities.map((b) => b.spellId).join(', ')})`;
+  const events = await fetchEnemyCasts(code, fightIDs, start, end, filter, cache);
+  const byFight = groupByFight(events);
+  const out = new Map<number, CooldownUse[]>();
+  for (const fight of encounter.pulls) {
+    out.set(
+      fight.id,
+      normalizeBossCasts(byFight.get(fight.id) ?? [], {
+        pullId: fight.id,
+        pullStart: fight.startTime,
+        resolve,
+      }),
+    );
+  }
+  return out;
+}
+
+/**
+ * Death offsets per pull, from the (cached) Deaths events stream — the timeline's death markers.
+ * Shares the exact Deaths fetch the cooldown view issues (same query/variables), so it's a cache hit
+ * there. Shared by the cooldown and damage-taken services.
+ */
+export async function getDeathsByPull(
+  code: string,
+  encounter: EncounterGroup,
+  cache: boolean,
+): Promise<Map<number, DeathRecord[]>> {
+  const fightIDs = encounter.pulls.map((f) => f.id);
+  const start = Math.min(...encounter.pulls.map((f) => f.startTime));
+  const end = Math.max(...encounter.pulls.map((f) => f.endTime));
+  const deathEvents = await fetchEvents(code, fightIDs, start, end, 'Deaths', null, cache);
   const fightStart = new Map(encounter.pulls.map((f) => [f.id, f.startTime]));
   const deathsByPull = new Map<number, DeathRecord[]>();
   for (const e of deathEvents) {
@@ -247,12 +306,5 @@ export async function getEncounterCooldowns(
     if (list) list.push(rec);
     else deathsByPull.set(e.fight, [rec]);
   }
-
-  return buildEncounterCooldownTimeline(
-    encounter,
-    meta.actors,
-    eventsByPull,
-    resolve,
-    { roleMap, deathsByPull, bossEventsByPull, bossResolve },
-  );
+  return deathsByPull;
 }

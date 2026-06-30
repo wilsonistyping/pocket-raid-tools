@@ -129,7 +129,7 @@ export async function getEncounterDeaths(
   opts: { fresh?: boolean } = {},
 ): Promise<EncounterDeaths> {
   const cache = !opts.fresh;
-  const meta = await getReportMeta(code, { cache });
+  const meta = await getReportMeta(code, { fresh: opts.fresh });
   const encounter = meta.encounters.find((e) => e.encounterID === encounterID);
   if (!encounter) throw new Error(`Encounter ${encounterID} not found in report ${code}`);
 
@@ -172,7 +172,7 @@ export async function getDeathDetail(
   const death = list.deaths.find((d) => d.key === key);
   if (!death) throw new Error(`Death ${key} not found in encounter ${encounterID}`);
 
-  const meta = await getReportMeta(code, { cache });
+  const meta = await getReportMeta(code, { fresh: opts.fresh });
   const encounter = meta.encounters.find((e) => e.encounterID === encounterID)!;
   const fight = encounter.pulls.find((f) => f.id === death.pullId);
   if (!fight) throw new Error(`Pull ${death.pullId} not found`);

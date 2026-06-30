@@ -28,7 +28,7 @@ export function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  async function loadReport(input: string) {
+  async function loadReport(input: string, opts: { fresh?: boolean } = {}) {
     const code = parseReportCode(input);
     if (!code) return;
     // Collapse a pasted full WCL URL back to its bare code in the field.
@@ -40,9 +40,16 @@ export function App() {
     setView('overview');
     setSelectedEncounterId(null);
     try {
-      const meta = await api.report(code);
+      const meta = await api.report(code, { fresh: opts.fresh });
       setReport(meta);
-      if (meta.encounters.length === 0) setError('This report has no boss encounters.');
+      if (meta.encounters.length === 0) {
+        // A live log opened mid-upload caches as an empty snapshot; offer a cache-bypassing reload.
+        setError(
+          opts.fresh
+            ? 'This report has no boss encounters yet.'
+            : 'No boss encounters found. If this is a live log, refresh to re-pull from WCL.',
+        );
+      }
     } catch (e) {
       setError(errMsg(e));
       setReport(null);
@@ -97,7 +104,21 @@ export function App() {
         </div>
       </header>
 
-      {error && <div className="banner error">{error}</div>}
+      {error && (
+        <div className="banner error">
+          <span>{error}</span>
+          {reportCode && (
+            <button
+              type="button"
+              className="banner-action"
+              onClick={() => void loadReport(reportCode, { fresh: true })}
+              disabled={loading}
+            >
+              <span className={loading ? 'spin' : ''}>⟳</span> Refresh from WCL
+            </button>
+          )}
+        </div>
+      )}
 
       {inEncounter ? (
         <EncounterView

@@ -78,11 +78,11 @@ interface PlayerScope {
 async function getPlayerScopeMap(
   code: string,
   fightIDs: number[],
-  cache: boolean,
+  refresh: boolean,
 ): Promise<Map<number, PlayerScope>> {
   const map = new Map<number, PlayerScope>();
   try {
-    const res = await wclRequest<PlayerDetailsResult>(PLAYER_DETAILS_QUERY, { code, fightIDs }, { cache });
+    const res = await wclRequest<PlayerDetailsResult>(PLAYER_DETAILS_QUERY, { code, fightIDs }, { refresh });
     const pd = res.reportData.report?.playerDetails?.data?.playerDetails;
     const all = [...(pd?.tanks ?? []), ...(pd?.healers ?? []), ...(pd?.dps ?? [])];
     for (const p of all) {
@@ -103,15 +103,15 @@ async function getPlayerScopeMap(
 }
 
 /** Fetch and normalize a report's metadata: actors + fights grouped into encounters. */
-export async function getReportMeta(code: string, opts: { cache?: boolean } = {}): Promise<ReportMeta> {
-  const cache = opts.cache ?? true;
-  const data = await wclRequest<ReportQueryResult>(REPORT_QUERY, { code }, { cache });
+export async function getReportMeta(code: string, opts: { fresh?: boolean } = {}): Promise<ReportMeta> {
+  const refresh = opts.fresh ?? false;
+  const data = await wclRequest<ReportQueryResult>(REPORT_QUERY, { code }, { refresh });
   const report = data.reportData.report;
   if (!report) throw new Error(`Report not found or not accessible: ${code}`);
 
   // Spec is keyed off the whole report (raid night) so a spec-swapper resolves to multi -> class;
   // hero spec rides along from the same playerDetails fetch.
-  const scopeMap = await getPlayerScopeMap(code, (report.fights ?? []).map((f) => f.id), cache);
+  const scopeMap = await getPlayerScopeMap(code, (report.fights ?? []).map((f) => f.id), refresh);
   const actors = (report.masterData.actors ?? []).map((a) => {
     const scope = scopeMap.get(a.id);
     return scope ? { ...a, spec: scope.spec ?? a.spec, heroSpec: scope.heroSpec } : a;

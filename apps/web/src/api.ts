@@ -43,7 +43,8 @@ function send<T>(method: string, path: string, body?: unknown): Promise<T> {
 }
 
 export const api = {
-  report: (code: string) => get<ReportMeta>(`/api/reports/${encodeURIComponent(code)}`),
+  report: (code: string, opts: { fresh?: boolean } = {}) =>
+    get<ReportMeta>(`/api/reports/${encodeURIComponent(code)}${opts.fresh ? '?fresh=1' : ''}`),
   encounterCooldowns: (code: string, encounterID: number, opts: { fresh?: boolean } = {}) =>
     get<EncounterCooldownTimeline>(
       `/api/reports/${encodeURIComponent(code)}/encounters/${encounterID}/cooldowns${

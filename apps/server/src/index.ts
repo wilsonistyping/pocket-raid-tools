@@ -47,7 +47,11 @@ app.get('/api/abilities', (c) => c.json(allAbilities()));
 // Report metadata: actors + encounters (each with its pulls).
 app.get('/api/reports/:code', async (c) => {
   try {
-    const meta = await getReportMeta(c.req.param('code'));
+    // `?fresh=1` bypasses the cache for an in-progress (live) report whose metadata was
+    // cached as an empty/partial snapshot while it was still uploading.
+    const freshParam = c.req.query('fresh');
+    const fresh = freshParam === '1' || freshParam === 'true';
+    const meta = await getReportMeta(c.req.param('code'), { fresh });
     // Record the open in the history + remember its guild. Best-effort — a write failure here
     // must not 502 the load.
     try {
