@@ -13,6 +13,46 @@ export type TimelineMark = CooldownUse | DamageTakenMark;
 const isDamageMark = (m: TimelineMark): m is DamageTakenMark =>
   (m as DamageTakenMark).kind === 'damage';
 
+/**
+ * A damage mark whose coalesced window is long enough to read as *sustained* (a DoT/debuff held over
+ * time) rather than a burst. Sustained marks render as duration BANDS (window + dps), bursts as point
+ * icons (the hit amount). Scoped to damage marks only, so cooldown casts are never re-rendered as
+ * bands and the M1 timeline is unchanged.
+ */
+const SUSTAINED_MS = 3000;
+/** The point-marker (burst / cast) lane height — matches the timeline's base row height. */
+const BURST_LANE_H = 25;
+/** Each stacked sustained-band sub-lane. */
+const BAND_H = 16;
+
+const isSustainedMark = (m: TimelineMark): m is DamageTakenMark =>
+  isDamageMark(m) && (m.durationMs ?? 0) >= SUSTAINED_MS;
+
+/**
+ * Greedily pack overlapping sustained bands into the fewest vertical sub-lanes (interval graph
+ * coloring): a band joins the first lane whose previous band has already ended, else opens a new one.
+ * Overlapping effects on the same player land in different lanes, so the overlap is visible.
+ */
+function packBands(bands: DamageTakenMark[]): DamageTakenMark[][] {
+  const sorted = [...bands].sort((a, b) => a.offsetMs - b.offsetMs);
+  const lanes: DamageTakenMark[][] = [];
+  const laneEnd: number[] = [];
+  for (const b of sorted) {
+    const start = b.offsetMs;
+    const end = b.offsetMs + (b.durationMs ?? 0);
+    let lane = laneEnd.findIndex((e) => e <= start);
+    if (lane === -1) {
+      lane = lanes.length;
+      lanes.push([]);
+      laneEnd.push(end);
+    } else {
+      laneEnd[lane] = end;
+    }
+    lanes[lane]!.push(b);
+  }
+  return lanes;
+}
+
 export interface TimelineRow {
   id: string | number;
   /** Rich, caller-built label (pull info, or class-colored player name). */
@@ -204,8 +244,9 @@ export function Timeline({
   // <body>, so it's never clipped by the scrolling timeline (the old CSS `.tl-tip` was — #11).
   const { anchorProps, tooltip } = useSpellTooltip();
 
-  /** One cast marker (icon + time) with the shared interactive Wowhead tooltip. */
-  const renderCast = (u: CooldownUse, idx: number) => {
+  /** One cast marker (icon + time) with the shared interactive Wowhead tooltip. `topPx` pins it into
+   *  the burst lane when the row also has sustained bands below (else it stays vertically centered). */
+  const renderCast = (u: CooldownUse, idx: number, topPx?: number) => {
     const key = useKey(u);
     const selected = selectedUseKey === key;
     const picked = selectedAbilities?.has(u.abilityId) ?? false;
@@ -214,7 +255,7 @@ export function Timeline({
         type="button"
         key={`${key}:${idx}`}
         className={`tl-cast${selected ? ' is-selected' : ''}${picked ? ' is-picked' : ''}`}
-        style={{ left: `${pct(u.offsetMs, maxMs)}%` }}
+        style={{ left: `${pct(u.offsetMs, maxMs)}%`, ...(topPx != null ? { top: topPx } : null) }}
         onClick={(e) =>
           e.shiftKey && onToggleSelect ? onToggleSelect(u.abilityId) : onSelectUse?.(u)
         }
@@ -246,19 +287,18 @@ export function Timeline({
   };
 
   /**
-   * One damage-taken marker (M3.1): the mechanic icon at hit time, an amount label, and a native
-   * tooltip with the damage detail. A lethal hit (overkill) reads in the death-red data color; a
-   * fully-absorbed hit reads dimmed/outlined ("landed but shielded"). Non-interactive (the mechanic
-   * bar drives filtering); the faint coalesced-window bar is drawn by the shared duration-window pass.
+   * One BURST damage marker (M3.1): the mechanic icon at hit time + the hit amount, with the shared
+   * styled+Wowhead tooltip. A lethal hit (overkill) reads in the death-red data color; a fully-absorbed
+   * hit reads dimmed/outlined ("landed but shielded"). Sustained hits render as bands instead (below).
    */
-  const renderDamage = (m: DamageTakenMark, idx: number) => {
+  const renderDamage = (m: DamageTakenMark, idx: number, topPx?: number) => {
     const lethal = (m.overkill ?? 0) > 0;
     const absorbedOnly = m.amount === 0 && (m.absorbed ?? 0) > 0;
     return (
       <div
         key={`${useKey(m)}:${idx}`}
         className={`tl-cast tl-dmg${lethal ? ' tl-dmg-lethal' : ''}${absorbedOnly ? ' tl-dmg-absorbed' : ''}`}
-        style={{ left: `${pct(m.offsetMs, maxMs)}%` }}
+        style={{ left: `${pct(m.offsetMs, maxMs)}%`, ...(topPx != null ? { top: topPx } : null) }}
         {...anchorProps(m.abilityId, damageHeader(m))}
       >
         {m.icon ? (
@@ -277,6 +317,39 @@ export function Timeline({
           {fmtAmount(m.amount)}
           {m.hitCount > 1 ? `×${m.hitCount}` : ''}
         </span>
+      </div>
+    );
+  };
+
+  /**
+   * One SUSTAINED damage marker (M3.1): a horizontal band spanning the effect's active window, the
+   * icon at its onset, labeled with **dps** (the intensity while held) rather than a misleading
+   * accumulated total. `top` is its packed sub-lane offset, so overlapping effects stack and read
+   * distinctly. Lethal/absorbed treatments mirror the burst marker.
+   */
+  const renderBand = (m: DamageTakenMark, idx: number, top: number) => {
+    const lethal = (m.overkill ?? 0) > 0;
+    const absorbedOnly = m.amount === 0 && (m.absorbed ?? 0) > 0;
+    const dur = m.durationMs ?? 0;
+    const dps = dur > 0 ? m.amount / (dur / 1000) : m.amount;
+    return (
+      <div
+        key={`band-${useKey(m)}:${idx}`}
+        className={`tl-band${lethal ? ' tl-band-lethal' : ''}${absorbedOnly ? ' tl-band-absorbed' : ''}`}
+        style={{ left: `${pct(m.offsetMs, maxMs)}%`, width: `${pct(dur, maxMs)}%`, top }}
+        {...anchorProps(m.abilityId, damageHeader(m))}
+      >
+        <span className="tl-band-icon">
+          {m.icon ? (
+            <img
+              className="tl-cast-art"
+              src={`https://wow.zamimg.com/images/wow/icons/large/${m.icon}.jpg`}
+              alt=""
+              draggable={false}
+            />
+          ) : null}
+        </span>
+        <span className="tl-band-label">{fmtAmount(dps)}/s</span>
       </div>
     );
   };
@@ -324,6 +397,16 @@ export function Timeline({
       {rows.map((row, idx) => {
         // Role/group header when the group changes (by-pull view).
         const showGroup = row.group != null && row.group !== rows[idx - 1]?.group;
+        // Split the row's marks: sustained damage → stacked bands, everything else (casts + bursts)
+        // → point markers. Cast rows have no sustained marks, so this is a no-op for the M1 timeline.
+        const sustained = row.uses.filter(isSustainedMark);
+        const points = row.uses.filter((u) => !isSustainedMark(u));
+        const bandLanes = sustained.length ? packBands(sustained) : [];
+        const hasBands = bandLanes.length > 0;
+        // Reserve a top burst lane only when points and bands coexist; size the row to fit the bands.
+        const burstH = hasBands && points.length > 0 ? BURST_LANE_H : 0;
+        const rowMinH = hasBands ? burstH + bandLanes.length * BAND_H : undefined;
+        const burstTop = hasBands && points.length > 0 ? Math.round(BURST_LANE_H / 2) : undefined;
         return (
         <Fragment key={row.id}>
         {showGroup && (
@@ -331,7 +414,10 @@ export function Timeline({
             <span>{row.group}</span>
           </div>
         )}
-        <div className={`tl-row${row.sticky ? ' tl-row--sticky' : ''}`}>
+        <div
+          className={`tl-row${row.sticky ? ' tl-row--sticky' : ''}`}
+          style={rowMinH != null ? { minHeight: rowMinH } : undefined}
+        >
           <div
             className="tl-label"
             style={row.accent ? { borderLeftColor: row.accent } : undefined}
@@ -361,9 +447,9 @@ export function Timeline({
                 title={`${ph.name} — ${mmss(ph.offsetMs)}`}
               />
             ))}
-            {/* duration windows (faint neutral bars behind icons) */}
+            {/* duration windows (faint neutral bars behind icons) — sustained damage uses bands instead */}
             {row.uses.map((u, wi) =>
-              u.durationMs ? (
+              u.durationMs && !isSustainedMark(u) ? (
                 <div
                   key={`win-${useKey(u)}-${wi}`}
                   className="tl-window"
@@ -393,8 +479,14 @@ export function Timeline({
                 </div>
               ),
             )}
-            {/* markers — cooldown casts (M1) or damage-taken hits (M3.1) */}
-            {row.uses.map((u, i) => (isDamageMark(u) ? renderDamage(u, i) : renderCast(u, i)))}
+            {/* point markers — cooldown casts (M1) or burst damage (M3.1), in the burst lane */}
+            {points.map((u, i) =>
+              isDamageMark(u) ? renderDamage(u, i, burstTop) : renderCast(u, i, burstTop),
+            )}
+            {/* sustained damage as stacked duration bands below the burst lane */}
+            {bandLanes.map((lane, li) =>
+              lane.map((m, mi) => renderBand(m, mi, burstH + li * BAND_H)),
+            )}
             {row.uses.length === 0 && <div className="tl-empty">{emptyLabel ?? 'no tracked casts'}</div>}
           </div>
         </div>

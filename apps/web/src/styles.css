@@ -1675,6 +1675,57 @@ button:disabled {
   outline: 2px solid rgba(255, 255, 255, 0.55);
 }
 
+/* Sustained damage band: a DoT/debuff's active window + dps, stacked in packed sub-lanes so
+   overlapping effects read distinctly (M3.1). `top`/`left`/`width` are positioned inline. */
+.tl-band {
+  position: absolute;
+  height: 14px;
+  min-width: 14px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 4px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-left-width: 2px;
+  border-radius: var(--radius);
+  overflow: hidden;
+  white-space: nowrap;
+  cursor: default;
+  z-index: 2;
+}
+.tl-band:hover {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.4);
+}
+.tl-band-icon {
+  width: 12px;
+  height: 12px;
+  flex: 0 0 auto;
+  overflow: hidden;
+  border-radius: var(--radius);
+}
+.tl-band-label {
+  font-size: 9.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Lethal sustained tick -> death-red; fully-absorbed -> dimmed/dashed (matches the burst markers). */
+.tl-band-lethal {
+  border-color: var(--danger);
+  background: rgba(255, 92, 108, 0.14);
+}
+.tl-band-lethal .tl-band-label {
+  color: var(--danger);
+}
+.tl-band-absorbed {
+  border-style: dashed;
+  opacity: 0.6;
+}
+
 /* Mechanic picker chips (icon + name), reusing the boss-bar shell + .ph-ability is-off dimming. */
 .dmg-chip {
   display: inline-flex;
