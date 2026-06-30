@@ -4,7 +4,7 @@ The source-of-truth list of which spells the analyzer tracks and **what category
 
 **Sourcing rule (CLAUDE.md):** ability *names/icons* come from WCL `masterData` at request time; *category* is curated from versioned community datasets (LibPlayerSpells-1.0 / WeakAuras / Wowhead), never from model memory. Cooldown/duration seconds drift per patch — treat them as a bootstrap, not gospel.
 
-_267 spells tracked across 13 categories._
+_266 spells tracked across 13 categories._
 
 ## Lanes & categories
 
@@ -41,7 +41,7 @@ _4 spells._
 
 > Self-cast survival cooldown (Shield Wall, Barkskin, Icebound Fortitude). Also the shared consumables Healthstone + health potion.
 
-_44 spells._
+_43 spells._
 
 | Spell | ID | Class | Spec | Cooldown | Duration | Icon |
 |---|---|---|---|---|---|---|
@@ -69,9 +69,8 @@ _44 spells._
 | Fortifying Brew | 115203 | Monk | — | 360s | 15s | `ability_monk_fortifyingale_new` |
 | Touch of Karma | 122470 | Monk | — | — | — | `ability_monk_touchofkarma` |
 | Ardent Defender | 31850 | Paladin | — | — | — | `spell_holy_ardentdefender` |
-| Divine Protection | 498 | Paladin | — | 60s | 8s | `spell_holy_divineprotection` |
+| Divine Protection [folds 403876/184662] | 498 | Paladin | — | 60s | 8s | `spell_holy_divineprotection` |
 | Guardian of Ancient Kings | 86659 | Paladin | — | — | — | `spell_holy_heroism` |
-| Shield of Vengeance | 184662 | Paladin | — | — | — | `ability_paladin_shieldofthetemplar` |
 | Desperate Prayer | 19236 | Priest | — | 90s | 10s | `spell_holy_testoffaith` |
 | Dispersion | 47585 | Priest | Shadow | 120s | 6s | `spell_shadow_dispersion` |
 | Fade | 586 | Priest | — | — | — | `spell_magic_lesserinvisibilty` |

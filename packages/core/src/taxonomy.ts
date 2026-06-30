@@ -24,7 +24,9 @@ export const SEED_ABILITIES: AbilityDef[] = [
   // ---- Personal defensives ---------------------------------------------
   { id: 871, name: 'Shield Wall', category: 'defensive_personal', class: 'Warrior', cooldownSec: 240, durationSec: 8, icon: 'ability_warrior_shieldwall' },
   { id: 12975, name: 'Last Stand', category: 'defensive_personal', class: 'Warrior', cooldownSec: 180, durationSec: 15, icon: 'spell_holy_ashestoashes' },
-  { id: 498, name: 'Divine Protection', category: 'defensive_personal', class: 'Paladin', cooldownSec: 60, durationSec: 8, icon: 'spell_holy_divineprotection' },
+  // Ret casts Divine Protection under its own id (403876, vs 498 for Holy/Prot); Shield of Vengeance
+  // (184662) is now baked into Divine Protection, so fold both into this one defensive identity.
+  { id: 498, name: 'Divine Protection', category: 'defensive_personal', class: 'Paladin', aliases: [403876, 184662], cooldownSec: 60, durationSec: 8, icon: 'spell_holy_divineprotection' },
   { id: 22812, name: 'Barkskin', category: 'defensive_personal', class: 'Druid', cooldownSec: 60, durationSec: 8, icon: 'spell_nature_stoneclawtotem' },
   { id: 61336, name: 'Survival Instincts', category: 'defensive_personal', class: 'Druid', cooldownSec: 180, durationSec: 6, icon: 'ability_druid_tigersroar' },
   { id: 48792, name: 'Icebound Fortitude', category: 'defensive_personal', class: 'DeathKnight', cooldownSec: 180, durationSec: 8, icon: 'spell_deathknight_iceboundfortitude' },
@@ -240,7 +242,7 @@ export const SEED_ABILITIES: AbilityDef[] = [
   // ---- Paladin ----
   { id: 31850, name: 'Ardent Defender', category: 'defensive_personal', class: 'Paladin', icon: 'spell_holy_ardentdefender' },
   { id: 86659, name: 'Guardian of Ancient Kings', category: 'defensive_personal', class: 'Paladin', icon: 'spell_holy_heroism' },
-  { id: 184662, name: 'Shield of Vengeance', category: 'defensive_personal', class: 'Paladin', icon: 'ability_paladin_shieldofthetemplar' },
+  // Shield of Vengeance (184662) folded into Divine Protection (498) — baked in as of current patch.
   { id: 204018, name: 'Blessing of Spellwarding', category: 'defensive_external', class: 'Paladin', icon: 'spell_holy_blessingofprotection' },
   { id: 633, name: 'Lay on Hands', category: 'defensive_external', class: 'Paladin', icon: 'spell_holy_layonhands' },
   // Divine Toll is a DPS cooldown for Ret/Prot but a healer cooldown for Holy (#26).
