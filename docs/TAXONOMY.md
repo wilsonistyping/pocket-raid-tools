@@ -202,7 +202,7 @@ _69 spells._
 | Execution Sentence | 343527 | Paladin | — | — | — | `spell_paladin_executionsentence` |
 | Wake of Ashes | 255937 | Paladin | Retribution | — | — | `inv_sword_2h_artifactashbringerfire_d_03` |
 | Dark Ascension | 391109 | Priest | Shadow | — | — | `ability_priest_darkarchangel` |
-| Halo | 120517 | Priest | — | — | — | `ability_priest_halo` |
+| Halo [folds 120644] | 120517 | Priest | — | — | — | `ability_priest_halo` |
 | Voidform | 228260 | Priest | Shadow | — | — | `spell_priest_void-blast` |
 | Adrenaline Rush | 13750 | Rogue | — | 180s | 20s | `spell_shadow_shadowworddominate` |
 | Deathmark | 360194 | Rogue | — | — | — | `ability_rogue_deathmark` |

@@ -335,7 +335,11 @@ export const SEED_ABILITIES: AbilityDef[] = [
   // ===========================================================================
   { id: 274156, name: 'Consumption', category: 'defensive_personal', class: 'DeathKnight', icon: 'inv_axe_2h_artifactmaw_d_01' },
   { id: 63560, name: 'Dark Transformation', category: 'major_dps', class: 'DeathKnight', spec: 'Unholy', icon: 'achievement_boss_festergutrotface' },
-  { id: 120517, name: 'Halo', category: 'major_dps', class: 'Priest', icon: 'ability_priest_halo' },
+  // Shadow casts Halo under its own shadow-damage id (120644, icon ability_priest_halo_shadow);
+  // Holy/Disc cast 120517. Fold them into one "Halo" filter — the resolver shows each cast's real
+  // per-variant icon, so Shadow renders the shadow halo and Holy the standard one. Ids verified
+  // against live report casts (Shadow source -> 120644, Holy source -> 120517), not model memory.
+  { id: 120517, name: 'Halo', category: 'major_dps', class: 'Priest', aliases: [120644], icon: 'ability_priest_halo' },
   { id: 102793, name: "Ursol's Vortex", category: 'crowd_control', class: 'Druid', icon: 'spell_druid_ursolsvortex' },
   // Typhoon logs under 61391 in current reports (the 132469 talent id never appears in cast events).
   { id: 61391, name: 'Typhoon', category: 'crowd_control', class: 'Druid', icon: 'ability_druid_typhoon' },
