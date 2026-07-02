@@ -126,11 +126,11 @@ export function EncounterView({
 
   const [section, setSection] = useState<Section>(initialSection ?? 'byPlayer');
   const [selectedPullIdx, setSelectedPullIdx] = useState(0);
-  // Full-kit toggle (comments.md #29): on (default) lists the whole tracked kit — so a class's
-  // defensives/healer CDs show even in a pull where they weren't pressed, and By pull and By player
-  // stay at parity. Off narrows to only abilities actually cast. Either way icons are fully
-  // saturated — no half-dimmed "unused" middle.
-  const [showUnused, setShowUnused] = useState(true);
+  // "Show all abilities" toggle (comments.md #29; renamed + default-off in #48): off (default)
+  // narrows the filter to only abilities actually cast; on lists the whole tracked kit — so a
+  // class's defensives/healer CDs show even in a pull where they weren't pressed. Either way icons
+  // are fully saturated — no half-dimmed "unused" middle.
+  const [showUnused, setShowUnused] = useState(false);
   // Boss-ability filter (which mechanics show on the boss row) + the boss-ability-bar sort order.
   // Kept separate from the player `hiddenAbilities` set so player switches / role defaults don't
   // reset it, and so it persists across By player / By pull.
@@ -147,7 +147,7 @@ export function EncounterView({
   const [hiddenPullAbilities, setHiddenPullAbilities] = useState<Set<number>>(new Set());
   // By-pull is a single-select tab strip (one category at a time): this is the active tab. The
   // timeline shows exactly this tab's lane(s); `hiddenPullAbilities` is derived to hide every other.
-  // Most tabs are one lane; Throughput spans Healer + DPS (see `PULL_TABS`).
+  // A tab may span several lanes — Cooldowns (Healer + DPS), Externals & DR, Misc (see `PULL_TABS`).
   const [activePullTab, setActivePullTab] = useState<PullTab>('defensive');
   // Full tracked taxonomy, so the player header can show a class's whole kit (apparent it's tracked)
   // even for abilities not cast this encounter. `taxReady` gates the role-based default below.
@@ -966,7 +966,7 @@ export function EncounterView({
   );
 
   // By-pull default: open on the Defensives tab (the raid-wide read most analysts want first),
-  // falling back to Throughput (Healer + DPS CDs) then whatever tab has casts. Seeded once when the
+  // falling back to Cooldowns (Healer + DPS CDs) then whatever tab has casts. Seeded once when the
   // kit is known.
   useEffect(() => {
     if (!taxReady || pullAbilities.length === 0 || pullDefaulted.current) return;
@@ -975,14 +975,14 @@ export function EncounterView({
     const tab: PullTab = present.has('defensive')
       ? 'defensive'
       : present.has('healer') || present.has('offensive')
-        ? 'throughput'
+        ? 'cooldowns'
         : (PULL_TABS.find((t) => t.lanes.some((l) => present.has(l)))?.key ?? 'defensive');
     selectPullTab(tab);
   }, [taxReady, pullAbilities]);
 
   /** Pick the active by-pull category tab: show that tab's lane(s), hide every other (single-select).
-   *  Entering a multi-lane tab (Throughput) shows all its lanes — the All/Healer/DPS segment in the
-   *  filter then narrows within. */
+   *  Entering a multi-lane tab (Cooldowns, Externals & DR, Misc) shows all its lanes — the All/lane
+   *  segment in the filter then narrows within. */
   function selectPullTab(tab: PullTab) {
     setActivePullTab(tab);
     const lanes = PULL_TABS.find((t) => t.key === tab)?.lanes ?? [];

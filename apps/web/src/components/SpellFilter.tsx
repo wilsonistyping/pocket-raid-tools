@@ -37,8 +37,8 @@ interface Props {
   /**
    * Single-select tab mode (by-pull): instead of multiselect lane checkboxes, each category is a tab
    * and exactly one is shown at a time. `activeTab`/`onSelectTab` drive which one (see `PULL_TABS`;
-   * the Throughput tab spans two lanes). Within the active tab the class/spec refinement still works.
-   * Takes precedence over `collapsible`.
+   * a tab may span several lanes — those get an All/lane segment). Within the active tab the
+   * class/spec refinement still works. Takes precedence over `collapsible`.
    */
   tabbed?: boolean;
   activeTab?: PullTab | null;
@@ -57,27 +57,54 @@ const LANE_ORDER: Array<{ kind: LaneKind; label: string }> = [
   { kind: 'custom', label: 'Custom added' },
 ];
 
-/** By-pull category tabs. Most map 1:1 to a lane; **Throughput** folds the Healer + DPS cooldown
- *  lanes into one tab so a pull's burst windows read together, with an All/Healer/DPS role segment in
- *  the lane controls to drill into one side. */
+/** By-pull category tabs (#48: fewer, broader tabs — progressive disclosure over density).
+ *  A tab may fold several lanes: **Cooldowns** = Healer + DPS burst, **Externals & DR** = single
+ *  target externals + raid-wide DR, **Misc** = kicks + utility (the second layer). Multi-lane tabs
+ *  declare `segments` so the lane controls render an All/lane drill-down segment. */
 export type PullTab =
   | 'defensive'
-  | 'external'
-  | 'raid_dr'
-  | 'throughput'
+  | 'cooldowns'
   | 'consumable'
-  | 'interrupt'
-  | 'utility'
+  | 'external_dr'
+  | 'misc'
   | 'custom';
 
-export const PULL_TABS: ReadonlyArray<{ key: PullTab; label: string; lanes: LaneKind[] }> = [
+export const PULL_TABS: ReadonlyArray<{
+  key: PullTab;
+  label: string;
+  lanes: LaneKind[];
+  /** Per-lane drill-down for multi-lane tabs; an implicit "All" leads the segment. */
+  segments?: ReadonlyArray<{ key: LaneKind; label: string; hint: string }>;
+}> = [
   { key: 'defensive', label: 'Defensive', lanes: ['defensive'] },
-  { key: 'external', label: 'Externals', lanes: ['external'] },
-  { key: 'raid_dr', label: 'Raid DR', lanes: ['raid_dr'] },
-  { key: 'throughput', label: 'Throughput', lanes: ['healer', 'offensive'] },
+  {
+    key: 'cooldowns',
+    label: 'Cooldowns',
+    lanes: ['healer', 'offensive'],
+    segments: [
+      { key: 'healer', label: 'Healer', hint: 'Healer cooldowns only' },
+      { key: 'offensive', label: 'DPS', hint: 'DPS cooldowns only' },
+    ],
+  },
   { key: 'consumable', label: 'Consumables', lanes: ['consumable'] },
-  { key: 'interrupt', label: 'Kicks', lanes: ['interrupt'] },
-  { key: 'utility', label: 'Utility', lanes: ['utility'] },
+  {
+    key: 'external_dr',
+    label: 'Externals & DR',
+    lanes: ['external', 'raid_dr'],
+    segments: [
+      { key: 'external', label: 'Externals', hint: 'Single-target externals only' },
+      { key: 'raid_dr', label: 'Raid DR', hint: 'Raid-wide damage reduction only' },
+    ],
+  },
+  {
+    key: 'misc',
+    label: 'Misc',
+    lanes: ['interrupt', 'utility'],
+    segments: [
+      { key: 'interrupt', label: 'Kicks', hint: 'Interrupts only' },
+      { key: 'utility', label: 'Utility', hint: 'Utility only' },
+    ],
+  },
   { key: 'custom', label: 'Custom added', lanes: ['custom'] },
 ];
 
@@ -152,13 +179,15 @@ function splitBySpec(list: TrackedAbility[]): SpecGroup[] {
 const hasSpecs = (g: ClassGroup): boolean => g.abilities.some((a) => a.spec);
 
 /**
- * Group the Utility lane by tactical sub-type instead of by class (#32): Crowd Control, Movement,
- * Dispels, Taunts, Misc, in that order. Each becomes a top-level toggle inside the expanded lane, so
- * enabling e.g. "Dispels" flips every dispel across all classes. Abilities sort by class then name.
+ * Group the Utility lane by tactical sub-type instead of by class (#32): Kicks (only present in the
+ * mixed Misc tab, #48), Crowd Control, Movement, Dispels, Taunts, Misc, in that order. Each becomes
+ * a top-level toggle inside the expanded lane, so enabling e.g. "Dispels" flips every dispel across
+ * all classes. Abilities sort by class then name.
  */
+const SUBTYPE_GROUPS = [{ category: 'interrupt', label: 'Kicks' } as const, ...UTILITY_SUBTYPES];
 function groupBySubtype(list: TrackedAbility[]): ClassGroup[] {
   const groups: ClassGroup[] = [];
-  for (const { category, label } of UTILITY_SUBTYPES) {
+  for (const { category, label } of SUBTYPE_GROUPS) {
     const members = list.filter((a) =>
       category === 'utility' ? a.category === 'utility' || a.category === 'other' : a.category === category,
     );
@@ -242,14 +271,15 @@ export function SpellFilter({
     };
   }, [refineOpen]);
 
-  // Full-kit toggle (#29), docked at the trailing edge of the lane row it augments.
+  // "Show all abilities" toggle (#29, renamed + default-off in #48), docked at the trailing edge of
+  // the lane row it augments.
   const kitToggle = onToggleUnused ? (
     <label
       className="kit-toggle"
       title="Show every tracked ability, including ones not cast (off lists only abilities actually used)"
     >
       <input type="checkbox" checked={!!showUnused} onChange={(e) => onToggleUnused(e.target.checked)} />
-      Full kit
+      Show all abilities
     </label>
   ) : null;
 
@@ -399,25 +429,26 @@ export function SpellFilter({
   // One lane shown at a time: the tab strip picks the lane (single-select). The class/spec refinement
   // is hidden by default and opens as a dropdown overlaying the timeline (so it never displaces it).
   if (tabbed) {
-    // Build the tab strip from PULL_TABS (a tab may span >1 lane — Throughput folds Healer + DPS);
+    // Build the tab strip from PULL_TABS (a tab may span >1 lane — Cooldowns, Externals & DR, Misc);
     // drop tabs with nothing to show this pull.
     const tabs = PULL_TABS.map((t) => ({
       ...t,
       inTab: abilities.filter((a) => t.lanes.includes(a.lane)),
     })).filter((t) => t.inTab.length > 0);
     const active = tabs.find((t) => t.key === activeTab) ?? tabs[0];
-    const combined = !!active && active.lanes.length > 1;
 
-    // Throughput role segment (All/Healer/DPS): derived from which roles currently have a visible
-    // ability, so it tracks the live hidden set; clicking flips the two lanes' visibility in bulk.
-    const healerIds = combined ? active!.inTab.filter((a) => a.lane === 'healer').map((a) => a.abilityId) : [];
-    const dpsIds = combined ? active!.inTab.filter((a) => a.lane === 'offensive').map((a) => a.abilityId) : [];
-    const healerOn = healerIds.some((id) => !hidden.has(id));
-    const dpsOn = dpsIds.some((id) => !hidden.has(id));
-    const segment: 'all' | 'healer' | 'dps' = healerOn && dpsOn ? 'all' : dpsOn ? 'dps' : 'healer';
-    const setSegment = (seg: 'all' | 'healer' | 'dps') => {
-      onToggleLane(healerIds, seg !== 'dps');
-      onToggleLane(dpsIds, seg !== 'healer');
+    // Multi-lane drill-down segment (All / lane / lane): derived from which lanes currently have a
+    // visible ability, so it tracks the live hidden set; clicking flips lane visibility in bulk.
+    // Only lanes actually present this pull get a button; a lone lane needs no segment at all.
+    const segments = (active?.segments ?? []).filter((s) =>
+      active!.inTab.some((a) => a.lane === s.key),
+    );
+    const laneIds = (lane: LaneKind) =>
+      active!.inTab.filter((a) => a.lane === lane).map((a) => a.abilityId);
+    const onLanes = segments.filter((s) => laneIds(s.key).some((id) => !hidden.has(id)));
+    const segment: string = onLanes.length === 1 ? onLanes[0]!.key : 'all';
+    const setSegment = (seg: string) => {
+      for (const s of segments) onToggleLane(laneIds(s.key), seg === 'all' || seg === s.key);
     };
 
     return (
@@ -441,26 +472,23 @@ export function SpellFilter({
           })}
         </div>
         {/* Secondary controls live on their own row below the tabs — they're not categories, so they
-            sit at a lower hierarchy. The Throughput tab also gets an All/Healer/DPS role segment here;
-            Refine opens the class/spec detail as an overlay (no displacement). */}
+            sit at a lower hierarchy. Multi-lane tabs get their All/lane segment here; Refine opens
+            the class/spec detail as an overlay (no displacement). */}
         <div className="ph-lane-controls">
-          {combined && (
-            <div className="ph-seg" role="group" aria-label="Throughput role">
-              {(
-                [
-                  ['all', 'All', 'Healer + DPS cooldowns'],
-                  ['healer', 'Healer', 'Healer cooldowns only'],
-                  ['dps', 'DPS', 'DPS cooldowns only'],
-                ] as const
-              ).map(([seg, lbl, hint]) => (
+          {segments.length > 1 && (
+            <div className="ph-seg" role="group" aria-label={`${active!.label} lanes`}>
+              {[
+                { key: 'all', label: 'All', hint: `All ${active!.label}` },
+                ...segments,
+              ].map((s) => (
                 <button
-                  key={seg}
-                  className={segment === seg ? 'is-active' : ''}
-                  aria-pressed={segment === seg}
-                  onClick={() => setSegment(seg)}
-                  title={hint}
+                  key={s.key}
+                  className={segment === s.key ? 'is-active' : ''}
+                  aria-pressed={segment === s.key}
+                  onClick={() => setSegment(s.key)}
+                  title={s.hint}
                 >
-                  {lbl}
+                  {s.label}
                 </button>
               ))}
             </div>
@@ -479,9 +507,16 @@ export function SpellFilter({
         {refineOpen && active && (
           <div className="ph-refine-pop" role="dialog" aria-label={`${active.label} — filter by class`}>
             <div className="ph-lane-detail">
-              {/* `lanes[0]` only steers utility's by-subtype grouping; Throughput (healer→class) groups
-                  by class, mixing both roles under each class. */}
-              {renderLaneGroups(active.lanes[0]!, active.label, active.inTab, true, 24)}
+              {/* The kind only steers by-subtype vs by-class grouping: Misc (kicks + utility) groups
+                  by tactical sub-type; other multi-lane tabs (Cooldowns, Externals & DR) group by
+                  class, mixing their lanes under each class. */}
+              {renderLaneGroups(
+                active.key === 'misc' ? 'utility' : active.lanes[0]!,
+                active.label,
+                active.inTab,
+                true,
+                24,
+              )}
             </div>
           </div>
         )}
