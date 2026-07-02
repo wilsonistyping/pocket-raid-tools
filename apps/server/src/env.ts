@@ -4,7 +4,7 @@ import { dirname, resolve, isAbsolute } from 'node:path';
 
 // Load the repo-root .env (apps/server/src -> ../../.. == repo root).
 const here = dirname(fileURLToPath(import.meta.url));
-const repoRoot = resolve(here, '../../..');
+export const repoRoot = resolve(here, '../../..');
 config({ path: resolve(repoRoot, '.env') });
 
 function resolveDbPath(p: string): string {

@@ -20,14 +20,20 @@ export interface DamageMechanicsResponse {
   mechanics: DamageMechanic[];
 }
 
-const BASE = (import.meta.env.VITE_API_BASE as string | undefined) ?? 'http://localhost:8787';
+// Dev default reaches the tsx server across origins (Vite on :5173, API on :8787).
+// Production builds default to '' (same-origin relative), since the server serves the built app.
+const BASE =
+  (import.meta.env.VITE_API_BASE as string | undefined) ??
+  (import.meta.env.DEV ? 'http://localhost:8787' : '');
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`${BASE}${path}`, init);
   } catch {
-    throw new Error(`Could not reach the server at ${BASE}. Is it running (pnpm dev:server)?`);
+    throw new Error(
+      `Could not reach the server at ${BASE || 'this origin'}. Is it running (pnpm dev:server)?`,
+    );
   }
   if (!res.ok) {
     let message = `${res.status} ${res.statusText}`;

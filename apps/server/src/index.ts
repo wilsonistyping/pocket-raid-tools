@@ -1,8 +1,11 @@
 import { serve } from '@hono/node-server';
+import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono } from 'hono';
 import type { Context } from 'hono';
 import { cors } from 'hono/cors';
-import { env, hasWclCredentials } from './env.js';
+import { existsSync, readFileSync } from 'node:fs';
+import { join, relative, resolve, sep } from 'node:path';
+import { env, hasWclCredentials, repoRoot } from './env.js';
 import {
   allAbilities,
   upsertRecent,
@@ -261,6 +264,23 @@ app.get('/api/spells/:id/tooltip', async (c) => {
     return fail(c, err);
   }
 });
+
+// Production: serve the built web app from the same origin, so API calls are relative and no
+// CORS/VITE_API_BASE config is needed. In dev Vite serves the app on :5173 and dist is absent,
+// making this a no-op. Registered after the API routes, so they always win.
+const webDist = resolve(repoRoot, 'apps/web/dist');
+if (existsSync(join(webDist, 'index.html'))) {
+  // serveStatic wants a cwd-relative, forward-slash root.
+  const staticRoot = relative(process.cwd(), webDist).split(sep).join('/');
+  app.use('*', serveStatic({ root: staticRoot }));
+  // SPA fallback: any non-API, non-file GET gets index.html (client-side routing / deep links).
+  const indexHtml = readFileSync(join(webDist, 'index.html'), 'utf8');
+  app.get('*', (c) => {
+    if (c.req.path.startsWith('/api/')) return c.json({ error: 'not found' }, 404);
+    return c.html(indexHtml);
+  });
+  console.log(`[raid-analyst] serving web app from ${webDist}`);
+}
 
 serve({ fetch: app.fetch, port: env.PORT }, (info) => {
   console.log(`[raid-analyst] server listening on http://localhost:${info.port}`);
