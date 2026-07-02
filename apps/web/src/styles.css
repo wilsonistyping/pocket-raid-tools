@@ -3228,33 +3228,39 @@ button:disabled {
   z-index: 15;
   box-shadow: 0 -8px 0 var(--bg), 0 8px 0 var(--bg);
 }
-.filter-bar-summary {
-  color: var(--muted);
-  font-size: 11px;
-  white-space: nowrap;
-}
 .filter-bar-right {
   margin-left: auto;
   display: inline-flex;
   align-items: center;
   gap: 10px;
 }
-.filter-bar-open {
+/* View-options opener: a square sliders icon (details on demand — no label, no count). Lives at
+   the trailing end of the rail-chip strip on phone, or on the collapsed bar where one renders. */
+.filter-open {
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  justify-content: center;
+  min-width: 32px;
+  min-height: 28px;
   background: var(--bg-elev2);
   border: 1px solid var(--border);
-  padding: 5px 10px;
+  border-radius: var(--radius);
   color: var(--muted);
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
 }
-.filter-bar-open:hover {
+.filter-open:hover {
   color: var(--text);
   border-color: var(--border-strong);
+}
+/* Trailing tool area of the phone rail-chip strip (LayoutShell's FilterSlot portal target). */
+.rail-strip-actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  padding-right: 8px;
+}
+.rail-strip-actions:empty {
+  display: none;
 }
 .filter-batch {
   display: inline-flex;

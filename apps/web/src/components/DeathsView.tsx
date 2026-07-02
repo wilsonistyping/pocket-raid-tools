@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import type { DeathReport } from '@raid/core';
 import { SpellIcon } from './SpellIcon.js';
 import { AbilitySelect } from './AbilitySelect.js';
+import { FilterSlot } from './FilterSlot.js';
 import { classColor, playerIconSlug } from '../wow.js';
 import { mmss } from '../format.js';
 import { PREVENTABILITY_META } from './DeathDrawer.js';
@@ -109,6 +110,9 @@ export function DeathsView({
 
   return (
     <>
+      {/* Filter slot: this card renders inline on desktop, behind the view-options sheet on touch
+          tiers (the opener icon lives in the rail-chip strip on phone — zero rows of chrome). */}
+      <FilterSlot label="Death view options">
       <div className="deaths-filters filter-card">
         <div className="picker">
           <span>Killed by</span>
@@ -166,6 +170,7 @@ export function DeathsView({
           {filtered.length} death{filtered.length === 1 ? '' : 's'}
         </span>
       </div>
+      </FilterSlot>
 
       {shown.length === 0 ? (
         <div className="banner">No deaths match these filters.</div>

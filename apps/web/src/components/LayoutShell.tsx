@@ -1,7 +1,18 @@
-import { useEffect, useState, type ReactNode, type Ref } from 'react';
+import { createContext, useContext, useEffect, useState, type ReactNode, type Ref } from 'react';
 import { useBreakpoint } from '../responsive.js';
 import { Sheet } from './Sheet.js';
 import { SectionNav, type SectionDef } from './SectionNav.js';
+
+/**
+ * Phone-only portal target at the trailing end of the rail-chip strip. FilterSlot parks its
+ * sheet-opener icon here so views without inline bar content (tabs / batch actions) don't spend a
+ * whole row on a lone button — the strip carries identity on the left, view tools on the right.
+ * Null on other tiers (and on views without a rail), where FilterSlot renders its own bar instead.
+ */
+const StripActionsContext = createContext<HTMLElement | null>(null);
+export function useStripActionsTarget(): HTMLElement | null {
+  return useContext(StripActionsContext);
+}
 
 export interface LayoutShellProps {
   /** `nav` slot: the section descriptor (seg on desktop/tablet, bottom tab bar on phone). */
@@ -40,6 +51,8 @@ export function LayoutShell({
 }: LayoutShellProps) {
   const tier = useBreakpoint();
   const [railOpen, setRailOpen] = useState(false);
+  // Callback-ref state: set when the phone strip mounts, null again when it unmounts.
+  const [stripActions, setStripActions] = useState<HTMLElement | null>(null);
 
   // A tier change relocates the rail (grid column <-> sheet); never carry an open sheet across.
   useEffect(() => setRailOpen(false), [tier]);
@@ -84,14 +97,19 @@ export function LayoutShell({
     ));
 
   return (
-    <>
+    <StripActionsContext.Provider value={tier === 'phone' ? stripActions : null}>
       <div className="context-bar">
         {contextLeft}
         {tier !== 'phone' && nav && <SectionNav variant="seg" {...nav} />}
         {tier === 'tablet' && railChip}
         {contextRight}
       </div>
-      {tier === 'phone' && rail && <div className="rail-strip">{railChip}</div>}
+      {tier === 'phone' && rail && (
+        <div className="rail-strip">
+          {railChip}
+          <div className="rail-strip-actions" ref={setStripActions} />
+        </div>
+      )}
       {banner}
       <div className={`body${tier === 'desktop' ? '' : ' body--single'}`}>
         {tier === 'desktop' && rail?.node}
@@ -102,6 +120,6 @@ export function LayoutShell({
       {tier === 'phone' && nav && <SectionNav variant="bottombar" {...nav} />}
       {railSheet}
       {inspectorOut}
-    </>
+    </StripActionsContext.Provider>
   );
 }

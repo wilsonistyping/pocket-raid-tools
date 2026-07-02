@@ -1,5 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { useBreakpoint } from '../responsive.js';
+import { useStripActionsTarget } from './LayoutShell.js';
 import { Sheet } from './Sheet.js';
 
 /** Batch-selection actions surfaced on the bar while a multi-select is active (RESPONSIVE.md #4.4). */
@@ -11,53 +13,82 @@ export interface FilterBatch {
 }
 
 interface Props {
-  /** Accessible name for the expanded sheet. */
+  /** Accessible name for the expanded sheet and the opener button. */
   label: string;
-  /** One-line state summary shown on the collapsed bar ("12 of 40 shown"). */
-  summary?: ReactNode;
   /** Primary bar content that must stay reachable without opening the sheet (the by-pull
-      category tab strip). Rendered in place of the summary on the bar's leading side. */
+      category tab strip). When present, the collapsed bar row renders to host it. */
   bar?: ReactNode;
   batch?: FilterBatch;
   /** The full filter UI: inline on desktop, inside the sheet on touch tiers. */
   children: ReactNode;
 }
 
+/** Square sliders glyph (grayscale chrome, per DESIGN.md — no text label, details on demand). */
+function SlidersIcon() {
+  return (
+    <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
+      <g stroke="currentColor" strokeWidth="1.4">
+        <path d="M1 4.5h14M1 11.5h14" fill="none" />
+      </g>
+      <rect x="9" y="2" width="3.5" height="5" fill="currentColor" />
+      <rect x="3.5" y="9" width="3.5" height="5" fill="currentColor" />
+    </svg>
+  );
+}
+
 /**
  * The `filter` slot (RESPONSIVE.md #2.1, #4.4): desktop renders the full filter chrome inline
- * (unchanged); tablet/phone collapse it to a one-line sticky bar (measured into --tl-axis-top by
- * EncounterView, so the timeline ruler pins below it) that expands into a bottom Sheet. While a
- * batch selection is active the bar swaps its trailing side for the batch actions.
+ * (unchanged); touch tiers collapse it behind a sliders icon that expands into a bottom Sheet.
+ * On phone the icon parks in the rail-chip strip (via LayoutShell's portal target), so a view
+ * whose bar has no inline content (tabs) spends zero rows on filter chrome; the bar row only
+ * renders to host the by-pull category tabs or the active batch-selection actions.
  */
-export function FilterSlot({ label, summary, bar, batch, children }: Props) {
+export function FilterSlot({ label, bar, batch, children }: Props) {
   const tier = useBreakpoint();
   const [open, setOpen] = useState(false);
+  const strip = useStripActionsTarget();
 
   // The sheet only exists on touch tiers; never carry one across a tier crossing.
   useEffect(() => setOpen(false), [tier]);
 
   if (tier === 'desktop') return <>{children}</>;
 
+  const opener = (
+    <button
+      type="button"
+      className="filter-open"
+      onClick={() => setOpen(true)}
+      aria-haspopup="dialog"
+      aria-label={label}
+      title={label}
+    >
+      <SlidersIcon />
+    </button>
+  );
+
+  const batchActive = batch != null && batch.count > 0;
+  // No inline content and the strip can host the opener -> no bar row at all.
+  const showBar = bar != null || batchActive || strip == null;
+
   return (
     <>
-      <div className="filter-bar">
-        {bar ?? (summary != null && <span className="filter-bar-summary">{summary}</span>)}
-        <div className="filter-bar-right">
-          {batch && batch.count > 0 ? (
-            <span className="filter-batch">
-              <span className="filter-batch-n">{batch.count} selected</span>
-              <button onClick={batch.onIsolate}>Show only</button>
-              <button onClick={batch.onHide}>Hide</button>
-              <button onClick={batch.onClear}>Clear</button>
-            </span>
-          ) : (
-            bar != null && summary != null && <span className="filter-bar-summary">{summary}</span>
-          )}
-          <button className="filter-bar-open" onClick={() => setOpen(true)} aria-haspopup="dialog">
-            Filters <span className="rail-chip-caret">▾</span>
-          </button>
+      {strip && createPortal(opener, strip)}
+      {showBar && (
+        <div className="filter-bar">
+          {bar}
+          <div className="filter-bar-right">
+            {batchActive && (
+              <span className="filter-batch">
+                <span className="filter-batch-n">{batch.count} selected</span>
+                <button onClick={batch.onIsolate}>Show only</button>
+                <button onClick={batch.onHide}>Hide</button>
+                <button onClick={batch.onClear}>Clear</button>
+              </span>
+            )}
+            {strip == null && opener}
+          </div>
         </div>
-      </div>
+      )}
       {open && (
         <Sheet label={label} onClose={() => setOpen(false)}>
           {children}

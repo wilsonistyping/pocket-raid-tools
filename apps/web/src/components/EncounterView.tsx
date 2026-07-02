@@ -597,7 +597,9 @@ export function EncounterView({
   // Publish the sticky filter chrome's height to --tl-axis-top so the sticky timeline ruler pins
   // just below it. On touch tiers the collapsed .filter-bar is the sticky element (the full header
   // lives in a sheet, portaled out of .main); on desktop it's the .player-header. 0 when there's
-  // neither (deaths), so the ruler pins to the top there.
+  // neither (deaths, or a phone view whose opener lives in the rail strip), so the ruler pins to
+  // the top there. `selectedAbilities` is a dep because starting/clearing a batch selection is what
+  // mounts/unmounts the bar on phone (it only renders to host tabs or batch actions).
   useLayoutEffect(() => {
     const main = mainRef.current;
     if (!main) return;
@@ -612,7 +614,7 @@ export function EncounterView({
     const ro = new ResizeObserver(apply);
     ro.observe(header);
     return () => ro.disconnect();
-  }, [section, selectedActorId, playerAbilities, tier]);
+  }, [section, selectedActorId, playerAbilities, tier, selectedAbilities]);
 
   const maxMs = useMemo(
     () => Math.max(1, ...(timeline?.pulls ?? []).map((p) => p.durationMs)),
@@ -1308,11 +1310,7 @@ export function EncounterView({
           {section === 'byPlayer' && (
             <>
               {selectedMember && (
-                <FilterSlot
-                  label={`${selectedMember.name}: filters`}
-                  summary={`${visiblePlayerAbilities.filter((a) => !hiddenAbilities.has(a.abilityId)).length} of ${visiblePlayerAbilities.length} shown`}
-                  batch={filterBatch}
-                >
+                <FilterSlot label={`${selectedMember.name}: view options`} batch={filterBatch}>
                   <PlayerHeader
                     member={selectedMember}
                     abilities={visiblePlayerAbilities}
@@ -1369,12 +1367,7 @@ export function EncounterView({
                 </div>
               )}
               {visiblePullAbilities.length > 0 && (
-                <FilterSlot
-                  label="Pull filters"
-                  bar={pullTabStrip}
-                  summary={`${visiblePullAbilities.filter((a) => !hiddenPullAbilities.has(a.abilityId)).length} shown`}
-                  batch={filterBatch}
-                >
+                <FilterSlot label="Pull view options" bar={pullTabStrip} batch={filterBatch}>
                   <div className="filter-card">
                     <SpellFilter
                       abilities={visiblePullAbilities}
@@ -1467,10 +1460,7 @@ export function EncounterView({
               </div>
               {damageError && <div className="banner error">{damageError}</div>}
               {mechanics.length > 0 && (
-                <FilterSlot
-                  label="Damage filters"
-                  summary={`${selectedDmg.size} of ${mechanics.length} mechanics`}
-                >
+                <FilterSlot label="Damage view options">
                   <DamageMechanicBar
                     mechanics={mechanics}
                     selected={selectedDmg}
@@ -1492,7 +1482,7 @@ export function EncounterView({
                     selectedDmg.size === 0
                       ? tier === 'desktop'
                         ? 'pick a mechanic above'
-                        : 'pick a mechanic in Filters'
+                        : 'pick a mechanic in view options'
                       : 'no damage taken'
                   }
                 />
