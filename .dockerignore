@@ -1,0 +1,13 @@
+# Secrets: must never enter the image or the Vite build.
+.env
+
+# Local state and build outputs (rebuilt inside the image).
+node_modules
+**/node_modules
+data
+apps/web/dist
+
+# Repo noise.
+.git
+.claude
+*.log

@@ -16,6 +16,8 @@ The user also drops async UI/feature feedback into `comments.md` (a queue, not a
 - Web production build: `pnpm --filter @raid/web build` (runs `tsc --noEmit && vite build`)
 - No automated test suite yet. Verify changes with `pnpm typecheck` + the web build, and verify UI by
   running the app and screenshotting :5173 with Playwright (watch the console for errors).
+- Deploy: one Railway service from the root `Dockerfile` — in production the server also serves
+  `apps/web/dist` same-origin (relative API base). Runbook: `docs/DEPLOY.md`.
 
 ## Architecture (pnpm monorepo)
 
