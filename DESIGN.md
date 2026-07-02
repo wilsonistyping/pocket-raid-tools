@@ -111,8 +111,17 @@ overlays (the detail drawer). No glows. Sharp edges do the structural work.
 
 ## 8. Responsive behavior
 
-Desktop / second-monitor first (raid-night use). Not mobile-optimized. Panels scroll independently
-with thin, implied scrollbars (`scrollbar-width: thin`, subtle webkit thumb).
+The UI adapts across three tiers (phone `<640`, tablet `640-1023`, desktop `>=1024`) and two input
+classes (fine / coarse pointer), resolved independently: never infer touch from width or mouse from
+width. Layout topology is owned by `LayoutShell` via the slot contract (nav, rail, content, filter,
+inspector): components declare a slot, never a viewport position. Affordances are input-aware:
+hover tooltips and right-click menus have tap-to-inspect and long-press equivalents; touch targets
+reach `--touch-target` via invisible hit expansion so visual density holds. Structural dimensions
+that vary by tier are tokens (`--rail-w`, `--tl-label-w`, bar heights), mirrored in
+`src/responsive.ts`. Density degrades by stacking or deferring behind a tap, never by dropping
+data. **`docs/RESPONSIVE.md` is the full system.** Desktop / second-monitor remains the primary
+raid-night surface; phone has full parity via native-app patterns (bottom tab bar, sheets). Panels
+scroll independently with thin, implied scrollbars (`scrollbar-width: thin`, subtle webkit thumb).
 
 ## 9. Agent quick-start
 

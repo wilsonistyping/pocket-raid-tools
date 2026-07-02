@@ -18,3 +18,10 @@ non-negotiables, in short:
   `:root` and the class colors in `apps/web/src/wow.ts`; never hardcode a color or radius.
 - **Match the references** (Lorrgs density + timeline, Consistency organization). Dense, deep-dark,
   restrained motion; honor the <100ms interaction budget.
+- **Responsive: slots + input-awareness (`docs/RESPONSIVE.md`).** New panels declare a slot
+  (nav/rail/content/filter/inspector) via `LayoutShell` / `FilterSlot` and never position against
+  the viewport. Tier-varying dimensions are tokens mirrored in `src/responsive.ts` (edit both).
+  Every hover / right-click affordance needs a tap / long-press equivalent gated on
+  `usePointerKind()` (input class, not width). Touch targets reach `--touch-target` via invisible
+  hit expansion; density degrades by stacking, never by dropping data. Overlays use the `Sheet`
+  primitive on touch tiers (square, grayscale, safe-area padded).

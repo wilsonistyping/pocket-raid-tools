@@ -1,6 +1,6 @@
 # raid-analyst: Responsive & Adaptive Design System (RESPONSIVE.md)
 
-Status: **Spec, rev 2** (branch `feat/responsive-design-system`).
+Status: **Rev 3, as built** (branch `feat/responsive-design-system`; M0 through M5 implemented).
 Extends `DESIGN.md` (the visual design system) and `docs/SPEC.md` §9 (product UI rationale). This
 document is the source of truth for **how the UI adapts across viewport sizes and input types**.
 `DESIGN.md` §8 ("Responsive behavior", currently "not mobile-optimized") is superseded by this file
@@ -159,12 +159,19 @@ correct container per tier. Sketch:
   contextLeft={<BackButton />}       // stays in the context bar at every tier
   contextRight={<Switcher /* + meta */ />}
   rail={{ node: <RosterSidebar ... />, summary: <chip label> }}  // slot: rail (null = no rail)
-  filter={<PlayerHeader ... />}      // slot: filter (optional per section)
   inspector={detail && { node: <DeathDrawer ... />, onClose }}   // slot: inspector
 >
+  <FilterSlot summary="12 of 40 shown" batch={batch}>            {/* slot: filter */}
+    <PlayerHeader ... />
+  </FilterSlot>
   <Timeline ... />                   {/* slot: content (children) */}
 </LayoutShell>
 ```
+
+As built, the `filter` slot is its own primitive (`FilterSlot`) rendered *inside* `content` rather
+than a `LayoutShell` prop: the collapsed bar must live in the scrolling column so the sticky
+`--tl-axis-top` measurement (§4.4) keeps working. The contract is identical: wrap a panel's filter
+chrome in `FilterSlot` and it is inline on desktop, a collapsed bar + sheet on touch tiers.
 
 - **desktop:** context bar = `contextLeft` + nav seg + `contextRight`; `rail.node` as the left grid
   column; `filter` inline above `content`; `inspector.node` as the floating drawer it is today.
@@ -435,11 +442,13 @@ app, but keep an SSR-safe `desktop` default.
 ### 7.2 New files
 
 - `src/responsive.ts`: breakpoints, `TL_LABEL_W`, `useBreakpoint`, `usePointerKind`.
-- `src/components/LayoutShell.tsx`: the five-slot shell (§2.2).
+- `src/components/LayoutShell.tsx`: the slot shell (§2.2).
+- `src/components/FilterSlot.tsx`: the filter slot (collapsed bar + sheet, batch actions; §2.2, §4.4).
 - `src/components/Sheet.tsx`: the bottom/left sheet primitive (§2.3).
 - `src/components/SectionNav.tsx`: nav descriptor → seg (desktop/tablet) or bottom bar (phone).
-- `src/hooks/useLongPress.ts`: long-press → context action on coarse pointers.
-- `src/hooks/usePinchPan.ts`: Pointer-Events pinch-zoom + drag-pan + resize re-clamp for the track.
+- `src/hooks/useLongPress.ts`: delegated long-press → context action on coarse pointers.
+- Pinch-zoom / drag-pan / resize re-clamp live in `Timeline.tsx` itself (the gesture math is
+  entangled with its zoom/pan state; a separate `usePinchPan` hook bought nothing).
 
 ### 7.3 Changed files (non-exhaustive)
 
