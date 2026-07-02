@@ -424,11 +424,17 @@ button:disabled {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 4px 10px 4px 5px;
+  padding: 0 10px 0 0;
   font-weight: 700;
   font-size: 14px;
   background: var(--bg-elev2);
   max-width: 320px;
+}
+/* The boss portrait fills the trigger's full height, flush left; the button's own border frames
+   it, so the portrait keeps only a right hairline as a separator from the label. */
+.enc-switch-portrait.boss-icon {
+  border: 0;
+  border-right: 1px solid var(--border);
 }
 .enc-switch:disabled {
   opacity: 1; /* a single-encounter report still shows the boss, just isn't clickable */
@@ -2678,7 +2684,9 @@ button:disabled {
   text-overflow: ellipsis;
 }
 .ctxmenu-item {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   width: 100%;
   text-align: left;
   background: none;

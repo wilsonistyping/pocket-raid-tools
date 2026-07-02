@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import type { ReactNode } from 'react';
 import { Sheet } from './Sheet.js';
 import { usePointerKind } from '../responsive.js';
 
@@ -7,6 +8,8 @@ export interface MenuItem {
   onClick: () => void;
   /** Render with the danger (data-red) accent. */
   danger?: boolean;
+  /** Leading icon (e.g. a BossIcon), rendered before the label. */
+  icon?: ReactNode;
 }
 
 interface Props {
@@ -49,6 +52,7 @@ export function ContextMenu({ x, y, title, items, onClose }: Props) {
                 onClose();
               }}
             >
+              {it.icon}
               {it.label}
             </button>
           ))}
@@ -58,7 +62,8 @@ export function ContextMenu({ x, y, title, items, onClose }: Props) {
   }
 
   const left = Math.min(x, window.innerWidth - MENU_W - 8);
-  const estH = items.length * ITEM_H + (title ? 26 : 0) + 8;
+  const itemH = items.some((it) => it.icon) ? ITEM_H + 4 : ITEM_H;
+  const estH = items.length * itemH + (title ? 26 : 0) + 8;
   const top = Math.min(y, window.innerHeight - estH - 8);
 
   return (
@@ -81,6 +86,7 @@ export function ContextMenu({ x, y, title, items, onClose }: Props) {
               onClose();
             }}
           >
+            {it.icon}
             {it.label}
           </button>
         ))}

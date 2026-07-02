@@ -1467,21 +1467,34 @@ export function EncounterView({
               </div>
               {damageError && <div className="banner error">{damageError}</div>}
               {mechanics.length > 0 && (
-                <DamageMechanicBar
-                  mechanics={mechanics}
-                  selected={selectedDmg}
-                  onToggle={toggleMechanic}
-                  onToggleAll={toggleAllMechanics}
-                />
+                <FilterSlot
+                  label="Damage filters"
+                  summary={`${selectedDmg.size} of ${mechanics.length} mechanics`}
+                >
+                  <DamageMechanicBar
+                    mechanics={mechanics}
+                    selected={selectedDmg}
+                    onToggle={toggleMechanic}
+                    onToggleAll={toggleAllMechanics}
+                  />
+                  {/* Same treatment as the other sections: inline on desktop, in the sheet on touch. */}
+                  {bossBar}
+                </FilterSlot>
               )}
-              {bossBar}
+              {mechanics.length === 0 && bossBar}
               {damageTimeline ? (
                 <Timeline
                   rows={damageRows}
                   maxMs={damageAxisMax}
                   axisPhases={damageAxisPhases}
                   onDeathClick={onTimelineDeathClick}
-                  emptyLabel={selectedDmg.size === 0 ? 'pick a mechanic above' : 'no damage taken'}
+                  emptyLabel={
+                    selectedDmg.size === 0
+                      ? tier === 'desktop'
+                        ? 'pick a mechanic above'
+                        : 'pick a mechanic in Filters'
+                      : 'no damage taken'
+                  }
                 />
               ) : (
                 <div className="banner">{damageError ? 'No data.' : 'Loading…'}</div>
@@ -1546,6 +1559,7 @@ function EncounterSwitcher({
   const many = report.encounters.length > 1;
   const items: MenuItem[] = report.encounters.map((enc) => ({
     label: `${enc.name}  (${enc.pulls.length})`,
+    icon: <BossIcon encounterID={enc.encounterID} name={enc.name} size={20} />,
     onClick: () => onSelect(enc.encounterID),
   }));
 
@@ -1560,7 +1574,7 @@ function EncounterSwitcher({
         }}
         title={many ? 'Switch encounter' : name}
       >
-        <BossIcon encounterID={encounterID} name={name} size={20} />
+        <BossIcon encounterID={encounterID} name={name} size={28} className="enc-switch-portrait" />
         <span className="enc-switch-name">{name}</span>
         {many && <span className="enc-switch-caret">▾</span>}
       </button>
