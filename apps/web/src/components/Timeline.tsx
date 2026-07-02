@@ -57,7 +57,20 @@ interface Props {
   emptyLabel?: string;
 }
 
+/** Candidate axis-tick intervals; the smallest one whose on-screen spacing clears MIN_TICK_PX wins. */
+const TICK_STEPS_SEC = [5, 10, 15, 30, 60, 120, 180, 300, 600];
+/** Minimum px between ticks before stepping up to a coarser interval (a "m:ss" label is ~26px). */
+const MIN_TICK_PX = 48;
+/** Fallback interval while the track width is still unmeasured (first paint). */
 const TICK_SEC = 30;
+/**
+ * Phone default: open long fights zoomed to a ~2-minute window instead of cramming the whole pull
+ * into the narrow track — the fight reads as scrollable fragments (drag/pinch to move) while the
+ * time ruler, label column, and boss reference row stay pinned (RESPONSIVE.md #5).
+ */
+const PHONE_WINDOW_SEC = 120;
+/** Below this effective px-per-second the per-cast time labels are pure overlap — hide them. */
+const DENSE_PX_PER_SEC = 1.5;
 
 // Label-column width comes from TL_LABEL_W[tier] (responsive.ts), mirroring --tl-label-w.
 const MIN_ZOOM = 1;
@@ -115,9 +128,6 @@ export function Timeline({
   onAbilityMenu,
   emptyLabel,
 }: Props) {
-  const ticks: number[] = [];
-  for (let t = 0; t <= maxMs; t += TICK_SEC * 1000) ticks.push(t);
-
   // ---- Zoom + pan (Ctrl+wheel / drag on fine pointers; pinch / drag on touch) ----
   // The track is widened by `--tl-zoom` and panned by translating its content (`--tl-pan`), NOT by
   // scrolling. That keeps `.timeline` from ever becoming a scroll container, so the sticky time ruler
@@ -151,6 +161,20 @@ export function Timeline({
   const labelW = TL_LABEL_W[tier];
   const labelWRef = useRef(labelW);
   labelWRef.current = labelW;
+
+  // Measured element width: drives the adaptive tick interval and the dense-label cutoff.
+  const [elW, setElW] = useState(0);
+
+  // Phone opens long fights at a ~2-minute window (fragmented + pannable) instead of 1× cram.
+  const durSec = maxMs / 1000;
+  const defaultZoom =
+    tier === 'phone' && durSec > 0 ? clamp(durSec / PHONE_WINDOW_SEC, MIN_ZOOM, MAX_ZOOM) : MIN_ZOOM;
+  const defaultZoomRef = useRef(defaultZoom);
+  defaultZoomRef.current = defaultZoom;
+  useEffect(() => {
+    setZoom(defaultZoomRef.current);
+    setPanX(0);
+  }, [maxMs, tier]);
 
   /** Max horizontal pan (px): how far the zoomed track overflows the timeline's right edge. */
   const panMax = (z: number) => {
@@ -198,7 +222,10 @@ export function Timeline({
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => setPanX((p) => clamp(p, 0, panMax(zoomRef.current))));
+    const ro = new ResizeObserver(() => {
+      setElW(el.clientWidth);
+      setPanX((p) => clamp(p, 0, panMax(zoomRef.current)));
+    });
     ro.observe(el);
     return () => ro.disconnect();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -297,7 +324,7 @@ export function Timeline({
     }
   }
   function resetZoom() {
-    setZoom(1);
+    setZoom(defaultZoomRef.current);
     setPanX(0);
   }
   /** Button zoom (coarse pointers, RESPONSIVE.md #5.4): step about the visible track's center. */
@@ -425,6 +452,29 @@ export function Timeline({
     );
   };
 
+  // Adaptive time axis: pick the finest interval whose on-screen tick spacing stays legible at the
+  // current zoom/width (the old fixed 30s mushed ~20 labels into a phone-width track on long fights).
+  const innerW = Math.max(0, elW - labelW);
+  const pxPerSec = durSec > 0 && innerW > 0 ? (innerW * zoom) / durSec : 0;
+  let tickSec = TICK_SEC;
+  if (pxPerSec > 0) {
+    tickSec =
+      TICK_STEPS_SEC.find((s) => s * pxPerSec >= MIN_TICK_PX) ?? TICK_STEPS_SEC[TICK_STEPS_SEC.length - 1]!;
+    while (durSec / tickSec > 240) tickSec *= 2; // gridline-count cap at deep zooms
+  }
+  const ticks: number[] = [];
+  for (let t = 0; t <= maxMs; t += tickSec * 1000) ticks.push(t);
+  // When casts average closer than their own icons, the per-cast time labels are pure overlap.
+  const dense = pxPerSec > 0 && pxPerSec < DENSE_PX_PER_SEC;
+  /** A row whose own casts sit closer than icon+label width hides its labels (boss rows pack far
+      tighter than player rows, so the global cutoff alone isn't enough). */
+  const rowIsDense = (uses: TimelineMark[]): boolean => {
+    if (pxPerSec <= 0 || uses.length < 2) return false;
+    const xs = uses.map((u) => u.offsetMs).sort((a, b) => a - b);
+    const gaps = xs.slice(1).map((x, i) => ((x - xs[i]!) / 1000) * pxPerSec).sort((a, b) => a - b);
+    return gaps[Math.floor(gaps.length / 2)]! < 52; // median gap vs ~24px icon + ~26px label
+  };
+
   return (
     <div className="tl-wrap">
       {/* Coarse pointers always get an explicit zoom path (pinch can misfire; without buttons
@@ -438,7 +488,7 @@ export function Timeline({
           <button type="button" onClick={() => zoomBy(BUTTON_ZOOM_STEP)} aria-label="Zoom in" disabled={zoom >= MAX_ZOOM}>
             +
           </button>
-          {zoom > 1 && (
+          {Math.abs(zoom - defaultZoom) > 0.01 && (
             <button type="button" className="tl-zoom-reset-btn" onClick={resetZoom}>
               reset
             </button>
@@ -458,7 +508,7 @@ export function Timeline({
       )}
       <div
         ref={scrollRef}
-        className={`timeline${zoom > 1 ? ' is-zoomed' : ''}`}
+        className={`timeline${zoom > 1 ? ' is-zoomed' : ''}${dense ? ' tl-dense' : ''}`}
         style={{ ['--tl-zoom' as string]: zoom, ['--tl-pan' as string]: `${panX}px` }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
@@ -471,7 +521,7 @@ export function Timeline({
         <div className="tl-label" />
         <div className="tl-track">
           {ticks.map((t) => (
-            <div key={t} className="tl-tick" style={{ left: `${pct(t, maxMs)}%` }}>
+            <div key={t} className={`tl-tick${t === 0 ? ' tl-tick-zero' : ''}`} style={{ left: `${pct(t, maxMs)}%` }}>
               <span>{mmss(t)}</span>
             </div>
           ))}
@@ -481,6 +531,13 @@ export function Timeline({
             </div>
           ))}
         </div>
+        {/* Pan position indicator: which fragment of the fight the viewport shows while zoomed.
+            Not inside .tl-track (it must not translate with the pan); pure CSS from --tl-pan/zoom. */}
+        {zoom > 1 && (
+          <div className="tl-minimap" aria-hidden="true">
+            <div className="tl-minimap-win" />
+          </div>
+        )}
       </div>
 
       {/* Rows */}
@@ -494,7 +551,7 @@ export function Timeline({
             <span>{row.group}</span>
           </div>
         )}
-        <div className={`tl-row${row.sticky ? ' tl-row--sticky' : ''}`}>
+        <div className={`tl-row${row.sticky ? ' tl-row--sticky' : ''}${rowIsDense(row.uses) ? ' tl-row-dense' : ''}`}>
           <div
             className="tl-label"
             style={row.accent ? { borderLeftColor: row.accent } : undefined}
