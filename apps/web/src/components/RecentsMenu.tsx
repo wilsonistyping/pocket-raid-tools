@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { RecentReport } from '@raid/core';
-import { deleteRecent, listRecents } from '../history.js';
+import { clearRecents, deleteRecent, listRecents } from '../history.js';
 import { relativeTime } from '../format.js';
+import { ConfirmDialog } from './ConfirmDialog.js';
 
 interface Props {
   /** The report currently open, to mark it in the list. */
@@ -25,6 +26,7 @@ function subline(r: RecentReport): string {
 export function RecentsMenu({ currentCode, onPick }: Props) {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<RecentReport[] | null>(null);
+  const [confirmClear, setConfirmClear] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
   function refresh() {
@@ -72,7 +74,8 @@ export function RecentsMenu({ currentCode, onPick }: Props) {
           ) : items.length === 0 ? (
             <div className="recents-empty">No recent reports yet</div>
           ) : (
-            items.map((r) => (
+            <>
+            {items.map((r) => (
               <div
                 key={r.code}
                 className={`recents-item${r.code === currentCode ? ' is-current' : ''}`}
@@ -91,9 +94,26 @@ export function RecentsMenu({ currentCode, onPick }: Props) {
                   ×
                 </button>
               </div>
-            ))
+            ))}
+            <button type="button" className="recents-clearall" onClick={() => setConfirmClear(true)}>
+              Clear all
+            </button>
+            </>
           )}
         </div>
+      )}
+      {confirmClear && (
+        <ConfirmDialog
+          label="Clear report history"
+          message="Clear all recent reports from this browser? The reports themselves stay on Warcraft Logs."
+          confirmLabel="Clear all"
+          onConfirm={() => {
+            clearRecents();
+            setConfirmClear(false);
+            refresh();
+          }}
+          onCancel={() => setConfirmClear(false)}
+        />
       )}
     </div>
   );

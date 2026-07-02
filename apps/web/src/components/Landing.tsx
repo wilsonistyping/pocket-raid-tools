@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import type { RecentReport } from '@raid/core';
-import { listRecents } from '../history.js';
+import { clearRecents, listRecents } from '../history.js';
 import { relativeTime } from '../format.js';
 import { usePointerKind } from '../responsive.js';
+import { ConfirmDialog } from './ConfirmDialog.js';
 
 interface Props {
   code: string;
@@ -26,8 +27,9 @@ function subline(r: RecentReport): string {
 export function Landing({ code, onCode, onSubmit, loading, onPick }: Props) {
   const pointerKind = usePointerKind();
   const inputRef = useRef<HTMLInputElement>(null);
-  // Read once on mount — the list only changes by loading a report, which unmounts the landing.
-  const [recents] = useState<RecentReport[]>(() => listRecents());
+  // Read on mount — the list otherwise only changes by loading a report, which unmounts the landing.
+  const [recents, setRecents] = useState<RecentReport[]>(() => listRecents());
+  const [confirmClear, setConfirmClear] = useState(false);
 
   // Focus the input so a paste is all it takes — but not on touch (would pop the keyboard).
   useEffect(() => {
@@ -52,7 +54,17 @@ export function Landing({ code, onCode, onSubmit, loading, onPick }: Props) {
         </form>
         {recents.length > 0 && (
           <div className="landing-recents">
-            <div className="landing-label">Recent reports</div>
+            <div className="landing-label-row">
+              <div className="landing-label">Recent reports</div>
+              <button
+                type="button"
+                className="landing-clear"
+                onClick={() => setConfirmClear(true)}
+                disabled={loading}
+              >
+                Clear all
+              </button>
+            </div>
             {recents.slice(0, 5).map((r) => (
               <button
                 key={r.code}
@@ -72,6 +84,19 @@ export function Landing({ code, onCode, onSubmit, loading, onPick }: Props) {
           </div>
         )}
       </div>
+      {confirmClear && (
+        <ConfirmDialog
+          label="Clear report history"
+          message={`Clear all ${recents.length} recent ${recents.length === 1 ? 'report' : 'reports'} from this browser? The reports themselves stay on Warcraft Logs.`}
+          confirmLabel="Clear all"
+          onConfirm={() => {
+            clearRecents();
+            setRecents([]);
+            setConfirmClear(false);
+          }}
+          onCancel={() => setConfirmClear(false)}
+        />
+      )}
     </div>
   );
 }

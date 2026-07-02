@@ -65,6 +65,11 @@ export function deleteRecent(code: string): void {
   );
 }
 
+/** Wipe the whole report history (saved guilds are kept). */
+export function clearRecents(): void {
+  write(RECENTS_KEY, []);
+}
+
 // ---- Guilds (captured from opened reports or looked up) --------------------
 
 /** Most-recently-seen first. */

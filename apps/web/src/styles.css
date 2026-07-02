@@ -163,6 +163,20 @@ input {
 .recents {
   position: relative;
 }
+/* "Clear all" footer row of the dropdown — quiet until hovered, then the danger hue. */
+.recents-clearall {
+  width: 100%;
+  font-size: 12px;
+  padding: 8px 10px;
+  color: var(--muted);
+  background: none;
+  border: none;
+  border-top: 1px solid var(--border);
+}
+.recents-clearall:hover {
+  color: var(--danger);
+  background: var(--bg-elev2);
+}
 .recents-btn {
   display: inline-flex;
   align-items: center;
@@ -1669,6 +1683,25 @@ button:disabled {
 .tl-axis .tl-track {
   background: var(--bg);
 }
+/* Pan-position indicator (zoomed only): a hairline along the sticky ruler's bottom edge showing
+   which fragment of the fight the viewport covers. A sibling of .tl-track (never translated by the
+   pan); its geometry derives from --tl-pan / --tl-zoom alone, so it tracks gestures for free. */
+.tl-minimap {
+  position: absolute;
+  left: var(--tl-label-w);
+  bottom: 0;
+  height: 2px;
+  width: calc((100% - var(--tl-label-w)) / var(--tl-zoom, 1));
+  background: var(--bg-elev2);
+}
+.tl-minimap-win {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--tl-pan, 0px) / var(--tl-zoom, 1));
+  width: calc(100% / var(--tl-zoom, 1));
+  background: var(--muted);
+}
 .tl-tick {
   position: absolute;
   top: 0;
@@ -1679,6 +1712,11 @@ button:disabled {
   font-variant-numeric: tabular-nums;
   display: flex;
   align-items: center;
+}
+/* The 0:00 label anchors left instead of centering, so it isn't half-clipped at the track edge. */
+.tl-tick-zero {
+  transform: none;
+  padding-left: 3px;
 }
 .tl-grid {
   position: absolute;
@@ -1806,6 +1844,12 @@ button:disabled {
   font-variant-numeric: tabular-nums;
   color: var(--muted);
   white-space: nowrap;
+}
+/* Dense track (casts closer than their own icons at the current zoom/width): the per-cast time
+   labels are pure overlap noise — drop them; zooming in restores them. Set by Timeline.tsx. */
+.tl-dense .tl-cast-time,
+.tl-row-dense .tl-cast-time {
+  display: none;
 }
 .tl-cast:hover .tl-cast-img {
   outline: 2px solid rgba(255, 255, 255, 0.7);
@@ -2095,6 +2139,63 @@ button:disabled {
   font-size: 12px;
   color: var(--muted-dim);
   font-variant-numeric: tabular-nums;
+}
+.landing-label-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+/* Destructive micro-action: quiet chrome; the danger hue appears on hover (destructive = data). */
+.landing-clear {
+  font-size: 11px;
+  padding: 3px 8px;
+  color: var(--muted);
+  background: none;
+  border-color: transparent;
+}
+.landing-clear:hover:not(:disabled) {
+  color: var(--danger);
+  border-color: var(--border);
+}
+
+/* ---- Confirm dialog (destructive actions; Sheet carries it on touch) --- */
+.confirm-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: rgba(0, 0, 0, 0.55);
+}
+.confirm {
+  position: fixed;
+  z-index: 81;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(92vw, 380px);
+  background: var(--bg-elev);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); /* a true overlay (DESIGN.md #6) */
+}
+.confirm-body {
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.confirm-msg {
+  line-height: 1.45;
+}
+.confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.confirm-danger {
+  color: var(--danger);
+}
+/* Inside the touch Sheet: room for the home bar. */
+.sheet-body .confirm-body {
+  padding: 12px 14px calc(14px + var(--safe-bottom));
 }
 
 /* ---- Detail drawer --------------------------------------------------- */
@@ -3291,6 +3392,9 @@ button:disabled {
   scrollbar-width: none;
   border-bottom: none;
   margin-bottom: 0;
+  /* Right-edge fade: the scrollbar is hidden, so this is the only cue that more tabs exist. */
+  mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 18px), transparent 100%);
+  -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 18px), transparent 100%);
 }
 .filter-bar-tabs::-webkit-scrollbar {
   display: none;
@@ -3454,6 +3558,9 @@ button:disabled {
     min-width: 0;
     overflow-x: auto;
     scrollbar-width: none;
+    /* Right-edge fade: the scrollbar is hidden, so this is the only cue that more tabs exist. */
+    mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 18px), transparent 100%);
+    -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 18px), transparent 100%);
   }
   .context-bar .seg.ctx-tabs::-webkit-scrollbar {
     display: none;
@@ -3518,23 +3625,24 @@ button:disabled {
     flex-wrap: wrap;
     row-gap: 4px;
   }
-  /* Deaths: the 7-column row becomes two lines (same data, stacked — RESPONSIVE.md #4.5).
-     Line 1: pull, time, player, preventability. Line 2: phase, killing blow, overkill. */
+  /* Deaths: keep the 7 columns on ONE line (density over stacking — the two-line variant bloated
+     every row to ~53px). Names ellipsize into the two flexible columns; nothing is dropped. */
   .death-row {
-    grid-template-columns: 34px 46px minmax(0, 1fr) auto;
-    row-gap: 3px;
-    padding: 7px 10px;
+    grid-template-columns: 24px 34px minmax(0, 1fr) 20px minmax(0, 1.3fr) auto auto;
+    gap: 6px;
+    padding: 4px 8px;
+    font-size: 12px;
   }
-  .death-row .dr-phase {
-    grid-column: 1 / 3;
-    grid-row: 2;
+  .death-row .dr-overkill,
+  .death-row .dr-prev {
+    font-size: 10px;
   }
-  .death-row .dr-kb {
-    grid-column: 3;
-    grid-row: 2;
-  }
-  .death-row .dr-overkill {
-    grid-column: 4;
-    grid-row: 2;
+  /* The floating zoom cluster covered the time ruler + boss reference row up top; dock it
+     thumb-side above the bottom nav instead (fixed, so it also survives deep scrolls). */
+  .tl-zoom-cluster {
+    position: fixed;
+    top: auto;
+    right: 10px;
+    bottom: calc(var(--bottomnav-h) + 10px);
   }
 }
