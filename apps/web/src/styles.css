@@ -3292,6 +3292,17 @@ button:disabled {
 .filter-bar-tabs::-webkit-scrollbar {
   display: none;
 }
+/* Fine pointers can't swipe a hidden-scrollbar strip (#48): a mouse at a mid-tier width would
+   strand the overflowing tabs, so wrap onto extra rows instead — the sticky bar's height is
+   measured into --tl-axis-top, so the timeline ruler still pins below it. */
+@media (pointer: fine) {
+  .filter-bar-tabs {
+    flex-wrap: wrap;
+    overflow-x: visible;
+    mask-image: none;
+    -webkit-mask-image: none;
+  }
+}
 .filter-bar-tabs button {
   flex: 0 0 auto;
   white-space: nowrap;
