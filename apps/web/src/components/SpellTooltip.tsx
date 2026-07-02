@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import { createPortal } from 'react-dom';
 import type { SpellTooltip as SpellTooltipData } from '@raid/core';
 import { api } from '../api.js';
+import { usePointerKind } from '../responsive.js';
 
 /**
  * Dual-layer interactive Wowhead tooltip for the filter lanes (comments.md #14):
@@ -12,6 +13,10 @@ import { api } from '../api.js';
  * This replaces Wowhead's passive `power.js` tooltip on these icons (it vanishes the moment
  * you reach for it). We fetch the same tooltip HTML via our server and render our own box so
  * the "move-into-and-click" gesture works and so positioning obeys the viewport.
+ *
+ * Hover is a fine-pointer affordance (RESPONSIVE.md #6): on coarse pointers the hook is inert
+ * (mobile browsers synthesize mouseenter on tap, which used to pop a tooltip that only closed on
+ * scroll) and callers surface the same `SpellCard` via tap-to-inspect in a Sheet instead.
  */
 
 const SHOW_DELAY = 200; // debounce the first show so a quick pass over icons doesn't flash
@@ -21,6 +26,64 @@ const MARGIN = 10; // min px kept from the viewport edge
 
 /** id → fetched tooltip (or null when Wowhead has none). Spell identity is immutable per patch. */
 const cache = new Map<number, SpellTooltipData | null>();
+
+/**
+ * The spell card itself: fetch/cache + Wowhead body + the click-through footer, no positioning.
+ * Shared by the hover tooltip layer (fine pointers) and the tap-to-inspect sheet (coarse).
+ * `onData` fires when the fetched content lands, so a positioned host can re-measure.
+ */
+export function SpellCard({ id, header, onData }: { id: number; header?: ReactNode; onData?: () => void }) {
+  const [data, setData] = useState<SpellTooltipData | null | undefined>(() =>
+    cache.has(id) ? cache.get(id) : undefined,
+  );
+
+  useEffect(() => {
+    if (cache.has(id)) {
+      setData(cache.get(id));
+      return;
+    }
+    let alive = true;
+    api
+      .spellTooltip(id)
+      .then((d) => {
+        cache.set(id, d);
+        if (alive) setData(d);
+      })
+      .catch(() => {
+        cache.set(id, null);
+        if (alive) setData(null);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [id]);
+
+  const onDataRef = useRef(onData);
+  onDataRef.current = onData;
+  useEffect(() => {
+    onDataRef.current?.();
+  }, [data]);
+
+  const open = () =>
+    window.open(`https://www.wowhead.com/spell=${id}`, '_blank', 'noopener,noreferrer');
+
+  return (
+    <div className="spell-card" onClick={open} role="link" aria-label="Open on Wowhead">
+      {header && <div className="spell-tip-head">{header}</div>}
+      {data === undefined ? (
+        <div className="spell-tip-note">Loading…</div>
+      ) : data === null ? (
+        // With a header (damage stats), the missing Wowhead body is unremarkable — show nothing
+        // rather than a "No Wowhead tooltip" note; the foot link still reaches the spell page.
+        header ? null : <div className="spell-tip-note">No Wowhead tooltip.</div>
+      ) : (
+        // Trusted source (our server proxies Wowhead, same as power.js already injects).
+        <div className="spell-tip-body" dangerouslySetInnerHTML={{ __html: data.tooltip }} />
+      )}
+      <div className="spell-tip-foot">Open on Wowhead ↗</div>
+    </div>
+  );
+}
 
 interface Anchor {
   id: number;
@@ -33,10 +96,11 @@ export interface SpellTooltipHandle {
   /**
    * Spread onto a hover target to drive the shared tooltip. Pass `header` to prepend custom styled
    * content (the damage stats for a damage mark) above the spell's Wowhead card.
+   * Empty on coarse pointers: hover does not exist there (RESPONSIVE.md #6).
    */
   anchorProps: (id: number, header?: ReactNode) => {
-    onMouseEnter: (e: React.MouseEvent) => void;
-    onMouseLeave: () => void;
+    onMouseEnter?: (e: React.MouseEvent) => void;
+    onMouseLeave?: () => void;
   };
   /** Render once per consumer; the floating box itself (portaled to <body>). */
   tooltip: React.ReactNode;
@@ -44,6 +108,7 @@ export interface SpellTooltipHandle {
 
 /** One shared tooltip per consumer, driven by whichever icon is currently hovered. */
 export function useSpellTooltip(): SpellTooltipHandle {
+  const pointerKind = usePointerKind();
   const [anchor, setAnchor] = useState<Anchor | null>(null);
   const anchorRef = useRef<Anchor | null>(null);
   const showTimer = useRef<number | undefined>(undefined);
@@ -107,21 +172,20 @@ export function useSpellTooltip(): SpellTooltipHandle {
   }, [anchor, apply]);
 
   const anchorProps = useCallback(
-    (id: number, header?: ReactNode) => ({
-      onMouseEnter: (e: React.MouseEvent) => show(id, e.currentTarget as HTMLElement, header),
-      onMouseLeave: scheduleHide,
-    }),
-    [show, scheduleHide],
+    (id: number, header?: ReactNode) =>
+      pointerKind === 'coarse'
+        ? {}
+        : {
+            onMouseEnter: (e: React.MouseEvent) => show(id, e.currentTarget as HTMLElement, header),
+            onMouseLeave: scheduleHide,
+          },
+    [show, scheduleHide, pointerKind],
   );
 
-  const tooltip = anchor ? (
-    <TooltipLayer
-      key={anchor.id}
-      anchor={anchor}
-      onEnter={cancelHide}
-      onLeave={scheduleHide}
-    />
-  ) : null;
+  const tooltip =
+    anchor && pointerKind === 'fine' ? (
+      <TooltipLayer key={anchor.id} anchor={anchor} onEnter={cancelHide} onLeave={scheduleHide} />
+    ) : null;
 
   return { anchorProps, tooltip };
 }
@@ -136,9 +200,8 @@ function TooltipLayer({
   onLeave: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  const [data, setData] = useState<SpellTooltipData | null | undefined>(() =>
-    cache.has(anchor.id) ? cache.get(anchor.id) : undefined,
-  );
+  // Bumped when the card's fetched content lands, so the box re-measures at its new height.
+  const [measureTick, setMeasureTick] = useState(0);
   const [pos, setPos] = useState<{
     left: number;
     top: number;
@@ -146,34 +209,13 @@ function TooltipLayer({
     maxHeight: number;
   } | null>(null);
 
-  // Fetch (and cache) the tooltip HTML for this spell.
-  useEffect(() => {
-    if (cache.has(anchor.id)) {
-      setData(cache.get(anchor.id));
-      return;
-    }
-    let alive = true;
-    api
-      .spellTooltip(anchor.id)
-      .then((d) => {
-        cache.set(anchor.id, d);
-        if (alive) setData(d);
-      })
-      .catch(() => {
-        cache.set(anchor.id, null);
-        if (alive) setData(null);
-      });
-    return () => {
-      alive = false;
-    };
-  }, [anchor.id]);
-
   // Place the box BELOW the icon, flipping above / clamping to stay within the viewport. Below
   // (not beside) matters: the icons sit in a horizontal row, so opening to the side would force
   // the cursor across sibling icons to reach the tooltip — making it "run away" (comments.md #14).
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
+    el.style.maxHeight = ''; // measure the natural height; the style prop re-applies the clamp
     const tip = el.getBoundingClientRect();
     const { rect } = anchor;
     const vw = window.innerWidth;
@@ -194,10 +236,7 @@ function TooltipLayer({
     // Left-align with the icon so a straight-down move lands inside; clamp to the viewport.
     const left = Math.max(MARGIN, Math.min(rect.left, vw - tip.width - MARGIN));
     setPos({ left, top, placement, maxHeight });
-  }, [anchor, data]);
-
-  const open = () =>
-    window.open(`https://www.wowhead.com/spell=${anchor.id}`, '_blank', 'noopener,noreferrer');
+  }, [anchor, measureTick]);
 
   return createPortal(
     <div
@@ -211,22 +250,8 @@ function TooltipLayer({
       }}
       onMouseEnter={onEnter}
       onMouseLeave={onLeave}
-      onClick={open}
-      role="link"
-      aria-label="Open on Wowhead"
     >
-      {anchor.header && <div className="spell-tip-head">{anchor.header}</div>}
-      {data === undefined ? (
-        <div className="spell-tip-note">Loading…</div>
-      ) : data === null ? (
-        // With a header (damage stats), the missing Wowhead body is unremarkable — show nothing
-        // rather than a "No Wowhead tooltip" note; the foot link still reaches the spell page.
-        anchor.header ? null : <div className="spell-tip-note">No Wowhead tooltip.</div>
-      ) : (
-        // Trusted source (our server proxies Wowhead, same as power.js already injects).
-        <div className="spell-tip-body" dangerouslySetInnerHTML={{ __html: data.tooltip }} />
-      )}
-      <div className="spell-tip-foot">Open on Wowhead ↗</div>
+      <SpellCard id={anchor.id} header={anchor.header} onData={() => setMeasureTick((t) => t + 1)} />
     </div>,
     document.body,
   );

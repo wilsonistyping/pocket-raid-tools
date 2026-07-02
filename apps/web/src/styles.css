@@ -1562,6 +1562,10 @@ button:disabled {
   overflow-x: clip;
   overflow-y: visible;
   background: var(--bg-elev);
+  /* Touch: the browser owns vertical scrolling only; horizontal pan + pinch-zoom are ours via
+     Pointer Events (RESPONSIVE.md #5.1). Also stops browser page-zoom from starting on the track
+     without disabling it page-wide (accessibility). */
+  touch-action: pan-y;
 }
 .timeline.is-zoomed {
   cursor: grab;
@@ -1920,6 +1924,41 @@ button:disabled {
 }
 .tl-zoom-reset-x {
   color: var(--muted);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+/* Coarse-pointer zoom cluster (− n.n× + reset): the guaranteed zoom path when pinch misfires
+   (RESPONSIVE.md #5.4). Same floating shell as the reset chip, always present. */
+.tl-zoom-cluster {
+  padding: 0;
+  gap: 0;
+  cursor: default;
+}
+.tl-zoom-cluster button {
+  min-width: 34px;
+  min-height: 30px;
+  padding: 0 9px;
+  background: none;
+  border: none;
+  border-radius: var(--radius);
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1;
+}
+.tl-zoom-cluster button + button,
+.tl-zoom-cluster .tl-zoom-x + button {
+  border-left: 1px solid var(--border);
+}
+.tl-zoom-cluster .tl-zoom-x {
+  padding: 0 8px;
+  color: var(--muted);
+  font-size: 10px;
+  border-left: 1px solid var(--border);
+}
+.tl-zoom-cluster .tl-zoom-reset-btn {
+  color: var(--muted);
+  font-size: 10px;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.08em;
@@ -3217,12 +3256,66 @@ button:disabled {
     height: 40px;
     transform: translate(-50%, -50%);
   }
+
+  /* Timeline markers: invisible hit expansion (casts to the full touch target, skulls slightly
+     narrower so adjacent casts stay reachable); long-press must not trigger the OS text-selection
+     callout (RESPONSIVE.md #5.2). */
+  .tl-cast,
+  .tl-death-btn,
+  .ph-ability {
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+  .tl-cast::after,
+  .tl-death-btn::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: var(--touch-target);
+    height: var(--touch-target);
+    transform: translate(-50%, -50%);
+  }
+  .tl-death-btn::after {
+    width: 36px;
+  }
 }
 
-/* ---- Phone tier overrides (M1) ------------------------------------------ */
+/* Tap-to-inspect sheet body (the shared Wowhead card, RESPONSIVE.md #5.2). */
+.spell-sheet {
+  padding: 10px 14px 14px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.spell-sheet .spell-card {
+  cursor: pointer;
+}
+/* .spell-card sits between the positioned .spell-tip box and the scrolling .spell-tip-body;
+   keep the flex chain so the body's internal scroll still engages when the box is clamped. */
+.spell-tip .spell-card {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  cursor: pointer;
+}
+
+/* Context-menu items inside a sheet (long-press path): touch-sized rows. */
+.ctxmenu-sheet {
+  padding: 2px 0 6px;
+}
+.ctxmenu-sheet .ctxmenu-title {
+  padding: 10px 16px 8px;
+}
+.ctxmenu-sheet .ctxmenu-item {
+  padding: 13px 16px;
+  font-size: 13px;
+}
+
+/* ---- Phone tier overrides (M1/M3) ---------------------------------------- */
 @media (max-width: 639px) {
   :root {
     --bottomnav-h: calc(56px + var(--safe-bottom));
+    --tl-label-w: 108px; /* tighter label column; mirrored as TL_LABEL_W.phone (responsive.ts) */
   }
   /* Context strip compacts: the rail chip carries pull identity; refresh goes icon-only. */
   .context-bar {

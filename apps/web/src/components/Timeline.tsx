@@ -1,7 +1,10 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { CooldownUse, DamageTakenMark, PhaseMarker } from '@raid/core';
 import { mmss, fmtAmount } from '../format.js';
-import { useSpellTooltip } from './SpellTooltip.js';
+import { useSpellTooltip, SpellCard } from './SpellTooltip.js';
+import { Sheet } from './Sheet.js';
+import { useLongPress } from '../hooks/useLongPress.js';
+import { TL_LABEL_W, useBreakpoint, usePointerKind } from '../responsive.js';
 
 /**
  * A marker the timeline can draw: a cooldown cast (M1) or a damage-taken instance (M3.1). Both share
@@ -56,12 +59,13 @@ interface Props {
 
 const TICK_SEC = 30;
 
-/** Label-column width in px — must match `--tl-label-w` in styles.css. */
-const LABEL_W = 150;
+// Label-column width comes from TL_LABEL_W[tier] (responsive.ts), mirroring --tl-label-w.
 const MIN_ZOOM = 1;
 const MAX_ZOOM = 40;
 /** Pointer travel (px) before a left-drag becomes a pan rather than a click. */
 const DRAG_THRESHOLD = 4;
+/** Step per tap of the coarse-pointer zoom buttons (RESPONSIVE.md #5.4). */
+const BUTTON_ZOOM_STEP = 1.5;
 
 export function useKey(u: TimelineMark): string {
   return `${u.pullId}:${u.actorId}:${u.abilityId}:${u.offsetMs}`;
@@ -114,7 +118,7 @@ export function Timeline({
   const ticks: number[] = [];
   for (let t = 0; t <= maxMs; t += TICK_SEC * 1000) ticks.push(t);
 
-  // ---- Ctrl+wheel zoom + left-drag pan ------------------------------------
+  // ---- Zoom + pan (Ctrl+wheel / drag on fine pointers; pinch / drag on touch) ----
   // The track is widened by `--tl-zoom` and panned by translating its content (`--tl-pan`), NOT by
   // scrolling. That keeps `.timeline` from ever becoming a scroll container, so the sticky time ruler
   // and boss reference row keep pinning to the page (the outer `.main` scroll). An overflow scroller
@@ -127,13 +131,41 @@ export function Timeline({
   zoomRef.current = zoom;
   const panRef = useRef(panX);
   panRef.current = panX;
-  const drag = useRef<{ startX: number; startPan: number; active: boolean; pointerId: number } | null>(null);
+  const drag = useRef<{
+    startX: number;
+    startY: number;
+    startPan: number;
+    active: boolean;
+    pointerId: number;
+  } | null>(null);
   const dragged = useRef(false);
+  // Touch pinch state: active pointers + the gesture's starting geometry (RESPONSIVE.md #5.1).
+  const pointers = useRef(new Map<number, { x: number; y: number }>());
+  const pinch = useRef<{ d0: number; z0: number; pan0: number; mid0X: number } | null>(null);
+
+  const tier = useBreakpoint();
+  const pointerKind = usePointerKind();
+  const fine = pointerKind === 'fine';
+  // Label width per tier, mirrored with --tl-label-w (a module constant can't track the runtime
+  // tier crossing on rotation — RESPONSIVE.md #5.1). Ref'd for the native/gesture handlers.
+  const labelW = TL_LABEL_W[tier];
+  const labelWRef = useRef(labelW);
+  labelWRef.current = labelW;
 
   /** Max horizontal pan (px): how far the zoomed track overflows the timeline's right edge. */
   const panMax = (z: number) => {
     const el = scrollRef.current;
-    return el ? Math.max(0, (el.clientWidth - LABEL_W) * (z - 1)) : 0;
+    return el ? Math.max(0, (el.clientWidth - labelWRef.current) * (z - 1)) : 0;
+  };
+
+  /** Zoom to z1 keeping the track time at `overTrack` px (into the visible track) stationary. */
+  const applyZoom = (z1: number, overTrack: number) => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const z0 = zoomRef.current;
+    const trackX = panRef.current + overTrack; // px into the scaled track at z0
+    setZoom(z1);
+    setPanX(clamp(trackX * (z1 / z0) - overTrack, 0, panMax(z1)));
   };
 
   // Ctrl+wheel zooms (anchored on the cursor); a horizontal wheel/trackpad swipe pans when zoomed.
@@ -148,12 +180,8 @@ export function Timeline({
         const z0 = zoomRef.current;
         const z1 = clamp(z0 * Math.exp(-e.deltaY * 0.0015), MIN_ZOOM, MAX_ZOOM);
         if (Math.abs(z1 - z0) < 1e-4) return;
-        // Anchor the zoom on the cursor: keep the time under it stationary.
         const rect = el.getBoundingClientRect();
-        const overTrack = Math.max(0, e.clientX - rect.left - LABEL_W); // px into the track under the cursor
-        const trackX = panRef.current + overTrack; // px into the scaled track at z0
-        setZoom(z1);
-        setPanX(clamp(trackX * (z1 / z0) - overTrack, 0, (rect.width - LABEL_W) * (z1 - 1)));
+        applyZoom(z1, Math.max(0, e.clientX - rect.left - labelWRef.current));
       } else if (zoomRef.current > 1 && Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
         // No scroll container to consume the horizontal swipe, so pan the track ourselves.
         e.preventDefault();
@@ -162,20 +190,83 @@ export function Timeline({
     };
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Resize / rotation re-clamp: panMax shrinks with the element, and a rotated phone mid-zoom
+  // would otherwise strand the track past its content (RESPONSIVE.md #5.1).
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setPanX((p) => clamp(p, 0, panMax(zoomRef.current))));
+    ro.observe(el);
+    return () => ro.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   function onPointerDown(e: React.PointerEvent) {
-    if (e.button !== 0 || zoomRef.current <= 1) return; // pan only when zoomed
-    drag.current = { startX: e.clientX, startPan: panRef.current, active: false, pointerId: e.pointerId };
+    const el = scrollRef.current;
+    // Touch: track every pointer; a second finger starts a pinch (also from 1×).
+    if (e.pointerType !== 'mouse') {
+      pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pointers.current.size === 2 && el) {
+        const [a, b] = [...pointers.current.values()] as [{ x: number; y: number }, { x: number; y: number }];
+        pinch.current = {
+          d0: Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)),
+          z0: zoomRef.current,
+          pan0: panRef.current,
+          mid0X: (a.x + b.x) / 2,
+        };
+        drag.current = null; // a pinch supersedes any pending drag
+        dragged.current = true; // swallow the synthetic click that follows
+        for (const id of pointers.current.keys()) {
+          try {
+            el.setPointerCapture(id); // keep receiving moves when fingers wander off the element
+          } catch {
+            /* pointer already gone */
+          }
+        }
+        return;
+      }
+    }
+    if (e.button !== 0 || zoomRef.current <= 1) return; // one-pointer pan only when zoomed
+    drag.current = {
+      startX: e.clientX,
+      startY: e.clientY,
+      startPan: panRef.current,
+      active: false,
+      pointerId: e.pointerId,
+    };
     dragged.current = false;
   }
   function onPointerMove(e: React.PointerEvent) {
-    const d = drag.current;
     const el = scrollRef.current;
-    if (!d || !el) return;
+    if (!el) return;
+    if (pointers.current.has(e.pointerId)) pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    // Two-finger pinch: zoom about the current midpoint (RESPONSIVE.md #5.1).
+    const p = pinch.current;
+    if (p && pointers.current.size >= 2) {
+      const [a, b] = [...pointers.current.values()] as [{ x: number; y: number }, { x: number; y: number }];
+      const z1 = clamp(p.z0 * (Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)) / p.d0), MIN_ZOOM, MAX_ZOOM);
+      const rect = el.getBoundingClientRect();
+      const lw = labelWRef.current;
+      const over0 = Math.max(0, p.mid0X - rect.left - lw);
+      const over1 = Math.max(0, (a.x + b.x) / 2 - rect.left - lw);
+      setZoom(z1);
+      setPanX(clamp((p.pan0 + over0) * (z1 / p.z0) - over1, 0, (rect.width - lw) * (z1 - 1)));
+      return;
+    }
+    const d = drag.current;
+    if (!d) return;
     const dx = e.clientX - d.startX;
+    const dy = e.clientY - d.startY;
     if (!d.active) {
-      if (Math.abs(dx) < DRAG_THRESHOLD) return; // still might be a click
+      if (Math.hypot(dx, dy) < DRAG_THRESHOLD) return; // still might be a click / tap
+      if (e.pointerType !== 'mouse' && Math.abs(dy) > Math.abs(dx)) {
+        // Mostly-vertical touch drag: the page scroll owns it (touch-action: pan-y).
+        drag.current = null;
+        return;
+      }
       d.active = true;
       dragged.current = true;
       el.classList.add('is-grabbing');
@@ -183,7 +274,11 @@ export function Timeline({
     }
     setPanX(clamp(d.startPan - dx, 0, panMax(zoomRef.current)));
   }
-  function endDrag() {
+  function endDrag(e?: React.PointerEvent) {
+    if (e) {
+      pointers.current.delete(e.pointerId);
+      if (pinch.current && pointers.current.size < 2) pinch.current = null;
+    }
     const d = drag.current;
     const el = scrollRef.current;
     if (d?.active && el) {
@@ -205,11 +300,41 @@ export function Timeline({
     setZoom(1);
     setPanX(0);
   }
+  /** Button zoom (coarse pointers, RESPONSIVE.md #5.4): step about the visible track's center. */
+  function zoomBy(factor: number) {
+    const el = scrollRef.current;
+    if (!el) return;
+    const z1 = clamp(zoomRef.current * factor, MIN_ZOOM, MAX_ZOOM);
+    if (z1 === zoomRef.current) return;
+    applyZoom(z1, (el.clientWidth - labelWRef.current) / 2);
+  }
 
   // Interactive Wowhead tooltip shared across every cast marker (comments.md #14 pattern): hover a
   // cast → its live Wowhead tooltip, move into it and click through to the spell page. Portaled to
   // <body>, so it's never clipped by the scrolling timeline (the old CSS `.tl-tip` was — #11).
+  // Inert on coarse pointers; there, a tap opens the same card in the inspect sheet below.
   const { anchorProps, tooltip } = useSpellTooltip();
+
+  // ---- Touch: tap-to-inspect + long-press filter ops (RESPONSIVE.md #5.2, #4.6) ----------------
+  const [inspect, setInspect] = useState<{ id: number; title: string; header?: ReactNode } | null>(null);
+  // Long-press on a marker = the right-click filter menu. Delegated from the timeline root (one
+  // listener set, works for every marker in the render loop); the post-press click is swallowed.
+  useLongPress(
+    scrollRef,
+    '.tl-cast[data-ability-id]',
+    (el, x, y) => onAbilityMenu?.(Number(el.dataset.abilityId), el.dataset.abilityName ?? '', x, y),
+    !fine && !!onAbilityMenu,
+  );
+
+  /** Sheet header for a tapped cast: identity + when it was pressed (the tooltip shows the rest). */
+  const castHeader = (u: CooldownUse): ReactNode => (
+    <div className="dmg-tip">
+      <div className="dmg-tip-amt">{u.abilityName}</div>
+      <div className="dmg-tip-meta">
+        <span>@ {mmss(u.offsetMs)}</span>
+      </div>
+    </div>
+  );
 
   /** One cast marker (icon + time) with the shared interactive Wowhead tooltip. */
   const renderCast = (u: CooldownUse, idx: number) => {
@@ -222,11 +347,20 @@ export function Timeline({
         key={`${key}:${idx}`}
         className={`tl-cast${selected ? ' is-selected' : ''}${picked ? ' is-picked' : ''}`}
         style={{ left: `${pct(u.offsetMs, maxMs)}%` }}
-        onClick={(e) =>
-          e.shiftKey && onToggleSelect ? onToggleSelect(u.abilityId) : onSelectUse?.(u)
-        }
+        data-ability-id={u.abilityId}
+        data-ability-name={u.abilityName}
+        onClick={(e) => {
+          if (fine) {
+            e.shiftKey && onToggleSelect ? onToggleSelect(u.abilityId) : onSelectUse?.(u);
+            return;
+          }
+          // Touch: while a batch selection is active, taps toggle membership (selection mode,
+          // RESPONSIVE.md #4.6); otherwise a tap inspects the cast in the sheet.
+          if ((selectedAbilities?.size ?? 0) > 0 && onToggleSelect) onToggleSelect(u.abilityId);
+          else setInspect({ id: u.variantId ?? u.abilityId, title: u.abilityName, header: castHeader(u) });
+        }}
         onContextMenu={
-          onAbilityMenu
+          onAbilityMenu && fine
             ? (e) => {
                 e.preventDefault();
                 onAbilityMenu(u.abilityId, u.abilityName, e.clientX, e.clientY);
@@ -266,6 +400,9 @@ export function Timeline({
         key={`${useKey(m)}:${idx}`}
         className={`tl-cast tl-dmg${lethal ? ' tl-dmg-lethal' : ''}${absorbedOnly ? ' tl-dmg-absorbed' : ''}`}
         style={{ left: `${pct(m.offsetMs, maxMs)}%` }}
+        onClick={
+          fine ? undefined : () => setInspect({ id: m.abilityId, title: m.abilityName, header: damageHeader(m) })
+        }
         {...anchorProps(m.abilityId, damageHeader(m))}
       >
         {m.icon ? (
@@ -290,15 +427,34 @@ export function Timeline({
 
   return (
     <div className="tl-wrap">
-      {zoom > 1 && (
-        <button
-          type="button"
-          className="tl-zoom-reset"
-          onClick={resetZoom}
-          title="Reset zoom (Ctrl+scroll to zoom · drag to pan)"
-        >
-          {zoom.toFixed(1)}× <span className="tl-zoom-reset-x">reset</span>
-        </button>
+      {/* Coarse pointers always get an explicit zoom path (pinch can misfire; without buttons
+          there is no way INTO zoom — RESPONSIVE.md #5.4). Fine pointers keep the zoomed-only chip. */}
+      {!fine ? (
+        <div className="tl-zoom-reset tl-zoom-cluster">
+          <button type="button" onClick={() => zoomBy(1 / BUTTON_ZOOM_STEP)} aria-label="Zoom out" disabled={zoom <= MIN_ZOOM}>
+            −
+          </button>
+          <span className="tl-zoom-x">{zoom.toFixed(1)}×</span>
+          <button type="button" onClick={() => zoomBy(BUTTON_ZOOM_STEP)} aria-label="Zoom in" disabled={zoom >= MAX_ZOOM}>
+            +
+          </button>
+          {zoom > 1 && (
+            <button type="button" className="tl-zoom-reset-btn" onClick={resetZoom}>
+              reset
+            </button>
+          )}
+        </div>
+      ) : (
+        zoom > 1 && (
+          <button
+            type="button"
+            className="tl-zoom-reset"
+            onClick={resetZoom}
+            title="Reset zoom (Ctrl+scroll to zoom · drag to pan)"
+          >
+            {zoom.toFixed(1)}× <span className="tl-zoom-reset-x">reset</span>
+          </button>
+        )
       )}
       <div
         ref={scrollRef}
@@ -410,6 +566,15 @@ export function Timeline({
       })}
       </div>
       {tooltip}
+      {/* Tap-to-inspect (coarse pointers): the same spell card the hover tooltip shows, in a
+          bottom sheet (RESPONSIVE.md #5.2). */}
+      {inspect && (
+        <Sheet label={inspect.title} onClose={() => setInspect(null)}>
+          <div className="spell-sheet">
+            <SpellCard id={inspect.id} header={inspect.header} />
+          </div>
+        </Sheet>
+      )}
     </div>
   );
 }

@@ -30,7 +30,7 @@ import { Timeline, useKey, type TimelineRow } from './Timeline.js';
 import { LayoutShell } from './LayoutShell.js';
 import { FilterSlot } from './FilterSlot.js';
 import type { SectionDef } from './SectionNav.js';
-import { useBreakpoint } from '../responsive.js';
+import { useBreakpoint, usePointerKind } from '../responsive.js';
 import { BossAbilityBar, type BossAbilityChip } from './BossAbilityBar.js';
 import { BossIcon } from './BossIcon.js';
 import { mmss } from '../format.js';
@@ -211,6 +211,9 @@ export function EncounterView({
   const mainRef = useRef<HTMLElement>(null);
   // Layout tier: the filter slot swaps between inline chrome and the collapsed bar on crossings.
   const tier = useBreakpoint();
+  // Input class: coarse pointers reach filter ops via long-press and fill the batch selection
+  // through the context menu's "Select for batch" (no shift key on touch).
+  const pointerKind = usePointerKind();
 
   // ---- Data loading -------------------------------------------------------
   /** (Re)load the cooldown timeline for this encounter. `fresh` bypasses the cache (live report). */
@@ -481,11 +484,13 @@ export function EncounterView({
   // Click anywhere that isn't an ability icon / lane label / the context menu → clear the
   // shift-selection (standard "click empty space to deselect"). Only active while a selection
   // exists; shift-clicking an icon keeps it (the target is inside .ph-ability/.tl-cast).
+  // Sheets and the batch action bar are chrome, not empty space: a tap inside them (e.g. the
+  // long-press menu's "Select for batch", which CREATES the selection) must not clear it.
   useEffect(() => {
     if (selectedAbilities.size === 0) return;
     const onDocClick = (e: MouseEvent) => {
       const t = e.target as HTMLElement | null;
-      if (t?.closest('.tl-cast, .ph-ability, .ph-lane-label, .ctxmenu, .ctxmenu-backdrop')) return;
+      if (t?.closest('.tl-cast, .ph-ability, .ph-lane-label, .ctxmenu, .ctxmenu-backdrop, .sheet, .filter-batch')) return;
       setSelectedAbilities(new Set());
     };
     document.addEventListener('click', onDocClick);
@@ -1092,11 +1097,21 @@ export function EncounterView({
         onClick: () => (isBoss ? filterOutBossAbilities(t) : filterOutAbilities(t)),
       },
     ];
+    // Touch multi-select entry point (RESPONSIVE.md #4.6): long-press → "Select for batch" starts
+    // selection mode; while it's active, plain taps toggle membership and the filter bar carries
+    // the batch actions. (Fine pointers shift-click instead.)
+    if (!isBoss && pointerKind === 'coarse')
+      items.push({
+        label: n > 1 ? `Select these ${n} for batch` : 'Select for batch',
+        onClick: () => {
+          for (const id of t) toggleAbilitySelect(id);
+        },
+      });
     if (!isBoss && selectedAbilities.size > 0)
       items.push({ label: `Clear selection (${selectedAbilities.size})`, onClick: () => setSelectedAbilities(new Set()) });
     return items;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [abilityMenu, hiddenAbilities, hiddenBossAbilities, selectedAbilities, scopeAbilityIds, bossAbilityIds]);
+  }, [abilityMenu, hiddenAbilities, hiddenBossAbilities, selectedAbilities, scopeAbilityIds, bossAbilityIds, pointerKind]);
 
   // A death skull on the cooldown timeline opens the same M2 detail drawer. The row id identifies
   // the pull (across-pulls) or the player (by-pull); the other comes from the current selection.

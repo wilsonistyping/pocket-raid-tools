@@ -6,6 +6,8 @@ import { useSpellTooltip } from './SpellTooltip.js';
 import { CATEGORY_META } from '../categories.js';
 import { classColor, classLabel, playerIconSlug, specLabel } from '../wow.js';
 import type { TrackedAbility } from './PlayerHeader.js';
+import { useLongPress } from '../hooks/useLongPress.js';
+import { usePointerKind } from '../responsive.js';
 
 interface Props {
   /** Distinct abilities in scope (a player's kit, or a pull's casts), grouped by lane. */
@@ -197,6 +199,16 @@ export function SpellFilter({
   onSelectTab,
 }: Props) {
   const { anchorProps, tooltip } = useSpellTooltip();
+  // Long-press on an ability icon = the right-click filter menu on coarse pointers
+  // (RESPONSIVE.md #4.6). Delegated from whichever layout root is mounted.
+  const pointerKind = usePointerKind();
+  const rootRef = useRef<HTMLDivElement>(null);
+  useLongPress(
+    rootRef,
+    '.ph-ability[data-ability-id]',
+    (el, x, y) => onAbilityMenu?.(Number(el.dataset.abilityId), el.dataset.abilityName ?? '', x, y),
+    pointerKind === 'coarse' && !!onAbilityMenu,
+  );
   // Accordion: only one lane's detail is open at a time (#41) — opening another closes the prior.
   const [expanded, setExpanded] = useState<LaneKind | null>(null);
   // Which class groups are broken out into their spec sub-groups (#39). Keyed by class group key;
@@ -206,6 +218,14 @@ export function SpellFilter({
   // the timeline (so it never displaces it). Closed on outside-click / Escape.
   const [refineOpen, setRefineOpen] = useState(false);
   const tabbedRef = useRef<HTMLDivElement>(null);
+  // The tabbed layout roots on tabbedRef (it already carries the outside-click ref); mirror the
+  // long-press binding there. Only one of the two roots mounts per SpellFilter instance.
+  useLongPress(
+    tabbedRef,
+    '.ph-ability[data-ability-id]',
+    (el, x, y) => onAbilityMenu?.(Number(el.dataset.abilityId), el.dataset.abilityName ?? '', x, y),
+    pointerKind === 'coarse' && !!onAbilityMenu,
+  );
   useEffect(() => {
     if (!refineOpen) return;
     const onDown = (e: MouseEvent) => {
@@ -256,6 +276,8 @@ export function SpellFilter({
       <button
         key={a.abilityId}
         className={`ph-ability${off ? ' is-off' : ''}${picked ? ' is-picked' : ''}`}
+        data-ability-id={a.abilityId}
+        data-ability-name={a.abilityName}
         onClick={(e) =>
           e.shiftKey && onToggleSelect ? onToggleSelect(a.abilityId) : onToggleAbility(a.abilityId)
         }
@@ -471,7 +493,7 @@ export function SpellFilter({
   // ---- Collapsible (by-pull) two-level layout ----------------------------
   if (collapsible) {
     return (
-      <div className="ph-lanes is-collapsible">
+      <div className="ph-lanes is-collapsible" ref={rootRef}>
         <div className="ph-lane-heads">
           {lanes.map(({ kind, label, inLane }) => {
             const ids = inLane.map((a) => a.abilityId);
@@ -525,7 +547,7 @@ export function SpellFilter({
 
   // ---- Flat layout (player header) ---------------------------------------
   return (
-    <div className="ph-lanes">
+    <div className="ph-lanes" ref={rootRef}>
       {lanes.map(({ kind, label, inLane }) => {
         const ids = inLane.map((a) => a.abilityId);
         const anyVisible = ids.some((id) => !hidden.has(id));
