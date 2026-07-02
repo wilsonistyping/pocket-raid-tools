@@ -3,6 +3,7 @@ import type { ReportMeta } from '@raid/core';
 import { api } from './api.js';
 import { recordReport } from './history.js';
 import { EncounterView } from './components/EncounterView.js';
+import { Landing } from './components/Landing.js';
 import { Overview } from './components/Overview.js';
 import { RecentsMenu } from './components/RecentsMenu.js';
 import { GuildBrowser } from './components/GuildBrowser.js';
@@ -190,7 +191,13 @@ export function App() {
           refreshing={loading}
         />
       ) : (
-        !error && <div className="banner">{loading ? 'Loading…' : 'Paste a WCL report code to begin.'}</div>
+        <Landing
+          code={reportCode}
+          onCode={setReportCode}
+          onSubmit={onSubmitReport}
+          loading={loading}
+          onPick={(code) => void loadReport(code)}
+        />
       )}
 
       {tier !== 'phone' && <FaqFooter />}
