@@ -2,7 +2,7 @@ import Database from 'better-sqlite3';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { SEED_ABILITIES } from '@raid/core';
-import type { AbilityDef, AbilityCategory, RecentReport, GuildRef, Guild } from '@raid/core';
+import type { AbilityDef, AbilityCategory } from '@raid/core';
 import { env } from '../env.js';
 
 mkdirSync(dirname(env.CACHE_DB_PATH), { recursive: true });
@@ -31,27 +31,10 @@ db.exec(`
     class_category TEXT,
     aliases TEXT
   );
-  CREATE TABLE IF NOT EXISTS recent_reports (
-    code TEXT PRIMARY KEY,
-    title TEXT NOT NULL,
-    guild_id INTEGER,
-    guild_name TEXT,
-    zone_name TEXT,
-    start_time INTEGER,
-    end_time INTEGER,
-    boss_count INTEGER,
-    pull_count INTEGER,
-    kill_count INTEGER,
-    last_opened_at INTEGER NOT NULL
-  );
-  CREATE TABLE IF NOT EXISTS guilds (
-    id INTEGER PRIMARY KEY,
-    name TEXT NOT NULL,
-    server_slug TEXT,
-    server_region TEXT,
-    last_seen_at INTEGER NOT NULL
-  );
 `);
+
+// Report/guild history moved to the browser (apps/web/src/history.ts) — per-user, not shared.
+// Old DBs may still carry the abandoned recent_reports/guilds tables; they are ignored.
 
 // Migration: DBs created before icons / per-spec scoping / per-spec category overrides lack these
 // columns. `exclude_specs` and `spec_category` store JSON (a string[] and a category map).
@@ -91,154 +74,6 @@ export function getCache(key: string): string | undefined {
 
 export function setCache(key: string, value: string): void {
   setCacheStmt.run(key, value, Date.now());
-}
-
-// ---- Recent reports (history of opened logs) -----------------------------
-// `guild_*` / `zone_name` columns are populated once guild capture lands; until then they stay null.
-interface RecentRow {
-  code: string;
-  title: string;
-  guild_name: string | null;
-  zone_name: string | null;
-  start_time: number | null;
-  end_time: number | null;
-  boss_count: number | null;
-  pull_count: number | null;
-  kill_count: number | null;
-  last_opened_at: number;
-}
-
-function rowToRecent(r: RecentRow): RecentReport {
-  return {
-    code: r.code,
-    title: r.title,
-    guildName: r.guild_name ?? undefined,
-    zoneName: r.zone_name ?? undefined,
-    startTime: r.start_time ?? 0,
-    endTime: r.end_time ?? 0,
-    bossCount: r.boss_count ?? 0,
-    pullCount: r.pull_count ?? 0,
-    killCount: r.kill_count ?? 0,
-    lastOpenedAt: r.last_opened_at,
-  };
-}
-
-/** What an opened report contributes to the recents row (display fields are denormalized here). */
-export interface RecentReportInput {
-  code: string;
-  title: string;
-  guildId?: number;
-  guildName?: string;
-  zoneName?: string;
-  startTime: number;
-  endTime: number;
-  bossCount: number;
-  pullCount: number;
-  killCount: number;
-}
-
-// COALESCE keeps an already-known guild/zone if a later open lacks it (e.g. a cached meta).
-const upsertRecentStmt = db.prepare(
-  `INSERT INTO recent_reports
-     (code, title, guild_id, guild_name, zone_name, start_time, end_time,
-      boss_count, pull_count, kill_count, last_opened_at)
-   VALUES
-     (@code, @title, @guild_id, @guild_name, @zone_name, @start_time, @end_time,
-      @boss_count, @pull_count, @kill_count, @last_opened_at)
-   ON CONFLICT(code) DO UPDATE SET
-     title = excluded.title,
-     guild_id = COALESCE(excluded.guild_id, recent_reports.guild_id),
-     guild_name = COALESCE(excluded.guild_name, recent_reports.guild_name),
-     zone_name = COALESCE(excluded.zone_name, recent_reports.zone_name),
-     start_time = excluded.start_time,
-     end_time = excluded.end_time,
-     boss_count = excluded.boss_count,
-     pull_count = excluded.pull_count,
-     kill_count = excluded.kill_count,
-     last_opened_at = excluded.last_opened_at`,
-);
-
-/** Record (or bump) a report in the history. Best-effort: callers must not fail a load on this. */
-export function upsertRecent(r: RecentReportInput): void {
-  upsertRecentStmt.run({
-    code: r.code,
-    title: r.title,
-    guild_id: r.guildId ?? null,
-    guild_name: r.guildName ?? null,
-    zone_name: r.zoneName ?? null,
-    start_time: r.startTime,
-    end_time: r.endTime,
-    boss_count: r.bossCount,
-    pull_count: r.pullCount,
-    kill_count: r.killCount,
-    last_opened_at: Date.now(),
-  });
-}
-
-const listRecentStmt = db.prepare(
-  'SELECT * FROM recent_reports ORDER BY last_opened_at DESC LIMIT ?',
-);
-
-/** Most-recently-opened reports first. */
-export function listRecent(limit = 30): RecentReport[] {
-  return (listRecentStmt.all(limit) as RecentRow[]).map(rowToRecent);
-}
-
-const deleteRecentStmt = db.prepare('DELETE FROM recent_reports WHERE code = ?');
-
-/** Drop a report from the history. Returns true if a row was removed. */
-export function deleteRecent(code: string): boolean {
-  return deleteRecentStmt.run(code).changes > 0;
-}
-
-// ---- Guilds (captured from opened reports) -------------------------------
-const upsertGuildStmt = db.prepare(
-  `INSERT INTO guilds (id, name, server_slug, server_region, last_seen_at)
-   VALUES (@id, @name, @server_slug, @server_region, @last_seen_at)
-   ON CONFLICT(id) DO UPDATE SET
-     name = excluded.name,
-     server_slug = COALESCE(excluded.server_slug, guilds.server_slug),
-     server_region = COALESCE(excluded.server_region, guilds.server_region),
-     last_seen_at = excluded.last_seen_at`,
-);
-
-/** Remember a guild seen on an opened report, so its reports can be browsed later. */
-export function upsertGuild(g: GuildRef): void {
-  upsertGuildStmt.run({
-    id: g.id,
-    name: g.name,
-    server_slug: g.serverSlug ?? null,
-    server_region: g.serverRegion ?? null,
-    last_seen_at: Date.now(),
-  });
-}
-
-interface GuildRow {
-  id: number;
-  name: string;
-  server_slug: string | null;
-  server_region: string | null;
-  last_seen_at: number;
-}
-
-const listGuildsStmt = db.prepare('SELECT * FROM guilds ORDER BY last_seen_at DESC');
-
-/** Captured guilds, most-recently-seen first (for the guild picker). */
-export function listGuilds(): Guild[] {
-  return (listGuildsStmt.all() as GuildRow[]).map((r) => ({
-    id: r.id,
-    name: r.name,
-    serverSlug: r.server_slug ?? undefined,
-    serverRegion: r.server_region ?? undefined,
-    lastSeenAt: r.last_seen_at,
-  }));
-}
-
-const deleteGuildStmt = db.prepare('DELETE FROM guilds WHERE id = ?');
-
-/** Forget a guild. Returns true if a row was removed. */
-export function deleteGuild(id: number): boolean {
-  return deleteGuildStmt.run(id).changes > 0;
 }
 
 // ---- Ability taxonomy store ----------------------------------------------

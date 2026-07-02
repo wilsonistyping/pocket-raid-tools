@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Guild, GuildReportRow, GuildReportsPage } from '@raid/core';
 import { api } from '../api.js';
+import { deleteGuild, listGuilds, upsertGuild } from '../history.js';
 
 interface Props {
   currentCode?: string;
@@ -37,12 +38,8 @@ export function GuildBrowser({ currentCode, onPick }: Props) {
   const [lbusy, setLbusy] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
-  async function fetchGuilds() {
-    try {
-      setGuilds(await api.guilds());
-    } catch {
-      setGuilds([]);
-    }
+  function fetchGuilds() {
+    setGuilds(listGuilds());
   }
 
   // Reset to the guild list each time the dropdown opens, and refresh it.
@@ -51,7 +48,7 @@ export function GuildBrowser({ currentCode, onPick }: Props) {
     setSel(null);
     setError(null);
     setLerr(null);
-    void fetchGuilds();
+    fetchGuilds();
   }, [open]);
 
   useEffect(() => {
@@ -92,7 +89,8 @@ export function GuildBrowser({ currentCode, onPick }: Props) {
     setLerr(null);
     try {
       const g = await api.lookupGuild(lname.trim(), lserver.trim(), lregion);
-      await fetchGuilds();
+      upsertGuild(g); // remember it in this browser's guild list
+      fetchGuilds();
       void pickGuild(g); // jump straight into the found guild's reports
     } catch (err) {
       setLerr(errMsg(err));
@@ -101,13 +99,10 @@ export function GuildBrowser({ currentCode, onPick }: Props) {
     }
   }
 
-  async function removeGuild(id: number, e: React.MouseEvent) {
+  function removeGuild(id: number, e: React.MouseEvent) {
     e.stopPropagation();
-    try {
-      await api.deleteGuild(id);
-    } finally {
-      void fetchGuilds();
-    }
+    deleteGuild(id);
+    fetchGuilds();
   }
 
   async function loadMore() {

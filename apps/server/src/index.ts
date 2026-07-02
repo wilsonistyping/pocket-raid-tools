@@ -6,15 +6,7 @@ import { cors } from 'hono/cors';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { env, hasWclCredentials, repoRoot } from './env.js';
-import {
-  allAbilities,
-  upsertRecent,
-  listRecent,
-  deleteRecent,
-  upsertGuild,
-  listGuilds,
-  deleteGuild,
-} from './cache/db.js';
+import { allAbilities } from './cache/db.js';
 import { verifyAuth } from './wcl/auth.js';
 import { getReportMeta } from './services/report.js';
 import { getEncounterCooldowns } from './services/cooldowns.js';
@@ -57,41 +49,16 @@ app.get('/api/reports/:code', async (c) => {
     const freshParam = c.req.query('fresh');
     const fresh = freshParam === '1' || freshParam === 'true';
     const meta = await getReportMeta(c.req.param('code'), { fresh });
-    // Record the open in the history + remember its guild. Best-effort — a write failure here
-    // must not 502 the load.
-    try {
-      if (meta.guild) upsertGuild(meta.guild);
-      upsertRecent({
-        code: meta.code,
-        title: meta.title,
-        guildId: meta.guild?.id,
-        guildName: meta.guild?.name,
-        zoneName: meta.zoneName,
-        startTime: meta.startTime,
-        endTime: meta.endTime,
-        bossCount: meta.encounters.length,
-        pullCount: meta.encounters.reduce((n, e) => n + e.pulls.length, 0),
-        killCount: meta.encounters.reduce((n, e) => n + e.pulls.filter((p) => p.kill).length, 0),
-      });
-    } catch (e) {
-      console.warn('[raid-analyst] failed to record recent report:', e);
-    }
+    // Deliberately NOT recorded server-side: report/guild history is per-user, kept in the
+    // browser (apps/web/src/history.ts), so users of a shared deployment don't see each other's.
     return c.json(meta);
   } catch (err) {
     return fail(c, err);
   }
 });
 
-// History of opened reports (most-recent first), for the overview landing's "recent" list.
-app.get('/api/recent', (c) => c.json(listRecent()));
-
-app.delete('/api/recent/:code', (c) => c.json({ deleted: deleteRecent(c.req.param('code')) }));
-
-// Guilds captured from opened reports, and a guild's PUBLIC reports (paginated).
-app.get('/api/guilds', (c) => c.json(listGuilds()));
-
-// Look up any guild by name + server + region (not just ones seen on opened reports). Stores it
-// on success so it joins the picker. A realm name is slugified ("Tarren Mill" -> "tarren-mill").
+// Look up any guild by name + server + region. Stateless: the browser keeps the picker list.
+// A realm name is slugified ("Tarren Mill" -> "tarren-mill").
 app.get('/api/guilds/lookup', async (c) => {
   const name = (c.req.query('name') ?? '').trim();
   const server = (c.req.query('server') ?? '').trim();
@@ -108,17 +75,10 @@ app.get('/api/guilds/lookup', async (c) => {
         404,
       );
     }
-    upsertGuild(guild);
     return c.json({ ...guild, lastSeenAt: Date.now() });
   } catch (err) {
     return fail(c, err);
   }
-});
-
-app.delete('/api/guilds/:id', (c) => {
-  const id = Number(c.req.param('id'));
-  if (!Number.isFinite(id)) return c.json({ error: 'id must be a number' }, 400);
-  return c.json({ deleted: deleteGuild(id) });
 });
 
 app.get('/api/guilds/:id/reports', async (c) => {

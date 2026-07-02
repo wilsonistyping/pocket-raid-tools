@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { RecentReport } from '@raid/core';
-import { api } from '../api.js';
+import { deleteRecent, listRecents } from '../history.js';
 import { relativeTime } from '../format.js';
 
 interface Props {
@@ -18,25 +18,21 @@ function subline(r: RecentReport): string {
 }
 
 /**
- * A "Recent" dropdown in the top bar listing previously-opened reports (server-persisted history,
- * comments.md #18). Click one to load it; the × forgets it. Refetched each time it opens so it
- * reflects the report you just loaded.
+ * A "Recent" dropdown in the top bar listing reports previously opened in THIS browser
+ * (localStorage history — per-user, comments.md #18). Click one to load it; the × forgets it.
+ * Re-read each time it opens so it reflects the report you just loaded.
  */
 export function RecentsMenu({ currentCode, onPick }: Props) {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<RecentReport[] | null>(null);
   const ref = useRef<HTMLDivElement>(null);
 
-  async function refresh() {
-    try {
-      setItems(await api.recent());
-    } catch {
-      setItems([]);
-    }
+  function refresh() {
+    setItems(listRecents());
   }
 
   useEffect(() => {
-    if (open) void refresh();
+    if (open) refresh();
   }, [open]);
 
   useEffect(() => {
@@ -53,13 +49,10 @@ export function RecentsMenu({ currentCode, onPick }: Props) {
     };
   }, [open]);
 
-  async function remove(code: string, e: React.MouseEvent) {
+  function remove(code: string, e: React.MouseEvent) {
     e.stopPropagation();
-    try {
-      await api.deleteRecent(code);
-    } finally {
-      void refresh();
-    }
+    deleteRecent(code);
+    refresh();
   }
 
   return (

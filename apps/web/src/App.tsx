@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ReportMeta } from '@raid/core';
 import { api } from './api.js';
+import { recordReport } from './history.js';
 import { EncounterView } from './components/EncounterView.js';
 import { Overview } from './components/Overview.js';
 import { RecentsMenu } from './components/RecentsMenu.js';
@@ -10,9 +11,6 @@ import { Sheet } from './components/Sheet.js';
 import { parseReportCode } from './format.js';
 import { useBreakpoint } from './responsive.js';
 
-/** A real public progression report (Midnight Falls Mythic) — the default view on first load. */
-const DEFAULT_REPORT = 'tHWrbwRdF68JxNLG';
-
 type View = 'overview' | 'encounter';
 type Section = 'byPlayer' | 'byPull';
 
@@ -21,13 +19,13 @@ function errMsg(e: unknown): string {
 }
 
 export function App() {
-  const [reportCode, setReportCode] = useState(DEFAULT_REPORT);
+  const [reportCode, setReportCode] = useState('');
   const [report, setReport] = useState<ReportMeta | null>(null);
   const [view, setView] = useState<View>('overview');
   const [selectedEncounterId, setSelectedEncounterId] = useState<number | null>(null);
   // How the encounter was entered — replayed as EncounterView's initial section/pull on mount.
   const [entry, setEntry] = useState<{ section: Section; pullId: number | null }>({ section: 'byPlayer', pullId: null });
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Phone: Guilds / Recents / report form / FAQ live behind one "⋯" sheet (RESPONSIVE.md #4.1).
   const tier = useBreakpoint();
@@ -48,6 +46,8 @@ export function App() {
     try {
       const meta = await api.report(code, { fresh: opts.fresh });
       setReport(meta);
+      // Remember the open in this browser's history (per-user; the server keeps no record).
+      recordReport(meta);
       if (meta.encounters.length === 0) {
         // A live log opened mid-upload caches as an empty snapshot; offer a cache-bypassing reload.
         setError(
@@ -75,14 +75,6 @@ export function App() {
     e.preventDefault();
     void loadReport(reportCode);
   }
-
-  // Auto-load the default report once on mount.
-  const didInit = useRef(false);
-  useEffect(() => {
-    if (didInit.current) return;
-    didInit.current = true;
-    void loadReport(DEFAULT_REPORT);
-  }, []);
 
   const inEncounter = view === 'encounter' && report && selectedEncounterId != null;
 

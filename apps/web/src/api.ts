@@ -6,7 +6,6 @@ import type {
   DamageMechanic,
   EncounterKicks,
   ReportMeta,
-  RecentReport,
   Guild,
   GuildReportsPage,
   AbilityDef,
@@ -49,14 +48,6 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 const get = <T>(path: string) => request<T>(path);
-
-function send<T>(method: string, path: string, body?: unknown): Promise<T> {
-  return request<T>(path, {
-    method,
-    headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  });
-}
 
 export const api = {
   report: (code: string, opts: { fresh?: boolean } = {}) =>
@@ -108,12 +99,7 @@ export const api = {
         opts.fresh ? '?fresh=1' : ''
       }`,
     ),
-  // History of opened reports (comments.md #18).
-  recent: () => get<RecentReport[]>('/api/recent'),
-  deleteRecent: (code: string) =>
-    send<{ deleted: boolean }>('DELETE', `/api/recent/${encodeURIComponent(code)}`),
-  // Guilds captured from opened reports, and a guild's public reports (paginated).
-  guilds: () => get<Guild[]>('/api/guilds'),
+  // A guild's public reports (paginated). Report/guild HISTORY is browser-local: see history.ts.
   guildReports: (id: number, page = 1) =>
     get<GuildReportsPage>(`/api/guilds/${id}/reports?page=${page}`),
   // Look up any guild by name + realm + region; throws "No guild …" on a miss.
@@ -123,7 +109,6 @@ export const api = {
         server,
       )}&region=${encodeURIComponent(region)}`,
     ),
-  deleteGuild: (id: number) => send<{ deleted: boolean }>('DELETE', `/api/guilds/${id}`),
   abilities: () => get<AbilityDef[]>('/api/abilities'),
   // Rich Wowhead tooltip HTML for the interactive filter-lane tooltip (comments.md #14).
   spellTooltip: (id: number) => get<SpellTooltip>(`/api/spells/${id}/tooltip`),
