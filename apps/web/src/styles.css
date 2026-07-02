@@ -1038,21 +1038,42 @@ button:disabled {
   font-variant-numeric: tabular-nums;
 }
 
-/* Full-kit checkbox toggle (#29), docked at the trailing edge of the spell-selection filter it
-   augments (margin-left:auto pushes it past the lane controls). */
+/* "Show all abilities" toggle (#29), docked at the trailing edge of the spell-selection filter it
+   augments (margin-left:auto pushes it past the lane controls). Styled as a bordered chrome button
+   with a drawn check cell (#51) so it matches its .ph-refine-toggle / .ph-seg neighbors. */
 .kit-toggle {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 7px;
   margin-left: auto;
-  font-size: 11px;
+  background: var(--bg-elev2);
+  border: 1px solid var(--border);
+  padding: 4px 10px;
   color: var(--muted);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
   cursor: pointer;
   user-select: none;
 }
-.kit-toggle input {
-  accent-color: var(--text);
-  cursor: pointer;
+.kit-toggle:hover {
+  color: var(--text);
+  border-color: var(--border-strong);
+  background: var(--bg-elev);
+}
+.kit-toggle.is-on {
+  color: var(--text);
+  background: var(--surface-3);
+}
+.kit-toggle-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+  border: 1px solid var(--border-strong);
+  font-size: 10px;
+  line-height: 1;
 }
 
 /* By-pull spell-selection filter card (by-player uses the player header). */

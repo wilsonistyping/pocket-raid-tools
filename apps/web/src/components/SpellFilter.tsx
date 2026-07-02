@@ -272,15 +272,20 @@ export function SpellFilter({
   }, [refineOpen]);
 
   // "Show all abilities" toggle (#29, renamed + default-off in #48), docked at the trailing edge of
-  // the lane row it augments.
+  // the lane row it augments. A bordered chrome button with a drawn check cell (#51) so it reads
+  // like its Refine/segment neighbors, not a stray native form control.
   const kitToggle = onToggleUnused ? (
-    <label
-      className="kit-toggle"
+    <button
+      className={`kit-toggle${showUnused ? ' is-on' : ''}`}
+      aria-pressed={!!showUnused}
+      onClick={() => onToggleUnused(!showUnused)}
       title="Show every tracked ability, including ones not cast (off lists only abilities actually used)"
     >
-      <input type="checkbox" checked={!!showUnused} onChange={(e) => onToggleUnused(e.target.checked)} />
+      <span className="kit-toggle-mark" aria-hidden>
+        {showUnused ? '✓' : ''}
+      </span>
       Show all abilities
-    </label>
+    </button>
   ) : null;
 
   function toggleExpanded(kind: LaneKind) {
