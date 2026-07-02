@@ -106,7 +106,6 @@ input {
   flex-direction: column;
   height: 100vh; /* fallback for engines without dvh */
   height: 100dvh; /* the *visible* viewport on mobile (URL bar collapses); == 100vh on desktop */
-  padding-bottom: var(--bottomnav-h); /* reserve the phone bottom nav; 0 elsewhere */
   overflow: hidden;
 }
 
@@ -2818,7 +2817,8 @@ button:disabled {
 
 .kick-sets {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+  /* min() so a set card can never force horizontal overflow below 360px-wide content areas. */
+  grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr));
   gap: 10px;
   align-items: start;
 }
@@ -2967,6 +2967,9 @@ button:disabled {
 
 .body--single {
   grid-template-columns: 1fr;
+  /* Reserve the fixed bottom nav here, not on .app: only encounter views have the nav; the
+     Overview (content-only, no nav) must not carry a dead band. 0 on tablet via the token. */
+  padding-bottom: var(--bottomnav-h);
 }
 
 /* Selector chip: the collapsed rail on touch tiers (in the context bar on tablet, its own
@@ -3311,6 +3314,84 @@ button:disabled {
   font-size: 13px;
 }
 
+/* ---- Compact top bar + "⋯" tools sheet (RESPONSIVE.md M4 / #4.1) -------- */
+.topbar-more {
+  min-width: 40px;
+  min-height: 34px;
+  font-size: 16px;
+  line-height: 1;
+  font-weight: 700;
+}
+.more-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 14px 14px;
+}
+.more-sheet .report-form {
+  width: 100%;
+}
+.more-sheet .report-form input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.more-sheet-row {
+  display: flex;
+  gap: 8px;
+}
+.more-sheet-row > * {
+  flex: 1 1 0;
+}
+.more-sheet-row .recents-btn,
+.more-sheet-row .gb-menu ~ button,
+.more-sheet-row button {
+  width: 100%;
+  justify-content: center;
+}
+/* The Guilds/Recents popovers flow inline inside the sheet instead of floating. */
+.more-sheet .recents-menu,
+.more-sheet .gb-menu {
+  position: static;
+  width: 100%;
+  max-height: 45vh;
+  box-shadow: none;
+  margin-top: 4px;
+}
+/* The FAQ accordion rendered inside the sheet: keep its divider, drop the footer chrome. */
+.more-sheet .app-footer {
+  border-top: 1px solid var(--border);
+}
+
+/* ---- Tablet: the section seg scrolls instead of colliding (RESPONSIVE.md #3.2) ---- */
+@media (max-width: 1023px) {
+  .context-bar .seg.ctx-tabs {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .context-bar .seg.ctx-tabs::-webkit-scrollbar {
+    display: none;
+  }
+  .context-bar .seg.ctx-tabs button {
+    white-space: nowrap;
+    flex: 0 0 auto;
+  }
+}
+
+/* ---- Coarse pointers: list rows reach the touch target (RESPONSIVE.md #8.6) ---- */
+@media (hover: none), (pointer: coarse) {
+  .roster-row,
+  .pull-row,
+  .recents-item,
+  .iconselect-opt {
+    min-height: var(--touch-target);
+  }
+  .death-row {
+    min-height: var(--touch-target);
+  }
+}
+
 /* ---- Phone tier overrides (M1/M3) ---------------------------------------- */
 @media (max-width: 639px) {
   :root {
@@ -3338,5 +3419,37 @@ button:disabled {
   }
   .main {
     padding: 8px 8px 28px;
+  }
+  /* Brand compacts to the mark; the wordmark returns at tablet+. */
+  .brand-name {
+    display: none;
+  }
+  /* The selector chip already carries pull identity; drop the duplicate heading row. */
+  .bypull-head {
+    display: none;
+  }
+  /* Overview: let the head row wrap (title / summary / phase toggle) instead of overflowing. */
+  .ov-head {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  /* Deaths: the 7-column row becomes two lines (same data, stacked — RESPONSIVE.md #4.5).
+     Line 1: pull, time, player, preventability. Line 2: phase, killing blow, overkill. */
+  .death-row {
+    grid-template-columns: 34px 46px minmax(0, 1fr) auto;
+    row-gap: 3px;
+    padding: 7px 10px;
+  }
+  .death-row .dr-phase {
+    grid-column: 1 / 3;
+    grid-row: 2;
+  }
+  .death-row .dr-kb {
+    grid-column: 3;
+    grid-row: 2;
+  }
+  .death-row .dr-overkill {
+    grid-column: 4;
+    grid-row: 2;
   }
 }
