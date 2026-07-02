@@ -28,7 +28,9 @@ import { DamageMechanicBar } from './DamageMechanicBar.js';
 import { ContextMenu, type MenuItem } from './ContextMenu.js';
 import { Timeline, useKey, type TimelineRow } from './Timeline.js';
 import { LayoutShell } from './LayoutShell.js';
+import { FilterSlot } from './FilterSlot.js';
 import type { SectionDef } from './SectionNav.js';
+import { useBreakpoint } from '../responsive.js';
 import { BossAbilityBar, type BossAbilityChip } from './BossAbilityBar.js';
 import { BossIcon } from './BossIcon.js';
 import { mmss } from '../format.js';
@@ -207,6 +209,8 @@ export function EncounterView({
   // The scrolling content column; we publish the sticky player-header's height as --tl-axis-top on
   // it so the (also sticky) timeline ruler pins flush *below* the header rather than under it.
   const mainRef = useRef<HTMLElement>(null);
+  // Layout tier: the filter slot swaps between inline chrome and the collapsed bar on crossings.
+  const tier = useBreakpoint();
 
   // ---- Data loading -------------------------------------------------------
   /** (Re)load the cooldown timeline for this encounter. `fresh` bypasses the cache (live report). */
@@ -585,14 +589,16 @@ export function EncounterView({
     setHiddenAbilities(hidden);
   }, [taxReady, selectedActorId, playerAbilities, selectedMember, hiddenLanes]);
 
-  // Publish the sticky player-header's height to --tl-axis-top so the sticky timeline ruler pins
-  // just below it. 0 when there's no header (by-pull / deaths), so the ruler pins to the top there.
+  // Publish the sticky filter chrome's height to --tl-axis-top so the sticky timeline ruler pins
+  // just below it. On touch tiers the collapsed .filter-bar is the sticky element (the full header
+  // lives in a sheet, portaled out of .main); on desktop it's the .player-header. 0 when there's
+  // neither (deaths), so the ruler pins to the top there.
   useLayoutEffect(() => {
     const main = mainRef.current;
     if (!main) return;
-    const header = main.querySelector('.player-header') as HTMLElement | null;
+    const header = main.querySelector('.player-header, .filter-bar') as HTMLElement | null;
     if (!header) {
-      // No sticky header (by-pull / deaths) — pin flush to the top, cancelling .main's 8px padding.
+      // No sticky header — pin flush to the top, cancelling .main's 8px padding.
       main.style.setProperty('--tl-axis-top', '-8px');
       return;
     }
@@ -601,7 +607,7 @@ export function EncounterView({
     const ro = new ResizeObserver(apply);
     ro.observe(header);
     return () => ro.disconnect();
-  }, [section, selectedActorId, playerAbilities]);
+  }, [section, selectedActorId, playerAbilities, tier]);
 
   const maxMs = useMemo(
     () => Math.max(1, ...(timeline?.pulls ?? []).map((p) => p.durationMs)),
@@ -1190,6 +1196,39 @@ export function EncounterView({
     'Roster'
   );
 
+  // Batch-selection actions for the collapsed filter bar (RESPONSIVE.md #4.4). The selection is
+  // filled by shift-click today and by the touch selection mode (M3).
+  const filterBatch = {
+    count: selectedAbilities.size,
+    onIsolate: () => isolateAbilities([...selectedAbilities]),
+    onHide: () => filterOutAbilities([...selectedAbilities]),
+    onClear: () => setSelectedAbilities(new Set()),
+  };
+
+  // Compact by-pull category strip for the collapsed bar: switching category is the primary phone
+  // action, so it stays reachable without opening the sheet (RESPONSIVE.md #4.4). Mirrors the tab
+  // strip SpellFilter renders in the sheet (same state, same handler).
+  const pullTabStrip = (
+    <div className="ph-lane-tabs filter-bar-tabs" role="tablist">
+      {PULL_TABS.map((t) => {
+        const n = visiblePullAbilities.filter((a) => t.lanes.includes(a.lane)).length;
+        if (n === 0) return null;
+        return (
+          <button
+            key={t.key}
+            role="tab"
+            aria-selected={activePullTab === t.key}
+            className={activePullTab === t.key ? 'is-active' : ''}
+            onClick={() => selectPullTab(t.key)}
+          >
+            {t.label}
+            <span className="ph-tab-count">{n}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+
   // The boss-ability sort/filter bar, shown above the timeline in both views when the boss row is on.
   const bossBar =
     bossAbilityList.length > 0 ? (
@@ -1254,19 +1293,25 @@ export function EncounterView({
           {section === 'byPlayer' && (
             <>
               {selectedMember && (
-                <PlayerHeader
-                  member={selectedMember}
-                  abilities={visiblePlayerAbilities}
-                  hiddenAbilities={hiddenAbilities}
-                  onToggleAbility={toggleAbility}
-                  onToggleLane={toggleLane}
-                  selected={selectedAbilities}
-                  onToggleSelect={toggleAbilitySelect}
-                  onAbilityMenu={openAbilityMenu}
-                  onLaneMenu={openLaneMenu}
-                  showUnused={showUnused}
-                  onToggleUnused={setShowUnused}
-                />
+                <FilterSlot
+                  label={`${selectedMember.name}: filters`}
+                  summary={`${visiblePlayerAbilities.filter((a) => !hiddenAbilities.has(a.abilityId)).length} of ${visiblePlayerAbilities.length} shown`}
+                  batch={filterBatch}
+                >
+                  <PlayerHeader
+                    member={selectedMember}
+                    abilities={visiblePlayerAbilities}
+                    hiddenAbilities={hiddenAbilities}
+                    onToggleAbility={toggleAbility}
+                    onToggleLane={toggleLane}
+                    selected={selectedAbilities}
+                    onToggleSelect={toggleAbilitySelect}
+                    onAbilityMenu={openAbilityMenu}
+                    onLaneMenu={openLaneMenu}
+                    showUnused={showUnused}
+                    onToggleUnused={setShowUnused}
+                  />
+                </FilterSlot>
               )}
               {bossBar}
               {timeline ? (
@@ -1305,23 +1350,30 @@ export function EncounterView({
                 </div>
               )}
               {visiblePullAbilities.length > 0 && (
-                <div className="filter-card">
-                  <SpellFilter
-                    abilities={visiblePullAbilities}
-                    hidden={hiddenPullAbilities}
-                    onToggleAbility={toggleAbility}
-                    onToggleLane={toggleLane}
-                    selected={selectedAbilities}
-                    onToggleSelect={toggleAbilitySelect}
-                    onAbilityMenu={openAbilityMenu}
-                    onLaneMenu={openLaneMenu}
-                    showUnused={showUnused}
-                    onToggleUnused={setShowUnused}
-                    tabbed
-                    activeTab={activePullTab}
-                    onSelectTab={selectPullTab}
-                  />
-                </div>
+                <FilterSlot
+                  label="Pull filters"
+                  bar={pullTabStrip}
+                  summary={`${visiblePullAbilities.filter((a) => !hiddenPullAbilities.has(a.abilityId)).length} shown`}
+                  batch={filterBatch}
+                >
+                  <div className="filter-card">
+                    <SpellFilter
+                      abilities={visiblePullAbilities}
+                      hidden={hiddenPullAbilities}
+                      onToggleAbility={toggleAbility}
+                      onToggleLane={toggleLane}
+                      selected={selectedAbilities}
+                      onToggleSelect={toggleAbilitySelect}
+                      onAbilityMenu={openAbilityMenu}
+                      onLaneMenu={openLaneMenu}
+                      showUnused={showUnused}
+                      onToggleUnused={setShowUnused}
+                      tabbed
+                      activeTab={activePullTab}
+                      onSelectTab={selectPullTab}
+                    />
+                  </div>
+                </FilterSlot>
               )}
               {bossBar}
               {timeline ? (

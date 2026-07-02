@@ -3095,6 +3095,130 @@ button:disabled {
   display: none; /* the sheet's handle/scrim/Esc own dismissal; avoid two close affordances */
 }
 
+/* ---- Filter slot: collapsed bar + sheet (RESPONSIVE.md M2) --------------- */
+/* Same sticky/mask treatment as .player-header: pinned under the context chrome, measured into
+   --tl-axis-top so the timeline ruler pins below it. */
+.filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 0 10px;
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  margin-bottom: 8px;
+  position: sticky;
+  top: -8px;
+  z-index: 15;
+  box-shadow: 0 -8px 0 var(--bg), 0 8px 0 var(--bg);
+}
+.filter-bar-summary {
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.filter-bar-right {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.filter-bar-open {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--bg-elev2);
+  border: 1px solid var(--border);
+  padding: 5px 10px;
+  color: var(--muted);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.filter-bar-open:hover {
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+.filter-batch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.filter-batch-n {
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.filter-batch button {
+  padding: 5px 8px;
+  font-size: 11px;
+}
+/* The by-pull category strip rides the bar itself: single row, scrolls, no underline chrome. */
+.filter-bar-tabs {
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-bottom: none;
+  margin-bottom: 0;
+}
+.filter-bar-tabs::-webkit-scrollbar {
+  display: none;
+}
+.filter-bar-tabs button {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  border: 1px solid transparent;
+  margin-bottom: 0;
+}
+.filter-bar-tabs button.is-active {
+  border-color: var(--border-strong);
+  background: var(--surface-3);
+}
+
+/* The full filter chrome flows naturally inside the sheet. */
+.sheet-body .player-header {
+  position: static;
+  border: none;
+  box-shadow: none;
+  margin: 0;
+}
+.sheet-body .filter-card {
+  border: none;
+  margin: 0;
+}
+/* Refine stops being an overlay and becomes a section of the sheet (RESPONSIVE.md #4.4). */
+.sheet-body .ph-refine-pop {
+  position: static;
+  width: auto;
+  max-width: none;
+  max-height: none;
+  box-shadow: none;
+}
+
+/* Coarse pointers: ability toggles get roomier packing + invisible hit expansion toward
+   --touch-target (visual icons stay dense; DESIGN.md density holds). */
+@media (hover: none), (pointer: coarse) {
+  .sheet-body .ph-lane-icons {
+    gap: 9px;
+  }
+  .sheet-body .ph-ability {
+    position: relative;
+  }
+  .sheet-body .ph-ability::before {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 40px;
+    height: 40px;
+    transform: translate(-50%, -50%);
+  }
+}
+
 /* ---- Phone tier overrides (M1) ------------------------------------------ */
 @media (max-width: 639px) {
   :root {
