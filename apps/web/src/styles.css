@@ -2432,7 +2432,7 @@ button:disabled {
 .ctxmenu-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 60;
+  z-index: 80; /* above an open sheet (71): filter ops can be invoked from inside the filter sheet */
 }
 .ctxmenu {
   position: fixed;
@@ -2478,7 +2478,7 @@ button:disabled {
 /* ---- Interactive Wowhead spell tooltip (filter lanes, comments.md #14) ---- */
 .spell-tip {
   position: fixed;
-  z-index: 55; /* above page chrome, below the right-click menu (60) */
+  z-index: 55; /* above page chrome, below sheets (70/71) and the right-click menu (80) */
   max-width: 360px;
   /* Bounded to the room beside the icon (maxHeight set inline) so it never overlaps the anchor; the
      body scrolls past that while head/foot stay pinned. */
@@ -2917,4 +2917,209 @@ button:disabled {
   color: var(--danger);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+/* ============================================================================
+   Responsive shell (RESPONSIVE.md M1): sheets, bottom nav, rail chip.
+   Overlay z-order: sticky content 5-15 < drawer 20 < popovers 30-55 < bottom nav 50 <
+   sheet 70/71 < context menu 80. Topology (which slots render) is LayoutShell's; CSS
+   here only styles the pieces and carries dimension overrides per tier.
+   ========================================================================== */
+
+.body--single {
+  grid-template-columns: 1fr;
+}
+
+/* Selector chip: the collapsed rail on touch tiers (in the context bar on tablet, its own
+   strip on phone). Shows the current pull/player so the rail sheet can stay closed. */
+.rail-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--bg-elev2);
+  border: 1px solid var(--border);
+  padding: 5px 10px;
+  min-width: 0;
+}
+.rail-chip:hover {
+  border-color: var(--border-strong);
+}
+.rail-chip-caret {
+  color: var(--muted);
+  font-size: 9px;
+}
+.rail-strip {
+  flex: 0 0 auto;
+  display: flex;
+  background: var(--bg-elev);
+  border-bottom: 1px solid var(--border);
+}
+.rail-strip .rail-chip {
+  flex: 1 1 auto;
+  justify-content: flex-start;
+  border: none;
+  background: none;
+  min-height: 38px;
+  padding: 0 12px;
+}
+.rail-strip .rail-chip-caret {
+  margin-left: auto;
+}
+
+/* ---- Bottom section nav (phone) ---------------------------------------- */
+.bottomnav {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 50;
+  height: var(--bottomnav-h); /* includes --safe-bottom (token math) */
+  padding-bottom: var(--safe-bottom); /* keep the tabs above the home indicator */
+  display: flex;
+  align-items: stretch;
+  background: var(--bg-elev);
+  border-top: 1px solid var(--border);
+}
+.bottomnav button {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 0;
+  padding: 0 2px;
+  background: none;
+  border: none;
+  border-top: 1px solid transparent;
+  border-radius: var(--radius);
+  color: var(--muted);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+.bottomnav button.is-active {
+  color: var(--text);
+  font-weight: 700;
+  background: var(--bg-elev2);
+  border-top-color: var(--accent);
+}
+.bottomnav svg {
+  display: block;
+}
+
+/* ---- Sheet (RESPONSIVE.md #2.3) ----------------------------------------- */
+.sheet-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  background: rgba(0, 0, 0, 0.55);
+}
+.sheet {
+  position: fixed;
+  z-index: 71;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-elev2);
+  border-radius: var(--radius); /* = 0: sheets stay square */
+  box-shadow: 0 -14px 40px rgba(0, 0, 0, 0.55); /* a true overlay (DESIGN.md #6) */
+  outline: none;
+}
+.sheet--bottom {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  border-top: 1px solid var(--border-strong);
+  max-height: min(88dvh, 680px); /* dvh so the on-screen keyboard shrinks it, not covers it */
+  padding-bottom: var(--safe-bottom);
+  animation: sheet-up 0.16s ease-out;
+}
+.sheet--left {
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: min(320px, 86vw);
+  border-right: 1px solid var(--border-strong);
+  box-shadow: 14px 0 40px rgba(0, 0, 0, 0.55);
+  animation: sheet-left 0.16s ease-out;
+}
+@keyframes sheet-up {
+  from {
+    transform: translateY(24px);
+    opacity: 0.6;
+  }
+}
+@keyframes sheet-left {
+  from {
+    transform: translateX(-24px);
+    opacity: 0.6;
+  }
+}
+/* Grab handle (bottom sheets): the swipe-down dismiss affordance. */
+.sheet-handle {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 0 6px;
+  touch-action: none; /* the handle drag is ours, never a page scroll */
+  cursor: grab;
+}
+.sheet-handle::before {
+  content: '';
+  width: 36px;
+  height: 3px;
+  background: var(--border-strong);
+}
+.sheet-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain; /* no scroll chaining / pull-to-refresh hijack */
+}
+
+/* Panels keep their own markup inside a sheet; neutralize their standalone chrome. */
+.sheet-body .roster {
+  border-right: none;
+}
+.sheet-body .drawer {
+  position: static;
+  width: auto;
+  max-height: none;
+  border: none;
+  box-shadow: none;
+  animation: none;
+}
+.sheet-body .drawer-close {
+  display: none; /* the sheet's handle/scrim/Esc own dismissal; avoid two close affordances */
+}
+
+/* ---- Phone tier overrides (M1) ------------------------------------------ */
+@media (max-width: 639px) {
+  :root {
+    --bottomnav-h: calc(56px + var(--safe-bottom));
+  }
+  /* Context strip compacts: the rail chip carries pull identity; refresh goes icon-only. */
+  .context-bar {
+    gap: 8px;
+    padding: 0 10px;
+  }
+  .ctx-meta {
+    gap: 8px;
+  }
+  .ctx-meta > span:not(.ctx-diff) {
+    display: none;
+  }
+  .refresh-label {
+    display: none;
+  }
+  .enc-switch {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: none;
+  }
+  .main {
+    padding: 8px 8px 28px;
+  }
 }

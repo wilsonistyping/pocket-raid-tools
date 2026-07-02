@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type {
   CooldownUse,
   DeathReport,
@@ -27,6 +27,8 @@ import { KicksView } from './KicksView.js';
 import { DamageMechanicBar } from './DamageMechanicBar.js';
 import { ContextMenu, type MenuItem } from './ContextMenu.js';
 import { Timeline, useKey, type TimelineRow } from './Timeline.js';
+import { LayoutShell } from './LayoutShell.js';
+import type { SectionDef } from './SectionNav.js';
 import { BossAbilityBar, type BossAbilityChip } from './BossAbilityBar.js';
 import { BossIcon } from './BossIcon.js';
 import { mmss } from '../format.js';
@@ -57,6 +59,31 @@ const DPS_HIDDEN_LANES = new Set<LaneKind>([
 ]);
 const hiddenLanesForRole = (role?: Role): Set<LaneKind> =>
   role === 'tank' ? TANK_HIDDEN_LANES : role === 'healer' ? HEALER_HIDDEN_LANES : DPS_HIDDEN_LANES;
+
+// Small monochrome glyphs for the phone bottom tab bar (RESPONSIVE.md #4.2). Inline SVG with
+// currentColor, not unicode: several candidate glyphs render as color emoji on some platforms,
+// which would put arbitrary color in chrome.
+const glyph = (d: string, filled = false): ReactNode => (
+  <svg
+    width="15"
+    height="15"
+    viewBox="0 0 16 16"
+    aria-hidden
+    fill={filled ? 'currentColor' : 'none'}
+    stroke={filled ? 'none' : 'currentColor'}
+    strokeWidth="1.5"
+    strokeLinecap="square"
+  >
+    <path d={d} />
+  </svg>
+);
+const SECTION_GLYPHS: Record<Section, ReactNode> = {
+  byPlayer: glyph('M10.5 4.7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0ZM2.8 14c0-3.2 2.3-4.6 5.2-4.6s5.2 1.4 5.2 4.6'),
+  byPull: glyph('M2.5 4h11M2.5 8h11M2.5 12h11'),
+  deaths: glyph('M3.5 3.5l9 9M12.5 3.5l-9 9'),
+  damage: glyph('M9.5 1.5 4.5 9h3l-1 5.5L11.5 7h-3Z', true),
+  kicks: glyph('M4 4l4 4-4 4M9 4l4 4-4 4'),
+};
 
 function errMsg(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
@@ -1085,6 +1112,84 @@ export function EncounterView({
     .find((e) => e.encounterID === encounterID)
     ?.pulls[0]?.difficulty;
 
+  // ---- Layout shell inputs (RESPONSIVE.md #2) ------------------------------
+  /** Route section switches (the nav slot); entering Deaths seeds its player filter. */
+  function selectSection(key: string) {
+    const next = key as Section;
+    // Default the deaths list to the player being viewed; only on entry, so an explicit
+    // "Everyone" pick isn't clobbered by re-selecting the active tab.
+    if (next === 'deaths' && section !== 'deaths') setDeathPlayer(selectedActorId);
+    setSection(next);
+  }
+
+  const sections: SectionDef[] = [
+    { key: 'byPlayer', label: 'By player', short: 'Player', icon: SECTION_GLYPHS.byPlayer },
+    { key: 'byPull', label: 'By pull', short: 'Pull', icon: SECTION_GLYPHS.byPull },
+    { key: 'deaths', label: 'Deaths', icon: SECTION_GLYPHS.deaths },
+    { key: 'damage', label: 'Damage taken', short: 'Damage', icon: SECTION_GLYPHS.damage },
+    ...(hasKicks ? [{ key: 'kicks', label: 'Kicks', icon: SECTION_GLYPHS.kicks }] : []),
+  ];
+
+  // The rail is the selector for the active section: a pull list for the raid-wide by-pull views
+  // (cooldowns, damage, kicks), the roster for the per-player / deaths views.
+  const isPullRail =
+    section === 'byPull' || section === 'kicks' || (section === 'damage' && dmgMode === 'byPull');
+  const railPulls =
+    (section === 'kicks' ? kicks?.pulls : section === 'damage' ? damageTimeline?.pulls : timeline?.pulls) ?? [];
+  const railNode = isPullRail ? (
+    <PullSidebar pulls={railPulls} selectedPullIdx={selectedPullIdx} onSelect={setSelectedPullIdx} />
+  ) : (
+    <RosterSidebar
+      members={roster}
+      // In Deaths the rail selects the list's player filter (with an "Everyone" entry);
+      // elsewhere it selects the across-pulls timeline player.
+      selectedActorId={section === 'deaths' ? deathPlayer : selectedActorId}
+      allOption={section === 'deaths'}
+      onSelect={(id) => {
+        if (section === 'deaths') {
+          setDeathPlayer(id);
+          if (id != null) setSelectedActorId(id); // keep By-player in sync for the next switch
+        } else if (id != null) {
+          setSelectedActorId(id);
+        }
+      }}
+    />
+  );
+
+  // What the touch-tier selector chip shows while the rail sheet is closed.
+  const chipPull = railPulls[selectedPullIdx] ?? railPulls[0] ?? null;
+  const railSummary = isPullRail ? (
+    chipPull ? (
+      <span className="pull-head">
+        <span className="pull-num">#{chipPull.pullNumber}</span>
+        <span className="pull-pct" style={{ color: bossPctColor(chipPull.fightPercentage, chipPull.kill) }}>
+          {chipPull.kill ? 'Kill' : chipPull.fightPercentage != null ? `${chipPull.fightPercentage}%` : '—'}
+        </span>
+      </span>
+    ) : (
+      'Pulls'
+    )
+  ) : section === 'deaths' && deathPlayer == null ? (
+    <span className="row-player">
+      <span className="roster-all-ic" aria-hidden>
+        ≡
+      </span>
+      <span>Everyone</span>
+    </span>
+  ) : selectedMember ? (
+    <span className="row-player">
+      <SpellIcon
+        slug={playerIconSlug(selectedMember.class, selectedMember.spec)}
+        size={16}
+        title={selectedMember.class}
+        fallbackColor={classColor(selectedMember.class)}
+      />
+      <span style={{ color: classColor(selectedMember.class) }}>{selectedMember.name}</span>
+    </span>
+  ) : (
+    'Roster'
+  );
+
   // The boss-ability sort/filter bar, shown above the timeline in both views when the boss row is on.
   const bossBar =
     bossAbilityList.length > 0 ? (
@@ -1099,97 +1204,53 @@ export function EncounterView({
 
   return (
     <>
-      <div className="context-bar">
-        {onBack && (
-          <button className="ctx-back" onClick={onBack} title="Back to the report overview">
-            ‹ Overview
-          </button>
-        )}
-        {/* Top-level view nav — same hierarchy as the encounter context, not a detail control. */}
-        <div className="seg ctx-tabs">
-          <button className={section === 'byPlayer' ? 'is-active' : ''} onClick={() => setSection('byPlayer')}>
-            By player
-          </button>
-          <button className={section === 'byPull' ? 'is-active' : ''} onClick={() => setSection('byPull')}>
-            By pull
-          </button>
-          <button
-            className={section === 'deaths' ? 'is-active' : ''}
-            onClick={() => {
-              // Default the deaths list to the player you were just looking at; only on entry,
-              // so an explicit "Everyone" pick isn't clobbered by re-clicking the active tab.
-              if (section !== 'deaths') setDeathPlayer(selectedActorId);
-              setSection('deaths');
-            }}
-          >
-            Deaths
-          </button>
-          <button className={section === 'damage' ? 'is-active' : ''} onClick={() => setSection('damage')}>
-            Damage taken
-          </button>
-          {hasKicks && (
-            <button className={section === 'kicks' ? 'is-active' : ''} onClick={() => setSection('kicks')}>
-              Kicks
+      <LayoutShell
+        nav={{ items: sections, active: section, onSelect: selectSection }}
+        contextLeft={
+          onBack && (
+            <button className="ctx-back" onClick={onBack} title="Back to the report overview">
+              ‹ Overview
             </button>
-          )}
-        </div>
-        <EncounterSwitcher
-          report={report}
-          encounterID={encounterID}
-          name={timeline?.encounterName ?? report.title}
-          onSelect={onSelectEncounter}
-        />
-        <div className="ctx-meta">
-          {difficulty != null && <span className="ctx-diff">{difficultyLabel(difficulty)}</span>}
-          {timeline && <span>{timeline.pulls.length} pulls</span>}
-          <button
-            type="button"
-            className="refresh"
-            onClick={() => void refresh()}
-            disabled={refreshing}
-            title="Re-fetch this encounter, bypassing the cache (for a live, in-progress report)"
-          >
-            <span className={refreshing ? 'spin' : ''}>⟳</span> Refresh
-          </button>
-        </div>
-      </div>
-
-      {error && <div className="banner error">{error}</div>}
-
-      <div className="body">
-        {/* The left rail is the selector for the active section: a pull list for the raid-wide
-            by-pull views (cooldowns or damage), a roster for the per-player / deaths views. */}
-        {section === 'byPull' || section === 'kicks' || (section === 'damage' && dmgMode === 'byPull') ? (
-          <PullSidebar
-            pulls={
-              (section === 'kicks'
-                ? kicks?.pulls
-                : section === 'damage'
-                  ? damageTimeline?.pulls
-                  : timeline?.pulls) ?? []
-            }
-            selectedPullIdx={selectedPullIdx}
-            onSelect={setSelectedPullIdx}
-          />
-        ) : (
-          <RosterSidebar
-            members={roster}
-            // In Deaths the rail selects the list's player filter (with an "Everyone" entry);
-            // elsewhere it selects the across-pulls timeline player.
-            selectedActorId={section === 'deaths' ? deathPlayer : selectedActorId}
-            allOption={section === 'deaths'}
-            onSelect={(id) => {
-              if (section === 'deaths') {
-                setDeathPlayer(id);
-                if (id != null) setSelectedActorId(id); // keep By-player in sync for the next switch
-              } else if (id != null) {
-                setSelectedActorId(id);
+          )
+        }
+        contextRight={
+          <>
+            <EncounterSwitcher
+              report={report}
+              encounterID={encounterID}
+              name={timeline?.encounterName ?? report.title}
+              onSelect={onSelectEncounter}
+            />
+            <div className="ctx-meta">
+              {difficulty != null && <span className="ctx-diff">{difficultyLabel(difficulty)}</span>}
+              {timeline && <span>{timeline.pulls.length} pulls</span>}
+              <button
+                type="button"
+                className="refresh"
+                onClick={() => void refresh()}
+                disabled={refreshing}
+                title="Re-fetch this encounter, bypassing the cache (for a live, in-progress report)"
+              >
+                <span className={refreshing ? 'spin' : ''}>⟳</span> <span className="refresh-label">Refresh</span>
+              </button>
+            </div>
+          </>
+        }
+        banner={error ? <div className="banner error">{error}</div> : undefined}
+        rail={{ node: railNode, summary: railSummary, label: isPullRail ? 'Pick a pull' : 'Pick a player' }}
+        inspector={
+          deathDetail
+            ? {
+                node: (
+                  <DeathDrawer death={deathDetail} loading={detailLoading} error={detailError} onClose={closeDeath} />
+                ),
+                onClose: closeDeath,
+                label: 'Death detail',
               }
-            }}
-          />
-        )}
-
-        <main className="main" ref={mainRef}>
+            : null
+        }
+        mainRef={mainRef}
+      >
           {section === 'byPlayer' && (
             <>
               {selectedMember && (
@@ -1377,12 +1438,7 @@ export function EncounterView({
               />
             </>
           )}
-        </main>
-      </div>
-
-      {deathDetail && (
-        <DeathDrawer death={deathDetail} loading={detailLoading} error={detailError} onClose={closeDeath} />
-      )}
+      </LayoutShell>
 
       {abilityMenu && (
         <ContextMenu
