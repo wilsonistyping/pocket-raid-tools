@@ -1535,15 +1535,15 @@ button:disabled {
 .timeline {
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  /* At 1× the tracks fit; `clip` hides the few cast labels poking past the edge WITHOUT making this
-     a vertical scroll container — so .tl-axis can stick to the outer .main scroll, not to .timeline.
-     Ctrl+zoom (.is-zoomed) switches to horizontal scroll/pan. */
+  /* `clip` hides cast labels poking past the edge WITHOUT making this a scroll container — so the
+     sticky .tl-axis and boss reference row stick to the outer .main (page) scroll, not to .timeline.
+     This must hold at every zoom: Ctrl+zoom pans by translating the track (--tl-pan), never by
+     scrolling, so .timeline never becomes a scroll container that would capture (and break) the pin. */
   overflow-x: clip;
   overflow-y: visible;
   background: var(--bg-elev);
 }
 .timeline.is-zoomed {
-  overflow-x: auto;
   cursor: grab;
 }
 .timeline.is-grabbing {
@@ -1639,6 +1639,9 @@ button:disabled {
   flex: 1;
   background: var(--bg-track);
   min-width: 0;
+  /* Horizontal pan: shift the (zoom-widened) track content left; the label column is a sibling and
+     stays put. Early content slides under the opaque, higher-z label. 0px at 1× = no-op. */
+  transform: translateX(calc(-1 * var(--tl-pan, 0px)));
 }
 .tl-axis .tl-track {
   background: var(--bg);

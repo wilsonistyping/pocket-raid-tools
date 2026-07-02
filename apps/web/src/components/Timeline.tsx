@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { CooldownUse, DamageTakenMark, PhaseMarker } from '@raid/core';
 import { mmss, fmtAmount } from '../format.js';
 import { useSpellTooltip } from './SpellTooltip.js';
@@ -115,51 +115,58 @@ export function Timeline({
   for (let t = 0; t <= maxMs; t += TICK_SEC * 1000) ticks.push(t);
 
   // ---- Ctrl+wheel zoom + left-drag pan ------------------------------------
-  // The track column is widened by `--tl-zoom`, overflowing horizontally; the
-  // label column stays pinned (sticky) so rows remain readable while panning.
+  // The track is widened by `--tl-zoom` and panned by translating its content (`--tl-pan`), NOT by
+  // scrolling. That keeps `.timeline` from ever becoming a scroll container, so the sticky time ruler
+  // and boss reference row keep pinning to the page (the outer `.main` scroll). An overflow scroller
+  // would become their nearest scroll container and capture that `position: sticky`, breaking the pin
+  // whenever the user zooms. The label column stays put for free — only `.tl-track` is translated.
   const scrollRef = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(1);
+  const [panX, setPanX] = useState(0);
   const zoomRef = useRef(zoom);
   zoomRef.current = zoom;
-  // scrollLeft to apply after a zoom re-render, to keep the cursor's time fixed.
-  const pendingScroll = useRef<number | null>(null);
-  const drag = useRef<{ startX: number; startScroll: number; active: boolean; pointerId: number } | null>(null);
+  const panRef = useRef(panX);
+  panRef.current = panX;
+  const drag = useRef<{ startX: number; startPan: number; active: boolean; pointerId: number } | null>(null);
   const dragged = useRef(false);
 
-  // Ctrl+wheel must be a native, non-passive listener — React's synthetic
-  // onWheel is passive, so preventDefault() (to stop the page zooming) is a no-op.
+  /** Max horizontal pan (px): how far the zoomed track overflows the timeline's right edge. */
+  const panMax = (z: number) => {
+    const el = scrollRef.current;
+    return el ? Math.max(0, (el.clientWidth - LABEL_W) * (z - 1)) : 0;
+  };
+
+  // Ctrl+wheel zooms (anchored on the cursor); a horizontal wheel/trackpad swipe pans when zoomed.
+  // Native, non-passive listener — React's synthetic onWheel is passive, so preventDefault() (to stop
+  // the page zooming/scrolling) would be a no-op there.
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
-      if (!e.ctrlKey) return; // plain wheel scrolls the page/timeline as usual
-      e.preventDefault();
-      const z0 = zoomRef.current;
-      const z1 = clamp(z0 * Math.exp(-e.deltaY * 0.0015), MIN_ZOOM, MAX_ZOOM);
-      if (Math.abs(z1 - z0) < 1e-4) return;
-      // Anchor the zoom on the cursor: keep the time under it stationary.
-      const rect = el.getBoundingClientRect();
-      const cursor = e.clientX - rect.left; // px from the timeline's left edge
-      const posInTrack = Math.max(0, el.scrollLeft + cursor - LABEL_W);
-      pendingScroll.current = LABEL_W + posInTrack * (z1 / z0) - cursor;
-      setZoom(z1);
+      if (e.ctrlKey) {
+        e.preventDefault();
+        const z0 = zoomRef.current;
+        const z1 = clamp(z0 * Math.exp(-e.deltaY * 0.0015), MIN_ZOOM, MAX_ZOOM);
+        if (Math.abs(z1 - z0) < 1e-4) return;
+        // Anchor the zoom on the cursor: keep the time under it stationary.
+        const rect = el.getBoundingClientRect();
+        const overTrack = Math.max(0, e.clientX - rect.left - LABEL_W); // px into the track under the cursor
+        const trackX = panRef.current + overTrack; // px into the scaled track at z0
+        setZoom(z1);
+        setPanX(clamp(trackX * (z1 / z0) - overTrack, 0, (rect.width - LABEL_W) * (z1 - 1)));
+      } else if (zoomRef.current > 1 && Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+        // No scroll container to consume the horizontal swipe, so pan the track ourselves.
+        e.preventDefault();
+        setPanX((p) => clamp(p + e.deltaX, 0, panMax(zoomRef.current)));
+      }
     };
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
   }, []);
 
-  // Apply the anchored scroll position once the wider track has laid out.
-  useLayoutEffect(() => {
-    const el = scrollRef.current;
-    if (!el || pendingScroll.current == null) return;
-    el.scrollLeft = clamp(pendingScroll.current, 0, el.scrollWidth - el.clientWidth);
-    pendingScroll.current = null;
-  }, [zoom]);
-
   function onPointerDown(e: React.PointerEvent) {
-    const el = scrollRef.current;
-    if (e.button !== 0 || !el || zoom <= 1 || el.scrollWidth <= el.clientWidth) return; // pan only when zoomed
-    drag.current = { startX: e.clientX, startScroll: el.scrollLeft, active: false, pointerId: e.pointerId };
+    if (e.button !== 0 || zoomRef.current <= 1) return; // pan only when zoomed
+    drag.current = { startX: e.clientX, startPan: panRef.current, active: false, pointerId: e.pointerId };
     dragged.current = false;
   }
   function onPointerMove(e: React.PointerEvent) {
@@ -174,7 +181,7 @@ export function Timeline({
       el.classList.add('is-grabbing');
       el.setPointerCapture(d.pointerId);
     }
-    el.scrollLeft = d.startScroll - dx;
+    setPanX(clamp(d.startPan - dx, 0, panMax(zoomRef.current)));
   }
   function endDrag() {
     const d = drag.current;
@@ -195,8 +202,8 @@ export function Timeline({
     }
   }
   function resetZoom() {
-    pendingScroll.current = 0;
     setZoom(1);
+    setPanX(0);
   }
 
   // Interactive Wowhead tooltip shared across every cast marker (comments.md #14 pattern): hover a
@@ -296,7 +303,7 @@ export function Timeline({
       <div
         ref={scrollRef}
         className={`timeline${zoom > 1 ? ' is-zoomed' : ''}`}
-        style={{ ['--tl-zoom' as string]: zoom }}
+        style={{ ['--tl-zoom' as string]: zoom, ['--tl-pan' as string]: `${panX}px` }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={endDrag}
