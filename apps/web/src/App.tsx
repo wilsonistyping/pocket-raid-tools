@@ -7,7 +7,6 @@ import { Landing } from './components/Landing.js';
 import { Overview } from './components/Overview.js';
 import { RecentsMenu } from './components/RecentsMenu.js';
 import { GuildBrowser } from './components/GuildBrowser.js';
-import { FaqFooter } from './components/FaqFooter.js';
 import { Sheet } from './components/Sheet.js';
 import { parseReportCode } from './format.js';
 import { useBreakpoint } from './responsive.js';
@@ -151,8 +150,6 @@ export function App() {
                 }}
               />
             </div>
-            {/* The FAQ's phone home: the persistent footer bar is not rendered at this tier. */}
-            <FaqFooter />
           </div>
         </Sheet>
       )}
@@ -199,8 +196,6 @@ export function App() {
           onPick={(code) => void loadReport(code)}
         />
       )}
-
-      {tier !== 'phone' && <FaqFooter />}
     </div>
   );
 }
