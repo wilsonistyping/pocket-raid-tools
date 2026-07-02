@@ -1,17 +1,16 @@
 import { useEffect } from 'react';
-import type { DeathReport, Preventability } from '@raid/core';
+import type { DeathReport } from '@raid/core';
 import { SpellIcon } from './SpellIcon.js';
 import { classColor, classLabel, playerIconSlug, specLabel } from '../wow.js';
 import { mmss } from '../format.js';
 
-/** Grayscale severity → shade weighting (no new hues; deaths use --danger via .death-* only). */
-export const PREVENTABILITY_META: Record<Preventability, { label: string; cls: string; hint: string }> = {
-  likely: { label: 'Preventable', cls: 'prev-likely', hint: 'A personal tool was available and unused.' },
-  partly: { label: 'Partly', cls: 'prev-partly', hint: 'Shared responsibility — externals / healing / pacing.' },
-  unlikely: { label: 'Unlikely', cls: 'prev-unlikely', hint: 'Little the player could have done.' },
+/**
+ * Fault-likelihood verdicts (likely/partly/unlikely/unknown) are computed but hidden for now
+ * (comments.md #47) — only the curated no-fault category is surfaced in the UI.
+ */
+export const PREVENTABILITY_META = {
   no_fault: { label: 'No-fault', cls: 'prev-nofault', hint: 'A raid-wide wipe mechanic — who it kills is luck, not the victim.' },
-  unknown: { label: 'Unknown', cls: 'prev-unknown', hint: "Can't be assessed (thin taxonomy coverage)." },
-};
+} as const;
 
 function fmt(n: number | undefined): string {
   if (n == null) return '—';
@@ -48,7 +47,10 @@ export function DeathDrawer({ death, loading, error, onClose }: Props) {
 
   if (!death) return null;
   const kb = death.killingBlow;
-  const prev = PREVENTABILITY_META[death.preventability];
+  // Fault-likelihood verdicts are hidden for now (comments.md #47); only the curated no-fault
+  // category surfaces, with its note as the justification.
+  const noFault = death.preventability === 'no_fault';
+  const prev = PREVENTABILITY_META.no_fault;
 
   // Pre-death strip geometry: right edge = death; scale to the furthest *shown* hit. We surface
   // only the last few hits by time (comments.md #23), so a fixed 10s axis would imply a quiet
@@ -76,11 +78,13 @@ export function DeathDrawer({ death, loading, error, onClose }: Props) {
         </div>
       </div>
 
-      {/* Preventability rollup (shade-weighted; signals below justify it) */}
-      <div className="dd-prev" title={prev.hint}>
-        <span className="dd-prev-label">Preventability</span>
-        <span className={`dd-prev-val ${prev.cls}`}>{prev.label}</span>
-      </div>
+      {/* No-fault rollup (the only surfaced verdict; the signal below justifies it) */}
+      {noFault && (
+        <div className="dd-prev" title={prev.hint}>
+          <span className="dd-prev-label">Preventability</span>
+          <span className={`dd-prev-val ${prev.cls}`}>{prev.label}</span>
+        </div>
+      )}
 
       {/* Killing blow */}
       {kb && (
@@ -172,8 +176,8 @@ export function DeathDrawer({ death, loading, error, onClose }: Props) {
         </section>
       )}
 
-      {/* Explainable signals */}
-      {death.signals.length > 0 && (
+      {/* Explainable signals — only the no-fault note; other signals justify hidden verdicts */}
+      {noFault && death.signals.length > 0 && (
         <section className="dd-section">
           <div className="dd-section-title">Why</div>
           <ul className="dd-signals">

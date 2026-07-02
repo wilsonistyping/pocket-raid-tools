@@ -2273,27 +2273,13 @@ button:disabled {
 }
 
 /* ---- M2 Deaths view -------------------------------------------------- */
-/* Preventability rollup — encoded by SHADE/weight, not new hues (DESIGN.md). */
-.prev-likely {
-  color: var(--text);
-  font-weight: 700;
-}
-.prev-partly {
-  color: var(--muted);
-}
-.prev-unlikely {
-  color: var(--muted-dim);
-}
-/* No-fault: a curated exemption, not a weak verdict — dim like unlikely, but a dotted
-   underline marks it as annotated (hover for the per-encounter reason). */
+/* Preventability — only the curated no-fault verdict is surfaced for now (comments.md #47).
+   No-fault: a curated exemption, not a weak verdict — dim, with a dotted underline marking it
+   as annotated (hover for the per-encounter reason). */
 .prev-nofault {
   color: var(--muted-dim);
   text-decoration: underline dotted;
   text-underline-offset: 2px;
-}
-.prev-unknown {
-  color: var(--muted-dim);
-  font-style: italic;
 }
 /* Death magnitudes (overkill, killing-blow numbers) are death data → --danger. */
 .death-num {

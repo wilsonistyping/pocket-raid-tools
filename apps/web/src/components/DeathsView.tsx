@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import type { DeathReport, Preventability } from '@raid/core';
+import type { DeathReport } from '@raid/core';
 import { SpellIcon } from './SpellIcon.js';
 import { AbilitySelect } from './AbilitySelect.js';
 import { classColor, playerIconSlug } from '../wow.js';
@@ -8,8 +8,6 @@ import { PREVENTABILITY_META } from './DeathDrawer.js';
 
 /** How many rows to render before truncating (with a visible note — no silent cap). */
 const MAX_ROWS = 250;
-
-const PREV_ORDER: Preventability[] = ['likely', 'partly', 'unlikely', 'no_fault', 'unknown'];
 
 function fmt(n: number | undefined): string {
   if (n == null || n <= 0) return '';
@@ -31,8 +29,11 @@ interface Props {
 /**
  * The M2 Deaths view: a dense, filterable death list (Consistency-style organization). The player
  * scope is the roster rail (with its "Everyone" entry); the in-card filters — killing-blow source
- * and preventability — operate on the already-loaded list tier, so toggles stay well under the
+ * and the no-fault toggle — operate on the already-loaded list tier, so toggles stay well under the
  * <100ms budget and spend no API points.
+ *
+ * Fault-likelihood verdicts (preventable/partly/unlikely/unknown) are hidden for now (comments.md
+ * #47) — only the curated no-fault category surfaces, as a row badge and an exclude filter.
  */
 export function DeathsView({
   deaths,
@@ -44,7 +45,8 @@ export function DeathsView({
 }: Props) {
   // Selected killing-blow ability ids; empty = any ability (multi-select).
   const [sourceFilter, setSourceFilter] = useState<Set<number>>(new Set());
-  const [prevFilter, setPrevFilter] = useState<Preventability | 'all'>('all');
+  // No-fault scope: show everything, only the curated no-fault deaths, or hide them.
+  const [prevFilter, setPrevFilter] = useState<'all' | 'no_fault' | 'exclude_no_fault'>('all');
   // Hide each pull's deaths beyond the Nth (by time) — wipe-call trailing deaths are noise.
   const [cutoff, setCutoff] = useState<number | null>(null);
 
@@ -92,7 +94,8 @@ export function DeathsView({
       if (playerFilter != null && d.actorId !== playerFilter) return false;
       if (!withinCutoff(d)) return false;
       if (sourceFilter.size > 0 && !(d.killingBlow && sourceFilter.has(d.killingBlow.abilityId))) return false;
-      if (prevFilter !== 'all' && d.preventability !== prevFilter) return false;
+      if (prevFilter === 'no_fault' && d.preventability !== 'no_fault') return false;
+      if (prevFilter === 'exclude_no_fault' && d.preventability === 'no_fault') return false;
       return true;
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -143,16 +146,20 @@ export function DeathsView({
           <button className={prevFilter === 'all' ? 'is-active' : ''} onClick={() => setPrevFilter('all')}>
             All
           </button>
-          {PREV_ORDER.map((p) => (
-            <button
-              key={p}
-              className={prevFilter === p ? 'is-active' : ''}
-              onClick={() => setPrevFilter(p)}
-              title={PREVENTABILITY_META[p].hint}
-            >
-              {PREVENTABILITY_META[p].label}
-            </button>
-          ))}
+          <button
+            className={prevFilter === 'no_fault' ? 'is-active' : ''}
+            onClick={() => setPrevFilter('no_fault')}
+            title={PREVENTABILITY_META.no_fault.hint}
+          >
+            No-fault
+          </button>
+          <button
+            className={prevFilter === 'exclude_no_fault' ? 'is-active' : ''}
+            onClick={() => setPrevFilter('exclude_no_fault')}
+            title="Hide the curated no-fault deaths"
+          >
+            Hide no-fault
+          </button>
         </div>
 
         <span className="deaths-count">
@@ -165,7 +172,7 @@ export function DeathsView({
       ) : (
         <div className="deaths-list">
           {shown.map((d) => {
-            const prev = PREVENTABILITY_META[d.preventability];
+            const noFault = d.preventability === 'no_fault';
             const overkill = fmt(d.killingBlow?.overkill);
             return (
               <button
@@ -193,8 +200,11 @@ export function DeathsView({
                 <span className="dr-overkill death-num" title={overkill ? 'overkill' : undefined}>
                   {overkill && `+${overkill}`}
                 </span>
-                <span className={`dr-prev ${prev.cls}`} title={prev.hint}>
-                  {prev.label}
+                <span
+                  className={`dr-prev${noFault ? ` ${PREVENTABILITY_META.no_fault.cls}` : ''}`}
+                  title={noFault ? PREVENTABILITY_META.no_fault.hint : undefined}
+                >
+                  {noFault ? PREVENTABILITY_META.no_fault.label : ''}
                 </span>
               </button>
             );
