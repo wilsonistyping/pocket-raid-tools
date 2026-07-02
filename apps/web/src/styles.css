@@ -3455,6 +3455,10 @@ button:disabled {
   :root {
     --bottomnav-h: calc(56px + var(--safe-bottom));
     --tl-label-w: 108px; /* tighter label column; mirrored as TL_LABEL_W.phone (responsive.ts) */
+    /* Compact chrome: the fixed rows above the data were eating ~40% of a phone screen. The
+       .topbar-more button (34px min-height) still fits; wide bar buttons keep usable hit areas. */
+    --topbar-h: 44px;
+    --contextbar-h: 36px;
   }
   /* Boss-panel header reads "1K · 14W" instead of "1 Kill, 14 Wipes" — one line, no bleed. */
   .ov-summary-long {
@@ -3462,6 +3466,13 @@ button:disabled {
   }
   .ov-summary-short {
     display: inline;
+  }
+  /* Selector chip + filter bar rows tighten up (identity rows, not data rows). */
+  .rail-strip .rail-chip {
+    min-height: 34px;
+  }
+  .filter-bar {
+    min-height: 34px;
   }
   /* Context strip compacts: the rail chip carries pull identity; refresh goes icon-only. */
   .context-bar {

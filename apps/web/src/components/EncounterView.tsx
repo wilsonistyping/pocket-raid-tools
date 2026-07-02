@@ -1326,9 +1326,13 @@ export function EncounterView({
                     showUnused={showUnused}
                     onToggleUnused={setShowUnused}
                   />
+                  {/* Inside the filter slot: inline on desktop (same spot as before), but folded
+                      into the Filters sheet on touch tiers — the boss casts themselves stay visible
+                      on the timeline's sticky boss row, so no data leaves the screen. */}
+                  {bossBar}
                 </FilterSlot>
               )}
-              {bossBar}
+              {!selectedMember && bossBar}
               {timeline ? (
                 <Timeline
                   rows={rows}
@@ -1388,9 +1392,11 @@ export function EncounterView({
                       onSelectTab={selectPullTab}
                     />
                   </div>
+                  {/* Same treatment as by-player: inline on desktop, in the sheet on touch. */}
+                  {bossBar}
                 </FilterSlot>
               )}
-              {bossBar}
+              {visiblePullAbilities.length === 0 && bossBar}
               {timeline ? (
                 <Timeline
                   rows={rows}
