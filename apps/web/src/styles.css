@@ -3392,6 +3392,9 @@ button:disabled {
   scrollbar-width: none;
   border-bottom: none;
   margin-bottom: 0;
+  /* Right-edge fade: the scrollbar is hidden, so this is the only cue that more tabs exist. */
+  mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 18px), transparent 100%);
+  -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 18px), transparent 100%);
 }
 .filter-bar-tabs::-webkit-scrollbar {
   display: none;
@@ -3555,6 +3558,9 @@ button:disabled {
     min-width: 0;
     overflow-x: auto;
     scrollbar-width: none;
+    /* Right-edge fade: the scrollbar is hidden, so this is the only cue that more tabs exist. */
+    mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 18px), transparent 100%);
+    -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 18px), transparent 100%);
   }
   .context-bar .seg.ctx-tabs::-webkit-scrollbar {
     display: none;
@@ -3619,24 +3625,17 @@ button:disabled {
     flex-wrap: wrap;
     row-gap: 4px;
   }
-  /* Deaths: the 7-column row becomes two lines (same data, stacked — RESPONSIVE.md #4.5).
-     Line 1: pull, time, player, preventability. Line 2: phase, killing blow, overkill. */
+  /* Deaths: keep the 7 columns on ONE line (density over stacking — the two-line variant bloated
+     every row to ~53px). Names ellipsize into the two flexible columns; nothing is dropped. */
   .death-row {
-    grid-template-columns: 34px 46px minmax(0, 1fr) auto;
-    row-gap: 3px;
-    padding: 7px 10px;
+    grid-template-columns: 24px 34px minmax(0, 1fr) 20px minmax(0, 1.3fr) auto auto;
+    gap: 6px;
+    padding: 4px 8px;
+    font-size: 12px;
   }
-  .death-row .dr-phase {
-    grid-column: 1 / 3;
-    grid-row: 2;
-  }
-  .death-row .dr-kb {
-    grid-column: 3;
-    grid-row: 2;
-  }
-  .death-row .dr-overkill {
-    grid-column: 4;
-    grid-row: 2;
+  .death-row .dr-overkill,
+  .death-row .dr-prev {
+    font-size: 10px;
   }
   /* The floating zoom cluster covered the time ruler + boss reference row up top; dock it
      thumb-side above the bottom nav instead (fixed, so it also survives deep scrolls). */
