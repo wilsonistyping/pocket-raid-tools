@@ -3068,6 +3068,8 @@ button:disabled {
   display: flex;
   background: var(--bg-elev);
   border-bottom: 1px solid var(--border);
+  /* Anchor for the phone rail dropdown. */
+  position: relative;
 }
 .rail-strip .rail-chip {
   flex: 1 1 auto;
@@ -3079,6 +3081,37 @@ button:disabled {
 }
 .rail-strip .rail-chip-caret {
   margin-left: auto;
+}
+/* Phone rail picker: drops down anchored under its chip (select-like), not a bottom sheet. */
+.rail-drop-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 59; /* above the bottom nav (50); below sheets (70) and menus (80) */
+  background: rgba(0, 0, 0, 0.45);
+}
+.rail-drop {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 60;
+  background: var(--bg-elev2);
+  border-bottom: 1px solid var(--border-strong);
+  box-shadow: 0 16px 32px rgba(0, 0, 0, 0.55); /* overlay — the one allowed shadow */
+  max-height: min(60dvh, 520px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.rail-drop .roster {
+  border-right: none;
+}
+/* Phone: LayoutShell folds the context content (back, switcher, meta) into this topbar slot. */
+.topbar-context {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 /* ---- Bottom section nav (phone) ---------------------------------------- */
@@ -3506,6 +3539,12 @@ button:disabled {
   }
   .filter-bar {
     min-height: 34px;
+  }
+  /* The context content folds into the brand row (LayoutShell portals it into .topbar-context),
+     so the top bar tightens up; .context-bar rules stay as the no-slot fallback. */
+  .topbar {
+    gap: 10px;
+    padding: 0 10px;
   }
   /* Context strip compacts: the rail chip carries pull identity; refresh goes icon-only. */
   .context-bar {

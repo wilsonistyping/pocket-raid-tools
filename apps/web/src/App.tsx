@@ -8,6 +8,7 @@ import { Overview } from './components/Overview.js';
 import { RecentsMenu } from './components/RecentsMenu.js';
 import { GuildBrowser } from './components/GuildBrowser.js';
 import { Sheet } from './components/Sheet.js';
+import { TopbarSlotContext } from './components/LayoutShell.js';
 import { parseReportCode } from './format.js';
 import { useBreakpoint } from './responsive.js';
 
@@ -31,6 +32,9 @@ export function App() {
   const tier = useBreakpoint();
   const [moreOpen, setMoreOpen] = useState(false);
   useEffect(() => setMoreOpen(false), [tier]);
+  // Phone: LayoutShell portals the context content (back, switcher, meta) into this topbar slot,
+  // folding what was a second chrome row into the brand row (callback-ref state; null off-phone).
+  const [topbarSlot, setTopbarSlot] = useState<HTMLElement | null>(null);
 
   async function loadReport(input: string, opts: { fresh?: boolean } = {}) {
     const code = parseReportCode(input);
@@ -79,6 +83,7 @@ export function App() {
   const inEncounter = view === 'encounter' && report && selectedEncounterId != null;
 
   return (
+    <TopbarSlotContext.Provider value={topbarSlot}>
     <div className="app">
       <header className="topbar">
         <div className="brand">
@@ -87,6 +92,7 @@ export function App() {
             <span className="brand-pocket">pocket</span> raid tools
           </span>
         </div>
+        {tier === 'phone' && <div className="topbar-context" ref={setTopbarSlot} />}
         <div className="topbar-actions">
           {tier === 'phone' ? (
             <button
@@ -197,5 +203,6 @@ export function App() {
         />
       )}
     </div>
+    </TopbarSlotContext.Provider>
   );
 }

@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode, type Ref } from 'react';
+import { createPortal } from 'react-dom';
 import { useBreakpoint } from '../responsive.js';
 import { Sheet } from './Sheet.js';
 import { SectionNav, type SectionDef } from './SectionNav.js';
@@ -13,6 +14,13 @@ const StripActionsContext = createContext<HTMLElement | null>(null);
 export function useStripActionsTarget(): HTMLElement | null {
   return useContext(StripActionsContext);
 }
+
+/**
+ * Phone-only portal target in the middle of the app top bar (App.tsx provides it). When present,
+ * LayoutShell folds the context bar's content (back button, encounter switcher, meta, refresh)
+ * into the brand row instead of spending its own row — one chrome row for brand + context + tools.
+ */
+export const TopbarSlotContext = createContext<HTMLElement | null>(null);
 
 export interface LayoutShellProps {
   /** `nav` slot: the section descriptor (seg on desktop/tablet, bottom tab bar on phone). */
@@ -53,9 +61,20 @@ export function LayoutShell({
   const [railOpen, setRailOpen] = useState(false);
   // Callback-ref state: set when the phone strip mounts, null again when it unmounts.
   const [stripActions, setStripActions] = useState<HTMLElement | null>(null);
+  const topbarSlot = useContext(TopbarSlotContext);
 
   // A tier change relocates the rail (grid column <-> sheet); never carry an open sheet across.
   useEffect(() => setRailOpen(false), [tier]);
+
+  // The phone rail dropdown dismisses on Escape like every other transient surface.
+  useEffect(() => {
+    if (!railOpen || tier !== 'phone') return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setRailOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [railOpen, tier]);
 
   const railChip = rail && (
     <button
@@ -72,17 +91,16 @@ export function LayoutShell({
     </button>
   );
 
-  // The rail sheet closes itself when a selection row inside it is clicked (bubble phase, so the
+  // The rail closes itself when a selection row inside it is clicked (bubble phase, so the
   // row's own handler has already run). Chrome inside the rail (group toggles) keeps it open.
-  const railSheet = rail && railOpen && (
-    <Sheet side={tier === 'tablet' ? 'left' : 'bottom'} label={rail.label} onClose={() => setRailOpen(false)}>
-      <div
-        onClick={(e) => {
-          if ((e.target as HTMLElement).closest('.roster-row, .pull-row')) setRailOpen(false);
-        }}
-      >
-        {rail.node}
-      </div>
+  const closeOnPick = (e: React.MouseEvent) => {
+    if ((e.target as HTMLElement).closest('.roster-row, .pull-row')) setRailOpen(false);
+  };
+  // Tablet keeps the slide-in left sheet; on phone the rail drops down anchored under its chip
+  // (a select-style dropdown, not a bottom sheet growing upward — it reads as part of the strip).
+  const railSheet = rail && railOpen && tier === 'tablet' && (
+    <Sheet side="left" label={rail.label} onClose={() => setRailOpen(false)}>
+      <div onClick={closeOnPick}>{rail.node}</div>
     </Sheet>
   );
 
@@ -96,18 +114,36 @@ export function LayoutShell({
       </Sheet>
     ));
 
+  const contextContent = (
+    <>
+      {contextLeft}
+      {tier !== 'phone' && nav && <SectionNav variant="seg" {...nav} />}
+      {tier === 'tablet' && railChip}
+      {contextRight}
+    </>
+  );
+
   return (
     <StripActionsContext.Provider value={tier === 'phone' ? stripActions : null}>
-      <div className="context-bar">
-        {contextLeft}
-        {tier !== 'phone' && nav && <SectionNav variant="seg" {...nav} />}
-        {tier === 'tablet' && railChip}
-        {contextRight}
-      </div>
+      {/* Phone folds the context content into the brand row (App's .topbar-context target);
+          other tiers — or a missing target — keep the dedicated context bar. */}
+      {tier === 'phone' && topbarSlot ? (
+        createPortal(contextContent, topbarSlot)
+      ) : (
+        <div className="context-bar">{contextContent}</div>
+      )}
       {tier === 'phone' && rail && (
         <div className="rail-strip">
           {railChip}
           <div className="rail-strip-actions" ref={setStripActions} />
+          {railOpen && (
+            <>
+              <div className="rail-drop-scrim" onClick={() => setRailOpen(false)} />
+              <div className="rail-drop" role="dialog" aria-label={rail.label} onClick={closeOnPick}>
+                {rail.node}
+              </div>
+            </>
+          )}
         </div>
       )}
       {banner}

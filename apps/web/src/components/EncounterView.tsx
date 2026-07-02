@@ -1264,8 +1264,14 @@ export function EncounterView({
         nav={{ items: sections, active: section, onSelect: selectSection }}
         contextLeft={
           onBack && (
-            <button className="ctx-back" onClick={onBack} title="Back to the report overview">
-              ‹ Overview
+            <button
+              className="ctx-back"
+              onClick={onBack}
+              title="Back to the report overview"
+              aria-label="Back to the report overview"
+            >
+              {/* The folded phone top bar has no room for the word; the chevron carries it. */}
+              {tier === 'phone' ? '‹' : '‹ Overview'}
             </button>
           )
         }
