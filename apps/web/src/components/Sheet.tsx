@@ -6,6 +6,9 @@ interface Props {
   side?: 'bottom' | 'left';
   /** Accessible name for the dialog. */
   label: string;
+  /** Optional style hook: `sheet--<variant>` on the panel, `sheet-scrim--<variant>` on the scrim
+      (e.g. `spell` = the compact, lightly-scrimmed tap-to-inspect card, comments.md #49). */
+  variant?: string;
   onClose: () => void;
   children: ReactNode;
 }
@@ -20,7 +23,7 @@ const DISMISS_PX = 70;
  * overscroll containment; safe-area padding comes from the tokens. Portaled to <body> so it is
  * never clipped by a scrolling panel.
  */
-export function Sheet({ side = 'bottom', label, onClose, children }: Props) {
+export function Sheet({ side = 'bottom', label, variant, onClose, children }: Props) {
   const panelRef = useRef<HTMLDivElement>(null);
   const dragFrom = useRef<number | null>(null);
 
@@ -56,8 +59,14 @@ export function Sheet({ side = 'bottom', label, onClose, children }: Props) {
 
   return createPortal(
     <>
-      <div className="sheet-scrim" onClick={onClose} />
-      <div ref={panelRef} className={`sheet sheet--${side}`} role="dialog" aria-label={label} tabIndex={-1}>
+      <div className={`sheet-scrim${variant ? ` sheet-scrim--${variant}` : ''}`} onClick={onClose} />
+      <div
+        ref={panelRef}
+        className={`sheet sheet--${side}${variant ? ` sheet--${variant}` : ''}`}
+        role="dialog"
+        aria-label={label}
+        tabIndex={-1}
+      >
         {side === 'bottom' && (
           <div
             className="sheet-handle"

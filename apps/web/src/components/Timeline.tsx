@@ -343,7 +343,14 @@ export function Timeline({
   const { anchorProps, tooltip } = useSpellTooltip();
 
   // ---- Touch: tap-to-inspect + long-press filter ops (RESPONSIVE.md #5.2, #4.6) ----------------
-  const [inspect, setInspect] = useState<{ id: number; title: string; header?: ReactNode } | null>(null);
+  // `named` = the header already names the spell (cast inspects), so the sheet can drop the
+  // Wowhead body's duplicate bold name; damage inspects rely on the body for identity (#49).
+  const [inspect, setInspect] = useState<{
+    id: number;
+    title: string;
+    header?: ReactNode;
+    named?: boolean;
+  } | null>(null);
   // Long-press on a marker = the right-click filter menu. Delegated from the timeline root (one
   // listener set, works for every marker in the render loop); the post-press click is swallowed.
   useLongPress(
@@ -384,7 +391,13 @@ export function Timeline({
           // Touch: while a batch selection is active, taps toggle membership (selection mode,
           // RESPONSIVE.md #4.6); otherwise a tap inspects the cast in the sheet.
           if ((selectedAbilities?.size ?? 0) > 0 && onToggleSelect) onToggleSelect(u.abilityId);
-          else setInspect({ id: u.variantId ?? u.abilityId, title: u.abilityName, header: castHeader(u) });
+          else
+            setInspect({
+              id: u.variantId ?? u.abilityId,
+              title: u.abilityName,
+              header: castHeader(u),
+              named: true,
+            });
         }}
         onContextMenu={
           onAbilityMenu && fine
@@ -626,8 +639,8 @@ export function Timeline({
       {/* Tap-to-inspect (coarse pointers): the same spell card the hover tooltip shows, in a
           bottom sheet (RESPONSIVE.md #5.2). */}
       {inspect && (
-        <Sheet label={inspect.title} onClose={() => setInspect(null)}>
-          <div className="spell-sheet">
+        <Sheet label={inspect.title} variant="spell" onClose={() => setInspect(null)}>
+          <div className={`spell-sheet${inspect.named ? ' spell-sheet--named' : ''}`}>
             <SpellCard id={inspect.id} header={inspect.header} />
           </div>
         </Sheet>

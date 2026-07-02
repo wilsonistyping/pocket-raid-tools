@@ -3431,11 +3431,26 @@ button:disabled {
   }
 }
 
-/* Tap-to-inspect sheet body (the shared Wowhead card, RESPONSIVE.md #5.2). */
+/* Tap-to-inspect sheet body (the shared Wowhead card, RESPONSIVE.md #5.2). Compact (#49): a
+   tapped cast is a glance, not a page — cap the sheet well under half a phone screen (anything
+   past the cap scrolls in .sheet-body) and keep the scrim light so the timeline behind stays
+   readable while it's open. */
+.sheet--spell {
+  max-height: min(40dvh, 360px);
+}
+.sheet-scrim--spell {
+  background: rgba(0, 0, 0, 0.2);
+}
 .spell-sheet {
-  padding: 10px 14px 14px;
-  font-size: 12px;
-  line-height: 1.45;
+  padding: 2px 14px 12px;
+  font-size: 11px;
+  line-height: 1.4;
+}
+/* When the sheet header already names the spell (cast inspects), drop the Wowhead body's
+   duplicate bold name and its line break — one less row in the height-capped sheet (#49). */
+.spell-sheet--named .spell-tip-body .whtt-name,
+.spell-sheet--named .spell-tip-body .whtt-name + br {
+  display: none;
 }
 .spell-sheet .spell-card {
   cursor: pointer;
