@@ -2,7 +2,10 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- viewport-fit=cover opts into env(safe-area-inset-*) for the phone bottom nav (RESPONSIVE.md
+         #1.2). Page pinch-zoom stays enabled (accessibility); the timeline claims its own gestures
+         via touch-action, never by disabling zoom globally. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <link rel="icon" href="data:," />
     <title>Pocket Raid Tools</title>
     <!-- Wowhead in-place tooltips for spell icons (comments.md #12). Config must precede power.js. -->

@@ -32,7 +32,25 @@
   --pct-pink: #ff6cae; /* 0–2%    : on the brink */
 
   --radius: 0px; /* sharp, angular — no rounding anywhere */
-  --tl-label-w: 150px; /* timeline label column; mirrored as LABEL_W in Timeline.tsx */
+  --tl-label-w: 150px; /* timeline label column; mirrored as TL_LABEL_W in responsive.ts */
+
+  /* Responsive substrate (docs/RESPONSIVE.md #1.1). Breakpoint tokens are documentation only:
+     custom properties can't appear in @media, so media queries repeat the literal and cite these.
+     Mirrored in src/responsive.ts (BREAKPOINTS); edit all together. */
+  --bp-phone: 640px; /* < this = phone */
+  --bp-tablet: 1024px; /* < this = tablet; >= this = desktop */
+
+  /* Structural dimensions that vary by tier. Desktop values here; tier overrides live with the
+     milestone that consumes them. Dimensions only: which slots render is LayoutShell's call. */
+  --rail-w: 244px; /* left rail column (roster / pull list) */
+  --topbar-h: 50px;
+  --contextbar-h: 40px;
+  --bottomnav-h: 0px; /* phone bottom section-nav; 0 wherever it isn't rendered */
+  --touch-target: 44px; /* min hit size on coarse pointers */
+
+  /* Safe-area insets (notch / home bar); nonzero only with viewport-fit=cover (index.html). */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
   font-synthesis: none;
 }
 
@@ -86,7 +104,9 @@ input {
 .app {
   display: flex;
   flex-direction: column;
-  height: 100vh;
+  height: 100vh; /* fallback for engines without dvh */
+  height: 100dvh; /* the *visible* viewport on mobile (URL bar collapses); == 100vh on desktop */
+  padding-bottom: var(--bottomnav-h); /* reserve the phone bottom nav; 0 elsewhere */
   overflow: hidden;
 }
 
@@ -96,8 +116,8 @@ input {
   align-items: center;
   gap: 18px;
   padding: 0 16px;
-  height: 50px;
-  flex: 0 0 50px;
+  height: var(--topbar-h);
+  flex: 0 0 var(--topbar-h);
   background: linear-gradient(180deg, #0e0f11, #090a0b);
   border-bottom: 1px solid var(--border);
 }
@@ -369,8 +389,8 @@ button:disabled {
   display: flex;
   align-items: center;
   gap: 10px;
-  height: 40px;
-  flex: 0 0 40px;
+  height: var(--contextbar-h);
+  flex: 0 0 var(--contextbar-h);
   padding: 0 16px;
   background: var(--bg-elev);
   border-bottom: 1px solid var(--border);
@@ -668,7 +688,7 @@ button:disabled {
 .body {
   flex: 1;
   display: grid;
-  grid-template-columns: 244px 1fr;
+  grid-template-columns: var(--rail-w) 1fr;
   min-height: 0;
 }
 
