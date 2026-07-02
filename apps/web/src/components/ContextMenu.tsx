@@ -46,7 +46,7 @@ export function ContextMenu({ x, y, title, items, onClose }: Props) {
           {items.map((it, i) => (
             <button
               key={i}
-              className={`ctxmenu-item${it.danger ? ' danger' : ''}`}
+              className={`ctxmenu-item${it.danger ? ' danger' : ''}${it.icon ? ' has-icon' : ''}`}
               onClick={() => {
                 it.onClick();
                 onClose();
@@ -62,7 +62,7 @@ export function ContextMenu({ x, y, title, items, onClose }: Props) {
   }
 
   const left = Math.min(x, window.innerWidth - MENU_W - 8);
-  const itemH = items.some((it) => it.icon) ? ITEM_H + 4 : ITEM_H;
+  const itemH = items.some((it) => it.icon) ? 32 : ITEM_H;
   const estH = items.length * itemH + (title ? 26 : 0) + 8;
   const top = Math.min(y, window.innerHeight - estH - 8);
 
@@ -80,7 +80,7 @@ export function ContextMenu({ x, y, title, items, onClose }: Props) {
         {items.map((it, i) => (
           <button
             key={i}
-            className={`ctxmenu-item${it.danger ? ' danger' : ''}`}
+            className={`ctxmenu-item${it.danger ? ' danger' : ''}${it.icon ? ' has-icon' : ''}`}
             onClick={() => {
               it.onClick();
               onClose();

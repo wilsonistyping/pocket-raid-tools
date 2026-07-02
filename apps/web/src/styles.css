@@ -2704,6 +2704,14 @@ button:disabled {
 .ctxmenu-item.danger {
   color: var(--danger);
 }
+/* Icon rows (encounter switcher): the portrait fills the row's full height, flush to the menu's
+   left edge, mirroring the switcher trigger. */
+.ctxmenu-item.has-icon {
+  padding: 0 12px 0 0;
+}
+.ctxmenu-sheet .ctxmenu-item.has-icon {
+  padding: 6px 16px 6px 12px; /* keep the touch-height row; art inset on the padded sheet */
+}
 
 /* ---- Interactive Wowhead spell tooltip (filter lanes, comments.md #14) ---- */
 .spell-tip {

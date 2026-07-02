@@ -1559,7 +1559,7 @@ function EncounterSwitcher({
   const many = report.encounters.length > 1;
   const items: MenuItem[] = report.encounters.map((enc) => ({
     label: `${enc.name}  (${enc.pulls.length})`,
-    icon: <BossIcon encounterID={enc.encounterID} name={enc.name} size={20} />,
+    icon: <BossIcon encounterID={enc.encounterID} name={enc.name} size={32} />,
     onClick: () => onSelect(enc.encounterID),
   }));
 
@@ -1579,7 +1579,7 @@ function EncounterSwitcher({
         {many && <span className="enc-switch-caret">▾</span>}
       </button>
       {menu && (
-        <ContextMenu x={menu.x} y={menu.y} title="Encounters" items={items} onClose={() => setMenu(null)} />
+        <ContextMenu x={menu.x} y={menu.y} items={items} onClose={() => setMenu(null)} />
       )}
     </>
   );
