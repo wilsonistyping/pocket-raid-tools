@@ -556,16 +556,28 @@ button:disabled {
   font-weight: 700;
   font-size: 14px;
   white-space: nowrap;
+  /* The one flexible cell in the header row: long names ellipsize instead of pushing the
+     difficulty/summary past the panel edge (seen on phone with "1 Kill, 14 Wipes"). */
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .ov-diff {
   color: var(--accent);
   font-size: 11px;
   font-weight: 600;
+  flex: 0 0 auto;
 }
 .ov-summary {
   color: var(--muted);
   font-size: 12px;
   white-space: nowrap;
+  flex: 0 0 auto;
+}
+/* Long/short summary forms; the phone tier swaps to "1K · 14W" (see the phone @media block). */
+.ov-summary-short {
+  display: none;
+  font-variant-numeric: tabular-nums;
 }
 .ov-best {
   flex: 0 0 auto;
@@ -3443,6 +3455,13 @@ button:disabled {
   :root {
     --bottomnav-h: calc(56px + var(--safe-bottom));
     --tl-label-w: 108px; /* tighter label column; mirrored as TL_LABEL_W.phone (responsive.ts) */
+  }
+  /* Boss-panel header reads "1K · 14W" instead of "1 Kill, 14 Wipes" — one line, no bleed. */
+  .ov-summary-long {
+    display: none;
+  }
+  .ov-summary-short {
+    display: inline;
   }
   /* Context strip compacts: the rail chip carries pull identity; refresh goes icon-only. */
   .context-bar {

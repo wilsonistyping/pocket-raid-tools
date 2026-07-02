@@ -157,6 +157,11 @@ function EncounterPanel({
   ]
     .filter(Boolean)
     .join(', ');
+  // Compact form for narrow widths ("1K · 14W"); CSS picks which span renders, so the header row
+  // never wraps or bleeds past the panel edge on phone.
+  const summaryShort = [kills > 0 ? `${kills}K` : null, wipes > 0 ? `${wipes}W` : null]
+    .filter(Boolean)
+    .join(' · ');
 
   return (
     <section className="ov-panel">
@@ -172,7 +177,10 @@ function EncounterPanel({
           <BossIcon encounterID={enc.encounterID} name={enc.name} size={30} />
           <span className="ov-boss-name">{enc.name}</span>
           {difficulty != null && <span className="ov-diff">{difficultyLabel(difficulty)}</span>}
-          <span className="ov-summary">{summary}</span>
+          <span className="ov-summary" title={summary}>
+            <span className="ov-summary-long">{summary}</span>
+            <span className="ov-summary-short">{summaryShort}</span>
+          </span>
         </button>
         {kills === 0 && bestPct != null && (
           <span className="ov-best" style={{ color: bossPctColor(bestPct, false) }} title="Best pull">
