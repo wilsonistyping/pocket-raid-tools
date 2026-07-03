@@ -3659,6 +3659,9 @@ button:disabled {
   .tl-label {
     flex-direction: row;
     align-items: center;
+    /* The base rule's justify-content: center means VERTICAL centering in its column
+       direction; left unset here it would center the row HORIZONTALLY. Keep labels left. */
+    justify-content: flex-start;
     gap: 5px;
     padding: 0 6px;
     overflow: hidden;
