@@ -1,6 +1,6 @@
 import type { AbilityCategory, LaneKind } from '@raid/core';
 import { SpellIcon } from './SpellIcon.js';
-import { SpellFilter } from './SpellFilter.js';
+import { SpellFilter, type PullTab } from './SpellFilter.js';
 import { classColor, classLabel, playerIconSlug, specLabel } from '../wow.js';
 import type { RosterMember } from './RosterSidebar.js';
 
@@ -34,13 +34,18 @@ interface Props {
   /** "Show all abilities" toggle (#29/#48), rendered inside the spell-selection filter it augments. */
   showUnused?: boolean;
   onToggleUnused?: (value: boolean) => void;
+  /** Single-select category tab (behavior parity with the by-pull view): one category shown at a
+      time, the class/spec refinement folded behind Refine. */
+  activeTab: PullTab | null;
+  onSelectTab: (key: PullTab) => void;
 }
 
 const ROLE_LABEL: Record<string, string> = { tank: 'Tank', healer: 'Healer', dps: 'DPS' };
 
 /**
- * Consistency-style selected-player header: identity + the player's tracked kit as a
- * Lorrgs-style spell-selection filter (icons grouped by lane; each toggles its visibility).
+ * Consistency-style selected-player header: identity + the player's tracked kit behind the same
+ * single-select category tabs as the by-pull view (filter behavior parity); Refine opens the
+ * per-ability toggles within the active category.
  */
 export function PlayerHeader({
   member,
@@ -54,6 +59,8 @@ export function PlayerHeader({
   onLaneMenu,
   showUnused,
   onToggleUnused,
+  activeTab,
+  onSelectTab,
 }: Props) {
   const color = classColor(member.class);
   // e.g. "Blood Death Knight" (or just "Death Knight" when the player ran multiple specs).
@@ -82,6 +89,9 @@ export function PlayerHeader({
         onLaneMenu={onLaneMenu}
         showUnused={showUnused}
         onToggleUnused={onToggleUnused}
+        tabbed
+        activeTab={activeTab}
+        onSelectTab={onSelectTab}
       />
     </div>
   );

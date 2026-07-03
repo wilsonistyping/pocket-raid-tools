@@ -1264,14 +1264,9 @@ button:disabled {
   border-color: var(--border-strong);
   border-bottom-color: var(--bg-elev2);
 }
-/* Per-tab cast count — grayscale chrome, color stays reserved for data. */
-.ph-tab-count {
-  color: var(--muted-dim);
-  font-size: 10px;
-  font-weight: 400;
-}
-.ph-lane-tabs button.is-active .ph-tab-count {
-  color: var(--muted);
+/* Category glyph — grayscale chrome on currentColor; lets the bar strip go icon-only. */
+.ph-tab-ic {
+  flex: 0 0 auto;
 }
 /* The refinement detail is hidden by default; "Refine ▾" opens it as a dropdown that overlays the
    timeline, so the timeline stays pinned directly under the tab strip regardless of category. */
@@ -1283,6 +1278,13 @@ button:disabled {
   align-items: stretch;
   gap: 0;
   width: 100%;
+}
+/* In the player header the tabbed filter shares the row with the identity block when it fits,
+   wrapping below it only when narrow (the header's flex-wrap). */
+.player-header .ph-lanes.is-tabbed {
+  flex: 1 1 380px;
+  width: auto;
+  min-width: 0;
 }
 /* Secondary controls row, below (and lower in hierarchy than) the category tabs. */
 .ph-lane-controls {
@@ -3366,6 +3368,11 @@ button:disabled {
 .filter-bar-tabs button.is-active {
   border-color: var(--border-strong);
   background: var(--surface-3);
+}
+/* One row max on the bar: inactive tabs collapse to their glyph; only the active tab keeps its
+   label (which also names the glyph, so the icons stay learnable without a legend). */
+.filter-bar-tabs button:not(.is-active) .ph-tab-label {
+  display: none;
 }
 
 /* The full filter chrome flows naturally inside the sheet. */

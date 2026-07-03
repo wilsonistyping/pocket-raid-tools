@@ -291,9 +291,13 @@ The densest, most desktop-shaped chrome; needs the most care.
 - **Collapsed summary (default on tablet/phone):** a one-line sticky bar showing identity (player
   name + class icon, or the active category tab) plus a compact filter state ("Defensives · 6 shown")
   and a `Filters ▾` affordance. Tapping opens the full filter UI in a bottom `Sheet`.
-- The by-pull **category tab strip** (`.ph-lane-tabs`) stays on the summary bar itself (horizontally
-  scrollable) since switching category is the primary phone action; the **Refine** popover
-  (`.ph-refine-pop`) becomes a section within the sheet rather than an absolutely-positioned popover.
+- The **category tab strip** (`CategoryTabs` → `.ph-lane-tabs`) stays on the summary bar itself in
+  *both* the by-pull and by-player views (filter behavior parity: by-player uses the same
+  single-select tabs) since switching category is the primary phone action. On the bar
+  (`.filter-bar-tabs`) inactive tabs collapse to their SVG glyph and only the active tab keeps its
+  label, so the strip holds **one row max**; the sheet shows every tab as icon + label. The
+  **Refine** popover (`.ph-refine-pop`) becomes a section within the sheet rather than an
+  absolutely-positioned popover.
 - Ability icons stay 22–28px visually but get invisible hit expansion to `--touch-target` in the
   sheet grid.
 - **Batch selection actions surface here**: when the touch multi-select (§4.6) has n > 0 abilities

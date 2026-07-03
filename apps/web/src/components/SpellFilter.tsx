@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { LaneKind } from '@raid/core';
 import { UTILITY_SUBTYPES } from '@raid/core';
 import { SpellIcon } from './SpellIcon.js';
@@ -107,6 +107,94 @@ export const PULL_TABS: ReadonlyArray<{
   },
   { key: 'custom', label: 'Custom added', lanes: ['custom'] },
 ];
+
+/** Angular grayscale glyphs for the category tabs — inline SVG on currentColor so the strip can
+ *  collapse to icon-only on narrow bars (icons over text, DESIGN.md; no color in chrome). */
+const tabIcon = (content: ReactNode): ReactNode => (
+  <svg
+    className="ph-tab-ic"
+    width="15"
+    height="15"
+    viewBox="0 0 16 16"
+    aria-hidden="true"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.4"
+    strokeLinecap="square"
+    strokeLinejoin="miter"
+  >
+    {content}
+  </svg>
+);
+const TAB_ICONS: Record<PullTab, ReactNode> = {
+  // Shield.
+  defensive: tabIcon(<path d="M8 1.5 13.5 3.7v4.1L8 14.5 2.5 7.8V3.7Z" />),
+  // Hourglass.
+  cooldowns: tabIcon(<path d="M3.5 1.5h9v3L9.3 8l3.2 3.5v3h-9v-3L6.7 8 3.5 4.5Z" />),
+  // Flask.
+  consumable: tabIcon(
+    <>
+      <path d="M6.3 2v3.5L3 11.2v3.3h10v-3.3L9.7 5.5V2" />
+      <path d="M5.2 1.5h5.6" />
+    </>,
+  ),
+  // A shield covering another.
+  external_dr: tabIcon(
+    <>
+      <path d="M5.5 1.5 9.5 3.2v3L5.5 10.5 1.5 6.2v-3Z" />
+      <path d="M11 5.5 14.5 7v2.6L11 13.5 7.5 9.6V7Z" fill="currentColor" stroke="none" />
+    </>,
+  ),
+  // Square ellipsis.
+  misc: tabIcon(
+    <>
+      <rect x="2" y="6.75" width="2.5" height="2.5" fill="currentColor" stroke="none" />
+      <rect x="6.75" y="6.75" width="2.5" height="2.5" fill="currentColor" stroke="none" />
+      <rect x="11.5" y="6.75" width="2.5" height="2.5" fill="currentColor" stroke="none" />
+    </>,
+  ),
+  // Plus.
+  custom: tabIcon(<path d="M8 3.5v9M3.5 8h9" />),
+};
+
+/**
+ * The single-select category tab strip, shared by the by-pull and by-player views (behavior parity)
+ * and by their collapsed filter bars on touch tiers. Icon + label; the bar variant
+ * (`className="filter-bar-tabs"`) collapses inactive tabs to icon-only so the strip holds one row
+ * on a phone. Tabs with no abilities in scope are dropped; an active tab absent from scope falls
+ * back to the first present one (mirroring the timeline's effective state).
+ */
+export function CategoryTabs({
+  abilities,
+  active,
+  onSelect,
+  className,
+}: {
+  abilities: TrackedAbility[];
+  active: PullTab | null;
+  onSelect?: (key: PullTab) => void;
+  className?: string;
+}) {
+  const tabs = PULL_TABS.filter((t) => abilities.some((a) => t.lanes.includes(a.lane)));
+  const activeKey = (tabs.find((t) => t.key === active) ?? tabs[0])?.key;
+  return (
+    <div className={`ph-lane-tabs${className ? ` ${className}` : ''}`} role="tablist">
+      {tabs.map(({ key, label }) => (
+        <button
+          key={key}
+          role="tab"
+          aria-selected={activeKey === key}
+          className={activeKey === key ? 'is-active' : ''}
+          onClick={() => onSelect?.(key)}
+          title={`Show ${label}`}
+        >
+          {TAB_ICONS[key]}
+          <span className="ph-tab-label">{label}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
 
 /** A class (or shared) sub-group within a lane, for the expanded second level. */
 interface ClassGroup {
@@ -458,24 +546,7 @@ export function SpellFilter({
 
     return (
       <div className="ph-lanes is-tabbed" ref={tabbedRef}>
-        <div className="ph-lane-tabs" role="tablist">
-          {tabs.map(({ key, label, inTab }) => {
-            const isActive = active?.key === key;
-            return (
-              <button
-                key={key}
-                role="tab"
-                aria-selected={isActive}
-                className={isActive ? 'is-active' : ''}
-                onClick={() => onSelectTab?.(key)}
-                title={`Show ${label}`}
-              >
-                {label}
-                <span className="ph-tab-count">{inTab.length}</span>
-              </button>
-            );
-          })}
-        </div>
+        <CategoryTabs abilities={abilities} active={activeTab} onSelect={onSelectTab} />
         {/* Secondary controls live on their own row below the tabs — they're not categories, so they
             sit at a lower hierarchy. Multi-lane tabs get their All/lane segment here; Refine opens
             the class/spec detail as an overlay (no displacement). */}
