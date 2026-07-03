@@ -3763,13 +3763,38 @@ button:disabled {
     font-size: 9px;
   }
   /* Pull/roster dropdown options: one compact line each — the coarse-pointer 44px min-height
-     read as double-height rows in the select-style dropdown (iOS report). 34px matches the
-     strip chip and keeps a usable tap size; nothing wraps (meta already ellipsizes). */
+     read as double-height rows in the select-style dropdown (iOS report). 28px matches the
+     strip chip it drops from and keeps a usable tap size (full-width rows); type and icons
+     step down with the rest of the chrome (dense-timeline parity). */
   .rail-drop .pull-row,
   .rail-drop .roster-row {
-    min-height: 34px;
-    padding-top: 3px;
-    padding-bottom: 3px;
+    min-height: 28px;
+    padding-top: 2px;
+    padding-bottom: 2px;
+  }
+  .rail-drop {
+    font-size: 12px;
+  }
+  .rail-drop .roster {
+    padding: 4px 5px 10px;
+  }
+  .rail-drop .roster-name {
+    font-size: 12px;
+  }
+  .rail-drop .roster-group {
+    margin-bottom: 6px;
+  }
+  .rail-drop .roster-group-label {
+    font-size: 9px;
+    padding: 3px 8px 4px;
+  }
+  .rail-drop .pull-row-meta {
+    font-size: 10px;
+  }
+  .rail-drop .roster-all-ic {
+    width: 16px;
+    height: 16px;
+    font-size: 11px;
   }
   /* Tap-to-inspect card + long-press menu track the denser 18px-row timeline (#50): the sheet
      typography steps down with the rows it annotates. */

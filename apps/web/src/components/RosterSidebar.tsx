@@ -1,5 +1,6 @@
 import type { Role } from '@raid/core';
 import { SpellIcon } from './SpellIcon.js';
+import { useBreakpoint } from '../responsive.js';
 import { classColor, classLabel, classOrder, playerIconSlug, specLabel, ROLE_GROUPS } from '../wow.js';
 
 export interface RosterMember {
@@ -33,6 +34,9 @@ interface Props {
  * `allOption` "Everyone" entry sits on top so the list can fall back to the whole raid.
  */
 export function RosterSidebar({ members, selectedActorId, onSelect, allOption }: Props) {
+  // Dense-timeline parity: on phone the roster drops down over 16px-icon timeline labels, so its
+  // class icons match them (20px in the desktop rail and the tablet sheet).
+  const tier = useBreakpoint();
   return (
     <aside className="roster">
       {allOption && (
@@ -75,7 +79,7 @@ export function RosterSidebar({ members, selectedActorId, onSelect, allOption }:
                 >
                   <SpellIcon
                     slug={playerIconSlug(m.class, m.spec)}
-                    size={20}
+                    size={tier === 'phone' ? 16 : 20}
                     title={playerLabel(m.class, m.spec)}
                     fallbackColor={color}
                   />
