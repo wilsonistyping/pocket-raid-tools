@@ -75,6 +75,14 @@ export function App() {
     setView('encounter');
   }
 
+  /** Brand mark → back to the landing page (drops the open report; the field keeps its code). */
+  function goHome() {
+    setReport(null);
+    setView('overview');
+    setSelectedEncounterId(null);
+    setError(null);
+  }
+
   function onSubmitReport(e: React.FormEvent) {
     e.preventDefault();
     void loadReport(reportCode);
@@ -86,12 +94,12 @@ export function App() {
     <TopbarSlotContext.Provider value={topbarSlot}>
     <div className="app">
       <header className="topbar">
-        <div className="brand">
+        <button type="button" className="brand" onClick={goHome} aria-label="Home">
           <span className="brand-mark">◢◤</span>
           <span className="brand-name">
             <span className="brand-pocket">pocket</span> raid tools
           </span>
-        </div>
+        </button>
         {tier === 'phone' && <div className="topbar-context" ref={setTopbarSlot} />}
         <div className="topbar-actions">
           {tier === 'phone' ? (
