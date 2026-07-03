@@ -55,8 +55,8 @@ interface Props {
 
 /** By-pull category tabs (#48: fewer, broader tabs — progressive disclosure over density).
  *  A tab may fold several lanes: **Cooldowns** = Healer + DPS burst, **Externals** = single
- *  target externals + raid-wide DR, **Misc** = kicks + utility (the second layer). Multi-lane tabs
- *  declare `segments` so the lane controls render an All/lane drill-down segment. */
+ *  target externals + raid-wide DR, **Misc** = kicks + utility (the second layer). Cooldowns and
+ *  Externals fold their lanes fully (no drill-down); Misc keeps a `segments` All/lane segment. */
 export type PullTab =
   | 'defensive'
   | 'cooldowns'
@@ -73,25 +73,9 @@ export const PULL_TABS: ReadonlyArray<{
   segments?: ReadonlyArray<{ key: LaneKind; label: string; hint: string }>;
 }> = [
   { key: 'defensive', label: 'Defensive', lanes: ['defensive'] },
-  {
-    key: 'cooldowns',
-    label: 'Cooldowns',
-    lanes: ['healer', 'offensive'],
-    segments: [
-      { key: 'healer', label: 'Healer', hint: 'Healer cooldowns only' },
-      { key: 'offensive', label: 'DPS', hint: 'DPS cooldowns only' },
-    ],
-  },
+  { key: 'cooldowns', label: 'Cooldowns', lanes: ['healer', 'offensive'] },
   { key: 'consumable', label: 'Consumables', lanes: ['consumable'] },
-  {
-    key: 'external_dr',
-    label: 'Externals',
-    lanes: ['external', 'raid_dr'],
-    segments: [
-      { key: 'external', label: 'Externals', hint: 'Single-target externals only' },
-      { key: 'raid_dr', label: 'Raid DR', hint: 'Raid-wide damage reduction only' },
-    ],
-  },
+  { key: 'external_dr', label: 'Externals', lanes: ['external', 'raid_dr'] },
   {
     key: 'misc',
     label: 'Misc',
