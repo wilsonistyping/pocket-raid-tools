@@ -37,8 +37,8 @@ interface Props {
    */
   sheetVariant?: boolean;
   /**
-   * Bar-embed variant (touch by-player): render only the controls row — segment and inline icon
-   * strip — as a second bar row under the collapsed bar's own tab strip. A single
+   * Bar-embed variant (touch by-player): render only the controls row — the inline icon strip —
+   * as a second bar row under the collapsed bar's own tab strip. A single
    * player's per-tab kit is small enough to stay directly tappable, so no sheet, no disclosure
    * (#user: minimize menus; overview-first).
    */
@@ -54,9 +54,9 @@ interface Props {
 }
 
 /** By-pull category tabs (#48: fewer, broader tabs — progressive disclosure over density).
- *  A tab may fold several lanes: **Cooldowns** = Healer + DPS burst, **Externals** = single
- *  target externals + raid-wide DR, **Misc** = kicks + utility (the second layer). Cooldowns and
- *  Externals fold their lanes fully (no drill-down); Misc keeps a `segments` All/lane segment. */
+ *  A tab may fold several lanes with no drill-down: **Cooldowns** = Healer + DPS burst,
+ *  **Externals** = single-target externals + raid-wide DR, **Misc** = kicks + utility. Within a
+ *  tab, the group markers (class icons or sub-type micro-labels) carry the bulk toggling. */
 export type PullTab =
   | 'defensive'
   | 'cooldowns'
@@ -69,22 +69,12 @@ export const PULL_TABS: ReadonlyArray<{
   key: PullTab;
   label: string;
   lanes: LaneKind[];
-  /** Per-lane drill-down for multi-lane tabs; an implicit "All" leads the segment. */
-  segments?: ReadonlyArray<{ key: LaneKind; label: string; hint: string }>;
 }> = [
   { key: 'defensive', label: 'Defensive', lanes: ['defensive'] },
   { key: 'cooldowns', label: 'Cooldowns', lanes: ['healer', 'offensive'] },
   { key: 'consumable', label: 'Consumables', lanes: ['consumable'] },
   { key: 'external_dr', label: 'Externals', lanes: ['external', 'raid_dr'] },
-  {
-    key: 'misc',
-    label: 'Misc',
-    lanes: ['interrupt', 'utility'],
-    segments: [
-      { key: 'interrupt', label: 'Kicks', hint: 'Interrupts only' },
-      { key: 'utility', label: 'Utility', hint: 'Utility only' },
-    ],
-  },
+  { key: 'misc', label: 'Misc', lanes: ['interrupt', 'utility'] },
   { key: 'custom', label: 'Custom added', lanes: ['custom'] },
 ];
 
@@ -448,33 +438,6 @@ export function SpellFilter({
   })).filter((t) => t.inTab.length > 0);
   const active = tabs.find((t) => t.key === activeTab) ?? tabs[0];
 
-  // Multi-lane drill-down segment (All / lane / lane): derived from which lanes currently have a
-  // visible ability, so it tracks the live hidden set; clicking flips lane visibility in bulk.
-  // Only lanes actually present this pull get a button; a lone lane needs no segment at all.
-  const segments = (active?.segments ?? []).filter((s) => active!.inTab.some((a) => a.lane === s.key));
-  const laneIds = (lane: LaneKind) => active!.inTab.filter((a) => a.lane === lane).map((a) => a.abilityId);
-  const onLanes = segments.filter((s) => laneIds(s.key).some((id) => !hidden.has(id)));
-  const segment: string = onLanes.length === 1 ? onLanes[0]!.key : 'all';
-  const setSegment = (seg: string) => {
-    for (const s of segments) onToggleLane(laneIds(s.key), seg === 'all' || seg === s.key);
-  };
-
-  const segControl = segments.length > 1 && (
-    <div className="ph-seg" role="group" aria-label={`${active!.label} lanes`}>
-      {[{ key: 'all', label: 'All', hint: `All ${active!.label}` }, ...segments].map((s) => (
-        <button
-          key={s.key}
-          className={segment === s.key ? 'is-active' : ''}
-          aria-pressed={segment === s.key}
-          onClick={() => setSegment(s.key)}
-          title={s.hint}
-        >
-          {s.label}
-        </button>
-      ))}
-    </div>
-  );
-
   // The kind only steers by-subtype vs by-class grouping: Misc (kicks + utility) groups by
   // tactical sub-type; other multi-lane tabs (Cooldowns, Externals) group by class, mixing
   // their lanes under each class.
@@ -561,8 +524,8 @@ export function SpellFilter({
     </div>
   );
 
-  // By-player mode: the whole kit inline with per-group labels — no tab strip and no All/lane
-  // segment (every lane is already directly visible and per-icon togglable).
+  // By-player mode: the whole kit inline with per-group labels — no tab strip (every lane is
+  // already directly visible and per-icon togglable).
   if (allTabs) {
     return (
       <div className={`ph-lanes is-tabbed${inlineOnly ? ' is-inline-bar' : ''}`} ref={rootRef}>
@@ -572,12 +535,11 @@ export function SpellFilter({
     );
   }
 
-  // Sheet variant: no tab strip (it lives on the collapsed bar) — the segment and the always-open
-  // class/spec toggle rows stack with room to tap.
+  // Sheet variant: no tab strip (it lives on the collapsed bar) — the always-open class/spec
+  // toggle rows stack with room to tap.
   if (sheetVariant) {
     return (
       <div className="ph-lanes is-tabbed is-sheet" ref={rootRef}>
-        {segControl && <div className="ph-lane-controls">{segControl}</div>}
         {active && (
           <div className="ph-lane-detail">{renderLaneGroups(activeKind!, active.label, active.inTab, 24)}</div>
         )}
@@ -590,13 +552,9 @@ export function SpellFilter({
     <div className={`ph-lanes is-tabbed${inlineOnly ? ' is-inline-bar' : ''}`} ref={rootRef}>
       {/* The bar-embed variant docks under the collapsed bar's own tab strip, so it skips its own. */}
       {!inlineOnly && <CategoryTabs abilities={abilities} active={activeTab} onSelect={onSelectTab} />}
-      {/* Controls row, below (and lower in hierarchy than) the category tabs: the multi-lane
-          All/lane segment, then the active tab's inline ability strip — the filter itself, always
-          visible. */}
-      <div className="ph-lane-controls">
-        {segControl}
-        {renderInline()}
-      </div>
+      {/* Controls row, below (and lower in hierarchy than) the category tabs: the active tab's
+          inline ability strip — the filter itself, always visible. */}
+      <div className="ph-lane-controls">{renderInline()}</div>
       {tooltip}
     </div>
   );

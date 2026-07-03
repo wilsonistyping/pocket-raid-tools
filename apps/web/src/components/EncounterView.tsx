@@ -942,8 +942,8 @@ export function EncounterView({
   }, [taxReady, pullAbilities]);
 
   /** Pick the active by-pull category tab: show that tab's lane(s), hide every other (single-select).
-   *  Entering a multi-lane tab (Cooldowns, Externals & DR, Misc) shows all its lanes — the All/lane
-   *  segment in the filter then narrows within. */
+   *  Entering a multi-lane tab (Cooldowns, Externals & DR, Misc) shows all its lanes — the group
+   *  markers in the filter then narrow within. */
   function selectPullTab(tab: PullTab) {
     setActivePullTab(tab);
     const lanes = PULL_TABS.find((t) => t.key === tab)?.lanes ?? [];

@@ -1219,42 +1219,13 @@ button:disabled {
   width: auto;
   min-width: 0;
 }
-/* Controls row, below (and lower in hierarchy than) the category tabs: segment · inline ability
-   strip · kit toggle. Min-height keeps the bar from jumping between icon-rich and sparse tabs. */
+/* Controls row, below (and lower in hierarchy than) the category tabs: the inline ability strip.
+   Min-height keeps the bar from jumping between icon-rich and sparse tabs. */
 .ph-lane-controls {
   display: flex;
   align-items: center;
   gap: 14px;
   min-height: 26px;
-}
-/* Throughput role segment (All / Healer / DPS): grayscale chrome, sharp, buttons share borders so
-   they read as one control. The selected role brightens (no hue — color stays reserved for data). */
-.ph-seg {
-  display: inline-flex;
-  border: 1px solid var(--border);
-}
-.ph-seg button {
-  padding: 4px 10px;
-  border: 0;
-  border-left: 1px solid var(--border);
-  background: var(--bg-elev2);
-  color: var(--muted);
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  cursor: pointer;
-}
-.ph-seg button:first-child {
-  border-left: 0;
-}
-.ph-seg button:hover {
-  color: var(--text);
-  background: var(--bg-elev);
-}
-.ph-seg button.is-active {
-  color: var(--text);
-  font-weight: 700;
-  background: var(--surface-3);
 }
 /* Inline ability strip (desktop): the active tab's icons in one wrapping row — the filter itself,
    always visible (a dimmed icon IS the "this is filtered" cue). Groups (class, or Misc sub-type)
@@ -3604,10 +3575,6 @@ button:disabled {
   }
   .filter-batch-n {
     font-size: 10px;
-  }
-  .ph-seg button {
-    padding: 3px 8px;
-    font-size: 11px;
   }
   .bottomnav button {
     gap: 2px;
