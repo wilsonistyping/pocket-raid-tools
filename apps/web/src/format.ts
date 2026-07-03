@@ -6,6 +6,11 @@ export function mmss(ms: number): string {
   return `${m}:${s.toString().padStart(2, '0')}`;
 }
 
+/** Boss % folded to 2 significant figures, e.g. 92.08 -> "92", 7.46 -> "7.5" (dense phone labels). */
+export function pct2sf(p: number): string {
+  return `${Number(p.toPrecision(2))}`;
+}
+
 /** Compact damage/number formatting, e.g. 2_959_571 -> "3.0M", 249_018 -> "249k" (M3.1 marks). */
 export function fmtAmount(n: number): string {
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;

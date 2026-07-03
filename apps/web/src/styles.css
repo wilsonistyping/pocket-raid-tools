@@ -3626,6 +3626,13 @@ button:disabled {
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  /* Pull rows (by-player) carry a sub beside the main: the identity half ("#12 73%") must never
+     be squeezed into a mid-glyph clip by the flexing sub. It keeps its natural width (short,
+     since the % folds to 2 significant figures on this tier) and the time · phase sub ellipsizes
+     in whatever remains. Solo mains (player/boss rows) still shrink + ellipsize as before. */
+  .tl-label-main:not(:only-child) {
+    flex: 0 0 auto;
+  }
   .tl-label-sub {
     font-size: 9px;
     flex: 1 1 auto;

@@ -31,7 +31,7 @@ import { FilterSlot } from './FilterSlot.js';
 import type { SectionDef } from './SectionNav.js';
 import { useBreakpoint, usePointerKind } from '../responsive.js';
 import { BossIcon } from './BossIcon.js';
-import { mmss } from '../format.js';
+import { mmss, pct2sf } from '../format.js';
 import { bossPctColor, classColor, classOrder, difficultyLabel, playerIconSlug } from '../wow.js';
 
 /** Per-encounter sections: per-player (across pulls), raid-wide (by pull), deaths, damage-taken,
@@ -193,6 +193,12 @@ export function EncounterView({
   // Input class: coarse pointers reach filter ops via long-press and fill the batch selection
   // through the context menu's "Select for batch" (no shift key on touch).
   const pointerKind = usePointerKind();
+
+  // Pull identity text shared by the by-player row labels and the phone selector chip. The dense
+  // phone tier folds the boss % to 2 significant figures ("92.08%" -> "92%") so the one-line
+  // label's identity half leaves room for its time · phase sub in the 108px column.
+  const pullPct = (kill: boolean | null | undefined, pct: number | null | undefined): string =>
+    kill ? 'Kill' : pct == null ? '—' : tier === 'phone' ? `${pct2sf(pct)}%` : `${pct}%`;
 
   // ---- Data loading -------------------------------------------------------
   /** (Re)load the cooldown timeline for this encounter. `fresh` bypasses the cache (live report). */
@@ -672,7 +678,7 @@ export function EncounterView({
           <span className="pull-head">
             <span className="pull-num">#{pull.pullNumber}</span>
             <span className="pull-pct" style={{ color: col }}>
-              {pull.kill ? 'Kill' : pull.fightPercentage != null ? `${pull.fightPercentage}%` : '—'}
+              {pullPct(pull.kill, pull.fightPercentage)}
             </span>
           </span>
         ),
@@ -714,7 +720,7 @@ export function EncounterView({
       }
     }
     return playerRows;
-  }, [timeline, section, selectedPullIdx, selectedActorId, hiddenAbilities, hiddenPullAbilities, encounterID]);
+  }, [timeline, section, selectedPullIdx, selectedActorId, hiddenAbilities, hiddenPullAbilities, encounterID, tier]);
 
   const selectedPull = timeline?.pulls[selectedPullIdx] ?? null;
   const axisMax = section === 'byPull' ? (selectedPull?.durationMs ?? maxMs) : maxMs;
@@ -806,7 +812,7 @@ export function EncounterView({
           <span className="pull-head">
             <span className="pull-num">#{pull.pullNumber}</span>
             <span className="pull-pct" style={{ color: col }}>
-              {pull.kill ? 'Kill' : pull.fightPercentage != null ? `${pull.fightPercentage}%` : '—'}
+              {pullPct(pull.kill, pull.fightPercentage)}
             </span>
           </span>
         ),
@@ -843,7 +849,7 @@ export function EncounterView({
       }
     }
     return playerRows;
-  }, [damageTimeline, dmgMode, selectedPullIdx, selectedActorId, selectedDmg, encounterID]);
+  }, [damageTimeline, dmgMode, selectedPullIdx, selectedActorId, selectedDmg, encounterID, tier]);
 
   // Distinct abilities cast in the selected pull (the by-pull spell-selection filter).
   const pullAbilities = useMemo<TrackedAbility[]>(() => {
@@ -1114,7 +1120,7 @@ export function EncounterView({
       <span className="pull-head">
         <span className="pull-num">#{chipPull.pullNumber}</span>
         <span className="pull-pct" style={{ color: bossPctColor(chipPull.fightPercentage, chipPull.kill) }}>
-          {chipPull.kill ? 'Kill' : chipPull.fightPercentage != null ? `${chipPull.fightPercentage}%` : '—'}
+          {pullPct(chipPull.kill, chipPull.fightPercentage)}
         </span>
       </span>
     ) : (
@@ -1466,7 +1472,7 @@ export function EncounterView({
                   <div className="bypull-head">
                     <span className="bypull-title">{pull.label}</span>
                     <span className="bypull-pct" style={{ color: bossPctColor(pull.fightPercentage, pull.kill) }}>
-                      {pull.kill ? 'Kill' : pull.fightPercentage != null ? `${pull.fightPercentage}%` : '—'}
+                      {pullPct(pull.kill, pull.fightPercentage)}
                     </span>
                     <span className="bypull-meta">{mmss(pull.durationMs)}</span>
                   </div>
