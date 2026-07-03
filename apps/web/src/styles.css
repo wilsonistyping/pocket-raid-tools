@@ -33,6 +33,8 @@
 
   --radius: 0px; /* sharp, angular — no rounding anywhere */
   --tl-label-w: 150px; /* timeline label column; mirrored as TL_LABEL_W in responsive.ts */
+  --tl-axis-h: 24px; /* time-ruler height; also offsets the sticky boss row (.tl-row--sticky) */
+  --tl-row-h: 25px; /* timeline row floor; compressed at the phone tier (comments.md #50) */
 
   /* Responsive substrate (docs/RESPONSIVE.md #1.1). Breakpoint tokens are documentation only:
      custom properties can't appear in @media, so media queries repeat the literal and cite these.
@@ -120,10 +122,20 @@ input {
   background: linear-gradient(180deg, #0e0f11, #090a0b);
   border-bottom: 1px solid var(--border);
 }
+/* The brand is a home button — unstyled chrome; cursor + brightened mark are the affordance. */
 .brand {
   display: flex;
   align-items: center;
   gap: 9px;
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.brand:hover .brand-mark {
+  color: var(--text);
 }
 .brand-mark {
   color: var(--accent);
@@ -1632,7 +1644,7 @@ button:disabled {
   display: flex;
   align-items: stretch;
   border-bottom: 1px solid var(--border-soft);
-  min-height: 25px;
+  min-height: var(--tl-row-h);
   /* Label stays fixed; the track stretches by the zoom factor. */
   width: calc(var(--tl-label-w) + (100% - var(--tl-label-w)) * var(--tl-zoom, 1));
   min-width: 100%;
@@ -1644,7 +1656,7 @@ button:disabled {
    pull rows scroll under it. Top = the sticky ruler's offset (header height) + the ruler's height. */
 .tl-row--sticky {
   position: sticky;
-  top: calc(var(--tl-axis-top, 0px) + 24px);
+  top: calc(var(--tl-axis-top, 0px) + var(--tl-axis-h));
   z-index: 8; /* above scrolling row labels (z 5), below the axis ruler (z 10) */
   border-bottom: 1px solid var(--border-strong);
 }
@@ -1656,7 +1668,7 @@ button:disabled {
   background: var(--bg-track-alt);
 }
 .tl-axis {
-  min-height: 24px;
+  min-height: var(--tl-axis-h);
   /* Lock the time ruler to the page scroll, pinned just below the sticky player header
      (--tl-axis-top is the header's measured height; 0 in views without one). */
   position: sticky;
@@ -3564,6 +3576,8 @@ button:disabled {
   :root {
     --bottomnav-h: calc(56px + var(--safe-bottom));
     --tl-label-w: 108px; /* tighter label column; mirrored as TL_LABEL_W.phone (responsive.ts) */
+    --tl-axis-h: 18px; /* density experiment (comments.md #50): ruler shrinks with the rows */
+    --tl-row-h: 18px; /* 25 -> 18px rows: a 20-player pull fits one phone screen */
     /* Compact chrome: the fixed rows above the data were eating ~40% of a phone screen. The
        .topbar-more button (34px min-height) still fits; wide bar buttons keep usable hit areas. */
     --topbar-h: 44px;
@@ -3635,6 +3649,78 @@ button:disabled {
   .death-row .dr-overkill,
   .death-row .dr-prev {
     font-size: 10px;
+  }
+  /* ---- Timeline density experiment (comments.md #50) ----
+     Goal: the full 20-player by-pull roster on one phone screen. Rows compress to the
+     --tl-row-h floor above, cast icons drop 24 -> 16px, and the row label folds to ONE line
+     (main + sub side by side, ellipsizing) so text no longer sets the row height. Everything
+     stays tappable through the invisible --touch-target hit expansion; nothing is dropped
+     (RESPONSIVE.md #8.5 — density degrades by shrinking glyphs, not by hiding data). */
+  .tl-label {
+    flex-direction: row;
+    align-items: center;
+    gap: 5px;
+    padding: 0 6px;
+    overflow: hidden;
+  }
+  .tl-label-main {
+    font-size: 10px;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .tl-label-sub {
+    font-size: 9px;
+    flex: 1 1 auto;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .tl-label .row-player {
+    gap: 4px;
+    min-width: 0;
+  }
+  .tl-label .row-player > span:last-child {
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .tl-label .pull-head {
+    gap: 5px;
+  }
+  .tl-grouphead {
+    padding: 1px 8px;
+  }
+  .tl-grouphead span {
+    font-size: 9px;
+  }
+  /* Cast markers: 16px icons (translate offset = half the icon, keeping the icon centered on
+     its timestamp). The 44px hit box from the coarse-pointer rules is unchanged. */
+  .tl-cast {
+    height: 16px;
+    gap: 2px;
+    transform: translate(-8px, -50%);
+  }
+  .tl-cast-img {
+    width: 16px;
+    height: 16px;
+  }
+  .tl-cast-time {
+    font-size: 8.5px;
+  }
+  .tl-skull {
+    top: 0;
+    left: -5px;
+    font-size: 9px;
+  }
+  .tl-tick {
+    font-size: 9px;
+  }
+  .tl-empty {
+    font-size: 9px;
   }
   /* The floating zoom cluster covered the time ruler + boss reference row up top; dock it
      thumb-side above the bottom nav instead (fixed, so it also survives deep scrolls). */

@@ -485,7 +485,9 @@ export function Timeline({
     if (pxPerSec <= 0 || uses.length < 2) return false;
     const xs = uses.map((u) => u.offsetMs).sort((a, b) => a - b);
     const gaps = xs.slice(1).map((x, i) => ((x - xs[i]!) / 1000) * pxPerSec).sort((a, b) => a - b);
-    return gaps[Math.floor(gaps.length / 2)]! < 52; // median gap vs ~24px icon + ~26px label
+    // Median gap vs icon + time-label width: ~24px + ~26px label on desktop/tablet; the phone
+    // density experiment (comments.md #50) shrinks icons to 16px, so the cutoff shrinks with it.
+    return gaps[Math.floor(gaps.length / 2)]! < (tier === 'phone' ? 40 : 52);
   };
 
   return (

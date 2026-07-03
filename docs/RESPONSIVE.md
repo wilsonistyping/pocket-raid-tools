@@ -408,6 +408,17 @@ primary, buttons as the guaranteed path.
 
 ---
 
+### 5.5 Phone density experiment (comments.md #50)
+
+On the phone tier the timeline compresses so a full 20-player by-pull roster fits one screen:
+rows drop from 25px to an 18px floor (`--tl-row-h`), the ruler shrinks with them (`--tl-axis-h`,
+which also offsets the sticky boss row), cast icons drop from 24px to 16px, and the row label
+folds to one line (main + sub side by side, ellipsizing) so text no longer sets the row height.
+`rowIsDense` in `Timeline.tsx` uses a matching smaller cutoff (40px vs 52px) for hiding per-cast
+time labels. Tap targets are unchanged: the invisible `--touch-target` hit expansion still applies,
+so smaller glyphs do not mean smaller hit boxes. This is an experiment; if 18px rows prove too
+cramped in practice, raise `--tl-row-h` in the phone `:root` override and the rest follows.
+
 ## 6. Input-capability model (independent of width)
 
 Width picks the layout; **input capability picks the affordances**. Query them separately so a
