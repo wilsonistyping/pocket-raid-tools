@@ -1518,6 +1518,9 @@ function EncounterSwitcher({
   onSelect: (id: number) => void;
 }) {
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  // The portrait sets the trigger's height: 28px matches the desktop context bar; the compact
+  // phone top bar steps it down with the rest of the chrome (dense-timeline parity).
+  const tier = useBreakpoint();
   const many = report.encounters.length > 1;
   const items: MenuItem[] = report.encounters.map((enc) => ({
     label: `${enc.name}  (${enc.pulls.length})`,
@@ -1536,7 +1539,7 @@ function EncounterSwitcher({
         }}
         title={many ? 'Switch encounter' : name}
       >
-        <BossIcon encounterID={encounterID} name={name} size={28} className="enc-switch-portrait" />
+        <BossIcon encounterID={encounterID} name={name} size={tier === 'phone' ? 22 : 28} className="enc-switch-portrait" />
         <span className="enc-switch-name">{name}</span>
         {many && <span className="enc-switch-caret">▾</span>}
       </button>

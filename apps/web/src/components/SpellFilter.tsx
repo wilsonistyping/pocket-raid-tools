@@ -7,7 +7,7 @@ import { CATEGORY_META } from '../categories.js';
 import { classColor, classLabel, playerIconSlug, specLabel } from '../wow.js';
 import type { TrackedAbility } from './PlayerHeader.js';
 import { useLongPress } from '../hooks/useLongPress.js';
-import { usePointerKind } from '../responsive.js';
+import { useBreakpoint, usePointerKind } from '../responsive.js';
 
 interface Props {
   /** Distinct abilities in scope (a player's kit, or a pull's casts), grouped by lane. */
@@ -314,6 +314,9 @@ export function SpellFilter({
   // Long-press on an ability icon = the right-click filter menu on coarse pointers
   // (RESPONSIVE.md #4.6). Delegated from the layout root.
   const pointerKind = usePointerKind();
+  // Dense-timeline parity: the bar-embedded inline strip sits directly above 16px cast markers on
+  // the phone tier, so its toggles step down with them (hit area stays the invisible 40px box).
+  const tier = useBreakpoint();
   const rootRef = useRef<HTMLDivElement>(null);
   useLongPress(
     rootRef,
@@ -544,7 +547,7 @@ export function SpellFilter({
                   )}
                 </button>
               )}
-              {g.abilities.map((a) => renderIcon(a, 22))}
+              {g.abilities.map((a) => renderIcon(a, tier === 'phone' ? 18 : 22))}
             </span>
           );
         })}

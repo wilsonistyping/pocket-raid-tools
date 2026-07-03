@@ -92,7 +92,7 @@ point and every `@media` cites them.
 @media (max-width: 639px) {
   :root {
     --tl-label-w: 108px;     /* tighter label column on phone (mirrored: TL_LABEL_W) */
-    --bottomnav-h: calc(56px + var(--safe-bottom));
+    --bottomnav-h: calc(46px + var(--safe-bottom));
   }
 }
 ```
@@ -427,6 +427,18 @@ folds to one line (main + sub side by side, ellipsizing) so text no longer sets 
 time labels. Tap targets are unchanged: the invisible `--touch-target` hit expansion still applies,
 so smaller glyphs do not mean smaller hit boxes. This is an experiment; if 18px rows prove too
 cramped in practice, raise `--tl-row-h` in the phone `:root` override and the rest follows.
+
+Two follow-ups ride the experiment:
+
+- **Chrome parity.** Beside 18px rows and 16px cast icons, full-size chrome (encounter switcher,
+  filter tabs, openers, bottom nav, zoom cluster) read comically large. The phone tier steps chrome
+  down to the same scale: `--topbar-h` 40px, `--contextbar-h` 32px, `--bottomnav-h` 46px, 28px
+  chip/filter rows, 10-12px chrome type, the switcher portrait at 22px, and 18px inline-strip
+  ability toggles. Tap areas keep their invisible expansion or full-width rows throughout.
+- **One-line pull labels.** The by-player row label ("#12 73% · 3:23 · P2") folds the boss % to 2
+  significant figures on phone (`pct2sf` in `format.ts`), and the label's identity half keeps its
+  natural width (`.tl-label-main:not(:only-child)` is `flex: 0 0 auto`) so the flexing time · phase
+  sub can never squeeze it into a mid-glyph clip; the sub ellipsizes instead.
 
 ## 6. Input-capability model (independent of width)
 

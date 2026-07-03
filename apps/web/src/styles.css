@@ -3527,14 +3527,14 @@ button:disabled {
 /* ---- Phone tier overrides (M1/M3) ---------------------------------------- */
 @media (max-width: 639px) {
   :root {
-    --bottomnav-h: calc(56px + var(--safe-bottom));
+    --bottomnav-h: calc(46px + var(--safe-bottom));
     --tl-label-w: 108px; /* tighter label column; mirrored as TL_LABEL_W.phone (responsive.ts) */
     --tl-axis-h: 18px; /* density experiment (comments.md #50): ruler shrinks with the rows */
     --tl-row-h: 18px; /* 25 -> 18px rows: a 20-player pull fits one phone screen */
     /* Compact chrome: the fixed rows above the data were eating ~40% of a phone screen. The
-       .topbar-more button (34px min-height) still fits; wide bar buttons keep usable hit areas. */
-    --topbar-h: 44px;
-    --contextbar-h: 36px;
+       .topbar-more button (30px min-height) still fits; wide bar buttons keep usable hit areas. */
+    --topbar-h: 40px;
+    --contextbar-h: 32px;
   }
   /* Boss-panel header reads "1K · 14W" instead of "1 Kill, 14 Wipes" — one line, no bleed. */
   .ov-summary-long {
@@ -3545,16 +3545,93 @@ button:disabled {
   }
   /* Selector chip + filter bar rows tighten up (identity rows, not data rows). */
   .rail-strip .rail-chip {
-    min-height: 34px;
+    min-height: 28px;
+    font-size: 12px;
   }
   .filter-bar-row {
-    min-height: 34px;
+    min-height: 28px;
   }
   /* The context content folds into the brand row (LayoutShell portals it into .topbar-context),
      so the top bar tightens up; .context-bar rules stay as the no-slot fallback. */
   .topbar {
     gap: 10px;
     padding: 0 10px;
+  }
+  /* ---- Chrome parity with the dense timeline (#50 follow-up): 18px rows and 16px cast icons
+     made full-size chrome (switcher, tabs, bottom nav, openers) read comically large beside the
+     data. Chrome steps down to the same scale; tap areas keep their invisible hit expansion or
+     full-width rows, so smaller glyphs never mean smaller targets. */
+  .enc-switch {
+    font-size: 12px;
+    gap: 6px;
+  }
+  .ctx-back {
+    padding: 4px 8px;
+  }
+  .ctx-meta {
+    font-size: 11px;
+  }
+  .refresh {
+    font-size: 12px;
+  }
+  .topbar-more {
+    min-height: 30px;
+    min-width: 34px;
+    font-size: 14px;
+  }
+  .filter-bar-tabs button {
+    gap: 6px;
+    padding: 4px 9px;
+    font-size: 10px;
+  }
+  .filter-bar-tabs .ph-tab-ic {
+    width: 12px;
+    height: 12px;
+  }
+  .filter-open {
+    min-width: 28px;
+    min-height: 24px;
+  }
+  .filter-open svg {
+    width: 13px;
+    height: 13px;
+  }
+  .filter-open--abilities {
+    padding: 0 7px;
+    font-size: 10px;
+  }
+  .filter-open-count {
+    font-size: 9px;
+  }
+  .filter-batch button {
+    padding: 4px 6px;
+    font-size: 10px;
+  }
+  .filter-batch-n {
+    font-size: 10px;
+  }
+  .ph-seg button {
+    padding: 3px 8px;
+    font-size: 11px;
+  }
+  .kit-toggle {
+    font-size: 10px;
+  }
+  .bottomnav button {
+    gap: 2px;
+    font-size: 9px;
+  }
+  .bottomnav svg {
+    width: 13px;
+    height: 13px;
+  }
+  .tl-zoom-cluster--docked button {
+    min-width: 26px;
+    min-height: 24px;
+    font-size: 12px;
+  }
+  .tl-zoom-cluster--docked .tl-zoom-x {
+    font-size: 9px;
   }
   /* Context strip compacts: the rail chip carries pull identity; refresh goes icon-only. */
   .context-bar {
