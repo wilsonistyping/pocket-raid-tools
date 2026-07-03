@@ -1051,8 +1051,8 @@ button:disabled {
 }
 
 /* "Show all abilities" toggle (#29), docked at the trailing edge of the spell-selection filter it
-   augments (margin-left:auto pushes it past the lane controls). Styled as a bordered chrome button
-   with a drawn check cell (#51) so it matches its .ph-seg neighbor. */
+   augments (margin-left:auto pushes it past the lane controls). Flat — just the drawn check cell
+   (#51) and its label; no outer box, so it doesn't nest a border inside the bordered bar/card. */
 .kit-toggle {
   display: inline-flex;
   align-items: center;
@@ -1060,9 +1060,9 @@ button:disabled {
   flex: none;
   white-space: nowrap;
   margin-left: auto;
-  background: var(--bg-elev2);
-  border: 1px solid var(--border);
-  padding: 4px 10px;
+  background: none;
+  border: none;
+  padding: 4px 0;
   color: var(--muted);
   font-size: 11px;
   text-transform: uppercase;
@@ -1072,12 +1072,9 @@ button:disabled {
 }
 .kit-toggle:hover {
   color: var(--text);
-  border-color: var(--border-strong);
-  background: var(--bg-elev);
 }
 .kit-toggle.is-on {
   color: var(--text);
-  background: var(--surface-3);
 }
 .kit-toggle-mark {
   display: inline-flex;
@@ -3190,7 +3187,8 @@ button:disabled {
   gap: 10px;
 }
 /* View-options opener. Lives at the trailing end of the rail-chip strip on phone, or on the
-   collapsed bar where one renders. */
+   collapsed bar where one renders — flat, so it doesn't nest a border inside the bordered bar
+   (the tab strip beside it is flat too). */
 .filter-open {
   flex: 0 0 auto;
   display: inline-flex;
@@ -3198,14 +3196,13 @@ button:disabled {
   justify-content: center;
   min-width: 32px;
   min-height: 28px;
-  background: var(--bg-elev2);
-  border: 1px solid var(--border);
+  background: none;
+  border: none;
   border-radius: var(--radius);
   color: var(--muted);
 }
 .filter-open:hover {
   color: var(--text);
-  border-color: var(--border-strong);
 }
 /* Labeled opener variant: when the sheet holds only the per-ability toggles (nothing the bar
    already shows), the button names exactly what it opens instead of a generic sliders glyph. */
@@ -3213,6 +3210,8 @@ button:disabled {
   gap: 7px;
   padding: 0 9px;
   font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
   white-space: nowrap;
 }
 /* Live hidden-count on the opener: the only cue that a closed sheet is filtering the timeline
