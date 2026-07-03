@@ -30,7 +30,6 @@ import { LayoutShell } from './LayoutShell.js';
 import { FilterSlot } from './FilterSlot.js';
 import type { SectionDef } from './SectionNav.js';
 import { useBreakpoint, usePointerKind } from '../responsive.js';
-import { BossAbilityBar, type BossAbilityChip } from './BossAbilityBar.js';
 import { BossIcon } from './BossIcon.js';
 import { mmss } from '../format.js';
 import { bossPctColor, classColor, classOrder, difficultyLabel, playerIconSlug } from '../wow.js';
@@ -117,10 +116,6 @@ export function EncounterView({
   // class's defensives/healer CDs show even in a pull where they weren't pressed. Either way icons
   // are fully saturated — no half-dimmed "unused" middle.
   const [showUnused, setShowUnused] = useState(false);
-  // Boss-ability filter (which mechanics show on the boss row) + the boss-ability-bar sort order.
-  // Kept separate from the player `hiddenAbilities` set so player switches / role defaults don't
-  // reset it, and so it persists across By player / By pull.
-  const [hiddenBossAbilities, setHiddenBossAbilities] = useState<Set<number>>(new Set());
   const [selectedActorId, setSelectedActorId] = useState<number | null>(null);
   const [hiddenAbilities, setHiddenAbilities] = useState<Set<number>>(new Set());
   // By-player mirrors the by-pull single-select tabs (filter behavior parity): one category at a
@@ -141,14 +136,11 @@ export function EncounterView({
   const [taxonomy, setTaxonomy] = useState<AbilityDef[]>([]);
   const [taxReady, setTaxReady] = useState(false);
   const [selectedAbilities, setSelectedAbilities] = useState<Set<number>>(new Set());
-  // `scope` routes Isolate/Filter-out to the ally (`hiddenAbilities`) or boss (`hiddenBossAbilities`)
-  // set, so filtering enemy mechanics never touches ally abilities and vice versa.
   const [abilityMenu, setAbilityMenu] = useState<{
     x: number;
     y: number;
     targets: number[];
     title: string;
-    scope: 'ally' | 'boss';
   } | null>(null);
   const [selectedUse, setSelectedUse] = useState<CooldownUse | null>(null);
 
@@ -608,46 +600,20 @@ export function EncounterView({
     [timeline],
   );
 
-  // The distinct boss mechanics across the whole encounter — the chips in the boss-ability bar
-  // (filter, comments.md #11). `firstMs` = earliest cast offset, ordering the chips chronologically.
-  const bossAbilityList = useMemo<BossAbilityChip[]>(() => {
-    const m = new Map<number, BossAbilityChip>();
-    for (const pull of timeline?.pulls ?? []) {
-      for (const u of pull.bossUses) {
-        const ex = m.get(u.abilityId);
-        if (ex) ex.firstMs = Math.min(ex.firstMs, u.offsetMs);
-        else
-          m.set(u.abilityId, {
-            abilityId: u.abilityId,
-            abilityName: u.abilityName,
-            icon: u.icon,
-            firstMs: u.offsetMs,
-          });
-      }
-    }
-    return [...m.values()];
+  // Boss-mechanic ids across the encounter. Boss-ability customization (the old BossAbilityBar
+  // filter, comments.md #11) is paused — the boss row always shows every mechanic. This set only
+  // routes right-clicks on boss casts away from the ally filter ops, so an "isolate" on a boss
+  // cast can't wipe the ally filter.
+  const bossAbilityIds = useMemo(() => {
+    const ids = new Set<number>();
+    for (const pull of timeline?.pulls ?? []) for (const u of pull.bossUses) ids.add(u.abilityId);
+    return ids;
   }, [timeline]);
-
-  function toggleBossAbility(abilityId: number) {
-    setHiddenBossAbilities((prev) => {
-      const next = new Set(prev);
-      next.has(abilityId) ? next.delete(abilityId) : next.add(abilityId);
-      return next;
-    });
-  }
-  function toggleBossLane(abilityIds: number[], makeVisible: boolean) {
-    setHiddenBossAbilities((prev) => {
-      const next = new Set(prev);
-      for (const id of abilityIds) (makeVisible ? next.delete(id) : next.add(id));
-      return next;
-    });
-  }
 
   const rows: TimelineRow[] = useMemo(() => {
     if (!timeline) return [];
     const hide = section === 'byPull' ? hiddenPullAbilities : hiddenAbilities;
     const pass = (u: CooldownUse) => !hide.has(u.abilityId);
-    const bossPass = (u: CooldownUse) => !hiddenBossAbilities.has(u.abilityId);
 
     if (section === 'byPull') {
       const pull = timeline.pulls[selectedPullIdx] ?? timeline.pulls[0];
@@ -675,7 +641,7 @@ export function EncounterView({
           phases: pull.phases,
         }));
       // Boss mechanics row at the top (Lorrgs layout): the boss's major casts above the raid, so
-      // player cooldowns read against the mechanic that prompted them. Only when tracked + enabled.
+      // player cooldowns read against the mechanic that prompted them. Only when tracked.
       if (pull.bossUses.length > 0) {
         const bossRow: TimelineRow = {
           id: 'boss',
@@ -687,7 +653,7 @@ export function EncounterView({
             </span>
           ),
           durationMs: pull.durationMs,
-          uses: pull.bossUses.filter(bossPass),
+          uses: pull.bossUses,
           phases: pull.phases,
         };
         return [bossRow, ...playerRows];
@@ -727,7 +693,7 @@ export function EncounterView({
     // against roughly when the boss acts; precise per-pull phase alignment is comments.md #10.
     if (timeline.pulls.length) {
       const ref = timeline.pulls.reduce((a, b) => (b.durationMs > a.durationMs ? b : a));
-      const bossUses = ref.bossUses.filter(bossPass);
+      const bossUses = ref.bossUses;
       if (bossUses.length) {
         const bossRow: TimelineRow = {
           id: 'boss',
@@ -748,7 +714,7 @@ export function EncounterView({
       }
     }
     return playerRows;
-  }, [timeline, section, selectedPullIdx, selectedActorId, hiddenAbilities, hiddenPullAbilities, hiddenBossAbilities, encounterID]);
+  }, [timeline, section, selectedPullIdx, selectedActorId, hiddenAbilities, hiddenPullAbilities, encounterID]);
 
   const selectedPull = timeline?.pulls[selectedPullIdx] ?? null;
   const axisMax = section === 'byPull' ? (selectedPull?.durationMs ?? maxMs) : maxMs;
@@ -783,7 +749,6 @@ export function EncounterView({
   // phases, and deaths are reused exactly like the cooldown timeline.
   const damageRows: TimelineRow[] = useMemo(() => {
     if (!damageTimeline) return [];
-    const bossPass = (u: CooldownUse) => !hiddenBossAbilities.has(u.abilityId);
     const markPass = (m: DamageTakenMark) => selectedDmg.has(m.abilityId);
 
     if (dmgMode === 'byPull') {
@@ -822,7 +787,7 @@ export function EncounterView({
             </span>
           ),
           durationMs: pull.durationMs,
-          uses: pull.bossUses.filter(bossPass),
+          uses: pull.bossUses,
           phases: pull.phases,
         };
         return [bossRow, ...playerRows];
@@ -859,7 +824,7 @@ export function EncounterView({
     });
     if (damageTimeline.pulls.length) {
       const ref = damageTimeline.pulls.reduce((a, b) => (b.durationMs > a.durationMs ? b : a));
-      const bossUses = ref.bossUses.filter(bossPass);
+      const bossUses = ref.bossUses;
       if (bossUses.length) {
         const bossRow: TimelineRow = {
           id: 'boss',
@@ -878,7 +843,7 @@ export function EncounterView({
       }
     }
     return playerRows;
-  }, [damageTimeline, dmgMode, selectedPullIdx, selectedActorId, selectedDmg, hiddenBossAbilities, encounterID]);
+  }, [damageTimeline, dmgMode, selectedPullIdx, selectedActorId, selectedDmg, encounterID]);
 
   // Distinct abilities cast in the selected pull (the by-pull spell-selection filter).
   const pullAbilities = useMemo<TrackedAbility[]>(() => {
@@ -1034,68 +999,49 @@ export function EncounterView({
     });
   }
 
-  // Boss-scoped Isolate/Filter-out — the same behavior on the enemy set, fully decoupled from the
-  // ally abilities (a boss isolate hides only other boss mechanics, never ally cooldowns).
-  const bossAbilityIds = useMemo(() => new Set(bossAbilityList.map((a) => a.abilityId)), [bossAbilityList]);
-  function isolateBossAbilities(ids: number[]) {
-    const keep = new Set(ids);
-    setHiddenBossAbilities(new Set([...bossAbilityIds].filter((id) => !keep.has(id))));
-  }
-  function filterOutBossAbilities(ids: number[]) {
-    setHiddenBossAbilities((prev) => {
-      const next = new Set(prev);
-      for (const id of ids) next.add(id);
-      return next;
-    });
-  }
-
-  // Right-click an ability: route by scope (boss ids are disjoint from ally ids, so membership
-  // disambiguates). Ally acts on the whole shift-selection if the clicked one is part of it; boss
-  // is single-target (the boss bar has no shift-selection).
+  // Right-click an ability: boss casts are ignored (boss-ability customization is paused; an ally
+  // isolate from a boss id would wipe the ally filter). Ally acts on the whole shift-selection if
+  // the clicked one is part of it.
   function openAbilityMenu(abilityId: number, name: string, x: number, y: number) {
-    if (bossAbilityIds.has(abilityId)) {
-      setAbilityMenu({ x, y, targets: [abilityId], title: name, scope: 'boss' });
-      return;
-    }
+    if (bossAbilityIds.has(abilityId)) return;
     const targets =
       selectedAbilities.has(abilityId) && selectedAbilities.size > 1
         ? [...selectedAbilities]
         : [abilityId];
-    setAbilityMenu({ x, y, targets, title: targets.length > 1 ? `${targets.length} abilities` : name, scope: 'ally' });
+    setAbilityMenu({ x, y, targets, title: targets.length > 1 ? `${targets.length} abilities` : name });
   }
   function openLaneMenu(ids: number[], label: string, x: number, y: number) {
-    setAbilityMenu({ x, y, targets: ids, title: label, scope: 'ally' });
+    setAbilityMenu({ x, y, targets: ids, title: label });
   }
   const abilityMenuItems: MenuItem[] = useMemo(() => {
     if (!abilityMenu) return [];
     const t = abilityMenu.targets;
     const n = t.length;
-    const isBoss = abilityMenu.scope === 'boss';
     const items: MenuItem[] = [
       {
         label: n > 1 ? `Show only these ${n}` : 'Show only this',
-        onClick: () => (isBoss ? isolateBossAbilities(t) : isolateAbilities(t)),
+        onClick: () => isolateAbilities(t),
       },
       {
         label: n > 1 ? `Hide these ${n}` : 'Hide this',
-        onClick: () => (isBoss ? filterOutBossAbilities(t) : filterOutAbilities(t)),
+        onClick: () => filterOutAbilities(t),
       },
     ];
     // Touch multi-select entry point (RESPONSIVE.md #4.6): long-press → "Select for batch" starts
     // selection mode; while it's active, plain taps toggle membership and the filter bar carries
     // the batch actions. (Fine pointers shift-click instead.)
-    if (!isBoss && pointerKind === 'coarse')
+    if (pointerKind === 'coarse')
       items.push({
         label: n > 1 ? `Select these ${n} for batch` : 'Select for batch',
         onClick: () => {
           for (const id of t) toggleAbilitySelect(id);
         },
       });
-    if (!isBoss && selectedAbilities.size > 0)
+    if (selectedAbilities.size > 0)
       items.push({ label: `Clear selection (${selectedAbilities.size})`, onClick: () => setSelectedAbilities(new Set()) });
     return items;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [abilityMenu, hiddenAbilities, hiddenBossAbilities, selectedAbilities, scopeAbilityIds, bossAbilityIds, pointerKind]);
+  }, [abilityMenu, hiddenAbilities, selectedAbilities, scopeAbilityIds, pointerKind]);
 
   // A death skull on the cooldown timeline opens the same M2 detail drawer. The row id identifies
   // the pull (across-pulls) or the player (by-pull); the other comes from the current selection.
@@ -1225,18 +1171,6 @@ export function EncounterView({
     />
   );
 
-  // The boss-ability sort/filter bar, shown above the timeline in both views when the boss row is on.
-  const bossBar =
-    bossAbilityList.length > 0 ? (
-      <BossAbilityBar
-        abilities={bossAbilityList}
-        hidden={hiddenBossAbilities}
-        onToggle={toggleBossAbility}
-        onToggleAll={toggleBossLane}
-        onAbilityMenu={openAbilityMenu}
-      />
-    ) : null;
-
   return (
     <>
       <LayoutShell
@@ -1315,13 +1249,8 @@ export function EncounterView({
                     activeTab={activePlayerTab}
                     onSelectTab={selectPlayerTab}
                   />
-                  {/* Inside the filter slot: inline on desktop (same spot as before), but folded
-                      into the Filters sheet on touch tiers — the boss casts themselves stay visible
-                      on the timeline's sticky boss row, so no data leaves the screen. */}
-                  {bossBar}
                 </FilterSlot>
               )}
-              {!selectedMember && bossBar}
               {timeline ? (
                 <Timeline
                   rows={rows}
@@ -1376,11 +1305,8 @@ export function EncounterView({
                       onSelectTab={selectPullTab}
                     />
                   </div>
-                  {/* Same treatment as by-player: inline on desktop, in the sheet on touch. */}
-                  {bossBar}
                 </FilterSlot>
               )}
-              {visiblePullAbilities.length === 0 && bossBar}
               {timeline ? (
                 <Timeline
                   rows={rows}
@@ -1458,11 +1384,8 @@ export function EncounterView({
                     onToggle={toggleMechanic}
                     onToggleAll={toggleAllMechanics}
                   />
-                  {/* Same treatment as the other sections: inline on desktop, in the sheet on touch. */}
-                  {bossBar}
                 </FilterSlot>
               )}
-              {mechanics.length === 0 && bossBar}
               {damageTimeline ? (
                 <Timeline
                   rows={damageRows}
