@@ -58,7 +58,7 @@ const LANE_ORDER: Array<{ kind: LaneKind; label: string }> = [
 ];
 
 /** By-pull category tabs (#48: fewer, broader tabs — progressive disclosure over density).
- *  A tab may fold several lanes: **Cooldowns** = Healer + DPS burst, **Externals & DR** = single
+ *  A tab may fold several lanes: **Cooldowns** = Healer + DPS burst, **Externals** = single
  *  target externals + raid-wide DR, **Misc** = kicks + utility (the second layer). Multi-lane tabs
  *  declare `segments` so the lane controls render an All/lane drill-down segment. */
 export type PullTab =
@@ -89,7 +89,7 @@ export const PULL_TABS: ReadonlyArray<{
   { key: 'consumable', label: 'Consumables', lanes: ['consumable'] },
   {
     key: 'external_dr',
-    label: 'Externals & DR',
+    label: 'Externals',
     lanes: ['external', 'raid_dr'],
     segments: [
       { key: 'external', label: 'Externals', hint: 'Single-target externals only' },
@@ -522,7 +522,7 @@ export function SpellFilter({
   // One lane shown at a time: the tab strip picks the lane (single-select). The class/spec refinement
   // is hidden by default and opens as a dropdown overlaying the timeline (so it never displaces it).
   if (tabbed) {
-    // Build the tab strip from PULL_TABS (a tab may span >1 lane — Cooldowns, Externals & DR, Misc);
+    // Build the tab strip from PULL_TABS (a tab may span >1 lane — Cooldowns, Externals, Misc);
     // drop tabs with nothing to show this pull.
     const tabs = PULL_TABS.map((t) => ({
       ...t,
@@ -584,7 +584,7 @@ export function SpellFilter({
           <div className="ph-refine-pop" role="dialog" aria-label={`${active.label} — filter by class`}>
             <div className="ph-lane-detail">
               {/* The kind only steers by-subtype vs by-class grouping: Misc (kicks + utility) groups
-                  by tactical sub-type; other multi-lane tabs (Cooldowns, Externals & DR) group by
+                  by tactical sub-type; other multi-lane tabs (Cooldowns, Externals) group by
                   class, mixing their lanes under each class. */}
               {renderLaneGroups(
                 active.key === 'misc' ? 'utility' : active.lanes[0]!,
