@@ -3331,6 +3331,14 @@ button:disabled {
   color: var(--text);
   border-color: var(--border-strong);
 }
+/* Labeled opener variant: when the sheet holds only refinement controls (nothing the bar already
+   shows), the button names exactly what it opens instead of a generic sliders glyph. */
+.filter-open--refine {
+  gap: 5px;
+  padding: 0 9px;
+  font-size: 11px;
+  white-space: nowrap;
+}
 /* Trailing tool area of the phone rail-chip strip (LayoutShell's portal target: the FilterSlot
    opener and, when a timeline is up, its docked zoom cluster). */
 .rail-strip-actions {
@@ -3400,24 +3408,18 @@ button:disabled {
   display: none;
 }
 
-/* The full filter chrome flows naturally inside the sheet. */
-.sheet-body .player-header {
-  position: static;
-  border: none;
-  box-shadow: none;
-  margin: 0;
+/* The sheet variant of the tabbed filter (RESPONSIVE.md #4.4): the sheet *is* the Refine
+   disclosure, so its controls row and always-open class/spec detail just stack with room to tap. */
+.ph-lanes.is-sheet {
+  gap: 10px;
+  padding: 2px 12px 10px;
 }
-.sheet-body .filter-card {
-  border: none;
-  margin: 0;
+.ph-lanes.is-sheet .ph-lane-controls {
+  flex-wrap: wrap;
+  gap: 10px;
 }
-/* Refine stops being an overlay and becomes a section of the sheet (RESPONSIVE.md #4.4). */
-.sheet-body .ph-refine-pop {
-  position: static;
-  width: auto;
-  max-width: none;
-  max-height: none;
-  box-shadow: none;
+.ph-lanes.is-sheet .kit-toggle {
+  margin-left: 0;
 }
 
 /* Coarse pointers: ability toggles get roomier packing + invisible hit expansion toward

@@ -1230,9 +1230,29 @@ export function EncounterView({
             <>
               {selectedMember && (
                 <FilterSlot
-                  label={`${selectedMember.name}: view options`}
+                  label={`${selectedMember.name}: refine filters`}
                   bar={playerTabStrip}
                   batch={filterBatch}
+                  // Touch sheet: refinement only (segment, show-all, class/spec) — the category
+                  // tabs already live on the bar, so the sheet never repeats them.
+                  sheet={
+                    <SpellFilter
+                      abilities={visiblePlayerAbilities}
+                      hidden={hiddenAbilities}
+                      onToggleAbility={toggleAbility}
+                      onToggleLane={toggleLane}
+                      selected={selectedAbilities}
+                      onToggleSelect={toggleAbilitySelect}
+                      onAbilityMenu={openAbilityMenu}
+                      onLaneMenu={openLaneMenu}
+                      showUnused={showUnused}
+                      onToggleUnused={setShowUnused}
+                      tabbed
+                      sheetVariant
+                      activeTab={activePlayerTab}
+                      onSelectTab={selectPlayerTab}
+                    />
+                  }
                 >
                   <PlayerHeader
                     member={selectedMember}
@@ -1287,7 +1307,30 @@ export function EncounterView({
                 </div>
               )}
               {visiblePullAbilities.length > 0 && (
-                <FilterSlot label="Pull view options" bar={pullTabStrip} batch={filterBatch}>
+                <FilterSlot
+                  label="Refine filters"
+                  bar={pullTabStrip}
+                  batch={filterBatch}
+                  // Touch sheet: refinement only — same rationale as by-player.
+                  sheet={
+                    <SpellFilter
+                      abilities={visiblePullAbilities}
+                      hidden={hiddenPullAbilities}
+                      onToggleAbility={toggleAbility}
+                      onToggleLane={toggleLane}
+                      selected={selectedAbilities}
+                      onToggleSelect={toggleAbilitySelect}
+                      onAbilityMenu={openAbilityMenu}
+                      onLaneMenu={openLaneMenu}
+                      showUnused={showUnused}
+                      onToggleUnused={setShowUnused}
+                      tabbed
+                      sheetVariant
+                      activeTab={activePullTab}
+                      onSelectTab={selectPullTab}
+                    />
+                  }
+                >
                   <div className="filter-card">
                     <SpellFilter
                       abilities={visiblePullAbilities}

@@ -43,6 +43,13 @@ interface Props {
   tabbed?: boolean;
   activeTab?: PullTab | null;
   onSelectTab?: (key: PullTab) => void;
+  /**
+   * Touch-sheet variant of the tabbed layout (rendered inside the FilterSlot sheet): the category
+   * tabs stay on the collapsed bar, so the sheet holds only what the bar can't — the lane segment,
+   * the "Show all abilities" toggle, and the class/spec refinement, always expanded (no Refine
+   * disclosure inside a surface that already is the disclosure).
+   */
+  sheetVariant?: boolean;
 }
 
 const LANE_ORDER: Array<{ kind: LaneKind; label: string }> = [
@@ -314,6 +321,7 @@ export function SpellFilter({
   tabbed = false,
   activeTab = null,
   onSelectTab,
+  sheetVariant = false,
 }: Props) {
   const { anchorProps, tooltip } = useSpellTooltip();
   // Long-press on an ability icon = the right-click filter menu on coarse pointers
@@ -544,6 +552,53 @@ export function SpellFilter({
       for (const s of segments) onToggleLane(laneIds(s.key), seg === 'all' || seg === s.key);
     };
 
+    const segControl = segments.length > 1 && (
+      <div className="ph-seg" role="group" aria-label={`${active!.label} lanes`}>
+        {[
+          { key: 'all', label: 'All', hint: `All ${active!.label}` },
+          ...segments,
+        ].map((s) => (
+          <button
+            key={s.key}
+            className={segment === s.key ? 'is-active' : ''}
+            aria-pressed={segment === s.key}
+            onClick={() => setSegment(s.key)}
+            title={s.hint}
+          >
+            {s.label}
+          </button>
+        ))}
+      </div>
+    );
+
+    // The kind only steers by-subtype vs by-class grouping: Misc (kicks + utility) groups by
+    // tactical sub-type; other multi-lane tabs (Cooldowns, Externals) group by class, mixing
+    // their lanes under each class.
+    const laneGroups = (iconSize: number) =>
+      active &&
+      renderLaneGroups(
+        active.key === 'misc' ? 'utility' : active.lanes[0]!,
+        active.label,
+        active.inTab,
+        true,
+        iconSize,
+      );
+
+    // Sheet variant: no tab strip (it lives on the collapsed bar) and no Refine disclosure — the
+    // sheet *is* the refinement, so its detail renders open.
+    if (sheetVariant) {
+      return (
+        <div className="ph-lanes is-tabbed is-sheet" ref={tabbedRef}>
+          <div className="ph-lane-controls">
+            {segControl}
+            {kitToggle}
+          </div>
+          {active && <div className="ph-lane-detail">{laneGroups(24)}</div>}
+          {tooltip}
+        </div>
+      );
+    }
+
     return (
       <div className="ph-lanes is-tabbed" ref={tabbedRef}>
         <CategoryTabs abilities={abilities} active={activeTab} onSelect={onSelectTab} />
@@ -551,24 +606,7 @@ export function SpellFilter({
             sit at a lower hierarchy. Multi-lane tabs get their All/lane segment here; Refine opens
             the class/spec detail as an overlay (no displacement). */}
         <div className="ph-lane-controls">
-          {segments.length > 1 && (
-            <div className="ph-seg" role="group" aria-label={`${active!.label} lanes`}>
-              {[
-                { key: 'all', label: 'All', hint: `All ${active!.label}` },
-                ...segments,
-              ].map((s) => (
-                <button
-                  key={s.key}
-                  className={segment === s.key ? 'is-active' : ''}
-                  aria-pressed={segment === s.key}
-                  onClick={() => setSegment(s.key)}
-                  title={s.hint}
-                >
-                  {s.label}
-                </button>
-              ))}
-            </div>
-          )}
+          {segControl}
           <button
             className={`ph-refine-toggle${refineOpen ? ' is-open' : ''}`}
             onClick={() => setRefineOpen((v) => !v)}
@@ -582,18 +620,7 @@ export function SpellFilter({
         </div>
         {refineOpen && active && (
           <div className="ph-refine-pop" role="dialog" aria-label={`${active.label} — filter by class`}>
-            <div className="ph-lane-detail">
-              {/* The kind only steers by-subtype vs by-class grouping: Misc (kicks + utility) groups
-                  by tactical sub-type; other multi-lane tabs (Cooldowns, Externals) group by
-                  class, mixing their lanes under each class. */}
-              {renderLaneGroups(
-                active.key === 'misc' ? 'utility' : active.lanes[0]!,
-                active.label,
-                active.inTab,
-                true,
-                24,
-              )}
-            </div>
+            <div className="ph-lane-detail">{laneGroups(24)}</div>
           </div>
         )}
         {tooltip}

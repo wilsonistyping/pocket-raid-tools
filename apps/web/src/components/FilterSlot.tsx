@@ -19,7 +19,12 @@ interface Props {
       category tab strip). When present, the collapsed bar row renders to host it. */
   bar?: ReactNode;
   batch?: FilterBatch;
-  /** The full filter UI: inline on desktop, inside the sheet on touch tiers. */
+  /** Touch-sheet content that replaces `children` inside the Sheet. When set, the opener becomes a
+      labeled "Refine" button: the sheet holds only refinement controls (nothing the bar already
+      shows), so the button names exactly what it opens instead of a generic sliders glyph. */
+  sheet?: ReactNode;
+  /** The full filter UI: inline on desktop, inside the sheet on touch tiers (unless `sheet`
+      supplies a purpose-built sheet layout). */
   children: ReactNode;
 }
 
@@ -44,7 +49,7 @@ function SlidersIcon() {
  * region). Only a view with no bar at all (no tabs, no batch) parks the opener in the phone
  * rail-chip strip (via LayoutShell's portal target) to spend zero rows on filter chrome.
  */
-export function FilterSlot({ label, bar, batch, children }: Props) {
+export function FilterSlot({ label, bar, batch, sheet, children }: Props) {
   const tier = useBreakpoint();
   const [open, setOpen] = useState(false);
   const strip = useStripActionsTarget();
@@ -54,7 +59,20 @@ export function FilterSlot({ label, bar, batch, children }: Props) {
 
   if (tier === 'desktop') return <>{children}</>;
 
-  const opener = (
+  const opener = sheet ? (
+    <button
+      type="button"
+      className="filter-open filter-open--refine"
+      onClick={() => setOpen(true)}
+      aria-haspopup="dialog"
+      title={label}
+    >
+      Refine
+      <span className="ph-lane-caret" aria-hidden>
+        ▾
+      </span>
+    </button>
+  ) : (
     <button
       type="button"
       className="filter-open"
@@ -92,7 +110,7 @@ export function FilterSlot({ label, bar, batch, children }: Props) {
       )}
       {open && (
         <Sheet label={label} onClose={() => setOpen(false)}>
-          {children}
+          {sheet ?? children}
         </Sheet>
       )}
     </>
