@@ -24,10 +24,6 @@ interface Props {
   onAbilityMenu?: (abilityId: number, name: string, x: number, y: number) => void;
   /** Right-click a class/group marker → isolate/filter-out the whole group. */
   onLaneMenu?: (abilityIds: number[], label: string, x: number, y: number) => void;
-  /** "Full kit" toggle (#29): when wired, a checkbox docks at the trailing edge of the controls row
-      so the control that augments this filter sits with it. Omit to hide the toggle entirely. */
-  showUnused?: boolean;
-  onToggleUnused?: (value: boolean) => void;
   /** Single-select category tab strip: each category is a tab and exactly one is shown at a time.
       `activeTab`/`onSelectTab` drive which one (see `PULL_TABS`; a tab may span several lanes —
       those get an All/lane segment). The active tab's ability icons render inline on the controls
@@ -36,13 +32,13 @@ interface Props {
   onSelectTab?: (key: PullTab) => void;
   /**
    * Touch-sheet variant (rendered inside the FilterSlot sheet): the category tabs stay on the
-   * collapsed bar, so the sheet holds only what the bar can't — the lane segment, the "Show all
-   * abilities" toggle, and the class/spec ability toggles, always expanded.
+   * collapsed bar, so the sheet holds only what the bar can't — the class/spec ability toggles,
+   * always expanded.
    */
   sheetVariant?: boolean;
   /**
-   * Bar-embed variant (touch by-player): render only the controls row — segment, inline icon
-   * strip, kit toggle — as a second bar row under the collapsed bar's own tab strip. A single
+   * Bar-embed variant (touch by-player): render only the controls row — segment and inline icon
+   * strip — as a second bar row under the collapsed bar's own tab strip. A single
    * player's per-tab kit is small enough to stay directly tappable, so no sheet, no disclosure
    * (#user: minimize menus; overview-first).
    */
@@ -312,8 +308,6 @@ export function SpellFilter({
   onToggleSelect,
   onAbilityMenu,
   onLaneMenu,
-  showUnused,
-  onToggleUnused,
   activeTab = null,
   onSelectTab,
   sheetVariant = false,
@@ -337,23 +331,6 @@ export function SpellFilter({
   // Which class groups are broken out into their spec sub-groups (#39), in the sheet variant.
   // Keyed by class group key; only the active tab's groups render, so keys can't collide.
   const [expandedClasses, setExpandedClasses] = useState<Set<string>>(new Set());
-
-  // "Show all abilities" toggle (#29, renamed + default-off in #48), docked at the trailing edge of
-  // the controls row it augments. A bordered chrome button with a drawn check cell (#51) so it
-  // reads like its segment neighbor, not a stray native form control.
-  const kitToggle = onToggleUnused ? (
-    <button
-      className={`kit-toggle${showUnused ? ' is-on' : ''}`}
-      aria-pressed={!!showUnused}
-      onClick={() => onToggleUnused(!showUnused)}
-      title="Show every tracked ability, including ones not cast (off lists only abilities actually used)"
-    >
-      <span className="kit-toggle-mark" aria-hidden>
-        {showUnused ? '✓' : ''}
-      </span>
-      Show all abilities
-    </button>
-  ) : null;
 
   function toggleClassExpanded(key: string) {
     setExpandedClasses((prev) => {
@@ -605,24 +582,18 @@ export function SpellFilter({
   if (allTabs) {
     return (
       <div className={`ph-lanes is-tabbed${inlineOnly ? ' is-inline-bar' : ''}`} ref={rootRef}>
-        <div className="ph-lane-controls">
-          {renderKit()}
-          {kitToggle}
-        </div>
+        <div className="ph-lane-controls">{renderKit()}</div>
         {tooltip}
       </div>
     );
   }
 
-  // Sheet variant: no tab strip (it lives on the collapsed bar) — the segment, the kit toggle, and
-  // the always-open class/spec toggle rows stack with room to tap.
+  // Sheet variant: no tab strip (it lives on the collapsed bar) — the segment and the always-open
+  // class/spec toggle rows stack with room to tap.
   if (sheetVariant) {
     return (
       <div className="ph-lanes is-tabbed is-sheet" ref={rootRef}>
-        <div className="ph-lane-controls">
-          {segControl}
-          {kitToggle}
-        </div>
+        {segControl && <div className="ph-lane-controls">{segControl}</div>}
         {active && (
           <div className="ph-lane-detail">{renderLaneGroups(activeKind!, active.label, active.inTab, 24)}</div>
         )}
@@ -637,11 +608,10 @@ export function SpellFilter({
       {!inlineOnly && <CategoryTabs abilities={abilities} active={activeTab} onSelect={onSelectTab} />}
       {/* Controls row, below (and lower in hierarchy than) the category tabs: the multi-lane
           All/lane segment, then the active tab's inline ability strip — the filter itself, always
-          visible — with the kit toggle docked at the trailing edge. */}
+          visible. */}
       <div className="ph-lane-controls">
         {segControl}
         {renderInline()}
-        {kitToggle}
       </div>
       {tooltip}
     </div>

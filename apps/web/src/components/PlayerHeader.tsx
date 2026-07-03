@@ -10,8 +10,8 @@ export interface TrackedAbility {
   category: AbilityCategory;
   lane: LaneKind;
   icon?: string;
-  /** False for abilities tracked for this class but not cast this encounter; the "Show all
-      abilities" toggle (#29/#48) decides whether these are listed (never dimmed — on or off only). */
+  /** False for abilities tracked for this class but not cast this encounter; these are filtered
+      out before rendering (never dimmed — on or off only). */
   used?: boolean;
   /** Owning class token (e.g. "Monk"); undefined for shared/racial/item abilities. Drives the
       class grouping in the by-pull filter's expanded (second-level) view. */
@@ -31,9 +31,6 @@ interface Props {
   onToggleSelect?: (abilityId: number) => void;
   onAbilityMenu?: (abilityId: number, name: string, x: number, y: number) => void;
   onLaneMenu?: (abilityIds: number[], label: string, x: number, y: number) => void;
-  /** "Show all abilities" toggle (#29/#48), rendered inside the spell-selection filter it augments. */
-  showUnused?: boolean;
-  onToggleUnused?: (value: boolean) => void;
 }
 
 const ROLE_LABEL: Record<string, string> = { tank: 'Tank', healer: 'Healer', dps: 'DPS' };
@@ -54,8 +51,6 @@ export function PlayerHeader({
   onToggleSelect,
   onAbilityMenu,
   onLaneMenu,
-  showUnused,
-  onToggleUnused,
 }: Props) {
   const color = classColor(member.class);
   // e.g. "Blood Death Knight" (or just "Death Knight" when the player ran multiple specs).
@@ -82,8 +77,6 @@ export function PlayerHeader({
         onToggleSelect={onToggleSelect}
         onAbilityMenu={onAbilityMenu}
         onLaneMenu={onLaneMenu}
-        showUnused={showUnused}
-        onToggleUnused={onToggleUnused}
         allTabs
       />
     </div>

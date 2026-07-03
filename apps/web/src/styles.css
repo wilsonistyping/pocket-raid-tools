@@ -1050,43 +1050,6 @@ button:disabled {
   font-variant-numeric: tabular-nums;
 }
 
-/* "Show all abilities" toggle (#29), docked at the trailing edge of the spell-selection filter it
-   augments (margin-left:auto pushes it past the lane controls). Flat — just the drawn check cell
-   (#51) and its label; no outer box, so it doesn't nest a border inside the bordered bar/card. */
-.kit-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  flex: none;
-  white-space: nowrap;
-  margin-left: auto;
-  background: none;
-  border: none;
-  padding: 4px 0;
-  color: var(--muted);
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  cursor: pointer;
-  user-select: none;
-}
-.kit-toggle:hover {
-  color: var(--text);
-}
-.kit-toggle.is-on {
-  color: var(--text);
-}
-.kit-toggle-mark {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 12px;
-  height: 12px;
-  border: 1px solid var(--border-strong);
-  font-size: 10px;
-  line-height: 1;
-}
-
 /* By-pull spell-selection filter card (by-player uses the player header). */
 .filter-card {
   padding: 8px 12px;
@@ -3352,9 +3315,6 @@ button:disabled {
   flex-wrap: wrap;
   gap: 10px;
 }
-.ph-lanes.is-sheet .kit-toggle {
-  margin-left: 0;
-}
 /* Dense hairline rows (the timeline's rhythm, not a form's): the class column is fixed so the
    icon grids align into a scannable table. Touch targets come from the invisible 40px hit
    expansion on each icon, not from row padding. */
@@ -3648,9 +3608,6 @@ button:disabled {
   .ph-seg button {
     padding: 3px 8px;
     font-size: 11px;
-  }
-  .kit-toggle {
-    font-size: 10px;
   }
   .bottomnav button {
     gap: 2px;

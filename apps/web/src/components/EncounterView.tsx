@@ -119,11 +119,6 @@ export function EncounterView({
     return !SHOW_WIP_SECTIONS && isWipSection(s) ? 'byPlayer' : s;
   });
   const [selectedPullIdx, setSelectedPullIdx] = useState(0);
-  // "Show all abilities" toggle (comments.md #29; renamed + default-off in #48): off (default)
-  // narrows the filter to only abilities actually cast; on lists the whole tracked kit — so a
-  // class's defensives/healer CDs show even in a pull where they weren't pressed. Either way icons
-  // are fully saturated — no half-dimmed "unused" middle.
-  const [showUnused, setShowUnused] = useState(false);
   const [selectedActorId, setSelectedActorId] = useState<number | null>(null);
   const [hiddenAbilities, setHiddenAbilities] = useState<Set<number>>(new Set());
   // By-player mirrors the by-pull single-select tabs (filter behavior parity): one category at a
@@ -563,10 +558,10 @@ export function EncounterView({
     );
   }, [timeline, selectedActorId, selectedMember, taxonomy]);
 
-  // What the filter actually lists: only-cast by default, the full kit when "Full kit" is on (#29).
+  // What the filter actually lists: only abilities actually cast this encounter.
   const visiblePlayerAbilities = useMemo(
-    () => (showUnused ? playerAbilities : playerAbilities.filter((a) => a.used !== false)),
-    [playerAbilities, showUnused],
+    () => playerAbilities.filter((a) => a.used !== false),
+    [playerAbilities],
   );
 
   // Apply the active category tab each time a new player is selected (after the kit is loaded, so
@@ -927,8 +922,8 @@ export function EncounterView({
   }, [selectedPull, taxonomy]);
 
   const visiblePullAbilities = useMemo(
-    () => (showUnused ? pullAbilities : pullAbilities.filter((a) => a.used !== false)),
-    [pullAbilities, showUnused],
+    () => pullAbilities.filter((a) => a.used !== false),
+    [pullAbilities],
   );
 
   // By-pull default: open on the Defensives tab (the raid-wide read most analysts want first),
@@ -1270,8 +1265,6 @@ export function EncounterView({
                       onToggleSelect={toggleAbilitySelect}
                       onAbilityMenu={openAbilityMenu}
                       onLaneMenu={openLaneMenu}
-                      showUnused={showUnused}
-                      onToggleUnused={setShowUnused}
                       inlineOnly
                       allTabs
                     />
@@ -1287,8 +1280,6 @@ export function EncounterView({
                     onToggleSelect={toggleAbilitySelect}
                     onAbilityMenu={openAbilityMenu}
                     onLaneMenu={openLaneMenu}
-                    showUnused={showUnused}
-                    onToggleUnused={setShowUnused}
                   />
                 </FilterSlot>
               )}
@@ -1344,8 +1335,6 @@ export function EncounterView({
                       onToggleSelect={toggleAbilitySelect}
                       onAbilityMenu={openAbilityMenu}
                       onLaneMenu={openLaneMenu}
-                      showUnused={showUnused}
-                      onToggleUnused={setShowUnused}
                       sheetVariant
                       activeTab={activePullTab}
                       onSelectTab={selectPullTab}
@@ -1362,8 +1351,6 @@ export function EncounterView({
                       onToggleSelect={toggleAbilitySelect}
                       onAbilityMenu={openAbilityMenu}
                       onLaneMenu={openLaneMenu}
-                      showUnused={showUnused}
-                      onToggleUnused={setShowUnused}
                       activeTab={activePullTab}
                       onSelectTab={selectPullTab}
                     />
