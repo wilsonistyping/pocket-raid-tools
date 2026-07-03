@@ -53,6 +53,8 @@ export function Overview({ report, onOpenEncounter, onRefresh, refreshing }: Ove
   const [collapsed, setCollapsed] = useState<Set<number>>(new Set());
   // Phase grouping is the default lens — wipe depth reads best bucketed by the phase reached.
   const [byPhase, setByPhase] = useState(true);
+  // Card order within a panel/group: chronological (default) or longest pull first (comments.md #25).
+  const [sortBy, setSortBy] = useState<'time' | 'duration'>('time');
 
   const totals = useMemo(() => {
     let kills = 0;
@@ -99,6 +101,17 @@ export function Overview({ report, onOpenEncounter, onRefresh, refreshing }: Ove
             <input type="checkbox" checked={byPhase} onChange={(e) => setByPhase(e.target.checked)} />
             Separate wipes by phase
           </label>
+          <div className="seg ov-sort" title="Order pulls chronologically or longest first">
+            <button className={sortBy === 'time' ? 'is-active' : ''} onClick={() => setSortBy('time')}>
+              Time
+            </button>
+            <button
+              className={sortBy === 'duration' ? 'is-active' : ''}
+              onClick={() => setSortBy('duration')}
+            >
+              Duration
+            </button>
+          </div>
           <button
             type="button"
             className="refresh"
@@ -117,6 +130,7 @@ export function Overview({ report, onOpenEncounter, onRefresh, refreshing }: Ove
             cards={toCards(enc, report.startTime)}
             collapsed={collapsed.has(enc.encounterID)}
             byPhase={byPhase}
+            sortBy={sortBy}
             onToggle={() => toggle(enc.encounterID)}
             onOpenEncounter={onOpenEncounter}
           />
@@ -131,6 +145,7 @@ function EncounterPanel({
   cards,
   collapsed,
   byPhase,
+  sortBy,
   onToggle,
   onOpenEncounter,
 }: {
@@ -138,6 +153,7 @@ function EncounterPanel({
   cards: PullCard[];
   collapsed: boolean;
   byPhase: boolean;
+  sortBy: 'time' | 'duration';
   onToggle: () => void;
   onOpenEncounter: OverviewProps['onOpenEncounter'];
 }) {
@@ -190,7 +206,7 @@ function EncounterPanel({
       </header>
 
       {!collapsed && (
-        <PullGrid cards={cards} byPhase={byPhase} onOpenPull={(pullId) => onOpenEncounter(enc.encounterID, 'byPull', pullId)} />
+        <PullGrid cards={cards} byPhase={byPhase} sortBy={sortBy} onOpenPull={(pullId) => onOpenEncounter(enc.encounterID, 'byPull', pullId)} />
       )}
     </section>
   );
@@ -199,19 +215,24 @@ function EncounterPanel({
 function PullGrid({
   cards,
   byPhase,
+  sortBy,
   onOpenPull,
 }: {
   cards: PullCard[];
   byPhase: boolean;
+  sortBy: 'time' | 'duration';
   onOpenPull: (fightId: number) => void;
 }) {
+  // Pull numbers stay chronological (assigned in toCards); only the card order changes.
+  const ordered =
+    sortBy === 'duration' ? [...cards].sort((a, b) => b.durationMs - a.durationMs) : cards;
   const phases = new Set(cards.filter((c) => !c.kill).map((c) => c.phase));
   const grouped = byPhase && phases.size > 1;
 
   if (!grouped) {
     return (
       <div className="ov-cards">
-        {cards.map((c) => (
+        {ordered.map((c) => (
           <PullCardEl key={c.fightId} card={c} onOpen={() => onOpenPull(c.fightId)} />
         ))}
       </div>
@@ -219,10 +240,10 @@ function PullGrid({
   }
 
   // Kills first, then wipes bucketed by the phase they reached (ascending).
-  const killCards = cards.filter((c) => c.kill);
+  const killCards = ordered.filter((c) => c.kill);
   const wipeGroups = [...phases]
     .sort((a, b) => a - b)
-    .map((ph) => ({ ph, items: cards.filter((c) => !c.kill && c.phase === ph) }));
+    .map((ph) => ({ ph, items: ordered.filter((c) => !c.kill && c.phase === ph) }));
 
   return (
     <div className="ov-groups">

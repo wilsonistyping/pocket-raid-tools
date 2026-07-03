@@ -528,6 +528,15 @@ button:disabled {
 .ov-phase-toggle input {
   accent-color: var(--accent);
 }
+/* Pull-card sort (comments.md #25): compact seg sized to the 12px overview-head chrome. */
+.ov-sort {
+  align-self: center;
+}
+.ov-sort button {
+  padding: 4px 10px;
+  font-size: 11px;
+  color: var(--muted);
+}
 
 .ov-panel {
   background: var(--bg-elev);
