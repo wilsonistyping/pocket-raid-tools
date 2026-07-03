@@ -1,6 +1,6 @@
 import type { AbilityCategory, LaneKind } from '@raid/core';
 import { SpellIcon } from './SpellIcon.js';
-import { SpellFilter, type PullTab } from './SpellFilter.js';
+import { SpellFilter } from './SpellFilter.js';
 import { classColor, classLabel, playerIconSlug, specLabel } from '../wow.js';
 import type { RosterMember } from './RosterSidebar.js';
 
@@ -34,20 +34,15 @@ interface Props {
   /** "Show all abilities" toggle (#29/#48), rendered inside the spell-selection filter it augments. */
   showUnused?: boolean;
   onToggleUnused?: (value: boolean) => void;
-  /** Category tabs, by-player mode: independent show/hide toggles per category (the whole kit
-      renders inline; only the seeded default starts visible). `activeTab` is just the sticky
-      per-player seed. */
-  activeTab: PullTab | null;
-  onSelectTab: (key: PullTab) => void;
 }
 
 const ROLE_LABEL: Record<string, string> = { tank: 'Tank', healer: 'Healer', dps: 'DPS' };
 
 /**
  * Consistency-style selected-player header: identity + the player's whole tracked kit inline
- * (one player's kit is small enough to fit — #user), with the category tabs acting as independent
- * show/hide toggles rather than the by-pull single-select. Per-ability toggles work across all
- * categories at once.
+ * (one player's kit is small enough to fit — #user), Lorrgs-style: each category group carries a
+ * text micro-label that bulk show/hides it independently (no tab strip). Per-ability toggles work
+ * across all categories at once.
  */
 export function PlayerHeader({
   member,
@@ -61,8 +56,6 @@ export function PlayerHeader({
   onLaneMenu,
   showUnused,
   onToggleUnused,
-  activeTab,
-  onSelectTab,
 }: Props) {
   const color = classColor(member.class);
   // e.g. "Blood Death Knight" (or just "Death Knight" when the player ran multiple specs).
@@ -91,8 +84,6 @@ export function PlayerHeader({
         onLaneMenu={onLaneMenu}
         showUnused={showUnused}
         onToggleUnused={onToggleUnused}
-        activeTab={activeTab}
-        onSelectTab={onSelectTab}
         allTabs
       />
     </div>

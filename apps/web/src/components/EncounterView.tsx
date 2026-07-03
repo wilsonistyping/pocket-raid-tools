@@ -959,8 +959,8 @@ export function EncounterView({
 
   /** Seed the by-player view on the picked category alone: show its lane(s) of the selected
    *  player's kit, hide every other. Only the per-player default runs this (one category visible
-   *  to start); user clicks go through `togglePlayerTab` — by-player tabs are independent
-   *  show/hide toggles, not single-select (#user: one player's kit fits whole; the single-select
+   *  to start). After that, the kit strip's group labels bulk show/hide categories independently
+   *  (Lorrgs-style, no tab strip — #user: one player's kit fits whole; the single-select
    *  categorization stays a by-pull behavior). */
   function selectPlayerTab(tab: PullTab) {
     setActivePlayerTab(tab);
@@ -968,20 +968,6 @@ export function EncounterView({
     const hidden = new Set<number>();
     for (const a of playerAbilities) if (!lanes.includes(a.lane)) hidden.add(a.abilityId);
     setHiddenAbilities(hidden);
-  }
-
-  /** By-player tab click: bulk show/hide that category's abilities, leaving the others as they
-   *  are. Showing one also records it as the sticky default carried to the next player. */
-  function togglePlayerTab(tab: PullTab) {
-    const lanes = PULL_TABS.find((t) => t.key === tab)?.lanes ?? [];
-    const ids = playerAbilities.filter((a) => lanes.includes(a.lane)).map((a) => a.abilityId);
-    const makeVisible = !ids.some((id) => !hiddenAbilities.has(id));
-    if (makeVisible) setActivePlayerTab(tab);
-    setHiddenAbilities((prev) => {
-      const next = new Set(prev);
-      for (const id of ids) (makeVisible ? next.delete(id) : next.add(id));
-      return next;
-    });
   }
 
   // ---- Filter handlers (per-ability; lanes toggle a whole group) ----------
@@ -1197,16 +1183,8 @@ export function EncounterView({
       className="filter-bar-tabs"
     />
   );
-  // Multi-visibility mode (`hidden` prop): by-player tabs show/hide whole categories independently.
-  const playerTabStrip = (
-    <CategoryTabs
-      abilities={visiblePlayerAbilities}
-      active={activePlayerTab}
-      hidden={hiddenAbilities}
-      onSelect={togglePlayerTab}
-      className="filter-bar-tabs"
-    />
-  );
+  // The by-player view has no tab strip: its kit strip's group labels carry category toggling
+  // (Lorrgs-style, #user: no redundant double labeling), so its filter bar hosts only the kit.
 
   // Hidden abilities within the ACTIVE tab only (the other tabs' lanes are hidden by the
   // single-select tab mechanism itself, which isn't a user filter). Shown on the by-pull sheet
@@ -1278,7 +1256,6 @@ export function EncounterView({
               {selectedMember && (
                 <FilterSlot
                   label={`${selectedMember.name}: ability filters`}
-                  bar={playerTabStrip}
                   batch={filterBatch}
                   // Touch: one player's per-tab kit is small enough to ride the bar itself — a
                   // second row of directly tappable icons instead of a sheet (#user: minimize
@@ -1297,8 +1274,6 @@ export function EncounterView({
                       onToggleUnused={setShowUnused}
                       inlineOnly
                       allTabs
-                      activeTab={activePlayerTab}
-                      onSelectTab={togglePlayerTab}
                     />
                   }
                 >
@@ -1314,8 +1289,6 @@ export function EncounterView({
                     onLaneMenu={openLaneMenu}
                     showUnused={showUnused}
                     onToggleUnused={setShowUnused}
-                    activeTab={activePlayerTab}
-                    onSelectTab={togglePlayerTab}
                   />
                 </FilterSlot>
               )}

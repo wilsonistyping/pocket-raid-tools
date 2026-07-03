@@ -159,51 +159,39 @@ const TAB_ICONS: Record<PullTab, ReactNode> = {
 };
 
 /**
- * The category tab strip, shared by the by-pull and by-player views and by their collapsed filter
- * bars on touch tiers. Icon + label; the bar variant (`className="filter-bar-tabs"`) collapses
- * inactive tabs to icon-only so the strip holds one row on a phone. Tabs with no abilities in
- * scope are dropped.
- *
- * Two modes:
- * - **Single-select** (by-pull): exactly one tab is active; an active tab absent from scope falls
- *   back to the first present one (mirroring the timeline's effective state).
- * - **Multi-visibility** (by-player, pass `hidden`): a single player's kit is small enough to show
- *   whole, so each tab reflects and bulk-toggles its own category's visibility — any number can be
- *   on at once (#user: the categorization matters for by-pull; by-player fits in one row).
+ * The single-select category tab strip (by-pull, and its collapsed filter bar on touch tiers).
+ * Icon + label; the bar variant (`className="filter-bar-tabs"`) collapses inactive tabs to
+ * icon-only so the strip holds one row on a phone. Tabs with no abilities in scope are dropped;
+ * an active tab absent from scope falls back to the first present one (mirroring the timeline's
+ * effective state). The by-player view has no tab strip at all — its Lorrgs-style group labels
+ * carry the category toggling (#user: no redundant double labeling).
  */
 export function CategoryTabs({
   abilities,
   active,
   onSelect,
   className,
-  hidden,
 }: {
   abilities: TrackedAbility[];
   active: PullTab | null;
   onSelect?: (key: PullTab) => void;
   className?: string;
-  /** Presence switches the strip to multi-visibility mode: tab on-state derives from this set. */
-  hidden?: Set<number>;
 }) {
   const tabs = PULL_TABS.filter((t) => abilities.some((a) => t.lanes.includes(a.lane)));
-  const activeKey = hidden ? null : (tabs.find((t) => t.key === active) ?? tabs[0])?.key;
-  const isOn = (t: (typeof PULL_TABS)[number]) =>
-    hidden
-      ? abilities.some((a) => t.lanes.includes(a.lane) && !hidden.has(a.abilityId))
-      : activeKey === t.key;
+  const activeKey = (tabs.find((t) => t.key === active) ?? tabs[0])?.key;
   return (
     <div className={`ph-lane-tabs${className ? ` ${className}` : ''}`} role="tablist">
-      {tabs.map((t) => (
+      {tabs.map(({ key, label }) => (
         <button
-          key={t.key}
+          key={key}
           role="tab"
-          aria-selected={isOn(t)}
-          className={isOn(t) ? 'is-active' : ''}
-          onClick={() => onSelect?.(t.key)}
-          title={hidden ? `${isOn(t) ? 'Hide' : 'Show'} ${t.label}` : `Show ${t.label}`}
+          aria-selected={activeKey === key}
+          className={activeKey === key ? 'is-active' : ''}
+          onClick={() => onSelect?.(key)}
+          title={`Show ${label}`}
         >
-          {TAB_ICONS[t.key]}
-          <span className="ph-tab-label">{t.label}</span>
+          {TAB_ICONS[key]}
+          <span className="ph-tab-label">{label}</span>
         </button>
       ))}
     </div>
@@ -578,20 +566,20 @@ export function SpellFilter({
   };
 
   /**
-   * By-player inline strip (`allTabs`): every category's icons at once, each group headed by its
-   * small category glyph, which bulk-toggles (and right-click isolates) the whole category. Hidden
-   * icons stay listed dimmed, so any icon from any category is one click away — no tab switching
-   * needed to compose a bespoke mix (#user).
+   * By-player kit strip (`allTabs`), Lorrgs-style: every category's icons at once, each group a
+   * column with a text micro-label above its icon row — the label alone names AND bulk-toggles the
+   * category (right-click isolates); no tab strip, no glyph heads, no double labeling (#user).
+   * Hidden icons stay listed dimmed, so any icon from any category is one click away.
    */
-  const renderInlineAll = () => (
-    <div className="ph-inline">
+  const renderKit = () => (
+    <div className="ph-inline ph-kit">
       {tabs.map((t) => {
         const ids = t.inTab.map((a) => a.abilityId);
         const tVisible = ids.some((id) => !hidden.has(id));
         return (
-          <span className="ph-inline-group" key={t.key}>
+          <span className="ph-kit-group" key={t.key}>
             <button
-              className={`ph-inline-head${tVisible ? '' : ' is-off'}`}
+              className={`ph-kit-label${tVisible ? '' : ' is-off'}`}
               onClick={() => onToggleLane(ids, !tVisible)}
               onContextMenu={
                 onLaneMenu
@@ -602,27 +590,23 @@ export function SpellFilter({
                   : undefined
               }
               title={`${tVisible ? 'Hide' : 'Show'} ${t.label} · right-click to show only these`}
-              aria-label={`Toggle ${t.label}`}
             >
-              {TAB_ICONS[t.key]}
+              {t.label}
             </button>
-            {t.inTab.map((a) => renderIcon(a, tier === 'phone' ? 18 : 22))}
+            <span className="ph-kit-icons">{t.inTab.map((a) => renderIcon(a, tier === 'phone' ? 18 : 22))}</span>
           </span>
         );
       })}
     </div>
   );
 
-  // By-player mode: the whole kit inline, tabs as multi-visibility toggles; no All/lane segment
-  // (every lane is already directly visible and per-icon togglable).
+  // By-player mode: the whole kit inline with per-group labels — no tab strip and no All/lane
+  // segment (every lane is already directly visible and per-icon togglable).
   if (allTabs) {
     return (
       <div className={`ph-lanes is-tabbed${inlineOnly ? ' is-inline-bar' : ''}`} ref={rootRef}>
-        {!inlineOnly && (
-          <CategoryTabs abilities={abilities} active={null} hidden={hidden} onSelect={onSelectTab} />
-        )}
         <div className="ph-lane-controls">
-          {renderInlineAll()}
+          {renderKit()}
           {kitToggle}
         </div>
         {tooltip}

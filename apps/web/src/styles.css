@@ -1336,6 +1336,41 @@ button:disabled {
   letter-spacing: 0.06em;
   line-height: 1;
 }
+/* By-player kit strip (Lorrgs-style): each category is a column — text micro-label above its icon
+   row. The label is the category's only marker AND its bulk toggle (no tab strip, no glyph heads;
+   one label per group). Grayscale chrome per DESIGN.md — the icons carry the color. */
+.ph-kit {
+  align-items: flex-start;
+}
+.ph-kit-group {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+.ph-kit-label {
+  background: none;
+  border: none;
+  padding: 0;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  line-height: 1;
+  color: var(--muted);
+  cursor: pointer;
+}
+.ph-kit-label:hover {
+  color: var(--text);
+}
+.ph-kit-label.is-off {
+  opacity: 0.45;
+}
+.ph-kit-icons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
 .ph-lane-detail {
   display: flex;
   flex-direction: column;

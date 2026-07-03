@@ -95,28 +95,31 @@ export function FilterSlot({ label, bar, batch, sheet, hiddenCount = 0, barDetai
   );
 
   const batchActive = batch != null && batch.count > 0;
-  // No inline content and the strip can host the opener -> no bar row at all.
-  const showBar = bar != null || batchActive || strip == null;
+  // No inline content and the strip can host the opener -> no bar row at all. A bar-less
+  // `barDetail` (the by-player kit strip) still mounts the bar container on its own.
+  const showBar = bar != null || barDetail != null || batchActive || strip == null;
 
   return (
     <>
       {strip && !showBar && opener && createPortal(opener, strip)}
       {showBar && (
         <div className="filter-bar">
-          <div className="filter-bar-row">
-            {bar}
-            <div className="filter-bar-right">
-              {batchActive && (
-                <span className="filter-batch">
-                  <span className="filter-batch-n">{batch.count} selected</span>
-                  <button onClick={batch.onIsolate}>Show only</button>
-                  <button onClick={batch.onHide}>Hide</button>
-                  <button onClick={batch.onClear}>Clear</button>
-                </span>
-              )}
-              {opener}
+          {(bar != null || batchActive || opener != null) && (
+            <div className="filter-bar-row">
+              {bar}
+              <div className="filter-bar-right">
+                {batchActive && (
+                  <span className="filter-batch">
+                    <span className="filter-batch-n">{batch.count} selected</span>
+                    <button onClick={batch.onIsolate}>Show only</button>
+                    <button onClick={batch.onHide}>Hide</button>
+                    <button onClick={batch.onClear}>Clear</button>
+                  </span>
+                )}
+                {opener}
+              </div>
             </div>
-          </div>
+          )}
           {barDetail}
         </div>
       )}
