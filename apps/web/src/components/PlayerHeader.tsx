@@ -34,8 +34,9 @@ interface Props {
   /** "Show all abilities" toggle (#29/#48), rendered inside the spell-selection filter it augments. */
   showUnused?: boolean;
   onToggleUnused?: (value: boolean) => void;
-  /** Single-select category tab (behavior parity with the by-pull view): one category shown at a
-      time, its ability toggles inline on the controls row. */
+  /** Category tabs, by-player mode: independent show/hide toggles per category (the whole kit
+      renders inline; only the seeded default starts visible). `activeTab` is just the sticky
+      per-player seed. */
   activeTab: PullTab | null;
   onSelectTab: (key: PullTab) => void;
 }
@@ -43,9 +44,10 @@ interface Props {
 const ROLE_LABEL: Record<string, string> = { tank: 'Tank', healer: 'Healer', dps: 'DPS' };
 
 /**
- * Consistency-style selected-player header: identity + the player's tracked kit behind the same
- * single-select category tabs as the by-pull view (filter behavior parity); the active category's
- * per-ability toggles render inline on the controls row.
+ * Consistency-style selected-player header: identity + the player's whole tracked kit inline
+ * (one player's kit is small enough to fit — #user), with the category tabs acting as independent
+ * show/hide toggles rather than the by-pull single-select. Per-ability toggles work across all
+ * categories at once.
  */
 export function PlayerHeader({
   member,
@@ -91,6 +93,7 @@ export function PlayerHeader({
         onToggleUnused={onToggleUnused}
         activeTab={activeTab}
         onSelectTab={onSelectTab}
+        allTabs
       />
     </div>
   );

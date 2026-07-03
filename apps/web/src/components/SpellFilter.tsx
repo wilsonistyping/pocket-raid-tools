@@ -47,6 +47,14 @@ interface Props {
    * (#user: minimize menus; overview-first).
    */
   inlineOnly?: boolean;
+  /**
+   * By-player mode (#user): a single player's kit is small enough to render whole, so the inline
+   * strip shows EVERY category's icons (grouped under small category glyphs) instead of only the
+   * active tab's, and the tab strip becomes a set of independent show/hide toggles for whole
+   * categories. Per-icon toggling still works across all categories at once. The by-pull view
+   * keeps single-select tabs — that's where the categorization earns its keep.
+   */
+  allTabs?: boolean;
 }
 
 /** By-pull category tabs (#48: fewer, broader tabs — progressive disclosure over density).
@@ -151,38 +159,51 @@ const TAB_ICONS: Record<PullTab, ReactNode> = {
 };
 
 /**
- * The single-select category tab strip, shared by the by-pull and by-player views (behavior parity)
- * and by their collapsed filter bars on touch tiers. Icon + label; the bar variant
- * (`className="filter-bar-tabs"`) collapses inactive tabs to icon-only so the strip holds one row
- * on a phone. Tabs with no abilities in scope are dropped; an active tab absent from scope falls
- * back to the first present one (mirroring the timeline's effective state).
+ * The category tab strip, shared by the by-pull and by-player views and by their collapsed filter
+ * bars on touch tiers. Icon + label; the bar variant (`className="filter-bar-tabs"`) collapses
+ * inactive tabs to icon-only so the strip holds one row on a phone. Tabs with no abilities in
+ * scope are dropped.
+ *
+ * Two modes:
+ * - **Single-select** (by-pull): exactly one tab is active; an active tab absent from scope falls
+ *   back to the first present one (mirroring the timeline's effective state).
+ * - **Multi-visibility** (by-player, pass `hidden`): a single player's kit is small enough to show
+ *   whole, so each tab reflects and bulk-toggles its own category's visibility — any number can be
+ *   on at once (#user: the categorization matters for by-pull; by-player fits in one row).
  */
 export function CategoryTabs({
   abilities,
   active,
   onSelect,
   className,
+  hidden,
 }: {
   abilities: TrackedAbility[];
   active: PullTab | null;
   onSelect?: (key: PullTab) => void;
   className?: string;
+  /** Presence switches the strip to multi-visibility mode: tab on-state derives from this set. */
+  hidden?: Set<number>;
 }) {
   const tabs = PULL_TABS.filter((t) => abilities.some((a) => t.lanes.includes(a.lane)));
-  const activeKey = (tabs.find((t) => t.key === active) ?? tabs[0])?.key;
+  const activeKey = hidden ? null : (tabs.find((t) => t.key === active) ?? tabs[0])?.key;
+  const isOn = (t: (typeof PULL_TABS)[number]) =>
+    hidden
+      ? abilities.some((a) => t.lanes.includes(a.lane) && !hidden.has(a.abilityId))
+      : activeKey === t.key;
   return (
     <div className={`ph-lane-tabs${className ? ` ${className}` : ''}`} role="tablist">
-      {tabs.map(({ key, label }) => (
+      {tabs.map((t) => (
         <button
-          key={key}
+          key={t.key}
           role="tab"
-          aria-selected={activeKey === key}
-          className={activeKey === key ? 'is-active' : ''}
-          onClick={() => onSelect?.(key)}
-          title={`Show ${label}`}
+          aria-selected={isOn(t)}
+          className={isOn(t) ? 'is-active' : ''}
+          onClick={() => onSelect?.(t.key)}
+          title={hidden ? `${isOn(t) ? 'Hide' : 'Show'} ${t.label}` : `Show ${t.label}`}
         >
-          {TAB_ICONS[key]}
-          <span className="ph-tab-label">{label}</span>
+          {TAB_ICONS[t.key]}
+          <span className="ph-tab-label">{t.label}</span>
         </button>
       ))}
     </div>
@@ -309,6 +330,7 @@ export function SpellFilter({
   onSelectTab,
   sheetVariant = false,
   inlineOnly = false,
+  allTabs = false,
 }: Props) {
   const { anchorProps, tooltip } = useSpellTooltip();
   // Long-press on an ability icon = the right-click filter menu on coarse pointers
@@ -554,6 +576,59 @@ export function SpellFilter({
       </div>
     );
   };
+
+  /**
+   * By-player inline strip (`allTabs`): every category's icons at once, each group headed by its
+   * small category glyph, which bulk-toggles (and right-click isolates) the whole category. Hidden
+   * icons stay listed dimmed, so any icon from any category is one click away — no tab switching
+   * needed to compose a bespoke mix (#user).
+   */
+  const renderInlineAll = () => (
+    <div className="ph-inline">
+      {tabs.map((t) => {
+        const ids = t.inTab.map((a) => a.abilityId);
+        const tVisible = ids.some((id) => !hidden.has(id));
+        return (
+          <span className="ph-inline-group" key={t.key}>
+            <button
+              className={`ph-inline-head${tVisible ? '' : ' is-off'}`}
+              onClick={() => onToggleLane(ids, !tVisible)}
+              onContextMenu={
+                onLaneMenu
+                  ? (e) => {
+                      e.preventDefault();
+                      onLaneMenu(ids, t.label, e.clientX, e.clientY);
+                    }
+                  : undefined
+              }
+              title={`${tVisible ? 'Hide' : 'Show'} ${t.label} · right-click to show only these`}
+              aria-label={`Toggle ${t.label}`}
+            >
+              {TAB_ICONS[t.key]}
+            </button>
+            {t.inTab.map((a) => renderIcon(a, tier === 'phone' ? 18 : 22))}
+          </span>
+        );
+      })}
+    </div>
+  );
+
+  // By-player mode: the whole kit inline, tabs as multi-visibility toggles; no All/lane segment
+  // (every lane is already directly visible and per-icon togglable).
+  if (allTabs) {
+    return (
+      <div className={`ph-lanes is-tabbed${inlineOnly ? ' is-inline-bar' : ''}`} ref={rootRef}>
+        {!inlineOnly && (
+          <CategoryTabs abilities={abilities} active={null} hidden={hidden} onSelect={onSelectTab} />
+        )}
+        <div className="ph-lane-controls">
+          {renderInlineAll()}
+          {kitToggle}
+        </div>
+        {tooltip}
+      </div>
+    );
+  }
 
   // Sheet variant: no tab strip (it lives on the collapsed bar) — the segment, the kit toggle, and
   // the always-open class/spec toggle rows stack with room to tap.

@@ -957,14 +957,31 @@ export function EncounterView({
     setHiddenPullAbilities(hidden);
   }
 
-  /** By-player twin of `selectPullTab` (filter behavior parity): show the picked category's
-   *  lane(s) of the selected player's kit, hide every other. */
+  /** Seed the by-player view on the picked category alone: show its lane(s) of the selected
+   *  player's kit, hide every other. Only the per-player default runs this (one category visible
+   *  to start); user clicks go through `togglePlayerTab` — by-player tabs are independent
+   *  show/hide toggles, not single-select (#user: one player's kit fits whole; the single-select
+   *  categorization stays a by-pull behavior). */
   function selectPlayerTab(tab: PullTab) {
     setActivePlayerTab(tab);
     const lanes = PULL_TABS.find((t) => t.key === tab)?.lanes ?? [];
     const hidden = new Set<number>();
     for (const a of playerAbilities) if (!lanes.includes(a.lane)) hidden.add(a.abilityId);
     setHiddenAbilities(hidden);
+  }
+
+  /** By-player tab click: bulk show/hide that category's abilities, leaving the others as they
+   *  are. Showing one also records it as the sticky default carried to the next player. */
+  function togglePlayerTab(tab: PullTab) {
+    const lanes = PULL_TABS.find((t) => t.key === tab)?.lanes ?? [];
+    const ids = playerAbilities.filter((a) => lanes.includes(a.lane)).map((a) => a.abilityId);
+    const makeVisible = !ids.some((id) => !hiddenAbilities.has(id));
+    if (makeVisible) setActivePlayerTab(tab);
+    setHiddenAbilities((prev) => {
+      const next = new Set(prev);
+      for (const id of ids) (makeVisible ? next.delete(id) : next.add(id));
+      return next;
+    });
   }
 
   // ---- Filter handlers (per-ability; lanes toggle a whole group) ----------
@@ -1180,11 +1197,13 @@ export function EncounterView({
       className="filter-bar-tabs"
     />
   );
+  // Multi-visibility mode (`hidden` prop): by-player tabs show/hide whole categories independently.
   const playerTabStrip = (
     <CategoryTabs
       abilities={visiblePlayerAbilities}
       active={activePlayerTab}
-      onSelect={selectPlayerTab}
+      hidden={hiddenAbilities}
+      onSelect={togglePlayerTab}
       className="filter-bar-tabs"
     />
   );
@@ -1277,8 +1296,9 @@ export function EncounterView({
                       showUnused={showUnused}
                       onToggleUnused={setShowUnused}
                       inlineOnly
+                      allTabs
                       activeTab={activePlayerTab}
-                      onSelectTab={selectPlayerTab}
+                      onSelectTab={togglePlayerTab}
                     />
                   }
                 >
@@ -1295,7 +1315,7 @@ export function EncounterView({
                     showUnused={showUnused}
                     onToggleUnused={setShowUnused}
                     activeTab={activePlayerTab}
-                    onSelectTab={selectPlayerTab}
+                    onSelectTab={togglePlayerTab}
                   />
                 </FilterSlot>
               )}
