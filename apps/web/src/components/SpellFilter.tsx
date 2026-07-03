@@ -137,12 +137,13 @@ const TAB_ICONS: Record<PullTab, ReactNode> = {
       <path d="M11 5.5 14.5 7v2.6L11 13.5 7.5 9.6V7Z" fill="currentColor" stroke="none" />
     </>,
   ),
-  // Square ellipsis.
+  // Toolbox (kicks + tactical utility live here). Deliberately NOT an ellipsis: "⋯" reads as
+  // "more options", and this is a top-level category, not a menu (#user).
   misc: tabIcon(
     <>
-      <rect x="2" y="6.75" width="2.5" height="2.5" fill="currentColor" stroke="none" />
-      <rect x="6.75" y="6.75" width="2.5" height="2.5" fill="currentColor" stroke="none" />
-      <rect x="11.5" y="6.75" width="2.5" height="2.5" fill="currentColor" stroke="none" />
+      <path d="M2.5 6.5h11v7h-11Z" />
+      <path d="M6 6.5V4.5h4v2" />
+      <path d="M2.5 9.5h11" />
     </>,
   ),
   // Plus.
