@@ -2059,6 +2059,17 @@ button:disabled {
   text-transform: uppercase;
   letter-spacing: 0.08em;
 }
+/* Docked in the phone rail-chip strip (Timeline portals it there): strip chrome, not a floating
+   overlay — the fixed cluster used to cover the bottom timeline rows. */
+.tl-zoom-cluster--docked {
+  position: static;
+  box-shadow: none;
+}
+.tl-zoom-cluster--docked button {
+  min-width: 30px;
+  min-height: 28px;
+  font-size: 13px;
+}
 
 /* Row-label sub-elements */
 .row-player {
@@ -3320,11 +3331,13 @@ button:disabled {
   color: var(--text);
   border-color: var(--border-strong);
 }
-/* Trailing tool area of the phone rail-chip strip (LayoutShell's FilterSlot portal target). */
+/* Trailing tool area of the phone rail-chip strip (LayoutShell's portal target: the FilterSlot
+   opener and, when a timeline is up, its docked zoom cluster). */
 .rail-strip-actions {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
+  gap: 8px;
   padding-right: 8px;
 }
 .rail-strip-actions:empty {
@@ -3724,13 +3737,5 @@ button:disabled {
   }
   .tl-empty {
     font-size: 9px;
-  }
-  /* The floating zoom cluster covered the time ruler + boss reference row up top; dock it
-     thumb-side above the bottom nav instead (fixed, so it also survives deep scrolls). */
-  .tl-zoom-cluster {
-    position: fixed;
-    top: auto;
-    right: 10px;
-    bottom: calc(var(--bottomnav-h) + 10px);
   }
 }

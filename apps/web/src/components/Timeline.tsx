@@ -1,9 +1,11 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import type { CooldownUse, DamageTakenMark, PhaseMarker } from '@raid/core';
 import { mmss, fmtAmount } from '../format.js';
 import { useSpellTooltip, SpellCard } from './SpellTooltip.js';
 import { Sheet } from './Sheet.js';
 import { useLongPress } from '../hooks/useLongPress.js';
+import { useStripActionsTarget } from './LayoutShell.js';
 import { TL_LABEL_W, useBreakpoint, usePointerKind } from '../responsive.js';
 
 /**
@@ -490,25 +492,33 @@ export function Timeline({
     return gaps[Math.floor(gaps.length / 2)]! < (tier === 'phone' ? 40 : 52);
   };
 
+  // Phone parks the zoom cluster in the rail-chip strip (LayoutShell's portal target) instead of
+  // floating it over the timeline, where it used to cover the bottom rows (it sat fixed above the
+  // bottom nav). Docked = part of the strip's chrome row; nothing to obscure.
+  const strip = useStripActionsTarget();
+  const zoomCluster = !fine && (
+    <div className={`tl-zoom-reset tl-zoom-cluster${strip ? ' tl-zoom-cluster--docked' : ''}`}>
+      <button type="button" onClick={() => zoomBy(1 / BUTTON_ZOOM_STEP)} aria-label="Zoom out" disabled={zoom <= MIN_ZOOM}>
+        −
+      </button>
+      <span className="tl-zoom-x">{zoom.toFixed(1)}×</span>
+      <button type="button" onClick={() => zoomBy(BUTTON_ZOOM_STEP)} aria-label="Zoom in" disabled={zoom >= MAX_ZOOM}>
+        +
+      </button>
+      {Math.abs(zoom - defaultZoom) > 0.01 && (
+        <button type="button" className="tl-zoom-reset-btn" onClick={resetZoom}>
+          reset
+        </button>
+      )}
+    </div>
+  );
+
   return (
     <div className="tl-wrap">
       {/* Coarse pointers always get an explicit zoom path (pinch can misfire; without buttons
           there is no way INTO zoom — RESPONSIVE.md #5.4). Fine pointers keep the zoomed-only chip. */}
       {!fine ? (
-        <div className="tl-zoom-reset tl-zoom-cluster">
-          <button type="button" onClick={() => zoomBy(1 / BUTTON_ZOOM_STEP)} aria-label="Zoom out" disabled={zoom <= MIN_ZOOM}>
-            −
-          </button>
-          <span className="tl-zoom-x">{zoom.toFixed(1)}×</span>
-          <button type="button" onClick={() => zoomBy(BUTTON_ZOOM_STEP)} aria-label="Zoom in" disabled={zoom >= MAX_ZOOM}>
-            +
-          </button>
-          {Math.abs(zoom - defaultZoom) > 0.01 && (
-            <button type="button" className="tl-zoom-reset-btn" onClick={resetZoom}>
-              reset
-            </button>
-          )}
-        </div>
+        strip ? createPortal(zoomCluster, strip) : zoomCluster
       ) : (
         zoom > 1 && (
           <button
