@@ -9,7 +9,7 @@ import { RecentsMenu } from './components/RecentsMenu.js';
 import { GuildBrowser } from './components/GuildBrowser.js';
 import { Sheet } from './components/Sheet.js';
 import { TopbarSlotContext } from './components/LayoutShell.js';
-import { parseReportCode } from './format.js';
+import { parseReportCode, parseReportPath } from './format.js';
 import { useBreakpoint } from './responsive.js';
 
 type View = 'overview' | 'encounter';
@@ -50,6 +50,12 @@ export function App() {
     try {
       const meta = await api.report(code, { fresh: opts.fresh });
       setReport(meta);
+      // Mirror the open report into the URL path (comments.md #52) so the address bar is a
+      // shareable deep link and back/forward walks report opens. Skipped when the path already
+      // matches (initial deep-link load, popstate replays) so history gains no duplicate entries.
+      if (window.location.pathname !== `/${meta.code}`) {
+        window.history.pushState(null, '', `/${meta.code}`);
+      }
       // Remember the open in this browser's history (per-user; the server keeps no record).
       recordReport(meta);
       if (meta.encounters.length === 0) {
@@ -81,7 +87,24 @@ export function App() {
     setView('overview');
     setSelectedEncounterId(null);
     setError(null);
+    // Path-match guard as in loadReport: popstate back to "/" lands here with the path already home.
+    if (window.location.pathname !== '/') window.history.pushState(null, '', '/');
   }
+
+  // Deep link + history (comments.md #52): "/<code>" straight after the domain loads that report.
+  // Mount reads the initial path; popstate replays back/forward between "/" and report paths.
+  useEffect(() => {
+    const initial = parseReportPath(window.location.pathname);
+    if (initial) void loadReport(initial);
+    const onPop = () => {
+      const code = parseReportPath(window.location.pathname);
+      if (code) void loadReport(code);
+      else goHome();
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- mount-only; handlers use setters, not state
+  }, []);
 
   function onSubmitReport(e: React.FormEvent) {
     e.preventDefault();

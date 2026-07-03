@@ -41,5 +41,16 @@ export function relativeTime(epochMs: number, now: number = Date.now()): string 
  */
 export function parseReportCode(input: string): string {
   const s = input.trim();
-  return s.match(/reports\/([A-Za-z0-9]+)/)?.[1] ?? s;
+  const wcl = s.match(/reports\/([A-Za-z0-9]+)/)?.[1];
+  if (wcl) return wcl;
+  // One of our own deep links (comments.md #52), e.g. "https://host/QLY48Jq3tHmPXg1G".
+  return s.match(/^https?:\/\/[^/]+\/([A-Za-z0-9]+)\/?$/)?.[1] ?? s;
+}
+
+/**
+ * Report code from an app deep-link path (comments.md #52), e.g. "/QLY48Jq3tHmPXg1G" ->
+ * "QLY48Jq3tHmPXg1G". Null for "/" and anything that doesn't look like a WCL code.
+ */
+export function parseReportPath(pathname: string): string | null {
+  return pathname.match(/^\/([A-Za-z0-9]{10,})\/?$/)?.[1] ?? null;
 }
