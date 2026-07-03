@@ -20,9 +20,13 @@ interface Props {
   bar?: ReactNode;
   batch?: FilterBatch;
   /** Touch-sheet content that replaces `children` inside the Sheet. When set, the opener becomes a
-      labeled "Refine" button: the sheet holds only refinement controls (nothing the bar already
-      shows), so the button names exactly what it opens instead of a generic sliders glyph. */
+      labeled "Abilities" button: the sheet holds only the per-ability toggles and their bulk
+      controls (nothing the bar already shows), so the button names exactly what it opens instead
+      of a generic sliders glyph. */
   sheet?: ReactNode;
+  /** How many abilities the sheet currently hides. Shown on the opener so an active filter stays
+      visible while the sheet is closed (missing casts must not read as "didn't cast"). */
+  hiddenCount?: number;
   /** The full filter UI: inline on desktop, inside the sheet on touch tiers (unless `sheet`
       supplies a purpose-built sheet layout). */
   children: ReactNode;
@@ -49,7 +53,7 @@ function SlidersIcon() {
  * region). Only a view with no bar at all (no tabs, no batch) parks the opener in the phone
  * rail-chip strip (via LayoutShell's portal target) to spend zero rows on filter chrome.
  */
-export function FilterSlot({ label, bar, batch, sheet, children }: Props) {
+export function FilterSlot({ label, bar, batch, sheet, hiddenCount = 0, children }: Props) {
   const tier = useBreakpoint();
   const [open, setOpen] = useState(false);
   const strip = useStripActionsTarget();
@@ -62,15 +66,14 @@ export function FilterSlot({ label, bar, batch, sheet, children }: Props) {
   const opener = sheet ? (
     <button
       type="button"
-      className="filter-open filter-open--refine"
+      className="filter-open filter-open--abilities"
       onClick={() => setOpen(true)}
       aria-haspopup="dialog"
-      title={label}
+      title={hiddenCount > 0 ? `${label} · ${hiddenCount} hidden` : label}
     >
-      Refine
-      <span className="ph-lane-caret" aria-hidden>
-        ▾
-      </span>
+      Abilities
+      {/* No caret: the sheet slides up from the bottom, a down-caret would promise a dropdown. */}
+      {hiddenCount > 0 && <span className="filter-open-count">{hiddenCount} off</span>}
     </button>
   ) : (
     <button

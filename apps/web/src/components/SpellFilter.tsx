@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import type { LaneKind } from '@raid/core';
 import { UTILITY_SUBTYPES } from '@raid/core';
 import { SpellIcon } from './SpellIcon.js';
@@ -22,47 +22,25 @@ interface Props {
   onToggleSelect?: (abilityId: number) => void;
   /** Right-click an icon → open the isolate/filter-out menu. */
   onAbilityMenu?: (abilityId: number, name: string, x: number, y: number) => void;
-  /** Right-click a lane label → isolate/filter-out the whole lane. */
+  /** Right-click a class/group marker → isolate/filter-out the whole group. */
   onLaneMenu?: (abilityIds: number[], label: string, x: number, y: number) => void;
-  /** "Full kit" toggle (#29): when wired, a checkbox docks at the trailing edge of the lane row so
-      the control that augments this filter sits with it. Omit to hide the toggle entirely. */
+  /** "Full kit" toggle (#29): when wired, a checkbox docks at the trailing edge of the controls row
+      so the control that augments this filter sits with it. Omit to hide the toggle entirely. */
   showUnused?: boolean;
   onToggleUnused?: (value: boolean) => void;
-  /**
-   * Two-level mode (by-pull): the default view is just the lane buttons (the primary show/hide
-   * control); expanding a lane reveals its abilities grouped by class for fine-grained toggling.
-   * Off (default) = the flat single-player layout used by the player header.
-   */
-  collapsible?: boolean;
-  /**
-   * Single-select tab mode (by-pull): instead of multiselect lane checkboxes, each category is a tab
-   * and exactly one is shown at a time. `activeTab`/`onSelectTab` drive which one (see `PULL_TABS`;
-   * a tab may span several lanes — those get an All/lane segment). Within the active tab the
-   * class/spec refinement still works. Takes precedence over `collapsible`.
-   */
-  tabbed?: boolean;
+  /** Single-select category tab strip: each category is a tab and exactly one is shown at a time.
+      `activeTab`/`onSelectTab` drive which one (see `PULL_TABS`; a tab may span several lanes —
+      those get an All/lane segment). The active tab's ability icons render inline on the controls
+      row (desktop) — the icons are the fine-grained filter, no extra disclosure. */
   activeTab?: PullTab | null;
   onSelectTab?: (key: PullTab) => void;
   /**
-   * Touch-sheet variant of the tabbed layout (rendered inside the FilterSlot sheet): the category
-   * tabs stay on the collapsed bar, so the sheet holds only what the bar can't — the lane segment,
-   * the "Show all abilities" toggle, and the class/spec refinement, always expanded (no Refine
-   * disclosure inside a surface that already is the disclosure).
+   * Touch-sheet variant (rendered inside the FilterSlot sheet): the category tabs stay on the
+   * collapsed bar, so the sheet holds only what the bar can't — the lane segment, the "Show all
+   * abilities" toggle, and the class/spec ability toggles, always expanded.
    */
   sheetVariant?: boolean;
 }
-
-const LANE_ORDER: Array<{ kind: LaneKind; label: string }> = [
-  { kind: 'defensive', label: 'Defensive' },
-  { kind: 'external', label: 'Externals' },
-  { kind: 'raid_dr', label: 'Raid DR' },
-  { kind: 'healer', label: 'Healer CDs' },
-  { kind: 'offensive', label: 'DPS CDs' },
-  { kind: 'consumable', label: 'Consumables' },
-  { kind: 'interrupt', label: 'Kicks' },
-  { kind: 'utility', label: 'Utility' },
-  { kind: 'custom', label: 'Custom added' },
-];
 
 /** By-pull category tabs (#48: fewer, broader tabs — progressive disclosure over density).
  *  A tab may fold several lanes: **Cooldowns** = Healer + DPS burst, **Externals** = single
@@ -203,7 +181,7 @@ export function CategoryTabs({
   );
 }
 
-/** A class (or shared) sub-group within a lane, for the expanded second level. */
+/** A class (or shared) sub-group within a lane, for the class-grouped ability toggles. */
 interface ClassGroup {
   key: string;
   label: string;
@@ -238,7 +216,7 @@ function groupByClass(list: TrackedAbility[]): ClassGroup[] {
   return groups;
 }
 
-/** A spec sub-group within a class group, for the third (spec) disclosure level (#39). */
+/** A spec sub-group within a class group, for the sheet's spec disclosure level (#39). */
 interface SpecGroup {
   key: string;
   label: string;
@@ -276,8 +254,8 @@ const hasSpecs = (g: ClassGroup): boolean => g.abilities.some((a) => a.spec);
 /**
  * Group the Utility lane by tactical sub-type instead of by class (#32): Kicks (only present in the
  * mixed Misc tab, #48), Crowd Control, Movement, Dispels, Taunts, Misc, in that order. Each becomes
- * a top-level toggle inside the expanded lane, so enabling e.g. "Dispels" flips every dispel across
- * all classes. Abilities sort by class then name.
+ * a top-level toggle, so enabling e.g. "Dispels" flips every dispel across all classes. Abilities
+ * sort by class then name.
  */
 const SUBTYPE_GROUPS = [{ category: 'interrupt', label: 'Kicks' } as const, ...UTILITY_SUBTYPES];
 function groupBySubtype(list: TrackedAbility[]): ClassGroup[] {
@@ -302,9 +280,11 @@ function groupBySubtype(list: TrackedAbility[]): ClassGroup[] {
 }
 
 /**
- * Lorrgs-style "spell selection" filter: real ability icons grouped by lane, each a toggle with a
- * tooltip; the lane label toggles the whole group. In `collapsible` mode the lanes start collapsed
- * to just their four buttons, and expand into class-grouped detail. No color chips, no pills.
+ * Lorrgs-style "spell selection" filter behind single-select category tabs: the active tab's real
+ * ability icons render inline on the controls row, grouped by a small class icon (or sub-type
+ * micro-label) that bulk-toggles its group. The icons themselves are the fine-grained filter —
+ * click to show/hide, shift-click to batch, right-click to isolate — and their dimmed state keeps
+ * the filter always visible. No hidden disclosure, no color chips, no pills.
  */
 export function SpellFilter({
   abilities,
@@ -317,15 +297,13 @@ export function SpellFilter({
   onLaneMenu,
   showUnused,
   onToggleUnused,
-  collapsible = false,
-  tabbed = false,
   activeTab = null,
   onSelectTab,
   sheetVariant = false,
 }: Props) {
   const { anchorProps, tooltip } = useSpellTooltip();
   // Long-press on an ability icon = the right-click filter menu on coarse pointers
-  // (RESPONSIVE.md #4.6). Delegated from whichever layout root is mounted.
+  // (RESPONSIVE.md #4.6). Delegated from the layout root.
   const pointerKind = usePointerKind();
   const rootRef = useRef<HTMLDivElement>(null);
   useLongPress(
@@ -334,42 +312,13 @@ export function SpellFilter({
     (el, x, y) => onAbilityMenu?.(Number(el.dataset.abilityId), el.dataset.abilityName ?? '', x, y),
     pointerKind === 'coarse' && !!onAbilityMenu,
   );
-  // Accordion: only one lane's detail is open at a time (#41) — opening another closes the prior.
-  const [expanded, setExpanded] = useState<LaneKind | null>(null);
-  // Which class groups are broken out into their spec sub-groups (#39). Keyed by class group key;
-  // only the open lane's groups render, so keys can't collide across lanes.
+  // Which class groups are broken out into their spec sub-groups (#39), in the sheet variant.
+  // Keyed by class group key; only the active tab's groups render, so keys can't collide.
   const [expandedClasses, setExpandedClasses] = useState<Set<string>>(new Set());
-  // Tabbed mode: the class/spec refinement is hidden by default and opens as a dropdown that overlays
-  // the timeline (so it never displaces it). Closed on outside-click / Escape.
-  const [refineOpen, setRefineOpen] = useState(false);
-  const tabbedRef = useRef<HTMLDivElement>(null);
-  // The tabbed layout roots on tabbedRef (it already carries the outside-click ref); mirror the
-  // long-press binding there. Only one of the two roots mounts per SpellFilter instance.
-  useLongPress(
-    tabbedRef,
-    '.ph-ability[data-ability-id]',
-    (el, x, y) => onAbilityMenu?.(Number(el.dataset.abilityId), el.dataset.abilityName ?? '', x, y),
-    pointerKind === 'coarse' && !!onAbilityMenu,
-  );
-  useEffect(() => {
-    if (!refineOpen) return;
-    const onDown = (e: MouseEvent) => {
-      if (!tabbedRef.current?.contains(e.target as Node)) setRefineOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setRefineOpen(false);
-    };
-    document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [refineOpen]);
 
   // "Show all abilities" toggle (#29, renamed + default-off in #48), docked at the trailing edge of
-  // the lane row it augments. A bordered chrome button with a drawn check cell (#51) so it reads
-  // like its Refine/segment neighbors, not a stray native form control.
+  // the controls row it augments. A bordered chrome button with a drawn check cell (#51) so it
+  // reads like its segment neighbor, not a stray native form control.
   const kitToggle = onToggleUnused ? (
     <button
       className={`kit-toggle${showUnused ? ' is-on' : ''}`}
@@ -384,10 +333,6 @@ export function SpellFilter({
     </button>
   ) : null;
 
-  function toggleExpanded(kind: LaneKind) {
-    setExpanded((prev) => (prev === kind ? null : kind));
-  }
-
   function toggleClassExpanded(key: string) {
     setExpandedClasses((prev) => {
       const next = new Set(prev);
@@ -396,7 +341,7 @@ export function SpellFilter({
     });
   }
 
-  /** One ability icon toggle (shared by the flat and expanded layouts). */
+  /** One ability icon toggle (shared by the inline strip and the sheet). */
   const renderIcon = (a: TrackedAbility, size = 26) => {
     const off = hidden.has(a.abilityId);
     const picked = selected?.has(a.abilityId) ?? false;
@@ -430,24 +375,11 @@ export function SpellFilter({
     );
   };
 
-  const lanes = LANE_ORDER.map(({ kind, label }) => ({
-    kind,
-    label,
-    inLane: abilities.filter((a) => a.lane === kind),
-  })).filter((l) => l.inLane.length > 0);
-
   /**
-   * The class/spec-grouped detail rows for one lane (shared by the collapsible accordion and the
-   * tabbed layout). Utility groups by tactical sub-type; every other lane by class, with an optional
-   * per-spec breakdown.
+   * The class/spec-grouped detail rows for the touch sheet. Utility groups by tactical sub-type;
+   * every other lane by class, with an optional per-spec breakdown (#39).
    */
-  const renderLaneGroups = (
-    kind: LaneKind,
-    label: string,
-    inLane: TrackedAbility[],
-    live = true,
-    iconSize = 26,
-  ) => {
+  const renderLaneGroups = (kind: LaneKind, label: string, inLane: TrackedAbility[], iconSize = 26) => {
     const bySubtype = kind === 'utility';
     const groups = bySubtype ? groupBySubtype(inLane) : groupByClass(inLane);
     return groups.map((g) => {
@@ -456,10 +388,9 @@ export function SpellFilter({
       // the lane name ("Monk Utility") for context.
       const groupName = bySubtype ? g.label : `${g.label} ${label}`;
       // A class with spec-specific CDs can break out into per-spec toggle rows (#39); the
-      // utility sub-type groups (and class-wide-only classes) stay flat. Only the live tab honors
-      // the open state — hidden (height-reserving) tabs render collapsed so they don't grow the box.
+      // utility sub-type groups (and class-wide-only classes) stay flat.
       const canSpec = !bySubtype && hasSpecs(g);
-      const classOpen = live && canSpec && expandedClasses.has(g.key);
+      const classOpen = canSpec && expandedClasses.has(g.key);
       return (
         <div className={`ph-classgroup${classOpen ? ' is-spec-open' : ''}`} key={g.key}>
           <div className="ph-classgroup-head">
@@ -526,191 +457,120 @@ export function SpellFilter({
     });
   };
 
-  // ---- Tabbed (by-pull) single-select layout -----------------------------
-  // One lane shown at a time: the tab strip picks the lane (single-select). The class/spec refinement
-  // is hidden by default and opens as a dropdown overlaying the timeline (so it never displaces it).
-  if (tabbed) {
-    // Build the tab strip from PULL_TABS (a tab may span >1 lane — Cooldowns, Externals, Misc);
-    // drop tabs with nothing to show this pull.
-    const tabs = PULL_TABS.map((t) => ({
-      ...t,
-      inTab: abilities.filter((a) => t.lanes.includes(a.lane)),
-    })).filter((t) => t.inTab.length > 0);
-    const active = tabs.find((t) => t.key === activeTab) ?? tabs[0];
+  // Build the tab strip from PULL_TABS (a tab may span >1 lane — Cooldowns, Externals, Misc);
+  // drop tabs with nothing to show this pull.
+  const tabs = PULL_TABS.map((t) => ({
+    ...t,
+    inTab: abilities.filter((a) => t.lanes.includes(a.lane)),
+  })).filter((t) => t.inTab.length > 0);
+  const active = tabs.find((t) => t.key === activeTab) ?? tabs[0];
 
-    // Multi-lane drill-down segment (All / lane / lane): derived from which lanes currently have a
-    // visible ability, so it tracks the live hidden set; clicking flips lane visibility in bulk.
-    // Only lanes actually present this pull get a button; a lone lane needs no segment at all.
-    const segments = (active?.segments ?? []).filter((s) =>
-      active!.inTab.some((a) => a.lane === s.key),
-    );
-    const laneIds = (lane: LaneKind) =>
-      active!.inTab.filter((a) => a.lane === lane).map((a) => a.abilityId);
-    const onLanes = segments.filter((s) => laneIds(s.key).some((id) => !hidden.has(id)));
-    const segment: string = onLanes.length === 1 ? onLanes[0]!.key : 'all';
-    const setSegment = (seg: string) => {
-      for (const s of segments) onToggleLane(laneIds(s.key), seg === 'all' || seg === s.key);
-    };
+  // Multi-lane drill-down segment (All / lane / lane): derived from which lanes currently have a
+  // visible ability, so it tracks the live hidden set; clicking flips lane visibility in bulk.
+  // Only lanes actually present this pull get a button; a lone lane needs no segment at all.
+  const segments = (active?.segments ?? []).filter((s) => active!.inTab.some((a) => a.lane === s.key));
+  const laneIds = (lane: LaneKind) => active!.inTab.filter((a) => a.lane === lane).map((a) => a.abilityId);
+  const onLanes = segments.filter((s) => laneIds(s.key).some((id) => !hidden.has(id)));
+  const segment: string = onLanes.length === 1 ? onLanes[0]!.key : 'all';
+  const setSegment = (seg: string) => {
+    for (const s of segments) onToggleLane(laneIds(s.key), seg === 'all' || seg === s.key);
+  };
 
-    const segControl = segments.length > 1 && (
-      <div className="ph-seg" role="group" aria-label={`${active!.label} lanes`}>
-        {[
-          { key: 'all', label: 'All', hint: `All ${active!.label}` },
-          ...segments,
-        ].map((s) => (
-          <button
-            key={s.key}
-            className={segment === s.key ? 'is-active' : ''}
-            aria-pressed={segment === s.key}
-            onClick={() => setSegment(s.key)}
-            title={s.hint}
-          >
-            {s.label}
-          </button>
-        ))}
+  const segControl = segments.length > 1 && (
+    <div className="ph-seg" role="group" aria-label={`${active!.label} lanes`}>
+      {[{ key: 'all', label: 'All', hint: `All ${active!.label}` }, ...segments].map((s) => (
+        <button
+          key={s.key}
+          className={segment === s.key ? 'is-active' : ''}
+          aria-pressed={segment === s.key}
+          onClick={() => setSegment(s.key)}
+          title={s.hint}
+        >
+          {s.label}
+        </button>
+      ))}
+    </div>
+  );
+
+  // The kind only steers by-subtype vs by-class grouping: Misc (kicks + utility) groups by
+  // tactical sub-type; other multi-lane tabs (Cooldowns, Externals) group by class, mixing
+  // their lanes under each class.
+  const activeKind: LaneKind | null = active ? (active.key === 'misc' ? 'utility' : active.lanes[0]!) : null;
+
+  /**
+   * The inline ability strip (desktop): the active tab's icons in one wrapping row, grouped by a
+   * small class icon (or sub-type micro-label). The marker bulk-toggles its group (right-click to
+   * isolate); a lone group needs no marker — the tab already names it.
+   */
+  const renderInline = () => {
+    if (!active) return null;
+    const bySubtype = activeKind === 'utility';
+    const groups = bySubtype ? groupBySubtype(active.inTab) : groupByClass(active.inTab);
+    return (
+      <div className="ph-inline">
+        {groups.map((g) => {
+          const gVisible = g.ids.some((id) => !hidden.has(id));
+          const groupName = bySubtype ? g.label : `${g.label} ${active.label}`;
+          return (
+            <span className="ph-inline-group" key={g.key}>
+              {groups.length > 1 && (
+                <button
+                  className={`ph-inline-head${gVisible ? '' : ' is-off'}`}
+                  onClick={() => onToggleLane(g.ids, !gVisible)}
+                  onContextMenu={
+                    onLaneMenu
+                      ? (e) => {
+                          e.preventDefault();
+                          onLaneMenu(g.ids, groupName, e.clientX, e.clientY);
+                        }
+                      : undefined
+                  }
+                  title={`${gVisible ? 'Hide' : 'Show'} ${groupName} · right-click to show only these`}
+                  aria-label={`Toggle ${groupName}`}
+                >
+                  {g.icon ? (
+                    <SpellIcon slug={g.icon} size={15} fallbackColor={g.color} />
+                  ) : (
+                    <span className="ph-inline-head-label">{g.label}</span>
+                  )}
+                </button>
+              )}
+              {g.abilities.map((a) => renderIcon(a, 22))}
+            </span>
+          );
+        })}
       </div>
     );
+  };
 
-    // The kind only steers by-subtype vs by-class grouping: Misc (kicks + utility) groups by
-    // tactical sub-type; other multi-lane tabs (Cooldowns, Externals) group by class, mixing
-    // their lanes under each class.
-    const laneGroups = (iconSize: number) =>
-      active &&
-      renderLaneGroups(
-        active.key === 'misc' ? 'utility' : active.lanes[0]!,
-        active.label,
-        active.inTab,
-        true,
-        iconSize,
-      );
-
-    // Sheet variant: no tab strip (it lives on the collapsed bar) and no Refine disclosure — the
-    // sheet *is* the refinement, so its detail renders open.
-    if (sheetVariant) {
-      return (
-        <div className="ph-lanes is-tabbed is-sheet" ref={tabbedRef}>
-          <div className="ph-lane-controls">
-            {segControl}
-            {kitToggle}
-          </div>
-          {active && <div className="ph-lane-detail">{laneGroups(24)}</div>}
-          {tooltip}
-        </div>
-      );
-    }
-
+  // Sheet variant: no tab strip (it lives on the collapsed bar) — the segment, the kit toggle, and
+  // the always-open class/spec toggle rows stack with room to tap.
+  if (sheetVariant) {
     return (
-      <div className="ph-lanes is-tabbed" ref={tabbedRef}>
-        <CategoryTabs abilities={abilities} active={activeTab} onSelect={onSelectTab} />
-        {/* Secondary controls live on their own row below the tabs — they're not categories, so they
-            sit at a lower hierarchy. Multi-lane tabs get their All/lane segment here; Refine opens
-            the class/spec detail as an overlay (no displacement). */}
+      <div className="ph-lanes is-tabbed is-sheet" ref={rootRef}>
         <div className="ph-lane-controls">
           {segControl}
-          <button
-            className={`ph-refine-toggle${refineOpen ? ' is-open' : ''}`}
-            onClick={() => setRefineOpen((v) => !v)}
-            aria-expanded={refineOpen}
-            title="Filter by class / spec within this category"
-          >
-            Refine
-            <span className="ph-lane-caret">{refineOpen ? '▴' : '▾'}</span>
-          </button>
           {kitToggle}
         </div>
-        {refineOpen && active && (
-          <div className="ph-refine-pop" role="dialog" aria-label={`${active.label} — filter by class`}>
-            <div className="ph-lane-detail">{laneGroups(24)}</div>
-          </div>
+        {active && (
+          <div className="ph-lane-detail">{renderLaneGroups(activeKind!, active.label, active.inTab, 24)}</div>
         )}
         {tooltip}
       </div>
     );
   }
 
-  // ---- Collapsible (by-pull) two-level layout ----------------------------
-  if (collapsible) {
-    return (
-      <div className="ph-lanes is-collapsible" ref={rootRef}>
-        <div className="ph-lane-heads">
-          {lanes.map(({ kind, label, inLane }) => {
-            const ids = inLane.map((a) => a.abilityId);
-            const anyVisible = ids.some((id) => !hidden.has(id));
-            const isExpanded = expanded === kind;
-            return (
-              <div className={`ph-lane-head${isExpanded ? ' is-expanded' : ''}`} key={kind}>
-                {/* Left box is the show/hide checkbox; the wide name button expands by class (#44). */}
-                <button
-                  className={`ph-lane-check${anyVisible ? '' : ' is-off'}`}
-                  onClick={() => onToggleLane(ids, !anyVisible)}
-                  onContextMenu={
-                    onLaneMenu
-                      ? (e) => {
-                          e.preventDefault();
-                          onLaneMenu(ids, label, e.clientX, e.clientY);
-                        }
-                      : undefined
-                  }
-                  aria-pressed={anyVisible}
-                  title={`${anyVisible ? `Hide all ${label}` : `Show all ${label}`} · right-click to show only these`}
-                >
-                  {anyVisible ? '✓' : ''}
-                </button>
-                <button
-                  className={`ph-lane-btn${anyVisible ? '' : ' is-off'}`}
-                  onClick={() => toggleExpanded(kind)}
-                  aria-expanded={isExpanded}
-                  title={isExpanded ? `Collapse ${label}` : `Expand ${label} (toggle by class)`}
-                >
-                  <span className="ph-lane-label">{label}</span>
-                  <span className="ph-lane-caret">{isExpanded ? '▾' : '▸'}</span>
-                </button>
-              </div>
-            );
-          })}
-          {kitToggle}
-        </div>
-
-        {lanes
-          .filter((l) => l.kind === expanded)
-          .map(({ kind, label, inLane }) => (
-            <div className="ph-lane-detail" key={kind}>
-              {renderLaneGroups(kind, label, inLane)}
-            </div>
-          ))}
-        {tooltip}
-      </div>
-    );
-  }
-
-  // ---- Flat layout (player header) ---------------------------------------
   return (
-    <div className="ph-lanes" ref={rootRef}>
-      {lanes.map(({ kind, label, inLane }) => {
-        const ids = inLane.map((a) => a.abilityId);
-        const anyVisible = ids.some((id) => !hidden.has(id));
-        return (
-          <div className="ph-lane" key={kind}>
-            <button
-              className={`ph-lane-label${anyVisible ? '' : ' is-off'}`}
-              onClick={() => onToggleLane(ids, !anyVisible)}
-              onContextMenu={
-                onLaneMenu
-                  ? (e) => {
-                      e.preventDefault();
-                      onLaneMenu(ids, label, e.clientX, e.clientY);
-                    }
-                  : undefined
-              }
-              title={`${anyVisible ? `Hide all ${label}` : `Show all ${label}`} · right-click to show only these`}
-            >
-              {label}
-            </button>
-            <div className="ph-lane-icons">{inLane.map((a) => renderIcon(a))}</div>
-          </div>
-        );
-      })}
-      {kitToggle}
+    <div className="ph-lanes is-tabbed" ref={rootRef}>
+      <CategoryTabs abilities={abilities} active={activeTab} onSelect={onSelectTab} />
+      {/* Controls row, below (and lower in hierarchy than) the category tabs: the multi-lane
+          All/lane segment, then the active tab's inline ability strip — the filter itself, always
+          visible — with the kit toggle docked at the trailing edge. */}
+      <div className="ph-lane-controls">
+        {segControl}
+        {renderInline()}
+        {kitToggle}
+      </div>
       {tooltip}
     </div>
   );

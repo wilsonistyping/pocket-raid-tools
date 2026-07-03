@@ -35,7 +35,7 @@ interface Props {
   showUnused?: boolean;
   onToggleUnused?: (value: boolean) => void;
   /** Single-select category tab (behavior parity with the by-pull view): one category shown at a
-      time, the class/spec refinement folded behind Refine. */
+      time, its ability toggles inline on the controls row. */
   activeTab: PullTab | null;
   onSelectTab: (key: PullTab) => void;
 }
@@ -44,8 +44,8 @@ const ROLE_LABEL: Record<string, string> = { tank: 'Tank', healer: 'Healer', dps
 
 /**
  * Consistency-style selected-player header: identity + the player's tracked kit behind the same
- * single-select category tabs as the by-pull view (filter behavior parity); Refine opens the
- * per-ability toggles within the active category.
+ * single-select category tabs as the by-pull view (filter behavior parity); the active category's
+ * per-ability toggles render inline on the controls row.
  */
 export function PlayerHeader({
   member,
@@ -89,7 +89,6 @@ export function PlayerHeader({
         onLaneMenu={onLaneMenu}
         showUnused={showUnused}
         onToggleUnused={onToggleUnused}
-        tabbed
         activeTab={activeTab}
         onSelectTab={onSelectTab}
       />

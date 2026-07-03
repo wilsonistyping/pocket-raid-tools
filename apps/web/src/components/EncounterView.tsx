@@ -179,7 +179,7 @@ export function EncounterView({
 
   // Deep-link pull id is consumed once, after the timeline arrives.
   const pendingPullId = useRef<number | null | undefined>(initialPullId);
-  // The player we last applied the category tab for; lets per-ability Refine toggles persist while
+  // The player we last applied the category tab for; lets per-ability filter toggles persist while
   // on the same player, and re-derives the tab's hidden set when a different player is selected.
   const defaultedFor = useRef<number | null>(null);
   // Seed the by-pull filter's lane defaults exactly once (the first time pull abilities are known),
@@ -469,7 +469,7 @@ export function EncounterView({
     if (selectedAbilities.size === 0) return;
     const onDocClick = (e: MouseEvent) => {
       const t = e.target as HTMLElement | null;
-      if (t?.closest('.tl-cast, .ph-ability, .ph-lane-label, .ctxmenu, .ctxmenu-backdrop, .sheet, .filter-batch')) return;
+      if (t?.closest('.tl-cast, .ph-ability, .ph-inline-head, .ph-classgroup-label, .ctxmenu, .ctxmenu-backdrop, .sheet, .filter-batch')) return;
       setSelectedAbilities(new Set());
     };
     document.addEventListener('click', onDocClick);
@@ -558,7 +558,7 @@ export function EncounterView({
   // Apply the active category tab each time a new player is selected (after the kit is loaded, so
   // the new player's ability ids derive a fresh hidden set). The tab is the sticky choice (#user):
   // seeded once from the first player's role, then carried across players. Re-runs only on player
-  // change (the ref guard), so per-ability Refine toggles within a player aren't disturbed. Falls
+  // change (the ref guard), so per-ability filter toggles within a player aren't disturbed. Falls
   // back to the first category the player actually has when the sticky one is empty for them.
   useEffect(() => {
     if (!taxReady || selectedActorId == null || playerAbilities.length === 0) return;
@@ -1171,6 +1171,16 @@ export function EncounterView({
     />
   );
 
+  // Hidden abilities within the ACTIVE tab only (the other tabs' lanes are hidden by the
+  // single-select tab mechanism itself, which isn't a user filter). Shown on the sheet opener so a
+  // filter stays visible while the sheet is closed.
+  const hiddenInTab = (tab: PullTab, abilities: TrackedAbility[], hidden: Set<number>) => {
+    const lanes = PULL_TABS.find((t) => t.key === tab)?.lanes ?? [];
+    return abilities.filter((a) => lanes.includes(a.lane) && hidden.has(a.abilityId)).length;
+  };
+  const playerHiddenCount = hiddenInTab(activePlayerTab ?? 'defensive', visiblePlayerAbilities, hiddenAbilities);
+  const pullHiddenCount = hiddenInTab(activePullTab, visiblePullAbilities, hiddenPullAbilities);
+
   return (
     <>
       <LayoutShell
@@ -1230,11 +1240,12 @@ export function EncounterView({
             <>
               {selectedMember && (
                 <FilterSlot
-                  label={`${selectedMember.name}: refine filters`}
+                  label={`${selectedMember.name}: ability filters`}
                   bar={playerTabStrip}
                   batch={filterBatch}
-                  // Touch sheet: refinement only (segment, show-all, class/spec) — the category
-                  // tabs already live on the bar, so the sheet never repeats them.
+                  hiddenCount={playerHiddenCount}
+                  // Touch sheet: ability toggles only (segment, show-all, class/spec) — the
+                  // category tabs already live on the bar, so the sheet never repeats them.
                   sheet={
                     <SpellFilter
                       abilities={visiblePlayerAbilities}
@@ -1247,7 +1258,6 @@ export function EncounterView({
                       onLaneMenu={openLaneMenu}
                       showUnused={showUnused}
                       onToggleUnused={setShowUnused}
-                      tabbed
                       sheetVariant
                       activeTab={activePlayerTab}
                       onSelectTab={selectPlayerTab}
@@ -1308,10 +1318,11 @@ export function EncounterView({
               )}
               {visiblePullAbilities.length > 0 && (
                 <FilterSlot
-                  label="Refine filters"
+                  label="Ability filters"
                   bar={pullTabStrip}
                   batch={filterBatch}
-                  // Touch sheet: refinement only — same rationale as by-player.
+                  hiddenCount={pullHiddenCount}
+                  // Touch sheet: ability toggles only — same rationale as by-player.
                   sheet={
                     <SpellFilter
                       abilities={visiblePullAbilities}
@@ -1324,7 +1335,6 @@ export function EncounterView({
                       onLaneMenu={openLaneMenu}
                       showUnused={showUnused}
                       onToggleUnused={setShowUnused}
-                      tabbed
                       sheetVariant
                       activeTab={activePullTab}
                       onSelectTab={selectPullTab}
@@ -1343,7 +1353,6 @@ export function EncounterView({
                       onLaneMenu={openLaneMenu}
                       showUnused={showUnused}
                       onToggleUnused={setShowUnused}
-                      tabbed
                       activeTab={activePullTab}
                       onSelectTab={selectPullTab}
                     />

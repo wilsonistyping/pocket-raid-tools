@@ -1052,11 +1052,13 @@ button:disabled {
 
 /* "Show all abilities" toggle (#29), docked at the trailing edge of the spell-selection filter it
    augments (margin-left:auto pushes it past the lane controls). Styled as a bordered chrome button
-   with a drawn check cell (#51) so it matches its .ph-refine-toggle / .ph-seg neighbors. */
+   with a drawn check cell (#51) so it matches its .ph-seg neighbor. */
 .kit-toggle {
   display: inline-flex;
   align-items: center;
   gap: 7px;
+  flex: none;
+  white-space: nowrap;
   margin-left: auto;
   background: var(--bg-elev2);
   border: 1px solid var(--border);
@@ -1179,30 +1181,6 @@ button:disabled {
   gap: 18px;
   flex-wrap: wrap;
 }
-/* Label on the first row, icons on the second (comments.md #13). */
-.ph-lane {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-}
-.ph-lane-label {
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  color: var(--muted-dim);
-  background: none;
-  border: none;
-  padding: 0;
-  cursor: pointer;
-}
-.ph-lane-label:hover {
-  color: var(--muted);
-}
-.ph-lane-label.is-off {
-  text-decoration: line-through;
-  opacity: 0.6;
-}
 .ph-lane-icons {
   display: inline-flex;
   gap: 5px;
@@ -1227,20 +1205,6 @@ button:disabled {
   outline-offset: 1px;
 }
 
-/* ---- Collapsible two-level filter (by-pull) -------------------------------
-   Default view = the four lane buttons (the primary show/hide control); a caret expands a lane
-   into its abilities grouped by class for fine-grained per-class / per-ability toggling. */
-.ph-lanes.is-collapsible {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 8px;
-  width: 100%;
-}
-.ph-lane-heads {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
 /* By-pull single-select tab strip: one category lane shown at a time (#46). */
 .ph-lane-tabs {
   display: flex;
@@ -1280,12 +1244,9 @@ button:disabled {
 .ph-tab-ic {
   flex: 0 0 auto;
 }
-/* The refinement detail is hidden by default; "Refine ▾" opens it as a dropdown that overlays the
-   timeline, so the timeline stays pinned directly under the tab strip regardless of category. */
 .ph-lanes.is-tabbed {
   position: relative;
-  z-index: 20; /* lift the (absolutely-positioned) popover above the timeline that follows in flow */
-  /* Override the row/wrap base so the tab strip, the controls row, and the popover stack vertically. */
+  /* Override the row/wrap base so the tab strip and the controls row stack vertically. */
   flex-direction: column;
   align-items: stretch;
   gap: 0;
@@ -1298,11 +1259,13 @@ button:disabled {
   width: auto;
   min-width: 0;
 }
-/* Secondary controls row, below (and lower in hierarchy than) the category tabs. */
+/* Controls row, below (and lower in hierarchy than) the category tabs: segment · inline ability
+   strip · kit toggle. Min-height keeps the bar from jumping between icon-rich and sparse tabs. */
 .ph-lane-controls {
   display: flex;
   align-items: center;
   gap: 14px;
+  min-height: 26px;
 }
 /* Throughput role segment (All / Healer / DPS): grayscale chrome, sharp, buttons share borders so
    they read as one control. The selected role brightens (no hue — color stays reserved for data). */
@@ -1333,135 +1296,48 @@ button:disabled {
   font-weight: 700;
   background: var(--surface-3);
 }
-.ph-refine-toggle {
+/* Inline ability strip (desktop): the active tab's icons in one wrapping row — the filter itself,
+   always visible (a dimmed icon IS the "this is filtered" cue). Groups (class, or Misc sub-type)
+   read by proximity: tight gap inside a group, a wide one between groups. */
+.ph-inline {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+}
+.ph-inline-group {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  background: var(--bg-elev2);
-  border: 1px solid var(--border);
-  padding: 4px 10px;
+  gap: 4px;
+}
+/* Group marker: a small class icon (or sub-type micro-label) that bulk-toggles its group. Smaller
+   than the 22px ability icons so it reads as a heading, not another spell. */
+.ph-inline-head {
+  display: inline-flex;
+  align-items: center;
+  background: none;
+  border: none;
+  padding: 0;
+  margin-right: 2px;
+  line-height: 0;
   color: var(--muted);
-  font-size: 11px;
+  cursor: pointer;
+}
+.ph-inline-head:hover {
+  color: var(--text);
+}
+.ph-inline-head.is-off {
+  opacity: 0.35;
+  filter: grayscale(1);
+}
+.ph-inline-head-label {
+  font-size: 10px;
+  font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  cursor: pointer;
-}
-.ph-refine-toggle:hover,
-.ph-refine-toggle.is-open {
-  color: var(--text);
-  border-color: var(--border-strong);
-  background: var(--bg-elev);
-}
-.ph-refine-pop {
-  position: absolute;
-  left: 0;
-  top: 100%;
-  z-index: 30;
-  /* Shrink to the content (widest class row), not full width — no trailing whitespace. The cap +
-     wrap keep a class with many icons from overflowing the filter card. */
-  width: max-content;
-  max-width: 100%;
-  max-height: 60vh;
-  overflow-y: auto;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
-}
-.ph-refine-pop .ph-lane-detail {
-  border-color: var(--border-strong);
-  /* Match the timeline's tight row rhythm: no inter-row gap or outer padding — rows are separated by
-     a hairline border and packed to ~25px like .tl-row, not floated apart. */
-  gap: 0;
-  padding: 0;
-}
-.ph-refine-pop .ph-classgroup:not(.is-spec-open) {
-  align-items: center;
-  gap: 8px;
-  min-height: 25px;
-  padding: 1px 8px;
-  border-bottom: 1px solid var(--border-soft);
-}
-.ph-refine-pop .ph-classgroup:last-child {
-  border-bottom: none;
-}
-/* Snug the class-name column so spell icons hug the names (no wide empty gutter). */
-.ph-refine-pop .ph-classgroup-head {
-  width: 112px;
-  gap: 4px;
-}
-.ph-refine-pop .ph-class-expand {
-  width: 18px;
-  min-height: 22px;
-  font-size: 11px;
-}
-.ph-refine-pop .ph-lane-icons {
-  gap: 4px;
-}
-/* Spec breakout stays tight too. */
-.ph-refine-pop .ph-classgroup.is-spec-open {
-  gap: 2px;
-  padding: 2px 8px;
-  border-bottom: 1px solid var(--border-soft);
-}
-.ph-refine-pop .ph-specgroups {
-  gap: 2px;
-}
-.ph-lane-head {
-  display: inline-flex;
-  align-items: stretch;
-  height: 28px;
-  border: 1px solid var(--border);
-  background: var(--bg-elev2);
-}
-.ph-lane-head.is-expanded {
-  border-color: var(--border-strong);
-}
-/* The whole leading cell is the show/hide checkbox (#44). */
-.ph-lane-check {
-  flex: none;
-  box-sizing: border-box;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  background: none;
-  border: none;
-  border-right: 1px solid var(--border);
-  color: var(--text);
-  font-size: 12px;
   line-height: 1;
-  cursor: pointer;
-}
-.ph-lane-check:hover {
-  background: var(--bg-elev);
-}
-.ph-lane-check.is-off {
-  color: var(--muted-dim);
-}
-/* The wide name button now expands the lane by class (#44). */
-.ph-lane-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  background: none;
-  border: none;
-  padding: 5px 12px;
-  color: var(--text);
-  font-size: 12px;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  cursor: pointer;
-}
-.ph-lane-btn:hover {
-  background: var(--bg-elev);
-}
-.ph-lane-btn.is-off {
-  color: var(--muted-dim);
-}
-.ph-lane-btn.is-off .ph-lane-label {
-  text-decoration: line-through;
-}
-.ph-lane-caret {
-  color: var(--muted);
-  font-size: 10px;
 }
 .ph-lane-detail {
   display: flex;
@@ -3313,8 +3189,8 @@ button:disabled {
   align-items: center;
   gap: 10px;
 }
-/* View-options opener: a square sliders icon (details on demand — no label, no count). Lives at
-   the trailing end of the rail-chip strip on phone, or on the collapsed bar where one renders. */
+/* View-options opener. Lives at the trailing end of the rail-chip strip on phone, or on the
+   collapsed bar where one renders. */
 .filter-open {
   flex: 0 0 auto;
   display: inline-flex;
@@ -3331,13 +3207,22 @@ button:disabled {
   color: var(--text);
   border-color: var(--border-strong);
 }
-/* Labeled opener variant: when the sheet holds only refinement controls (nothing the bar already
-   shows), the button names exactly what it opens instead of a generic sliders glyph. */
-.filter-open--refine {
-  gap: 5px;
+/* Labeled opener variant: when the sheet holds only the per-ability toggles (nothing the bar
+   already shows), the button names exactly what it opens instead of a generic sliders glyph. */
+.filter-open--abilities {
+  gap: 7px;
   padding: 0 9px;
   font-size: 11px;
   white-space: nowrap;
+}
+/* Live hidden-count on the opener: the only cue that a closed sheet is filtering the timeline
+   (missing casts must not read as "didn't cast"). Brighter than the label so state pops first. */
+.filter-open-count {
+  color: var(--text);
+  font-weight: 700;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
 }
 /* Trailing tool area of the phone rail-chip strip (LayoutShell's portal target: the FilterSlot
    opener and, when a timeline is up, its docked zoom cluster). */
@@ -3408,8 +3293,8 @@ button:disabled {
   display: none;
 }
 
-/* The sheet variant of the tabbed filter (RESPONSIVE.md #4.4): the sheet *is* the Refine
-   disclosure, so its controls row and always-open class/spec detail just stack with room to tap. */
+/* The sheet variant of the tabbed filter (RESPONSIVE.md #4.4): the sheet holds the per-ability
+   toggles the bar can't fit, so its controls row and always-open class/spec detail just stack. */
 .ph-lanes.is-sheet {
   gap: 10px;
   padding: 2px 12px 10px;
@@ -3420,6 +3305,36 @@ button:disabled {
 }
 .ph-lanes.is-sheet .kit-toggle {
   margin-left: 0;
+}
+/* Dense hairline rows (the timeline's rhythm, not a form's): the class column is fixed so the
+   icon grids align into a scannable table. Touch targets come from the invisible 40px hit
+   expansion on each icon, not from row padding. */
+.ph-lanes.is-sheet .ph-lane-detail {
+  gap: 0;
+  padding: 0;
+  border-color: var(--border-strong);
+}
+.ph-lanes.is-sheet .ph-classgroup:not(.is-spec-open) {
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 3px 10px;
+  border-bottom: 1px solid var(--border-soft);
+}
+.ph-lanes.is-sheet .ph-classgroup:last-child {
+  border-bottom: none;
+}
+.ph-lanes.is-sheet .ph-classgroup-head {
+  width: 108px;
+  gap: 4px;
+}
+.ph-lanes.is-sheet .ph-classgroup.is-spec-open {
+  gap: 2px;
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--border-soft);
+}
+.ph-lanes.is-sheet .ph-specgroups {
+  gap: 2px;
 }
 
 /* Coarse pointers: ability toggles get roomier packing + invisible hit expansion toward
