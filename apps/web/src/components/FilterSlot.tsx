@@ -39,9 +39,10 @@ function SlidersIcon() {
 /**
  * The `filter` slot (RESPONSIVE.md #2.1, #4.4): desktop renders the full filter chrome inline
  * (unchanged); touch tiers collapse it behind a sliders icon that expands into a bottom Sheet.
- * On phone the icon parks in the rail-chip strip (via LayoutShell's portal target), so a view
- * whose bar has no inline content (tabs) spends zero rows on filter chrome; the bar row only
- * renders to host the by-pull category tabs or the active batch-selection actions.
+ * The opener docks at the trailing edge of the bar whenever one renders — same bordered region as
+ * the category tabs it expands on, so the two read as one control (Gestalt: proximity + common
+ * region). Only a view with no bar at all (no tabs, no batch) parks the opener in the phone
+ * rail-chip strip (via LayoutShell's portal target) to spend zero rows on filter chrome.
  */
 export function FilterSlot({ label, bar, batch, children }: Props) {
   const tier = useBreakpoint();
@@ -72,7 +73,7 @@ export function FilterSlot({ label, bar, batch, children }: Props) {
 
   return (
     <>
-      {strip && createPortal(opener, strip)}
+      {strip && !showBar && createPortal(opener, strip)}
       {showBar && (
         <div className="filter-bar">
           {bar}
@@ -85,7 +86,7 @@ export function FilterSlot({ label, bar, batch, children }: Props) {
                 <button onClick={batch.onClear}>Clear</button>
               </span>
             )}
-            {strip == null && opener}
+            {opener}
           </div>
         </div>
       )}
