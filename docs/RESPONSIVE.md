@@ -171,7 +171,8 @@ correct container per tier. Sketch:
 As built, the `filter` slot is its own primitive (`FilterSlot`) rendered *inside* `content` rather
 than a `LayoutShell` prop: the collapsed bar must live in the scrolling column so the sticky
 `--tl-axis-top` measurement (§4.4) keeps working. The contract is identical: wrap a panel's filter
-chrome in `FilterSlot` and it is inline on desktop, a collapsed bar + sheet on touch tiers.
+chrome in `FilterSlot` and it is inline on desktop, a collapsed bar (with inline detail rows and/or
+a sheet, §4.4) on touch tiers.
 
 - **desktop:** context bar = `contextLeft` + nav seg + `contextRight`; `rail.node` as the left grid
   column; `filter` inline above `content`; `inspector.node` as the floating drawer it is today.
@@ -288,22 +289,26 @@ are namespaced (`.slot-*`, `.sheet-*`, `.bottomnav`, tier modifiers).
 
 ### 4.4 Filter (`filter` slot): `PlayerHeader`, `SpellFilter`, `DamageMechanicBar`
 The densest, most desktop-shaped chrome; needs the most care.
-- **Collapsed summary (default on tablet/phone):** a one-line sticky bar. Views with a category
-  strip carry it on the bar plus a labeled **`Refine ▾`** opener; views without one (Damage) get the
-  generic sliders opener. Tapping opens a bottom `Sheet`.
+- **Collapsed summary (default on tablet/phone):** a sticky bar. The first row holds the category
+  strip and trailing tools. Filter detail beyond that either rides a **second bar row**
+  (`FilterSlot`'s `barDetail` + `SpellFilter`'s `inlineOnly` — the by-player view: one player's
+  per-tab kit is small enough to stay directly tappable, so no sheet at all; minimize menus) or
+  folds behind an opener into a bottom `Sheet`: a labeled **`Abilities`** button with a live
+  "n off" hidden count (by-pull, 30+ icons), or the generic sliders opener for views without a
+  category strip (Damage).
 - The **category tab strip** (`CategoryTabs` → `.ph-lane-tabs`) stays on the summary bar itself in
   *both* the by-pull and by-player views (filter behavior parity: by-player uses the same
   single-select tabs) since switching category is the primary phone action. On the bar
   (`.filter-bar-tabs`) inactive tabs collapse to their SVG glyph and only the active tab keeps its
   label, so the strip holds **one row max**.
 - **The sheet never repeats the bar** (a sheet that mirrors the bar's tabs is a wasted tap): via
-  `FilterSlot`'s `sheet` prop it holds only the refinement — the lane segment (All/Healer/DPS etc.),
-  the "Show all abilities" toggle, and the class/spec toggle grid, rendered always-open by
-  `SpellFilter`'s `sheetVariant` (no Refine disclosure inside the surface that *is* the disclosure).
+  `FilterSlot`'s `sheet` prop it holds only what the bar can't — the lane segment (All/Healer/DPS
+  etc.), the "Show all abilities" toggle, and the class/spec toggle rows, rendered always-open by
+  `SpellFilter`'s `sheetVariant` (no disclosure inside the surface that *is* the disclosure).
 - Boss-ability customization (`BossAbilityBar`) is **paused** and renders nowhere; the boss row
   always shows every tracked mechanic, and right-clicks/long-presses on boss casts are inert.
 - Ability icons stay 22–28px visually but get invisible hit expansion to `--touch-target` in the
-  sheet grid.
+  sheet grid and in the bar-embedded inline strip alike.
 - **Batch selection actions surface here**: when the touch multi-select (§4.6) has n > 0 abilities
   selected, the summary bar swaps its right side for "n selected · Show only · Hide · Clear".
 - The `--tl-axis-top` machinery (EncounterView publishes the sticky header height so the timeline
@@ -539,10 +544,11 @@ floor **320**.
   At 1440px, nothing changed.
 
 ### M2: Filter slot responsive
-- Collapsed summary bar + sheet expansion on tablet/phone; category tabs scroll on the bar; Refine
-  inside the sheet; batch action bar (§4.4); `--tl-axis-top` measures the summary bar.
-- **Accept:** at 390px the filter is a one-line bar that expands to the full-kit sheet; all toggles /
-  isolate / show-only work; the timeline ruler pins correctly under it.
+- Collapsed summary bar on tablet/phone; category tabs scroll on the bar; ability toggles inline on
+  a second bar row (by-player) or inside the sheet (by-pull); batch action bar (§4.4);
+  `--tl-axis-top` measures the summary bar.
+- **Accept:** at 390px the filter bar's toggles / isolate / show-only work (inline or via the
+  sheet); the timeline ruler pins correctly under it.
 
 ### M3: Timeline touch rework
 - `usePinchPan` (pinch incl. from 1×, drag-pan, resize/rotation re-clamp), tap-to-inspect via the

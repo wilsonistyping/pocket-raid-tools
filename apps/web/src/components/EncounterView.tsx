@@ -1172,13 +1172,13 @@ export function EncounterView({
   );
 
   // Hidden abilities within the ACTIVE tab only (the other tabs' lanes are hidden by the
-  // single-select tab mechanism itself, which isn't a user filter). Shown on the sheet opener so a
-  // filter stays visible while the sheet is closed.
+  // single-select tab mechanism itself, which isn't a user filter). Shown on the by-pull sheet
+  // opener so a filter stays visible while the sheet is closed; the by-player bar shows its icons
+  // (and their dimmed state) inline, so it needs no count.
   const hiddenInTab = (tab: PullTab, abilities: TrackedAbility[], hidden: Set<number>) => {
     const lanes = PULL_TABS.find((t) => t.key === tab)?.lanes ?? [];
     return abilities.filter((a) => lanes.includes(a.lane) && hidden.has(a.abilityId)).length;
   };
-  const playerHiddenCount = hiddenInTab(activePlayerTab ?? 'defensive', visiblePlayerAbilities, hiddenAbilities);
   const pullHiddenCount = hiddenInTab(activePullTab, visiblePullAbilities, hiddenPullAbilities);
 
   return (
@@ -1243,10 +1243,10 @@ export function EncounterView({
                   label={`${selectedMember.name}: ability filters`}
                   bar={playerTabStrip}
                   batch={filterBatch}
-                  hiddenCount={playerHiddenCount}
-                  // Touch sheet: ability toggles only (segment, show-all, class/spec) — the
-                  // category tabs already live on the bar, so the sheet never repeats them.
-                  sheet={
+                  // Touch: one player's per-tab kit is small enough to ride the bar itself — a
+                  // second row of directly tappable icons instead of a sheet (#user: minimize
+                  // menus; overview-first). The by-pull view keeps its sheet (30+ icons).
+                  barDetail={
                     <SpellFilter
                       abilities={visiblePlayerAbilities}
                       hidden={hiddenAbilities}
@@ -1258,7 +1258,7 @@ export function EncounterView({
                       onLaneMenu={openLaneMenu}
                       showUnused={showUnused}
                       onToggleUnused={setShowUnused}
-                      sheetVariant
+                      inlineOnly
                       activeTab={activePlayerTab}
                       onSelectTab={selectPlayerTab}
                     />

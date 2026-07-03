@@ -27,6 +27,10 @@ interface Props {
   /** How many abilities the sheet currently hides. Shown on the opener so an active filter stays
       visible while the sheet is closed (missing casts must not read as "didn't cast"). */
   hiddenCount?: number;
+  /** Second bar row (touch): inline filter controls rendered under `bar` instead of behind a
+      sheet — direct manipulation for kits small enough to ride the bar (#user: minimize menus).
+      When set, no opener renders; the row itself already shows every control and its state. */
+  barDetail?: ReactNode;
   /** The full filter UI: inline on desktop, inside the sheet on touch tiers (unless `sheet`
       supplies a purpose-built sheet layout). */
   children: ReactNode;
@@ -47,13 +51,15 @@ function SlidersIcon() {
 
 /**
  * The `filter` slot (RESPONSIVE.md #2.1, #4.4): desktop renders the full filter chrome inline
- * (unchanged); touch tiers collapse it behind a sliders icon that expands into a bottom Sheet.
- * The opener docks at the trailing edge of the bar whenever one renders — same bordered region as
- * the category tabs it expands on, so the two read as one control (Gestalt: proximity + common
- * region). Only a view with no bar at all (no tabs, no batch) parks the opener in the phone
- * rail-chip strip (via LayoutShell's portal target) to spend zero rows on filter chrome.
+ * (unchanged); touch tiers collapse it to a bar. Filter detail the bar's first row can't hold
+ * either rides a second bar row (`barDetail` — direct manipulation, preferred when it fits) or
+ * folds behind an opener into a bottom Sheet (`sheet`/`children`). The opener docks at the
+ * trailing edge of the bar whenever one renders — same bordered region as the category tabs it
+ * expands on, so the two read as one control (Gestalt: proximity + common region). Only a view
+ * with no bar at all (no tabs, no batch) parks the opener in the phone rail-chip strip (via
+ * LayoutShell's portal target) to spend zero rows on filter chrome.
  */
-export function FilterSlot({ label, bar, batch, sheet, hiddenCount = 0, children }: Props) {
+export function FilterSlot({ label, bar, batch, sheet, hiddenCount = 0, barDetail, children }: Props) {
   const tier = useBreakpoint();
   const [open, setOpen] = useState(false);
   const strip = useStripActionsTarget();
@@ -63,7 +69,7 @@ export function FilterSlot({ label, bar, batch, sheet, hiddenCount = 0, children
 
   if (tier === 'desktop') return <>{children}</>;
 
-  const opener = sheet ? (
+  const opener = barDetail ? null : sheet ? (
     <button
       type="button"
       className="filter-open filter-open--abilities"
@@ -94,21 +100,24 @@ export function FilterSlot({ label, bar, batch, sheet, hiddenCount = 0, children
 
   return (
     <>
-      {strip && !showBar && createPortal(opener, strip)}
+      {strip && !showBar && opener && createPortal(opener, strip)}
       {showBar && (
         <div className="filter-bar">
-          {bar}
-          <div className="filter-bar-right">
-            {batchActive && (
-              <span className="filter-batch">
-                <span className="filter-batch-n">{batch.count} selected</span>
-                <button onClick={batch.onIsolate}>Show only</button>
-                <button onClick={batch.onHide}>Hide</button>
-                <button onClick={batch.onClear}>Clear</button>
-              </span>
-            )}
-            {opener}
+          <div className="filter-bar-row">
+            {bar}
+            <div className="filter-bar-right">
+              {batchActive && (
+                <span className="filter-batch">
+                  <span className="filter-batch-n">{batch.count} selected</span>
+                  <button onClick={batch.onIsolate}>Show only</button>
+                  <button onClick={batch.onHide}>Hide</button>
+                  <button onClick={batch.onClear}>Clear</button>
+                </span>
+              )}
+              {opener}
+            </div>
           </div>
+          {barDetail}
         </div>
       )}
       {open && (

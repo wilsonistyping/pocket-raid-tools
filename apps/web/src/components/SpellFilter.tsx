@@ -40,6 +40,13 @@ interface Props {
    * abilities" toggle, and the class/spec ability toggles, always expanded.
    */
   sheetVariant?: boolean;
+  /**
+   * Bar-embed variant (touch by-player): render only the controls row — segment, inline icon
+   * strip, kit toggle — as a second bar row under the collapsed bar's own tab strip. A single
+   * player's per-tab kit is small enough to stay directly tappable, so no sheet, no disclosure
+   * (#user: minimize menus; overview-first).
+   */
+  inlineOnly?: boolean;
 }
 
 /** By-pull category tabs (#48: fewer, broader tabs — progressive disclosure over density).
@@ -300,6 +307,7 @@ export function SpellFilter({
   activeTab = null,
   onSelectTab,
   sheetVariant = false,
+  inlineOnly = false,
 }: Props) {
   const { anchorProps, tooltip } = useSpellTooltip();
   // Long-press on an ability icon = the right-click filter menu on coarse pointers
@@ -561,8 +569,9 @@ export function SpellFilter({
   }
 
   return (
-    <div className="ph-lanes is-tabbed" ref={rootRef}>
-      <CategoryTabs abilities={abilities} active={activeTab} onSelect={onSelectTab} />
+    <div className={`ph-lanes is-tabbed${inlineOnly ? ' is-inline-bar' : ''}`} ref={rootRef}>
+      {/* The bar-embed variant docks under the collapsed bar's own tab strip, so it skips its own. */}
+      {!inlineOnly && <CategoryTabs abilities={abilities} active={activeTab} onSelect={onSelectTab} />}
       {/* Controls row, below (and lower in hierarchy than) the category tabs: the multi-lane
           All/lane segment, then the active tab's inline ability strip — the filter itself, always
           visible — with the kit toggle docked at the trailing edge. */}

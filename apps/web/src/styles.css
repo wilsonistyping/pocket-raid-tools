@@ -3167,9 +3167,8 @@ button:disabled {
    --tl-axis-top so the timeline ruler pins below it. */
 .filter-bar {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 40px;
+  flex-direction: column;
+  align-items: stretch;
   padding: 0 10px;
   background: var(--bg-elev);
   border: 1px solid var(--border);
@@ -3179,6 +3178,22 @@ button:disabled {
   top: -8px;
   z-index: 15;
   box-shadow: 0 -8px 0 var(--bg), 0 8px 0 var(--bg);
+}
+/* Primary bar row: tab strip + trailing batch/opener tools. */
+.filter-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+}
+/* Bar-embedded inline filter (touch by-player): a second row of directly tappable ability icons
+   under the tab strip — the same strip desktop shows, no sheet trip (#user: minimize menus). */
+.filter-bar .ph-lanes.is-inline-bar {
+  padding: 0 0 8px;
+}
+.filter-bar .ph-lanes.is-inline-bar .ph-lane-controls {
+  flex-wrap: wrap;
+  row-gap: 8px;
 }
 .filter-bar-right {
   margin-left: auto;
@@ -3337,15 +3352,24 @@ button:disabled {
 }
 
 /* Coarse pointers: ability toggles get roomier packing + invisible hit expansion toward
-   --touch-target (visual icons stay dense; DESIGN.md density holds). */
+   --touch-target (visual icons stay dense; DESIGN.md density holds). Applies in the sheet and in
+   the bar-embedded inline strip alike. */
 @media (hover: none), (pointer: coarse) {
   .sheet-body .ph-lane-icons {
     gap: 9px;
   }
-  .sheet-body .ph-ability {
+  .filter-bar .ph-inline {
+    gap: 8px 18px;
+  }
+  .filter-bar .ph-inline-group {
+    gap: 8px;
+  }
+  .sheet-body .ph-ability,
+  .filter-bar .ph-ability {
     position: relative;
   }
-  .sheet-body .ph-ability::before {
+  .sheet-body .ph-ability::before,
+  .filter-bar .ph-ability::before {
     content: '';
     position: absolute;
     left: 50%;
@@ -3523,7 +3547,7 @@ button:disabled {
   .rail-strip .rail-chip {
     min-height: 34px;
   }
-  .filter-bar {
+  .filter-bar-row {
     min-height: 34px;
   }
   /* The context content folds into the brand row (LayoutShell portals it into .topbar-context),
