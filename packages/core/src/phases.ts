@@ -12,10 +12,11 @@
  */
 export const PHASE_LABELS: Record<number, Record<number, string>> = {
   // L'ura (Midnight Falls / march_on_qualdanas) — WCL counts the Intermission as P2, so the
-  // numbered phases after it read one too high. Name P2 the Intermission, collapse the rest
-  // down by one, and name the final phase the Secret Phase (comments.md #42).
+  // numbered phases after it read one too high. Name P2 the Intermission (abbreviated "I1" so
+  // it fits compact surfaces like phone pull rows and phase flags), collapse the rest down by
+  // one, and name the final phase the Secret Phase (comments.md #42).
   3183: {
-    2: 'Intermission',
+    2: 'I1',
     3: 'P2',
     4: 'P3',
     5: 'Secret Phase',
