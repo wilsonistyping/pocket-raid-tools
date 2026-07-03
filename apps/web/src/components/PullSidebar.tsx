@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import type { TimelinePull } from '@raid/core';
 import { bossPctColor } from '../wow.js';
-import { mmss } from '../format.js';
+import { mmss, pct2sf } from '../format.js';
+import { useBreakpoint } from '../responsive.js';
 
 /**
  * The pull-level fields the rail renders — shared by the cooldown ({@link TimelinePull}) and the
@@ -37,6 +38,9 @@ function reachedPhase(p: PullRowInfo): { label: string; id: number } {
  */
 export function PullSidebar({ pulls, selectedPullIdx, onSelect }: Props) {
   const [groupByPhase, setGroupByPhase] = useState(false);
+  // Dense-timeline parity: the phone dropdown folds boss % to 2 significant figures like the chip
+  // it drops from and the by-player row labels; desktop/tablet keep full precision.
+  const tier = useBreakpoint();
 
   const distinctPhases = new Set(pulls.map((p) => reachedPhase(p).id));
   const canGroup = distinctPhases.size > 1; // grouping is pointless on a single-phase encounter
@@ -95,7 +99,13 @@ export function PullSidebar({ pulls, selectedPullIdx, onSelect }: Props) {
               >
                 <span className="pull-row-num">#{p.pullNumber}</span>
                 <span className="pull-row-pct" style={{ color }}>
-                  {p.kill ? 'Kill' : p.fightPercentage != null ? `${p.fightPercentage}%` : '—'}
+                  {p.kill
+                    ? 'Kill'
+                    : p.fightPercentage == null
+                      ? '—'
+                      : tier === 'phone'
+                        ? `${pct2sf(p.fightPercentage)}%`
+                        : `${p.fightPercentage}%`}
                 </span>
                 <span className="pull-row-meta">
                   {mmss(p.durationMs)} · {lastPhase}
