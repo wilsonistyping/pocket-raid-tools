@@ -40,6 +40,11 @@ type Section = 'byPlayer' | 'byPull' | 'deaths' | 'damage' | 'kicks';
 /** Damage-taken sub-mode: by pull (rows = players) or by player (rows = pulls). */
 type DamageMode = 'byPull' | 'byPlayer';
 
+// Deaths and Damage taken aren't polished enough for the public deployment yet: hidden from
+// production builds, still reachable in local dev. Drop this gate once they're ready to ship.
+const SHOW_WIP_SECTIONS = import.meta.env.DEV;
+const isWipSection = (s: Section) => s === 'deaths' || s === 'damage';
+
 const ROLE_ORDER: Record<Role, number> = { tank: 0, healer: 1, dps: 2 };
 const ROLE_LABEL: Record<Role, string> = { tank: 'Tanks', healer: 'Healers', dps: 'DPS' };
 
@@ -109,7 +114,10 @@ export function EncounterView({
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const [section, setSection] = useState<Section>(initialSection ?? 'byPlayer');
+  const [section, setSection] = useState<Section>(() => {
+    const s = initialSection ?? 'byPlayer';
+    return !SHOW_WIP_SECTIONS && isWipSection(s) ? 'byPlayer' : s;
+  });
   const [selectedPullIdx, setSelectedPullIdx] = useState(0);
   // "Show all abilities" toggle (comments.md #29; renamed + default-off in #48): off (default)
   // narrows the filter to only abilities actually cast; on lists the whole tracked kit — so a
@@ -1082,8 +1090,12 @@ export function EncounterView({
   const sections: SectionDef[] = [
     { key: 'byPlayer', label: 'By player', short: 'Player', icon: SECTION_GLYPHS.byPlayer },
     { key: 'byPull', label: 'By pull', short: 'Pull', icon: SECTION_GLYPHS.byPull },
-    { key: 'deaths', label: 'Deaths', icon: SECTION_GLYPHS.deaths },
-    { key: 'damage', label: 'Damage taken', short: 'Damage', icon: SECTION_GLYPHS.damage },
+    ...(SHOW_WIP_SECTIONS
+      ? [
+          { key: 'deaths', label: 'Deaths', icon: SECTION_GLYPHS.deaths },
+          { key: 'damage', label: 'Damage taken', short: 'Damage', icon: SECTION_GLYPHS.damage },
+        ]
+      : []),
     ...(hasKicks ? [{ key: 'kicks', label: 'Kicks', icon: SECTION_GLYPHS.kicks }] : []),
   ];
 
