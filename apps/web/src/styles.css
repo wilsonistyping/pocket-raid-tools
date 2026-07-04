@@ -2011,6 +2011,15 @@ button:disabled {
   display: flex;
   justify-content: center;
   padding: clamp(48px, 16vh, 170px) 16px 24px;
+  /* Splash art (Silvermoon under the void eclipse — see LANDING_SPLASH_URL in wow.ts) under a
+     dark wash so the grayscale chrome stays legible; art is artwork, same license as the talent
+     panes. Painted as an element background so it holds still while the recents list scrolls;
+     a 404 or unset var degrades to the plain --bg surface. */
+  background-image:
+    linear-gradient(180deg, rgba(6, 7, 9, 0.78), rgba(6, 7, 9, 0.5) 45%, rgba(6, 7, 9, 0.88)),
+    var(--landing-splash, none);
+  background-size: cover;
+  background-position: center 30%;
 }
 .landing-box {
   width: 100%;

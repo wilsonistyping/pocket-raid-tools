@@ -146,6 +146,14 @@ export function atlasUrl(name: string): string {
 }
 
 /**
+ * Landing-page splash: Silvermoon City under the void eclipse (WoW: Midnight), hosted on the
+ * same Wowhead CDN as every other art asset. A 404 just leaves the plain --bg surface — the
+ * landing must stay fully usable without it.
+ */
+export const LANDING_SPLASH_URL =
+  'https://wow.zamimg.com/uploads/blog/images/50690-silvermoon-city-preview-in-midnight.jpg';
+
+/**
  * Atlas name of a spec's talent-panel background art (the wide class|spec splash), from WCL
  * class/spec tokens — e.g. ("DeathKnight", "Blood") -> "talents-background-deathknight-blood".
  * Undefined when either token is missing (multi-spec players fall back to no art); an unknown

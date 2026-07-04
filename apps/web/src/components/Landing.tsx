@@ -3,6 +3,7 @@ import type { RecentReport } from '@raid/core';
 import { clearRecents, listRecents } from '../history.js';
 import { relativeTime } from '../format.js';
 import { usePointerKind } from '../responsive.js';
+import { LANDING_SPLASH_URL } from '../wow.js';
 import { ConfirmDialog } from './ConfirmDialog.js';
 
 interface Props {
@@ -37,7 +38,10 @@ export function Landing({ code, onCode, onSubmit, loading, onPick }: Props) {
   }, [pointerKind]);
 
   return (
-    <div className="landing">
+    <div
+      className="landing"
+      style={{ '--landing-splash': `url(${LANDING_SPLASH_URL})` } as React.CSSProperties}
+    >
       <div className="landing-box">
         <div className="landing-label">Load a report</div>
         <form className="report-form landing-form" onSubmit={onSubmit}>
