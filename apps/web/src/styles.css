@@ -732,6 +732,8 @@ button:disabled {
   flex-direction: column;
   justify-content: center;
   gap: 3px;
+  flex: 0 0 auto;
+  min-width: 56px; /* fits the widest outcome ("0.01%") so the box width is uniform across cards */
   padding: 4px 8px;
   background: var(--bg-elev2); /* recessed against the lighter --surface-3 card */
   border-right: 1px solid var(--border);
