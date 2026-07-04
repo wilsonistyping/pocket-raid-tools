@@ -89,6 +89,13 @@ body,
   margin: 0;
 }
 
+html {
+  /* iOS WebKit (esp. in-app browsers) otherwise auto-inflates text in table-heavy views,
+     pushing fixed layouts past the viewport (seen on the player-summary gear table). */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
 body {
   background: var(--bg);
   color: var(--text);
@@ -4129,10 +4136,26 @@ button:disabled {
   padding: 4px 10px;
 }
 
-/* Narrow tiers: gear names wrap instead of forcing a wide table. */
+/* Narrow tiers: gear names wrap instead of forcing a wide table. The enchant column gets
+   overflow-wrap: anywhere so its min-content stays tiny — with boosted fonts (iOS in-app
+   browsers) the auto table layout otherwise exceeds the viewport and clips the right column. */
 @media (max-width: 820px) {
   .ps-gear td {
     white-space: normal;
+    padding: 0 6px;
+  }
+  .ps-gear-ilvl {
+    white-space: nowrap;
+  }
+  .ps-gear-slot {
+    width: 64px;
+  }
+  .ps-gear-item {
+    overflow-wrap: break-word;
+  }
+  .ps-gear-extra {
+    width: 34%;
+    overflow-wrap: anywhere;
   }
 }
 
