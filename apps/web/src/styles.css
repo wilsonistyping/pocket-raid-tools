@@ -4303,6 +4303,11 @@ button:disabled {
     border-left: none;
     border-top: 1px solid var(--border-soft);
   }
+  /* The hero pane's blurred splash (::before, inset -28px) counts as scrollable overflow under
+     overflow-x: auto, producing a phantom scrollbar. Hero trees are narrow — keep it clipped. */
+  .tt-pane--hero {
+    overflow-x: hidden;
+  }
 }
 
 /* ---- Pull → player → summary click-throughs + by-player splash (#user) -- */
