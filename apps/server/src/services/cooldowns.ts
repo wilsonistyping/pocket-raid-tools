@@ -32,7 +32,7 @@ export async function fetchEvents(
   fightIDs: number[],
   start: number,
   end: number,
-  dataType: 'Casts' | 'Deaths' | 'DamageTaken' | 'Interrupts',
+  dataType: 'Casts' | 'Deaths' | 'DamageTaken' | 'Interrupts' | 'CombatantInfo',
   filter: string | null,
   cache: boolean,
 ): Promise<WclEvent[]> {

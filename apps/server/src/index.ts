@@ -13,6 +13,7 @@ import { getEncounterCooldowns } from './services/cooldowns.js';
 import { getEncounterDeaths, getDeathDetail } from './services/deaths.js';
 import { getDamageMechanics, getDamageTimeline } from './services/damageTaken.js';
 import { getEncounterKicks } from './services/kicks.js';
+import { getPlayerSummary } from './services/summary.js';
 import { getGuildReports, resolveGuild } from './services/guild.js';
 import { lookupSpell, lookupSpellTooltip } from './services/spelldb.js';
 
@@ -107,6 +108,24 @@ app.get('/api/reports/:code/encounters/:encounterID/cooldowns', async (c) => {
   try {
     return c.json(await getEncounterCooldowns(code, encounterID, { fresh }));
   } catch (err) {
+    return fail(c, err);
+  }
+});
+
+// M4.0: the report-wide Player Summary (attendance, kit readiness, deaths, damage taken,
+// consumables, loadout snapshot). No `fresh` param by design — finished-report rollup.
+app.get('/api/reports/:code/players/:actorId/summary', async (c) => {
+  const code = c.req.param('code');
+  const actorId = Number(c.req.param('actorId'));
+  if (!Number.isFinite(actorId)) {
+    return c.json({ error: 'actorId must be a number' }, 400);
+  }
+  try {
+    return c.json(await getPlayerSummary(code, actorId));
+  } catch (err) {
+    if (err instanceof Error && /not found/i.test(err.message)) {
+      return c.json({ error: err.message }, 404);
+    }
     return fail(c, err);
   }
 });

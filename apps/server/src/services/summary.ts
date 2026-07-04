@@ -1,0 +1,227 @@
+import { buildPlayerSummary } from '@raid/core';
+import type {
+  PlayerEncounterInput,
+  PlayerGearItem,
+  PlayerLoadout,
+  PlayerStatBlock,
+  PlayerSummary,
+  ReportMeta,
+  WclDamageTakenEntry,
+  WclEvent,
+} from '@raid/core';
+import { wclRequest } from '../wcl/client.js';
+import { DAMAGE_TAKEN_TABLE_QUERY } from '../wcl/queries.js';
+import { loadAbilityMap } from '../cache/db.js';
+import { getReportMeta } from './report.js';
+import { fetchEvents, getRoleMap, getEncounterCooldowns } from './cooldowns.js';
+import { getEncounterDeaths } from './deaths.js';
+
+interface DamageTableResult {
+  reportData: {
+    report: { table: { data?: { entries?: WclDamageTakenEntry[] } } | null } | null;
+  };
+}
+
+/** Raw `combatantinfo` event fields we read (probed live 2026-07-03; loosely typed like WclEvent). */
+interface CombatantInfoEvent extends WclEvent {
+  gear?: Array<{
+    id: number;
+    quality?: number;
+    icon?: string;
+    itemLevel?: number;
+    permanentEnchant?: number;
+    bonusIDs?: number[];
+    gems?: Array<{ id: number }>;
+    setID?: number;
+  }>;
+  strength?: number;
+  agility?: number;
+  intellect?: number;
+  stamina?: number;
+  critMelee?: number;
+  critRanged?: number;
+  critSpell?: number;
+  hasteMelee?: number;
+  hasteRanged?: number;
+  hasteSpell?: number;
+  mastery?: number;
+  versatilityDamageDone?: number;
+  leech?: number;
+  avoidance?: number;
+  speed?: number;
+}
+
+/** Drop the file extension from a WCL icon name to get a Wowhead CDN slug. */
+function iconSlug(icon?: string): string | undefined {
+  if (!icon) return undefined;
+  return icon.replace(/\.(jpg|jpeg|png|gif)$/i, '');
+}
+
+/**
+ * Map a raw combatantinfo event to the §1a loadout snapshot. Primary stat and crit/haste variants
+ * are picked as the max of their per-flavor fields — the geared stat dwarfs the off-stats, so the
+ * pick is data-driven rather than a per-class table from model memory.
+ */
+function toLoadout(
+  e: CombatantInfoEvent,
+  pullNumber: number,
+  encounterID: number,
+  encounterName: string,
+): PlayerLoadout {
+  const str = e.strength ?? 0;
+  const agi = e.agility ?? 0;
+  const int = e.intellect ?? 0;
+  const primary = Math.max(str, agi, int);
+  const primaryLabel: PlayerStatBlock['primaryLabel'] =
+    primary === int ? 'Intellect' : primary === agi ? 'Agility' : 'Strength';
+
+  const gear: PlayerGearItem[] = (e.gear ?? [])
+    .map((g, slot) => ({
+      id: g.id,
+      slot,
+      itemLevel: g.itemLevel ?? 0,
+      quality: g.quality,
+      icon: iconSlug(g.icon),
+      enchantId: g.permanentEnchant,
+      gemIds: g.gems?.length ? g.gems.map((gem) => gem.id) : undefined,
+      bonusIds: g.bonusIDs?.length ? g.bonusIDs : undefined,
+      setId: g.setID,
+    }))
+    .filter((g) => g.id > 0);
+
+  // Shirts/tabards report ilvl <= 1 and would drag the mean; WCL excludes them too.
+  const ranked = gear.filter((g) => g.itemLevel > 1);
+  const avgItemLevel = ranked.length
+    ? Math.round((ranked.reduce((n, g) => n + g.itemLevel, 0) / ranked.length) * 10) / 10
+    : 0;
+
+  return {
+    pullNumber,
+    encounterID,
+    encounterName,
+    avgItemLevel,
+    stats: {
+      primary,
+      primaryLabel,
+      stamina: e.stamina ?? 0,
+      crit: Math.max(e.critMelee ?? 0, e.critRanged ?? 0, e.critSpell ?? 0),
+      haste: Math.max(e.hasteMelee ?? 0, e.hasteRanged ?? 0, e.hasteSpell ?? 0),
+      mastery: e.mastery ?? 0,
+      versatility: e.versatilityDamageDone ?? 0,
+      leech: e.leech ?? 0,
+      avoidance: e.avoidance ?? 0,
+      speed: e.speed ?? 0,
+    },
+    gear,
+  };
+}
+
+/**
+ * The player's latest combatantinfo event, searched from their last attended encounter backwards.
+ * One CombatantInfo events query per encounter (all pulls), same variables for every player — so
+ * every summary of the same report shares the cache entries.
+ */
+async function getLoadout(
+  code: string,
+  meta: ReportMeta,
+  actorId: number,
+  attendedEncounterIDs: number[],
+  cache: boolean,
+): Promise<PlayerLoadout | undefined> {
+  for (let i = attendedEncounterIDs.length - 1; i >= 0; i--) {
+    const encounter = meta.encounters.find((e) => e.encounterID === attendedEncounterIDs[i]);
+    if (!encounter) continue;
+    const fightIDs = encounter.pulls.map((f) => f.id);
+    const start = Math.min(...encounter.pulls.map((f) => f.startTime));
+    const end = Math.max(...encounter.pulls.map((f) => f.endTime));
+    const events = (await fetchEvents(
+      code,
+      fightIDs,
+      start,
+      end,
+      'CombatantInfo',
+      null,
+      cache,
+    )) as CombatantInfoEvent[];
+    const mine = events.filter((e) => e.sourceID === actorId);
+    if (!mine.length) continue;
+    const latest = mine.reduce((a, b) => (b.timestamp >= a.timestamp ? b : a));
+    const pullIndex = encounter.pulls.findIndex((f) => f.id === latest.fight);
+    return toLoadout(latest, pullIndex >= 0 ? pullIndex + 1 : 1, encounter.encounterID, encounter.name);
+  }
+  return undefined;
+}
+
+/** The player's victim entry from the M3 DamageTaken table (cache-shared with the mechanics view). */
+async function getDamageEntry(
+  code: string,
+  meta: ReportMeta,
+  encounterID: number,
+  actorId: number,
+  cache: boolean,
+): Promise<WclDamageTakenEntry | undefined> {
+  const encounter = meta.encounters.find((e) => e.encounterID === encounterID);
+  if (!encounter) return undefined;
+  const fightIDs = encounter.pulls.map((f) => f.id);
+  const start = Math.min(...encounter.pulls.map((f) => f.startTime));
+  const end = Math.max(...encounter.pulls.map((f) => f.endTime));
+  const res = await wclRequest<DamageTableResult>(
+    DAMAGE_TAKEN_TABLE_QUERY,
+    { code, start, end, fightIDs },
+    { cache },
+  );
+  return (res.reportData.report?.table?.data?.entries ?? []).find((v) => v.id === actorId);
+}
+
+/**
+ * M4.0: the report-wide Player Summary (docs/SPEC-PLAYER-SUMMARY.md). Composes the cached
+ * per-encounter payloads the individual views already fetch — cooldown timeline, death list,
+ * DamageTaken table — plus the CombatantInfo loadout snapshot (§1a). No `fresh` support by
+ * design (§3): the summary is a rollup of immutable finished-report data.
+ */
+export async function getPlayerSummary(code: string, actorId: number): Promise<PlayerSummary> {
+  const cache = true;
+  const meta = await getReportMeta(code);
+  const actor = meta.actors.find((a) => a.id === actorId && a.type === 'Player');
+  if (!actor) throw new Error(`Player ${actorId} not found in report ${code}`);
+
+  const attended = meta.encounters.filter((e) =>
+    e.pulls.some((p) => (p.friendlyPlayers ?? []).includes(actorId)),
+  );
+
+  const allFightIDs = meta.encounters.flatMap((e) => e.pulls.map((f) => f.id));
+  const [roleMap, loadout, encounterInputs] = await Promise.all([
+    // Same variables as the report-meta scope fetch, so this is a cache hit.
+    getRoleMap(code, allFightIDs, cache),
+    getLoadout(code, meta, actorId, attended.map((e) => e.encounterID), cache),
+    Promise.all(
+      attended.map(async (enc): Promise<PlayerEncounterInput> => {
+        const [timeline, deaths, damageEntry] = await Promise.all([
+          getEncounterCooldowns(code, enc.encounterID),
+          getEncounterDeaths(code, enc.encounterID),
+          getDamageEntry(code, meta, enc.encounterID, actorId, cache),
+        ]);
+        return {
+          timeline,
+          difficulty: enc.pulls[0]?.difficulty ?? undefined,
+          deaths: deaths.deaths,
+          damageEntry,
+        };
+      }),
+    ),
+  ]);
+
+  return buildPlayerSummary({
+    actor: {
+      id: actor.id,
+      name: actor.name,
+      class: actor.subType,
+      spec: actor.spec,
+      heroSpec: actor.heroSpec,
+      role: roleMap.get(actorId),
+    },
+    taxonomy: [...loadAbilityMap().values()],
+    encounters: encounterInputs,
+    loadout,
+  });
+}
