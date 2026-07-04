@@ -64,3 +64,15 @@ export function parseReportCode(input: string): string {
 export function parseReportPath(pathname: string): string | null {
   return pathname.match(/^\/([A-Za-z0-9]{10,})\/?$/)?.[1] ?? null;
 }
+
+/**
+ * App deep-link path → report code + optional player summary actor (M4.0), e.g.
+ * "/QLY48Jq3tHmPXg1G/player/21" -> { code, actorId: 21 }. Null when the path is neither a bare
+ * report nor a player page.
+ */
+export function parseAppPath(pathname: string): { code: string; actorId?: number } | null {
+  const code = parseReportPath(pathname);
+  if (code) return { code };
+  const m = pathname.match(/^\/([A-Za-z0-9]{10,})\/player\/(\d+)\/?$/);
+  return m ? { code: m[1]!, actorId: Number(m[2]) } : null;
+}

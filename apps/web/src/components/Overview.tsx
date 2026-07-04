@@ -2,13 +2,16 @@ import { useMemo, useState } from 'react';
 import type { EncounterGroup, Fight, ReportMeta } from '@raid/core';
 import { reachedPhaseId, phaseLabel } from '@raid/core';
 import { BossIcon } from './BossIcon.js';
+import { SpellIcon } from './SpellIcon.js';
 import { mmss, wallClock } from '../format.js';
-import { bossPctColor, difficultyLabel } from '../wow.js';
+import { bossPctColor, classColor, classOrder, difficultyLabel, playerIconSlug } from '../wow.js';
 
 export interface OverviewProps {
   report: ReportMeta;
   /** Drill into an encounter: a boss panel opens the across-pulls view, a pull card opens by-pull. */
   onOpenEncounter: (encounterID: number, section: 'byPlayer' | 'byPull', pullId?: number) => void;
+  /** Open a player's report-wide summary page (M4.0). */
+  onOpenPlayer: (actorId: number) => void;
   /** Re-pull the report from WCL, bypassing the cache (for a live, in-progress report). */
   onRefresh: () => void;
   /** Whether a refresh is currently in flight (spins the icon, disables the button). */
@@ -49,7 +52,7 @@ function toCards(enc: EncounterGroup, reportStart: number): PullCard[] {
  * across-pulls cooldown view) or an individual pull (→ that pull in the by-pull view). Renders
  * entirely from the already-loaded report metadata — no extra network on landing.
  */
-export function Overview({ report, onOpenEncounter, onRefresh, refreshing }: OverviewProps) {
+export function Overview({ report, onOpenEncounter, onOpenPlayer, onRefresh, refreshing }: OverviewProps) {
   const [collapsed, setCollapsed] = useState<Set<number>>(new Set());
   // Phase grouping is the default lens — wipe depth reads best bucketed by the phase reached.
   const [byPhase, setByPhase] = useState(true);
@@ -135,8 +138,59 @@ export function Overview({ report, onOpenEncounter, onRefresh, refreshing }: Ove
             onOpenEncounter={onOpenEncounter}
           />
         ))}
+
+        <PlayersPanel report={report} onOpenPlayer={onOpenPlayer} />
       </div>
     </div>
+  );
+}
+
+/**
+ * The roster as an inline grid of name buttons — each opens that player's report-wide summary
+ * page (M4.0). Sorted by class then name (roles aren't in the report meta); collapsed by default
+ * so the overview stays boss-first.
+ */
+function PlayersPanel({ report, onOpenPlayer }: { report: ReportMeta; onOpenPlayer: (id: number) => void }) {
+  const [collapsed, setCollapsed] = useState(true);
+  const players = useMemo(
+    () =>
+      report.actors
+        .filter((a) => a.type === 'Player' && a.subType && a.subType !== 'Unknown')
+        .sort(
+          (a, b) =>
+            classOrder(a.subType).localeCompare(classOrder(b.subType)) ||
+            a.name.localeCompare(b.name),
+        ),
+    [report],
+  );
+  if (!players.length) return null;
+  return (
+    <section className="ov-panel">
+      <header className="ov-panel-head">
+        <button className="ov-collapse" onClick={() => setCollapsed((c) => !c)} title={collapsed ? 'Expand' : 'Collapse'}>
+          {collapsed ? '▸' : '▾'}
+        </button>
+        <button className="ov-panel-open" onClick={() => setCollapsed((c) => !c)}>
+          <span className="ov-boss-name">Players</span>
+          <span className="ov-summary">{players.length} raiders</span>
+        </button>
+      </header>
+      {!collapsed && (
+        <div className="ov-players">
+          {players.map((p) => (
+            <button
+              key={p.id}
+              className="ov-player"
+              onClick={() => onOpenPlayer(p.id)}
+              title={`${p.name} — player summary`}
+            >
+              <SpellIcon slug={playerIconSlug(p.subType, p.spec)} size={18} title={p.name} />
+              <span style={{ color: classColor(p.subType) }}>{p.name}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </section>
   );
 }
 

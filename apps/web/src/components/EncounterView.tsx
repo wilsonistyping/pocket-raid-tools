@@ -95,6 +95,8 @@ export interface EncounterViewProps {
   initialSection?: Section;
   /** Pull (fight id) to preselect once the timeline loads — for the by-pull deep link. */
   initialPullId?: number | null;
+  /** Player to preselect in the by-player view (entry from the M4.0 Player Summary page). */
+  initialActorId?: number | null;
   /** Return to the overview (boss panels). */
   onBack?: () => void;
 }
@@ -110,6 +112,7 @@ export function EncounterView({
   onSelectEncounter,
   initialSection,
   initialPullId,
+  initialActorId,
   onBack,
 }: EncounterViewProps) {
   const [timeline, setTimeline] = useState<EncounterCooldownTimeline | null>(null);
@@ -122,7 +125,7 @@ export function EncounterView({
     return !SHOW_WIP_SECTIONS && isWipSection(s) ? 'byPlayer' : s;
   });
   const [selectedPullIdx, setSelectedPullIdx] = useState(0);
-  const [selectedActorId, setSelectedActorId] = useState<number | null>(null);
+  const [selectedActorId, setSelectedActorId] = useState<number | null>(initialActorId ?? null);
   // Across-pulls phase alignment (comments.md #10): null = align to pull start (the default),
   // otherwise the WCL phase id every pull is shifted to share.
   const [alignPhase, setAlignPhase] = useState<number | null>(null);
