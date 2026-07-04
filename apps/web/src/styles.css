@@ -4225,26 +4225,85 @@ button:disabled {
 }
 .tt {
   display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 18px;
+  align-items: stretch;
+  gap: 6px;
   padding: 10px 12px 14px;
   overflow-x: auto;
   scrollbar-width: thin;
 }
+/* Class and spec panes share the row's width evenly; the hero pane stays compact between them.
+   Each pane centers its fixed-size tree canvas, so the three trees read balanced regardless of
+   their differing node counts. */
 .tt-pane {
-  flex: 0 0 auto;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 8px 10px 14px;
+  border: 1px solid var(--border-soft);
+  overflow: hidden;
+}
+.tt-pane--left,
+.tt-pane--right {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.tt-pane--hero {
+  flex: 0 1 auto;
+  justify-content: center;
+  gap: 10px;
+}
+/* The in-game splash: one wide image, class art on its left half, spec splash on its right.
+   Layered under a dark wash so node icons stay legible; a 404 just leaves the panel surface. */
+.tt-pane--left::before,
+.tt-pane--right::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: var(--tt-bg);
+  background-size: 200% 100%;
+  opacity: 0.55;
+  pointer-events: none;
+}
+.tt-pane--left::before {
+  background-position: left center;
+}
+.tt-pane--right::before {
+  background-position: right center;
+}
+.tt-pane--left::after,
+.tt-pane--right::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(6, 7, 9, 0.55), rgba(6, 7, 9, 0.25) 40%, rgba(6, 7, 9, 0.6));
+  pointer-events: none;
 }
 .tt-label {
-  color: var(--muted-dim);
+  position: relative;
+  z-index: 1;
+  align-self: flex-start;
+  color: var(--muted);
   font-size: 10px;
   text-transform: uppercase;
   letter-spacing: 0.06em;
   font-weight: 700;
   padding-bottom: 6px;
 }
+.tt-pane--hero .tt-label {
+  align-self: center;
+}
+.tt-hero-art {
+  width: 96px;
+  height: 96px;
+  object-fit: contain;
+  user-select: none;
+}
 .tt-canvas {
   position: relative;
+  z-index: 1;
+  flex: 0 0 auto;
+  margin: auto 0;
 }
 .tt-edges {
   position: absolute;
@@ -4282,10 +4341,16 @@ button:disabled {
   font-variant-numeric: tabular-nums;
 }
 
-/* Narrow tiers: panes keep their fixed grids and the band pans horizontally (density degrades by
-   deferring behind a swipe, never by dropping nodes). */
+/* Narrow tiers: panes keep their natural width (no shrink — a squeezed pane would clip its
+   fixed-size tree) and the band pans horizontally: density degrades by deferring behind a swipe,
+   never by dropping nodes. */
 @media (max-width: 820px) {
   .tt {
     justify-content: flex-start;
+  }
+  .tt-pane--left,
+  .tt-pane--right {
+    flex: 0 0 auto;
+    min-width: max-content;
   }
 }

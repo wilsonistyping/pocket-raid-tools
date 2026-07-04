@@ -137,6 +137,15 @@ export function iconUrl(slug: string): string {
 }
 
 /**
+ * Resolve a game texture-atlas name (e.g. "talents-background-druid-feral",
+ * "talents-heroclass-druid-wildstalker") to the Wowhead CDN — the talent panes' splash art.
+ * Callers must degrade gracefully on 404 (a brand-new tree may lack art).
+ */
+export function atlasUrl(name: string): string {
+  return `https://wow.zamimg.com/images/wow/TextureAtlas/live/${name}.webp`;
+}
+
+/**
  * Boss/encounter icon on RPGLogs' CDN (the same asset host WCL itself serves boss art from),
  * keyed by the report's own WCL `encounterID` — real, current art, not a guessed slug. The UI
  * falls back to a grayscale badge on 404 (e.g. trash, or a brand-new encounter without art yet).

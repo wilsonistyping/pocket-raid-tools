@@ -28,6 +28,8 @@ export interface RaidbotsEntry {
   /** Hero-subtree selection entries carry these instead of a spell. */
   traitSubTreeId?: number;
   nodes?: number[];
+  /** Hero subtree entries: the game atlas name of the tree's circular badge art. */
+  atlasMemberName?: string;
 }
 
 export interface RaidbotsNode {
@@ -57,6 +59,15 @@ export interface RaidbotsSpec {
 
 /** Dataset grid step: node positions are laid out on 600-unit cells. */
 const CELL_UNITS = 600;
+
+/**
+ * A renderable node has something to show. The datasets carry occasional hidden junk nodes (e.g.
+ * Evoker spec node 93196: empty name, nameless entry, no edges, parked at an extreme position)
+ * which would both draw a "?" and corrupt the tree's origin normalization — drop them.
+ */
+function isRealNode(n: RaidbotsNode): boolean {
+  return !!n.entries?.some((e) => e.name || e.spellId);
+}
 
 function toView(
   nodes: RaidbotsNode[],
@@ -103,9 +114,9 @@ export function buildPlayerTalents(
   if (!selections.length) return undefined;
   const byNode = new Map(selections.map((s) => [s.nodeID, s]));
 
-  const classNodes = spec.classNodes ?? [];
-  const specNodes = spec.specNodes ?? [];
-  const heroNodes = spec.heroNodes ?? [];
+  const classNodes = (spec.classNodes ?? []).filter(isRealNode);
+  const specNodes = (spec.specNodes ?? []).filter(isRealNode);
+  const heroNodes = (spec.heroNodes ?? []).filter(isRealNode);
   if (!classNodes.length || !specNodes.length) return undefined;
 
   // Sanity: the selections must actually live in this tree.
@@ -116,15 +127,25 @@ export function buildPlayerTalents(
   // The chosen hero subtree: the one whose nodes the player actually selected.
   const chosenSubTreeId = heroNodes.find((n) => n.subTreeId != null && byNode.has(n.id))?.subTreeId;
   const chosenHero = chosenSubTreeId != null ? heroNodes.filter((n) => n.subTreeId === chosenSubTreeId) : [];
-  const heroTreeName = spec.subTreeNodes
+  const heroEntry = spec.subTreeNodes
     ?.flatMap((n) => n.entries ?? [])
-    .find((e) => e.traitSubTreeId === chosenSubTreeId)?.name;
+    .find((e) => e.traitSubTreeId === chosenSubTreeId);
+
+  // Splash-art atlas names, derived from the dataset's own class/spec names (e.g.
+  // "Beast Mastery Hunter" -> "talents-background-hunter-beastmastery").
+  const slug = (s?: string) => s?.toLowerCase().replace(/[^a-z]/g, '') ?? '';
+  const backgroundAtlas =
+    spec.className && spec.specName
+      ? `talents-background-${slug(spec.className)}-${slug(spec.specName)}`
+      : undefined;
 
   return {
     classTree: toView(classNodes, byNode, { freeGranted: true }),
     specTree: toView(specNodes, byNode, { freeGranted: true }),
     // Hero free nodes are granted by picking the subtree, which the player demonstrably did.
     heroTree: chosenHero.length ? toView(chosenHero, byNode, { freeGranted: true }) : undefined,
-    heroTreeName,
+    heroTreeName: heroEntry?.name,
+    backgroundAtlas,
+    heroAtlas: heroEntry?.atlasMemberName,
   };
 }

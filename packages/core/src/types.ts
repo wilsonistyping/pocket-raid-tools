@@ -781,6 +781,14 @@ export interface PlayerTalents {
   heroTree?: TalentTreeView;
   /** e.g. "Wildstalker" — the chosen hero subtree's name. */
   heroTreeName?: string;
+  /**
+   * Game texture-atlas name of the class/spec talent background splash (one wide image: class art
+   * on the left half, spec art on the right), e.g. "talents-background-druid-feral". Derived from
+   * the dataset's class/spec names; the client resolves it against the Wowhead CDN.
+   */
+  backgroundAtlas?: string;
+  /** Atlas name of the chosen hero tree's circular badge art (dataset `atlasMemberName`). */
+  heroAtlas?: string;
 }
 
 export interface PlayerStatBlock {
