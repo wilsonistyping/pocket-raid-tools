@@ -4354,3 +4354,63 @@ button:disabled {
     min-width: max-content;
   }
 }
+
+/* ---- Pull → player → summary click-throughs + by-player splash (#user) -- */
+/* By-pull row labels open the by-player view for that player. */
+.tl-label--link {
+  cursor: pointer;
+}
+.tl-label--link:hover .row-player > span:last-child,
+.tl-label--link:focus-visible .row-player > span:last-child {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+/* By-player identity block links to the Player Summary page; keep the block's own layout. */
+button.ph-identity {
+  background: none;
+  border: none;
+  padding: 0;
+  text-align: left;
+  font: inherit;
+}
+.ph-identity--link {
+  cursor: pointer;
+}
+.ph-identity--link:hover .ph-name,
+.ph-identity--link:focus-visible .ph-name {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+/* The selected player's spec splash (right half of the talent background atlas) washes faintly
+   behind their across-pulls timeline — identity, not chrome, so it stays near-invisible. */
+.tl-splashwrap {
+  position: relative;
+}
+.tl-splashwrap::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: var(--tl-splash);
+  background-size: 200% 100%;
+  background-position: right center;
+  opacity: 0.12;
+  pointer-events: none;
+  z-index: 0;
+}
+.tl-splashwrap > * {
+  position: relative;
+  z-index: 1;
+}
+/* The lanes normally paint opaque track shades; inside the splash wrap they go translucent so
+   the art reads through, keeping the zebra contrast between odd/even rows. */
+.tl-splashwrap .tl-track {
+  background: color-mix(in srgb, var(--bg-track) 50%, transparent);
+}
+.tl-splashwrap .tl-row:nth-child(even) .tl-track {
+  background: color-mix(in srgb, var(--bg-track-alt) 50%, transparent);
+}
+/* .timeline paints an opaque panel shade — inside the splash wrap the wrap's ::before IS the
+   backdrop, so the panel goes transparent (sticky ruler/boss rows keep their own opaque fills). */
+.tl-splashwrap .timeline {
+  background: transparent;
+}

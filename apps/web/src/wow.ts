@@ -146,6 +146,18 @@ export function atlasUrl(name: string): string {
 }
 
 /**
+ * Atlas name of a spec's talent-panel background art (the wide class|spec splash), from WCL
+ * class/spec tokens — e.g. ("DeathKnight", "Blood") -> "talents-background-deathknight-blood".
+ * Undefined when either token is missing (multi-spec players fall back to no art); an unknown
+ * spec (new expansion) just 404s and callers must degrade to the plain surface.
+ */
+export function talentBackgroundAtlas(cls?: string, spec?: string): string | undefined {
+  if (!cls || !spec) return undefined;
+  const slug = (s: string) => s.toLowerCase().replace(/[^a-z]/g, '');
+  return `talents-background-${slug(cls)}-${slug(spec)}`;
+}
+
+/**
  * Boss/encounter icon on RPGLogs' CDN (the same asset host WCL itself serves boss art from),
  * keyed by the report's own WCL `encounterID` — real, current art, not a guessed slug. The UI
  * falls back to a grayscale badge on 404 (e.g. trash, or a brand-new encounter without art yet).
