@@ -10,6 +10,7 @@ import type {
   WclEvent,
   WclTalentSelection,
 } from '@raid/core';
+import { getEnchantNames } from './enchants.js';
 import { getPlayerTalents } from './talents.js';
 import { wclRequest } from '../wcl/client.js';
 import { DAMAGE_TAKEN_TABLE_QUERY } from '../wcl/queries.js';
@@ -155,6 +156,13 @@ async function getLoadout(
     const loadout = toLoadout(latest, pullIndex >= 0 ? pullIndex + 1 : 1, encounter.encounterID, encounter.name);
     // Talent trees: WCL node ids joined against the community dataset (best-effort; see talents.ts).
     loadout.talents = await getPlayerTalents(latest.specID, latest.talentTree);
+    // Enchant display names, joined from the community enchantments dataset (best-effort).
+    const enchantNames = await getEnchantNames(
+      loadout.gear.map((g) => g.enchantId).filter((id): id is number => id != null),
+    );
+    for (const g of loadout.gear) {
+      if (g.enchantId != null) g.enchantName = enchantNames.get(g.enchantId);
+    }
     return loadout;
   }
   return undefined;

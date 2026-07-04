@@ -831,6 +831,8 @@ export interface PlayerGearItem {
   icon?: string;
   /** permanentEnchant id, when enchanted. */
   enchantId?: number;
+  /** Enchant display name, joined server-side from the community enchantments dataset. */
+  enchantName?: string;
   gemIds?: number[];
   /** Needed for the exact Wowhead tooltip variant. */
   bonusIds?: number[];
