@@ -76,22 +76,33 @@ function NodeIcon({
   n,
   anchorProps,
   onInspect,
+  onPin,
   style,
 }: {
   n: TalentNodeView;
   anchorProps: SpellTooltipHandle['anchorProps'];
   /** Coarse pointers: tap-to-inspect (hover does not exist there); undefined on fine. */
   onInspect?: (n: TalentNodeView) => void;
+  /** Fine pointers: click pins the hover tooltip open (choice header included); undefined on coarse. */
+  onPin?: (n: TalentNodeView, el: HTMLElement) => void;
   style?: React.CSSProperties;
 }) {
   // An unpicked choice node shows both options split; a picked one shows the chosen entry.
   const both = n.type === 'choice' && n.rank === 0 && (n.choices?.length ?? 0) > 1;
+  const onClick =
+    n.spellId == null
+      ? undefined
+      : onInspect
+        ? () => onInspect(n)
+        : onPin
+          ? (e: React.MouseEvent) => onPin(n, e.currentTarget as HTMLElement)
+          : undefined;
   return (
     <div
       className={`tt-node tt-node--${nodeShape(n)}${n.rank > 0 ? ' is-picked' : ''}`}
       style={style}
       {...(n.spellId != null ? anchorProps(n.spellId, choiceHeader(n)) : {})}
-      onClick={onInspect && n.spellId != null ? () => onInspect(n) : undefined}
+      onClick={onClick}
     >
       <span className="tt-shape">
         <span className="tt-inner">
@@ -108,6 +119,12 @@ function NodeIcon({
           )}
         </span>
       </span>
+      {n.type === 'choice' && (
+        <>
+          <span className="tt-caret tt-caret--l" aria-hidden="true" />
+          <span className="tt-caret tt-caret--r" aria-hidden="true" />
+        </>
+      )}
       {n.rank > 0 && n.maxRanks > 1 && <span className="tt-rank">{n.rank}</span>}
     </div>
   );
@@ -118,6 +135,7 @@ function TreePane({
   label,
   anchorProps,
   onInspect,
+  onPin,
   side,
   backgroundAtlas,
   choicesOnly,
@@ -127,6 +145,7 @@ function TreePane({
   label: string;
   anchorProps: SpellTooltipHandle['anchorProps'];
   onInspect?: (n: TalentNodeView) => void;
+  onPin?: (n: TalentNodeView, el: HTMLElement) => void;
   /** Which half of the shared background image this pane shows (hero pane: neither — glass). */
   side?: 'left' | 'right';
   backgroundAtlas?: string;
@@ -159,7 +178,7 @@ function TreePane({
       {choiceNodes ? (
         <div className="tt-hero-choices">
           {choiceNodes.map((n) => (
-            <NodeIcon key={n.nodeId} n={n} anchorProps={anchorProps} onInspect={onInspect} />
+            <NodeIcon key={n.nodeId} n={n} anchorProps={anchorProps} onInspect={onInspect} onPin={onPin} />
           ))}
         </div>
       ) : (
@@ -187,6 +206,7 @@ function TreePane({
               n={n}
               anchorProps={anchorProps}
               onInspect={onInspect}
+              onPin={onPin}
               style={{
                 position: 'absolute',
                 left: center(n.x) - ICON / 2 - RING,
@@ -203,9 +223,11 @@ function TreePane({
 export function TalentTrees({
   talents,
   anchorProps,
+  pin,
 }: {
   talents: PlayerTalents;
   anchorProps: SpellTooltipHandle['anchorProps'];
+  pin?: SpellTooltipHandle['pin'];
 }) {
   const [heroChoicesOnly, setHeroChoicesOnly] = useState(false);
   // Touch: hover does not exist, so a tap opens the node's spell card (with the choice-node
@@ -213,6 +235,12 @@ export function TalentTrees({
   const pointerKind = usePointerKind();
   const [inspect, setInspect] = useState<TalentNodeView | null>(null);
   const onInspect = pointerKind === 'coarse' ? setInspect : undefined;
+  // Fine pointers: clicking a node pins its tooltip open — the spell card plus, on choice nodes,
+  // the options header with the picked side marked — so it holds still to read/compare.
+  const onPin =
+    pointerKind !== 'coarse' && pin
+      ? (n: TalentNodeView, el: HTMLElement) => pin(n.spellId!, el, choiceHeader(n))
+      : undefined;
   return (
     <div className="tt">
       <TreePane
@@ -222,6 +250,7 @@ export function TalentTrees({
         backgroundAtlas={talents.backgroundAtlas}
         anchorProps={anchorProps}
         onInspect={onInspect}
+        onPin={onPin}
       />
       {talents.heroTree && (
         <TreePane
@@ -230,6 +259,7 @@ export function TalentTrees({
           backgroundAtlas={talents.backgroundAtlas}
           anchorProps={anchorProps}
           onInspect={onInspect}
+          onPin={onPin}
           choicesOnly={heroChoicesOnly}
         >
           {talents.heroAtlas && (
@@ -259,6 +289,7 @@ export function TalentTrees({
         backgroundAtlas={talents.backgroundAtlas}
         anchorProps={anchorProps}
         onInspect={onInspect}
+        onPin={onPin}
       />
       {inspect && inspect.spellId != null && (
         <Sheet label={inspect.name} variant="spell" onClose={() => setInspect(null)}>

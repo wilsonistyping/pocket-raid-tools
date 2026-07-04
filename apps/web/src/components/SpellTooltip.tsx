@@ -129,6 +129,12 @@ export interface SpellTooltipHandle {
     onMouseEnter?: (e: React.MouseEvent) => void;
     onMouseLeave?: () => void;
   };
+  /**
+   * Pin the tooltip open from a click (fine pointers; no-op on coarse — callers use the inspect
+   * Sheet there). A pinned tooltip ignores mouseleave and closes on outside click / Escape /
+   * scroll, or on clicking the same anchor again (toggle). Clicking another anchor re-pins.
+   */
+  pin: (id: number, el: HTMLElement, header?: ReactNode, subject?: TooltipSubject) => void;
   /** Render once per consumer; the floating box itself (portaled to <body>). */
   tooltip: React.ReactNode;
 }
@@ -140,10 +146,18 @@ export function useSpellTooltip(): SpellTooltipHandle {
   const anchorRef = useRef<Anchor | null>(null);
   const showTimer = useRef<number | undefined>(undefined);
   const hideTimer = useRef<number | undefined>(undefined);
+  // Click-pinned state: the element that pinned (drives the outside-click closer + re-click
+  // toggle). While pinned, hover show/hide is suspended so the box holds still for reading.
+  const [pinnedEl, setPinnedEl] = useState<HTMLElement | null>(null);
+  const pinnedElRef = useRef<HTMLElement | null>(null);
 
   const apply = useCallback((next: Anchor | null) => {
     anchorRef.current = next;
     setAnchor(next);
+    if (!next) {
+      pinnedElRef.current = null;
+      setPinnedEl(null);
+    }
   }, []);
 
   const cancelHide = useCallback(() => {
@@ -154,6 +168,7 @@ export function useSpellTooltip(): SpellTooltipHandle {
   }, []);
 
   const scheduleHide = useCallback(() => {
+    if (pinnedElRef.current) return; // pinned: only outside click / Escape / scroll closes
     if (showTimer.current) {
       clearTimeout(showTimer.current);
       showTimer.current = undefined;
@@ -164,6 +179,7 @@ export function useSpellTooltip(): SpellTooltipHandle {
 
   const show = useCallback(
     (id: number, el: HTMLElement, header?: ReactNode, subject?: TooltipSubject) => {
+      if (pinnedElRef.current) return; // pinned: hovering elsewhere must not swap the content
       cancelHide();
       const rect = el.getBoundingClientRect();
       if (showTimer.current) {
@@ -176,6 +192,46 @@ export function useSpellTooltip(): SpellTooltipHandle {
     },
     [apply, cancelHide],
   );
+
+  const pin = useCallback(
+    (id: number, el: HTMLElement, header?: ReactNode, subject?: TooltipSubject) => {
+      if (pointerKind === 'coarse') return;
+      if (pinnedElRef.current === el) {
+        apply(null); // re-click the pinned anchor: toggle closed
+        return;
+      }
+      cancelHide();
+      if (showTimer.current) {
+        clearTimeout(showTimer.current);
+        showTimer.current = undefined;
+      }
+      pinnedElRef.current = el;
+      setPinnedEl(el);
+      apply({ id, rect: el.getBoundingClientRect(), header, subject });
+    },
+    [apply, cancelHide, pointerKind],
+  );
+
+  // Pinned: close on a click outside both the tooltip and the anchor, or on Escape. mousedown
+  // (not click) so the box is gone before a drag-select; clicks INSIDE the tooltip must survive
+  // to reach the Wowhead click-through.
+  useEffect(() => {
+    if (!pinnedEl) return;
+    const onDown = (e: MouseEvent) => {
+      const t = e.target as Element | null;
+      if (t && (pinnedEl.contains(t) || t.closest('.spell-tip'))) return;
+      apply(null);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') apply(null);
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [pinnedEl, apply]);
 
   // Clean up timers on unmount.
   useEffect(
@@ -215,7 +271,7 @@ export function useSpellTooltip(): SpellTooltipHandle {
       <TooltipLayer key={anchor.id} anchor={anchor} onEnter={cancelHide} onLeave={scheduleHide} />
     ) : null;
 
-  return { anchorProps, tooltip };
+  return { anchorProps, pin, tooltip };
 }
 
 function TooltipLayer({

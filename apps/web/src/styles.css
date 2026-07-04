@@ -20,7 +20,9 @@
   --ink: #0a0b0d; /* dark text on a light/inverted fill */
 
   --green: #48d17a; /* phases, kills (data) */
+  --green-pale: #a8d8b0; /* item level (data; a softer step of --green) */
   --danger: #ff5c6c; /* deaths (data) */
+  --gold: #d9a83c; /* talent selection (data: mirrors the in-game picked-node gold) */
 
   /* Boss-% progress buckets (wipe depth) — DATA color, discrete not a gradient. Deeper progress
      climbs the spectrum: barely-started gray → almost-dead pink. See bossPctColor() in wow.ts. */
@@ -4019,7 +4021,7 @@ button:disabled {
   width: 40px;
   text-align: right;
   font-variant-numeric: tabular-nums;
-  color: var(--muted);
+  color: var(--green-pale); /* item level is data (WCL reference tint) */
 }
 .ps-gear-slot {
   width: 84px;
@@ -4216,12 +4218,16 @@ button:disabled {
   stroke: var(--border);
   stroke-width: 1;
 }
+/* An edge between two PICKED nodes is part of the selection (data): it takes the same in-game
+   gold as the picked rings, so the chosen path reads at a glance. */
 .tt-edge.is-active {
-  stroke: var(--border-strong);
+  stroke: var(--gold);
+  stroke-width: 1.5;
 }
 .tt-node {
   position: relative;
   line-height: 0;
+  cursor: pointer; /* click pins the tooltip (fine) / opens the inspect sheet (coarse) */
 }
 .tt-node:not(.is-picked) .spell-icon {
   filter: grayscale(1);
@@ -4240,13 +4246,40 @@ button:disabled {
   line-height: 0;
 }
 .tt-node.is-picked .tt-shape {
-  background: var(--muted-dim); /* picked ring steps up so the selection still pops */
+  background: var(--gold); /* picked ring wears the in-game gold (selection = data) */
 }
 .tt-node--circle :is(.tt-shape, .tt-inner) {
   clip-path: circle(50% at 50% 50%);
 }
 .tt-node--octagon :is(.tt-shape, .tt-inner) {
   clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%);
+}
+/* Choice-node carets: the in-game < > arrows flanking the octagon, so a choice node reads as a
+   choice even before you hover it. Picked nodes wear the selection gold; unpicked stay on the
+   silhouette gray. Border-triangles (no glyph fuzz at this size). */
+.tt-caret {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 0;
+  height: 0;
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+  pointer-events: none;
+}
+.tt-caret--l {
+  left: -7px;
+  border-right: 5px solid var(--gold);
+}
+.tt-caret--r {
+  right: -7px;
+  border-left: 5px solid var(--gold);
+}
+.tt-node:not(.is-picked) .tt-caret--l {
+  border-right-color: var(--border-strong);
+}
+.tt-node:not(.is-picked) .tt-caret--r {
+  border-left-color: var(--border-strong);
 }
 /* Unpicked choice nodes show both options split left/right, like the in-game expandable node:
    left option's left half, right option's right half. */

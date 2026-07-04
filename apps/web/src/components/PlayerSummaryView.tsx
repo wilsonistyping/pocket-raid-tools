@@ -81,7 +81,7 @@ function GemIcon({
 export function PlayerSummaryView({ report, actorId, onSelectPlayer, onBack }: PlayerSummaryViewProps) {
   const [summary, setSummary] = useState<PlayerSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const { anchorProps, tooltip } = useSpellTooltip();
+  const { anchorProps, pin, tooltip } = useSpellTooltip();
 
   useEffect(() => {
     let alive = true;
@@ -139,7 +139,7 @@ export function PlayerSummaryView({ report, actorId, onSelectPlayer, onBack }: P
             )}
 
             {summary.loadout?.talents && (
-              <TalentsBand talents={summary.loadout.talents} anchorProps={anchorProps} />
+              <TalentsBand talents={summary.loadout.talents} anchorProps={anchorProps} pin={pin} />
             )}
           </>
         )}
@@ -295,9 +295,11 @@ function LoadoutBand({
 function TalentsBand({
   talents,
   anchorProps,
+  pin,
 }: {
   talents: NonNullable<NonNullable<PlayerSummary['loadout']>['talents']>;
   anchorProps: ReturnType<typeof useSpellTooltip>['anchorProps'];
+  pin: ReturnType<typeof useSpellTooltip>['pin'];
 }) {
   const [collapsed, setCollapsed] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -327,7 +329,7 @@ function TalentsBand({
           </button>
         )}
       </header>
-      {!collapsed && <TalentTrees talents={talents} anchorProps={anchorProps} />}
+      {!collapsed && <TalentTrees talents={talents} anchorProps={anchorProps} pin={pin} />}
     </section>
   );
 }
