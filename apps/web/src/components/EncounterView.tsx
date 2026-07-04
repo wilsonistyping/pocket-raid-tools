@@ -1211,8 +1211,8 @@ export function EncounterView({
   }
 
   const sections: SectionDef[] = [
-    { key: 'byPlayer', label: 'By player', short: 'Player', icon: SECTION_GLYPHS.byPlayer },
     { key: 'byPull', label: 'By pull', short: 'Pull', icon: SECTION_GLYPHS.byPull },
+    { key: 'byPlayer', label: 'By player', short: 'Player', icon: SECTION_GLYPHS.byPlayer },
     ...(SHOW_WIP_SECTIONS
       ? [
           { key: 'deaths', label: 'Deaths', icon: SECTION_GLYPHS.deaths },
