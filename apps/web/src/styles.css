@@ -3005,7 +3005,18 @@ button:disabled {
 .rail-chip:hover {
   border-color: var(--border-strong);
 }
+/* A long player name ellipsizes instead of shoving the caret (and any sibling action) out. */
+.rail-chip .row-player {
+  min-width: 0;
+}
+.rail-chip .row-player > span:last-child {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .rail-chip-caret {
+  flex: 0 0 auto;
   color: var(--muted);
   font-size: 9px;
 }
@@ -3265,6 +3276,46 @@ button:disabled {
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
+/* Per-view rail action (LayoutShell rail.action): a nav button beside the selector chip on touch
+   tiers — carries what desktop puts elsewhere (the PlayerHeader identity link to the player
+   summary). Labeled like the "Abilities" opener; flat + stretched so it reads as strip chrome. */
+.rail-action {
+  flex: 0 0 auto;
+  align-self: stretch;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 12px;
+  background: none;
+  border: none;
+  border-left: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--muted);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+.rail-action:hover {
+  color: var(--text);
+}
+/* Tablet: the chip and its action share one bordered box (LayoutShell's .rail-cluster) so the
+   tight context bar carries one control, not two — the action keeps its flat divider look. */
+.rail-cluster {
+  display: inline-flex;
+  align-items: stretch;
+  min-width: 0;
+  border: 1px solid var(--border);
+  background: var(--bg-elev2);
+}
+.rail-cluster .rail-chip {
+  border: none;
+  background: none;
+  min-width: 0;
+}
+.rail-cluster .rail-action {
+  padding: 0 10px;
+}
+
 /* Trailing tool area of the phone rail-chip strip (LayoutShell's portal target: the FilterSlot
    opener and, when a timeline is up, its docked zoom cluster). */
 .rail-strip-actions {
@@ -3533,6 +3584,22 @@ button:disabled {
     white-space: nowrap;
     flex: 0 0 auto;
   }
+  /* Context meta compacts on both touch tiers: refresh goes icon-only and only the difficulty
+     survives (pull count is ambient; the pull rail carries it when it matters). */
+  .ctx-meta > span:not(.ctx-diff) {
+    display: none;
+  }
+  .refresh-label {
+    display: none;
+  }
+  /* When the bar is squeezed, the boss title ellipsizes too instead of the player chip
+     absorbing the whole squeeze; the chip keeps a floor so identity never vanishes. */
+  .enc-switch {
+    min-width: 0;
+  }
+  .rail-cluster .rail-chip .row-player > span:last-child {
+    min-width: 6ch;
+  }
 }
 
 /* ---- Coarse pointers: list rows reach the touch target (RESPONSIVE.md #8.6) ---- */
@@ -3650,19 +3717,13 @@ button:disabled {
   .tl-zoom-cluster--docked .tl-zoom-x {
     font-size: 9px;
   }
-  /* Context strip compacts: the rail chip carries pull identity; refresh goes icon-only. */
+  /* Context strip compacts further (meta/refresh already compacted at the touch-tier block). */
   .context-bar {
     gap: 8px;
     padding: 0 10px;
   }
   .ctx-meta {
     gap: 8px;
-  }
-  .ctx-meta > span:not(.ctx-diff) {
-    display: none;
-  }
-  .refresh-label {
-    display: none;
   }
   .enc-switch {
     flex: 1 1 auto;

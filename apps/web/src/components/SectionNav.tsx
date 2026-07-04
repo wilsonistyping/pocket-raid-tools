@@ -20,10 +20,12 @@ interface Props {
   onSelect: (key: string) => void;
   /** 'seg' = the context-bar segmented control (desktop/tablet); 'bottombar' = phone tab bar. */
   variant: 'seg' | 'bottombar';
+  /** Seg only: use the `short` labels (tablet, where the context bar is tight). */
+  compact?: boolean;
 }
 
 /** The `nav` slot, rendered as a seg or the phone bottom tab bar from one descriptor list. */
-export function SectionNav({ items, active, onSelect, variant }: Props) {
+export function SectionNav({ items, active, onSelect, variant, compact }: Props) {
   if (variant === 'bottombar') {
     return (
       <nav className="bottomnav" aria-label="Sections">
@@ -44,8 +46,13 @@ export function SectionNav({ items, active, onSelect, variant }: Props) {
   return (
     <div className="seg ctx-tabs">
       {items.map((s) => (
-        <button key={s.key} className={active === s.key ? 'is-active' : ''} onClick={() => onSelect(s.key)}>
-          {s.label}
+        <button
+          key={s.key}
+          className={active === s.key ? 'is-active' : ''}
+          onClick={() => onSelect(s.key)}
+          title={compact ? s.label : undefined}
+        >
+          {compact ? (s.short ?? s.label) : s.label}
         </button>
       ))}
     </div>

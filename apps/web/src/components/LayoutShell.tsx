@@ -31,8 +31,10 @@ export interface LayoutShellProps {
   contextRight?: ReactNode;
   /** Full-width banner (errors) between the context bar and the body. */
   banner?: ReactNode;
-  /** `rail` slot: the selector list. `summary` labels the chip that opens it on touch tiers. */
-  rail?: { node: ReactNode; summary: ReactNode; label: string } | null;
+  /** `rail` slot: the selector list. `summary` labels the chip that opens it on touch tiers.
+      `action` is an optional per-view button rendered beside the chip on touch tiers only (e.g.
+      the By-player "Summary" link that desktop carries on the PlayerHeader identity). */
+  rail?: { node: ReactNode; summary: ReactNode; label: string; action?: ReactNode } | null;
   /** `inspector` slot: floating drawer on desktop, bottom sheet on touch tiers. */
   inspector?: { node: ReactNode; onClose: () => void; label: string } | null;
   /** The scrolling content column (forwarded so callers can publish --tl-axis-top etc.). */
@@ -117,8 +119,15 @@ export function LayoutShell({
   const contextContent = (
     <>
       {contextLeft}
-      {tier !== 'phone' && nav && <SectionNav variant="seg" {...nav} />}
-      {tier === 'tablet' && railChip}
+      {tier !== 'phone' && nav && <SectionNav variant="seg" compact={tier === 'tablet'} {...nav} />}
+      {/* Chip + per-view action share one bordered box so they read as a single control
+          (Gestalt common region) — the tablet context bar is too tight for two boxes. */}
+      {tier === 'tablet' && rail && (
+        <div className="rail-cluster">
+          {railChip}
+          {rail.action}
+        </div>
+      )}
       {contextRight}
     </>
   );
@@ -135,6 +144,7 @@ export function LayoutShell({
       {tier === 'phone' && rail && (
         <div className="rail-strip">
           {railChip}
+          {rail.action}
           <div className="rail-strip-actions" ref={setStripActions} />
           {railOpen && (
             <>

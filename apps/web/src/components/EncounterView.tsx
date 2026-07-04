@@ -1282,6 +1282,21 @@ export function EncounterView({
     'Roster'
   );
 
+  // Touch tiers never render the PlayerHeader (FilterSlot's barDetail replaces it), so its
+  // identity link to the report-wide player summary rides the rail strip instead — beside the
+  // roster chip whose player it opens.
+  const railAction =
+    section === 'byPlayer' && onOpenPlayer && selectedActorId != null && selectedMember ? (
+      <button
+        type="button"
+        className="rail-action"
+        onClick={() => onOpenPlayer(selectedActorId)}
+        title={`${selectedMember.name} — player summary`}
+      >
+        Summary ›
+      </button>
+    ) : undefined;
+
   // Batch-selection actions for the collapsed filter bar (RESPONSIVE.md #4.4). The selection is
   // filled by shift-click today and by the touch selection mode (M3).
   const filterBatch = {
@@ -1357,7 +1372,12 @@ export function EncounterView({
           </>
         }
         banner={error ? <div className="banner error">{error}</div> : undefined}
-        rail={{ node: railNode, summary: railSummary, label: isPullRail ? 'Pick a pull' : 'Pick a player' }}
+        rail={{
+          node: railNode,
+          summary: railSummary,
+          label: isPullRail ? 'Pick a pull' : 'Pick a player',
+          action: railAction,
+        }}
         inspector={
           deathDetail
             ? {
