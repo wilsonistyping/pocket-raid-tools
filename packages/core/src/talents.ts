@@ -75,17 +75,23 @@ function isRealNode(n: RaidbotsNode): boolean {
 
 function toView(
   nodes: RaidbotsNode[],
-  byNode: Map<number, WclTalentSelection>,
+  selsByNode: Map<number, WclTalentSelection[]>,
   opts: { freeGranted: boolean },
 ): TalentTreeView {
   const minX = Math.min(...nodes.map((n) => n.posX));
   const minY = Math.min(...nodes.map((n) => n.posY));
   const views: TalentNodeView[] = nodes.map((n) => {
-    const sel = byNode.get(n.id);
-    // A selected choice node shows the chosen entry; otherwise the node's first entry stands in.
-    const entry = (sel && n.entries?.find((e) => e.id === sel.id)) ?? n.entries?.[0];
+    // Tiered (apex) nodes arrive from WCL as one selection PER TIER ENTRY (e.g. ranks 1+2+1 on
+    // one node) — the node's points are the sum. Every other node type has a single selection.
+    const sels = selsByNode.get(n.id);
+    const sel = sels?.[0];
+    // A selected choice node shows the chosen entry; a tiered node shows its first (apex) entry,
+    // not whichever tier happened to be reported last; otherwise the first entry stands in.
+    const entry =
+      (n.type !== 'tiered' && sel && n.entries?.find((e) => e.id === sel.id)) || n.entries?.[0];
     const maxRanks = n.maxRanks ?? entry?.maxRanks ?? 1;
-    const rank = sel?.rank ?? (opts.freeGranted && n.freeNode ? maxRanks : 0);
+    const picked = sels?.reduce((sum, s) => sum + s.rank, 0) ?? 0;
+    const rank = picked > 0 ? Math.min(picked, maxRanks) : opts.freeGranted && n.freeNode ? maxRanks : 0;
     return {
       nodeId: n.id,
       name: entry?.name ?? n.name ?? `Node ${n.id}`,
@@ -224,6 +230,13 @@ export function buildPlayerTalents(
 ): PlayerTalents | undefined {
   if (!selections.length) return undefined;
   const byNode = new Map(selections.map((s) => [s.nodeID, s]));
+  // Tiered nodes report one selection per tier entry — keep them ALL for the tree render.
+  const selsByNode = new Map<number, WclTalentSelection[]>();
+  for (const s of selections) {
+    const list = selsByNode.get(s.nodeID);
+    if (list) list.push(s);
+    else selsByNode.set(s.nodeID, [s]);
+  }
 
   const classNodes = (spec.classNodes ?? []).filter(isRealNode);
   const specNodes = (spec.specNodes ?? []).filter(isRealNode);
@@ -251,10 +264,10 @@ export function buildPlayerTalents(
       : undefined;
 
   return {
-    classTree: toView(classNodes, byNode, { freeGranted: true }),
-    specTree: toView(specNodes, byNode, { freeGranted: true }),
+    classTree: toView(classNodes, selsByNode, { freeGranted: true }),
+    specTree: toView(specNodes, selsByNode, { freeGranted: true }),
     // Hero free nodes are granted by picking the subtree, which the player demonstrably did.
-    heroTree: chosenHero.length ? toView(chosenHero, byNode, { freeGranted: true }) : undefined,
+    heroTree: chosenHero.length ? toView(chosenHero, selsByNode, { freeGranted: true }) : undefined,
     heroTreeName: heroEntry?.name,
     backgroundAtlas,
     heroAtlas: heroEntry?.atlasMemberName,
