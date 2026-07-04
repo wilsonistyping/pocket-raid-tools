@@ -739,6 +739,48 @@ export interface PlayerLoadout {
   stats: PlayerStatBlock;
   /** Equipped-slot order as WCL sends it. */
   gear: PlayerGearItem[];
+  /**
+   * The rendered talent trees: WCL's raw `talentTree` node ids mapped through a versioned
+   * community trait-tree dataset (Raidbots talents.json). Absent when the dataset fetch fails or
+   * the spec/nodes don't resolve — the UI simply omits the band (no fabricated trees).
+   */
+  talents?: PlayerTalents;
+}
+
+/** One node in a rendered talent tree (selected AND unselected — the full tree shape). */
+export interface TalentNodeView {
+  nodeId: number;
+  /** Chosen entry's name for selected choice nodes; the node/first entry's name otherwise. */
+  name: string;
+  icon?: string;
+  /** In-game spellID of the shown entry — drives the shared Wowhead tooltip. */
+  spellId?: number;
+  /** Points the player put in (0 = unselected; free/granted nodes count as max). */
+  rank: number;
+  maxRanks: number;
+  /** 'single' | 'choice' | dataset passthrough. */
+  type: string;
+  /** Tree-local grid coordinates in 600-unit dataset cells (float; origin at the tree's min). */
+  x: number;
+  y: number;
+  /** Downstream node ids, for drawing edges. */
+  next: number[];
+}
+
+export interface TalentTreeView {
+  nodes: TalentNodeView[];
+  /** Grid extents in cells (max of x / y). */
+  maxX: number;
+  maxY: number;
+}
+
+/** The three talent panes of the WCL reference: class + spec trees, plus the chosen hero tree. */
+export interface PlayerTalents {
+  classTree: TalentTreeView;
+  specTree: TalentTreeView;
+  heroTree?: TalentTreeView;
+  /** e.g. "Wildstalker" — the chosen hero subtree's name. */
+  heroTreeName?: string;
 }
 
 export interface PlayerStatBlock {

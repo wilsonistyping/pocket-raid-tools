@@ -8,7 +8,9 @@ import type {
   ReportMeta,
   WclDamageTakenEntry,
   WclEvent,
+  WclTalentSelection,
 } from '@raid/core';
+import { getPlayerTalents } from './talents.js';
 import { wclRequest } from '../wcl/client.js';
 import { DAMAGE_TAKEN_TABLE_QUERY } from '../wcl/queries.js';
 import { loadAbilityMap } from '../cache/db.js';
@@ -24,6 +26,9 @@ interface DamageTableResult {
 
 /** Raw `combatantinfo` event fields we read (probed live 2026-07-03; loosely typed like WclEvent). */
 interface CombatantInfoEvent extends WclEvent {
+  specID?: number;
+  /** Selected talents as { id: entryId, rank, nodeID } — mapped to trees via the dataset. */
+  talentTree?: WclTalentSelection[];
   gear?: Array<{
     id: number;
     quality?: number;
@@ -147,7 +152,10 @@ async function getLoadout(
     if (!mine.length) continue;
     const latest = mine.reduce((a, b) => (b.timestamp >= a.timestamp ? b : a));
     const pullIndex = encounter.pulls.findIndex((f) => f.id === latest.fight);
-    return toLoadout(latest, pullIndex >= 0 ? pullIndex + 1 : 1, encounter.encounterID, encounter.name);
+    const loadout = toLoadout(latest, pullIndex >= 0 ? pullIndex + 1 : 1, encounter.encounterID, encounter.name);
+    // Talent trees: WCL node ids joined against the community dataset (best-effort; see talents.ts).
+    loadout.talents = await getPlayerTalents(latest.specID, latest.talentTree);
+    return loadout;
   }
   return undefined;
 }
