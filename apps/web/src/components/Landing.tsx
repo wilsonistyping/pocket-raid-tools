@@ -5,6 +5,7 @@ import { relativeTime } from '../format.js';
 import { usePointerKind } from '../responsive.js';
 import { LANDING_SPLASH_URL } from '../wow.js';
 import { ConfirmDialog } from './ConfirmDialog.js';
+import { SiteFooter } from './SiteFooter.js';
 
 interface Props {
   code: string;
@@ -88,6 +89,7 @@ export function Landing({ code, onCode, onSubmit, loading, onPick }: Props) {
           </div>
         )}
       </div>
+      <SiteFooter />
       {confirmClear && (
         <ConfirmDialog
           label="Clear report history"

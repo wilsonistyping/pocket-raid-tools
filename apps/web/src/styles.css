@@ -2017,7 +2017,8 @@ button:disabled {
   min-height: 0;
   overflow-y: auto;
   display: flex;
-  justify-content: center;
+  flex-direction: column; /* column so the attribution footer stacks under (and pins below) the box */
+  align-items: center;
   padding: clamp(48px, 16vh, 170px) 16px 24px;
   /* Splash art (Silvermoon under the void eclipse — see LANDING_SPLASH_URL in wow.ts) under a
      dark wash so the grayscale chrome stays legible; art is artwork, same license as the talent
@@ -2029,6 +2030,29 @@ button:disabled {
   background-size: cover;
   background-position: center 30%;
 }
+/* ---- Attribution / legal footer (landing + overview scroll bottoms) ---- */
+.site-footer {
+  margin-top: auto; /* flex (landing): pins to the scroll bottom; block (overview): computes to 0 */
+  margin-inline: auto; /* centers the width-capped block inside the overview column */
+  padding: 32px 8px calc(8px + var(--safe-bottom));
+  max-width: 640px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--muted-dim);
+  text-align: center;
+}
+.site-footer p {
+  margin: 0;
+}
+.site-footer a {
+  color: var(--muted-dim);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.site-footer a:hover {
+  color: var(--muted);
+}
+
 .landing-box {
   width: 100%;
   max-width: 460px;

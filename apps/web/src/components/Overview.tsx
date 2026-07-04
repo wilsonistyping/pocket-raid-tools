@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import type { EncounterGroup, Fight, ReportMeta } from '@raid/core';
 import { reachedPhaseId, phaseLabel } from '@raid/core';
 import { BossIcon } from './BossIcon.js';
+import { SiteFooter } from './SiteFooter.js';
 import { mmss, wallClock } from '../format.js';
 import { bossPctColor, difficultyLabel, LANDING_SPLASH_URL } from '../wow.js';
 
@@ -138,6 +139,7 @@ export function Overview({ report, onOpenEncounter, onRefresh, refreshing }: Ove
             onOpenEncounter={onOpenEncounter}
           />
         ))}
+        <SiteFooter />
       </div>
     </div>
   );
