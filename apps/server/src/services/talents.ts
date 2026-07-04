@@ -1,6 +1,7 @@
 import { buildPlayerTalents } from '@raid/core';
-import type { PlayerTalents, RaidbotsSpec, WclTalentSelection } from '@raid/core';
+import type { PlayerTalents, RaidbotsSpec, TalentTreeView, WclTalentSelection } from '@raid/core';
 import { getCache, setCache } from '../cache/db.js';
+import { lookupSpell } from './spelldb.js';
 
 /**
  * Trait-tree dataset for the M4.0 talent render: Raidbots' public talents.json (a versioned
@@ -61,6 +62,45 @@ async function loadDataset(): Promise<RaidbotsSpec[] | null> {
 }
 
 /**
+ * Some Raidbots icon slugs miss the Wowhead CDN: the dataset normalizes game icon names to
+ * underscores while the CDN keeps hyphens (e.g. dataset "spell_priest_power_word" vs the CDN's
+ * "spell_priest_power-word"), which renders as the letter-fallback badge. Icons are identity
+ * data, so re-resolve every node's icon by spell id through the trusted spell DB (Wowhead,
+ * SQLite-cached — one lookup per spell per patch, shared with the tooltip path) and keep the
+ * dataset slug only where the lookup comes up empty.
+ */
+async function resolveIcons(talents: PlayerTalents): Promise<void> {
+  const trees = [talents.classTree, talents.specTree, talents.heroTree].filter(
+    (t): t is TalentTreeView => !!t,
+  );
+  const ids = new Set<number>();
+  for (const tree of trees) {
+    for (const n of tree.nodes) {
+      if (n.spellId != null) ids.add(n.spellId);
+      for (const c of n.choices ?? []) if (c.spellId != null) ids.add(c.spellId);
+    }
+  }
+  const iconById = new Map<number, string>();
+  const queue = [...ids];
+  await Promise.all(
+    Array.from({ length: 8 }, async () => {
+      for (let id = queue.pop(); id != null; id = queue.pop()) {
+        const spell = await lookupSpell(id);
+        if (spell?.icon) iconById.set(id, spell.icon);
+      }
+    }),
+  );
+  for (const tree of trees) {
+    for (const n of tree.nodes) {
+      if (n.spellId != null) n.icon = iconById.get(n.spellId) ?? n.icon;
+      for (const c of n.choices ?? []) {
+        if (c.spellId != null) c.icon = iconById.get(c.spellId) ?? c.icon;
+      }
+    }
+  }
+}
+
+/**
  * Map a player's WCL talent selections onto the dataset tree for their spec. Best-effort: any
  * miss (no dataset, unknown specID, version mismatch) returns undefined and the UI omits the
  * talents band — never a fabricated tree.
@@ -73,5 +113,7 @@ export async function getPlayerTalents(
   const specs = await loadDataset();
   const spec = specs?.find((s) => s.specId === specID);
   if (!spec) return undefined;
-  return buildPlayerTalents(spec, selections);
+  const talents = buildPlayerTalents(spec, selections);
+  if (talents) await resolveIcons(talents);
+  return talents;
 }
