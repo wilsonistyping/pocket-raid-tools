@@ -373,6 +373,24 @@ input {
   text-align: left;
   padding: 8px 10px;
 }
+/* Link/unlink toggle on a saved guild row — linked guilds feed the landing page. */
+.gb-link {
+  flex: 0 0 auto;
+  font-size: 11px;
+  padding: 3px 8px;
+  color: var(--muted);
+  background: none;
+  border: 1px solid transparent;
+}
+.gb-link:hover {
+  color: var(--text);
+  border-color: var(--border);
+}
+.gb-link.is-linked {
+  color: var(--text);
+  border-color: var(--border-strong);
+  background: var(--surface-3);
+}
 .report-form input {
   background: var(--bg);
   border: 1px solid var(--border);
@@ -2130,6 +2148,13 @@ button:disabled {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
+}
+/* Linked-guild section status line (loading / empty / fetch error). */
+.landing-guild-note {
+  font-size: 12px;
+  color: var(--muted-dim);
+  padding: 9px 12px;
+  background: var(--bg-elev);
 }
 /* Destructive micro-action: quiet chrome; the danger hue appears on hover (destructive = data). */
 .landing-clear {

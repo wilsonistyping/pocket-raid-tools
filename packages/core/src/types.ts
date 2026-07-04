@@ -264,6 +264,8 @@ export interface GuildRef {
 export interface Guild extends GuildRef {
   /** Epoch ms the guild was last seen on an opened report. */
   lastSeenAt: number;
+  /** Linked guilds surface their latest public reports on the landing page. */
+  linked?: boolean;
 }
 
 /** One public report in a guild's report list (WCL `reportData.reports`). */

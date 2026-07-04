@@ -85,8 +85,22 @@ export function upsertGuild(g: GuildRef): void {
     serverSlug: g.serverSlug ?? prior?.serverSlug,
     serverRegion: g.serverRegion ?? prior?.serverRegion,
     lastSeenAt: Date.now(),
+    linked: prior?.linked ?? false,
   };
   write(GUILDS_KEY, [entry, ...listGuilds().filter((x) => x.id !== g.id)]);
+}
+
+/** Guilds the user linked, in saved order — these feed the landing page's latest-reports lists. */
+export function listLinkedGuilds(): Guild[] {
+  return listGuilds().filter((g) => g.linked);
+}
+
+/** Link/unlink a saved guild (linked guilds show their latest public reports on the landing). */
+export function setGuildLinked(id: number, linked: boolean): void {
+  write(
+    GUILDS_KEY,
+    listGuilds().map((g) => (g.id === id ? { ...g, linked } : g)),
+  );
 }
 
 export function deleteGuild(id: number): void {

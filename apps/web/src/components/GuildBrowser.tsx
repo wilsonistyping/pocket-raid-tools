@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Guild, GuildReportRow, GuildReportsPage } from '@raid/core';
 import { api } from '../api.js';
-import { deleteGuild, listGuilds, upsertGuild } from '../history.js';
+import { deleteGuild, listGuilds, setGuildLinked, upsertGuild } from '../history.js';
 
 interface Props {
   currentCode?: string;
@@ -105,6 +105,12 @@ export function GuildBrowser({ currentCode, onPick }: Props) {
     fetchGuilds();
   }
 
+  function toggleLinked(g: Guild, e: React.MouseEvent) {
+    e.stopPropagation();
+    setGuildLinked(g.id, !g.linked);
+    fetchGuilds();
+  }
+
   async function loadMore() {
     if (!sel || !page?.hasMorePages || loading) return;
     setLoading(true);
@@ -173,6 +179,18 @@ export function GuildBrowser({ currentCode, onPick }: Props) {
                         {[g.serverSlug, g.serverRegion].filter(Boolean).join(' · ')}
                       </span>
                     </div>
+                    <button
+                      className={`gb-link${g.linked ? ' is-linked' : ''}`}
+                      onClick={(e) => toggleLinked(g, e)}
+                      aria-pressed={g.linked === true}
+                      title={
+                        g.linked
+                          ? 'Unlink — stop showing this guild’s latest reports on the home page'
+                          : 'Link — show this guild’s latest reports on the home page'
+                      }
+                    >
+                      {g.linked ? 'Linked' : 'Link'}
+                    </button>
                     <span className="recents-caret">›</span>
                     <button className="recents-del" onClick={(e) => removeGuild(g.id, e)} title="Forget this guild">
                       ×

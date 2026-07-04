@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import type { RecentReport } from '@raid/core';
-import { clearRecents, listRecents } from '../history.js';
+import type { Guild, GuildReportRow, RecentReport } from '@raid/core';
+import { api } from '../api.js';
+import { clearRecents, listLinkedGuilds, listRecents } from '../history.js';
 import { relativeTime } from '../format.js';
 import { usePointerKind } from '../responsive.js';
 import { LANDING_SPLASH_URL } from '../wow.js';
@@ -21,6 +22,62 @@ function subline(r: RecentReport): string {
   return [r.guildName, r.zoneName, `${r.pullCount} pulls`].filter(Boolean).join(' · ');
 }
 
+/** How many of a linked guild's newest public reports the landing shows. */
+const LINKED_REPORT_COUNT = 3;
+
+/** One linked guild's latest-reports fetch: pending (null rows), loaded, or failed. */
+interface LinkedGuildReports {
+  guild: Guild;
+  reports: GuildReportRow[] | null;
+  error?: string;
+}
+
+/**
+ * The latest public reports of one linked guild — auto-populated from WCL on every landing
+ * visit, so last night's log is one tap away without hunting for the code.
+ */
+function LinkedGuildSection({
+  entry,
+  loading,
+  onPick,
+}: {
+  entry: LinkedGuildReports;
+  loading: boolean;
+  onPick: (code: string) => void;
+}) {
+  return (
+    <div className="landing-recents">
+      <div className="landing-label-row">
+        <div className="landing-label">{entry.guild.name} · latest logs</div>
+      </div>
+      {entry.error ? (
+        <div className="landing-guild-note">Couldn’t load reports: {entry.error}</div>
+      ) : entry.reports == null ? (
+        <div className="landing-guild-note">Loading…</div>
+      ) : entry.reports.length === 0 ? (
+        <div className="landing-guild-note">No public reports yet.</div>
+      ) : (
+        entry.reports.map((r) => (
+          <button
+            key={r.code}
+            type="button"
+            className="landing-recent"
+            onClick={() => onPick(r.code)}
+            disabled={loading}
+            title={r.code}
+          >
+            <span className="landing-recent-text">
+              <span className="landing-recent-title">{r.title || r.code}</span>
+              <span className="landing-recent-sub">{r.zoneName ?? '—'}</span>
+            </span>
+            <span className="landing-recent-time">{relativeTime(r.startTime)}</span>
+          </button>
+        ))
+      )}
+    </div>
+  );
+}
+
 /**
  * The no-report-loaded landing: the load action front and center on every tier (the topbar form
  * is tucked away — behind the ⋯ sheet on phone — so first-time users need this to be obvious).
@@ -32,6 +89,37 @@ export function Landing({ code, onCode, onSubmit, loading, onPick }: Props) {
   // Read on mount — the list otherwise only changes by loading a report, which unmounts the landing.
   const [recents, setRecents] = useState<RecentReport[]>(() => listRecents());
   const [confirmClear, setConfirmClear] = useState(false);
+  // Linked guilds: seed with pending entries so the sections render immediately, then fill each
+  // from WCL (uncached server-side — the list must reflect last night's upload).
+  const [linked, setLinked] = useState<LinkedGuildReports[]>(() =>
+    listLinkedGuilds().map((guild) => ({ guild, reports: null })),
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    for (const guild of listLinkedGuilds()) {
+      api
+        .guildReports(guild.id, 1)
+        .then((page) => {
+          if (cancelled) return;
+          setLinked((ls) =>
+            ls.map((l) =>
+              l.guild.id === guild.id
+                ? { ...l, reports: page.reports.slice(0, LINKED_REPORT_COUNT) }
+                : l,
+            ),
+          );
+        })
+        .catch((e: unknown) => {
+          if (cancelled) return;
+          const error = e instanceof Error ? e.message : String(e);
+          setLinked((ls) => ls.map((l) => (l.guild.id === guild.id ? { ...l, error } : l)));
+        });
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Focus the input so a paste is all it takes — but not on touch (would pop the keyboard).
   useEffect(() => {
@@ -57,6 +145,9 @@ export function Landing({ code, onCode, onSubmit, loading, onPick }: Props) {
             {loading ? 'Loading…' : 'Load'}
           </button>
         </form>
+        {linked.map((entry) => (
+          <LinkedGuildSection key={entry.guild.id} entry={entry} loading={loading} onPick={onPick} />
+        ))}
         {recents.length > 0 && (
           <div className="landing-recents">
             <div className="landing-label-row">
