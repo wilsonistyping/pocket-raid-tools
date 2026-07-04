@@ -613,3 +613,149 @@ export interface EncounterDamageTimeline {
   /** Per-pull timelines; `players[].marks` populated only for the requested ability ids. */
   pulls: PullDamageTimeline[];
 }
+
+// ---------------------------------------------------------------------------
+// M4.0 — player summary page (see docs/SPEC-PLAYER-SUMMARY.md)
+// ---------------------------------------------------------------------------
+
+/** Report-wide summary for one actor (the M4.0 Player Summary page payload). */
+export interface PlayerSummary {
+  actorId: number;
+  name: string;
+  /** WCL class token, no spaces. */
+  class?: string;
+  spec?: string;
+  heroSpec?: string;
+  role?: Role;
+  totals: PlayerSummaryTotals;
+  /** Gear + stats snapshot (§1a); absent when the log carries no combatantinfo events. */
+  loadout?: PlayerLoadout;
+  /** One per encounter attended, in report order. */
+  encounters: PlayerEncounterSummary[];
+}
+
+export interface PlayerSummaryTotals {
+  pullsAttended: number;
+  /** Pulls in the encounters they attended at least once. */
+  pullsTotal: number;
+  deaths: number;
+  noFaultDeaths: number;
+  /** Sum of min(first death, pull duration) across attended pulls ("until first death"). */
+  timeAliveMs: number;
+  /** Sum of attended pull durations. */
+  timeTotalMs: number;
+  consumables: ConsumableCounts;
+  kicks: number;
+}
+
+export interface PlayerEncounterSummary {
+  encounterID: number;
+  encounterName: string;
+  difficulty?: number;
+  pullsAttended: number;
+  pullsTotal: number;
+  /** Kills among the player's attended pulls. */
+  kills: number;
+  deaths: PlayerDeathBrief[];
+  /** Per tracked ability in the player's kit (cast + uncast overlay), consumables excluded. */
+  kit: KitUsage[];
+  /** Top mechanics by damage taken, descending (from the M3 DamageTaken table entry). */
+  damageTaken: MechanicTaken[];
+  consumables: ConsumableCounts;
+  kicks: number;
+}
+
+/** One tracked ability's usage across a player's attended pulls of an encounter. */
+export interface KitUsage {
+  abilityId: number;
+  abilityName: string;
+  icon?: string;
+  /** Effective category for this player (spec/class overrides applied). */
+  category: AbilityCategory;
+  lane: LaneKind;
+  casts: number;
+  /** casts / pullsAttended. */
+  castsPerPull: number;
+  /** From the taxonomy; absent => readiness omitted (no fabricated precision). */
+  cooldownSec?: number;
+  /**
+   * Estimated fraction (0..1) of possible uses actually cast — §5 formula; short pulls count only
+   * when the ability was cast in them. Absent when cooldownSec is unknown or no pull was long
+   * enough to allow a use.
+   */
+  readinessPct?: number;
+  /** Median first-cast offset across pulls where it was cast — a consistency signal. */
+  medianFirstCastMs?: number;
+}
+
+/** One mechanic's damage taken by the player across an encounter. */
+export interface MechanicTaken {
+  abilityId: number;
+  abilityName: string;
+  icon?: string;
+  total: number;
+}
+
+/** Casts of the canonical folded consumables (#30), keyed semantically. */
+export interface ConsumableCounts {
+  healthPotions: number;
+  healthstones: number;
+  powerPotions: number;
+  manaPotions: number;
+}
+
+export interface PlayerDeathBrief {
+  pullId: number;
+  pullNumber: number;
+  offsetMs: number;
+  /** Stable DeathReport key (`pullId:actorId:offsetMs`) for opening the death drawer. */
+  deathKey: string;
+  killingBlowId?: number;
+  killingBlowName?: string;
+  killingBlowIcon?: string;
+  /** Curated no-fault verdict (raid-wide wipe mechanic), as the Deaths view shows it. */
+  noFault: boolean;
+}
+
+/** Gear + stats snapshot from the latest attended pull's combatantinfo event (§1a). */
+export interface PlayerLoadout {
+  /** Which pull the snapshot came from. */
+  pullNumber: number;
+  encounterID: number;
+  encounterName: string;
+  /** Mean of equipped ilvls; shirt/tabard/empty (ilvl <= 1) excluded. */
+  avgItemLevel: number;
+  stats: PlayerStatBlock;
+  /** Equipped-slot order as WCL sends it. */
+  gear: PlayerGearItem[];
+}
+
+export interface PlayerStatBlock {
+  primary: number;
+  primaryLabel: 'Intellect' | 'Agility' | 'Strength';
+  stamina: number;
+  crit: number;
+  haste: number;
+  mastery: number;
+  versatility: number;
+  leech: number;
+  avoidance: number;
+  speed: number;
+}
+
+export interface PlayerGearItem {
+  /** In-game item id (0 = empty slot; filtered out server-side). */
+  id: number;
+  /** WCL gear-array index; the client maps it to a slot label. */
+  slot: number;
+  itemLevel: number;
+  quality?: number;
+  /** WoW icon slug for the Wowhead CDN. */
+  icon?: string;
+  /** permanentEnchant id, when enchanted. */
+  enchantId?: number;
+  gemIds?: number[];
+  /** Needed for the exact Wowhead tooltip variant. */
+  bonusIds?: number[];
+  setId?: number;
+}
