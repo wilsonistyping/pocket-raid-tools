@@ -800,6 +800,11 @@ export interface PlayerTalents {
   backgroundAtlas?: string;
   /** Atlas name of the chosen hero tree's circular badge art (dataset `atlasMemberName`). */
   heroAtlas?: string;
+  /**
+   * In-game talent import string (Blizzard's loadout serialization over the dataset's
+   * fullNodeOrder). Present only when the dataset carries the node order.
+   */
+  exportCode?: string;
 }
 
 export interface PlayerStatBlock {

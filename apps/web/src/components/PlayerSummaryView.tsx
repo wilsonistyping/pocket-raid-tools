@@ -267,6 +267,7 @@ function TalentsBand({
   anchorProps: ReturnType<typeof useSpellTooltip>['anchorProps'];
 }) {
   const [collapsed, setCollapsed] = useState(false);
+  const [copied, setCopied] = useState(false);
   return (
     <section className="ps-band">
       <header
@@ -277,6 +278,21 @@ function TalentsBand({
         <span className="ps-band-caret">{collapsed ? '▸' : '▾'}</span>
         <span className="ps-band-title">Talents</span>
         {talents.heroTreeName && <span className="ps-band-meta">{talents.heroTreeName}</span>}
+        {talents.exportCode && (
+          <button
+            type="button"
+            className="ps-band-btn"
+            title="Copy the in-game talent import string"
+            onClick={(e) => {
+              e.stopPropagation();
+              void navigator.clipboard.writeText(talents.exportCode!);
+              setCopied(true);
+              window.setTimeout(() => setCopied(false), 1500);
+            }}
+          >
+            {copied ? 'Copied' : 'Export'}
+          </button>
+        )}
       </header>
       {!collapsed && <TalentTrees talents={talents} anchorProps={anchorProps} />}
     </section>

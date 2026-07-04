@@ -4065,6 +4065,24 @@ button:disabled {
   color: var(--muted);
   font-size: 10px;
 }
+/* Right-aligned band-header action (talent export copy). */
+.ps-band-btn {
+  margin-left: auto;
+  background: none;
+  border: 1px solid var(--border-soft);
+  color: var(--muted);
+  font: inherit;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-weight: 700;
+  padding: 2px 8px;
+  cursor: pointer;
+}
+.ps-band-btn:hover {
+  color: var(--text);
+  border-color: var(--border-strong);
+}
 .tt {
   display: flex;
   align-items: stretch;

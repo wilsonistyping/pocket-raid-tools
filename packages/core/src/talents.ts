@@ -57,6 +57,8 @@ export interface RaidbotsSpec {
   specNodes?: RaidbotsNode[];
   heroNodes?: RaidbotsNode[];
   subTreeNodes?: RaidbotsNode[];
+  /** The game's canonical node iteration order — what the import/export string serializes over. */
+  fullNodeOrder?: number[];
 }
 
 /** Dataset grid step: node positions are laid out on 600-unit cells. */
@@ -109,6 +111,108 @@ function toView(
   };
 }
 
+// ---- In-game import/export string ------------------------------------------
+//
+// Blizzard's loadout serialization (ClassTalentImportExport / ExportUtil): a bit stream packed
+// LSB-first, 6 bits per base64 character. Header = serialization version (8 bits) + specID
+// (16 bits) + a 128-bit tree hash (all-zero = "don't validate", which the game accepts). Body =
+// one record per node of the tree in `fullNodeOrder`: selected bit; if selected, purchased bit
+// (0 = free/granted); if purchased, partial-rank bit (+6-bit rank), choice bit (+2-bit entry
+// index).
+
+const B64_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+// The game-side format version (LOADOUT_SERIALIZATION_VERSION). Bump here if in-game import
+// starts rejecting generated strings after a major patch.
+const SERIALIZATION_VERSION = 2;
+
+class BitWriter {
+  private cur = 0;
+  private nbits = 0;
+  private out = '';
+
+  add(width: number, value: number): void {
+    this.cur |= value << this.nbits;
+    this.nbits += width;
+    while (this.nbits >= 6) {
+      this.out += B64_ALPHABET[this.cur & 63];
+      this.cur >>>= 6;
+      this.nbits -= 6;
+    }
+  }
+
+  finish(): string {
+    if (this.nbits > 0) this.out += B64_ALPHABET[this.cur & 63];
+    return this.out;
+  }
+}
+
+function buildExportCode(
+  spec: RaidbotsSpec,
+  byNode: Map<number, WclTalentSelection>,
+  chosenSubTreeId: number | undefined,
+): string | undefined {
+  const order = spec.fullNodeOrder;
+  if (!order?.length) return undefined;
+  const nodeById = new Map(
+    [
+      ...(spec.classNodes ?? []),
+      ...(spec.specNodes ?? []),
+      ...(spec.heroNodes ?? []),
+      ...(spec.subTreeNodes ?? []),
+    ].map((n) => [n.id, n]),
+  );
+
+  const w = new BitWriter();
+  w.add(8, SERIALIZATION_VERSION);
+  w.add(16, spec.specId);
+  for (let i = 0; i < 16; i++) w.add(8, 0); // zero tree hash: import skips validation
+
+  for (const id of order) {
+    const node = nodeById.get(id);
+    if (!node) {
+      // Nodes of the class tree not visible to this spec: present in the game's order, never
+      // selectable here — serialized as unselected.
+      w.add(1, 0);
+      continue;
+    }
+
+    const sel = byNode.get(id);
+    // Free nodes are granted with their (sub)tree, never purchased — encoding them as purchased
+    // would make the string invalid in-game even if WCL echoes them as selections.
+    const granted =
+      !!node.freeNode && (node.subTreeId == null || node.subTreeId === chosenSubTreeId);
+
+    let purchased = false;
+    let rank = 0;
+    let entryIndex = -1;
+    if (node.type === 'subtree') {
+      // The hero-tree selection node: encode the chosen subtree as its choice entry.
+      entryIndex = node.entries?.findIndex((e) => e.traitSubTreeId === chosenSubTreeId) ?? -1;
+      purchased = entryIndex >= 0;
+      rank = 1;
+    } else if (sel && !granted) {
+      purchased = true;
+      rank = sel.rank;
+      if (node.type === 'choice') {
+        entryIndex = Math.max(0, node.entries?.findIndex((e) => e.id === sel.id) ?? 0);
+      }
+    }
+
+    const selected = purchased || granted;
+    w.add(1, selected ? 1 : 0);
+    if (!selected) continue;
+    w.add(1, purchased ? 1 : 0);
+    if (!purchased) continue;
+    const maxRanks = node.maxRanks ?? node.entries?.[0]?.maxRanks ?? 1;
+    const partial = rank > 0 && rank < maxRanks;
+    w.add(1, partial ? 1 : 0);
+    if (partial) w.add(6, rank);
+    w.add(1, entryIndex >= 0 ? 1 : 0);
+    if (entryIndex >= 0) w.add(2, entryIndex);
+  }
+  return w.finish();
+}
+
 /**
  * Join a spec's dataset tree with the player's selections. Returns undefined when the join is
  * clearly wrong (almost nothing matches — e.g. a dataset from a different game version), so the
@@ -154,5 +258,6 @@ export function buildPlayerTalents(
     heroTreeName: heroEntry?.name,
     backgroundAtlas,
     heroAtlas: heroEntry?.atlasMemberName,
+    exportCode: buildExportCode(spec, byNode, chosenSubTreeId),
   };
 }
