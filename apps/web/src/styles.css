@@ -639,11 +639,6 @@ button:disabled {
   white-space: nowrap;
   flex: 0 0 auto;
 }
-/* Long/short summary forms; the phone tier swaps to "1K · 14W" (see the phone @media block). */
-.ov-summary-short {
-  display: none;
-  font-variant-numeric: tabular-nums;
-}
 .ov-best {
   flex: 0 0 auto;
   padding: 0 14px;
@@ -3630,12 +3625,10 @@ button:disabled {
     --topbar-h: 40px;
     --contextbar-h: 32px;
   }
-  /* Boss-panel header reads "1K · 14W" instead of "1 Kill, 14 Wipes" — one line, no bleed. */
-  .ov-summary-long {
+  /* No room for "1 Kill, 14 Wipes" next to the boss name on phone; the pull grid below already
+     tells the story, so the header summary hides instead of abbreviating. */
+  .ov-pull-summary {
     display: none;
-  }
-  .ov-summary-short {
-    display: inline;
   }
   /* Selector chip + filter bar rows tighten up (identity rows, not data rows). */
   .rail-strip .rail-chip {
