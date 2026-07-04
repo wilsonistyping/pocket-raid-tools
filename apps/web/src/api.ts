@@ -10,6 +10,8 @@ import type {
   GuildReportsPage,
   AbilityDef,
   SpellTooltip,
+  ItemTooltip,
+  PlayerSummary,
 } from '@raid/core';
 
 /** Tier-1 damage-taken response: the mechanic picker list for an encounter (M3.1). */
@@ -109,7 +111,15 @@ export const api = {
         server,
       )}&region=${encodeURIComponent(region)}`,
     ),
+  // M4.0: the report-wide Player Summary (no fresh param by design — finished-report rollup).
+  playerSummary: (code: string, actorId: number) =>
+    get<PlayerSummary>(`/api/reports/${encodeURIComponent(code)}/players/${actorId}/summary`),
   abilities: () => get<AbilityDef[]>('/api/abilities'),
   // Rich Wowhead tooltip HTML for the interactive filter-lane tooltip (comments.md #14).
   spellTooltip: (id: number) => get<SpellTooltip>(`/api/spells/${id}/tooltip`),
+  // Item identity + Wowhead tooltip for the M4.0 gear table; bonus ids pick the exact variant.
+  itemTooltip: (id: number, bonusIds: number[] = []) =>
+    get<ItemTooltip>(
+      `/api/items/${id}/tooltip${bonusIds.length ? `?bonus=${bonusIds.join(':')}` : ''}`,
+    ),
 };

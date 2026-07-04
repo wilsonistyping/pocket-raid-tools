@@ -1,4 +1,4 @@
-import type { SpellCandidate, SpellTooltip } from '@raid/core';
+import type { ItemTooltip, SpellCandidate, SpellTooltip } from '@raid/core';
 import { getCache, setCache } from '../cache/db.js';
 
 /**
@@ -31,6 +31,33 @@ export async function lookupSpell(id: number): Promise<SpellCandidate | null> {
     const data = JSON.parse(body) as { name?: string; icon?: string; tooltip?: string };
     if (data?.name) {
       result = { id, name: data.name, icon: data.icon || undefined };
+    }
+  } catch {
+    // network/parse failure → treat as not found, but don't cache the miss
+    return null;
+  }
+  setCache(key, JSON.stringify(result));
+  return result;
+}
+
+/**
+ * Resolve an item's identity + rich Wowhead tooltip HTML by item id (M4.0 gear table). WCL gear
+ * carries only id/ilvl/icon — the NAME comes from here (trusted external DB, never model memory).
+ * `bonusIds` select the exact item variant Wowhead renders (difficulty/track). Cached per
+ * id+bonus combination; null if not found.
+ */
+export async function lookupItemTooltip(id: number, bonusIds: number[] = []): Promise<ItemTooltip | null> {
+  const bonus = [...bonusIds].sort((a, b) => a - b).join(':');
+  const key = `wh:item:${id}:${bonus}`;
+  const cached = getCache(key);
+  if (cached != null) return JSON.parse(cached) as ItemTooltip | null;
+  let result: ItemTooltip | null = null;
+  try {
+    const qs = bonus ? `&bonus=${bonus}` : '';
+    const body = await fetchText(`https://nether.wowhead.com/tooltip/item/${id}?dataEnv=1&locale=0${qs}`);
+    const data = JSON.parse(body) as { name?: string; quality?: number; icon?: string; tooltip?: string };
+    if (data?.name && data.tooltip) {
+      result = { id, name: data.name, quality: data.quality, icon: data.icon || undefined, tooltip: data.tooltip };
     }
   } catch {
     // network/parse failure → treat as not found, but don't cache the miss

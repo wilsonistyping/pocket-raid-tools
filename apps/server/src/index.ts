@@ -15,7 +15,7 @@ import { getDamageMechanics, getDamageTimeline } from './services/damageTaken.js
 import { getEncounterKicks } from './services/kicks.js';
 import { getPlayerSummary } from './services/summary.js';
 import { getGuildReports, resolveGuild } from './services/guild.js';
-import { lookupSpell, lookupSpellTooltip } from './services/spelldb.js';
+import { lookupSpell, lookupSpellTooltip, lookupItemTooltip } from './services/spelldb.js';
 
 const app = new Hono();
 app.use('*', cors());
@@ -238,6 +238,24 @@ app.get('/api/spells/:id/tooltip', async (c) => {
   try {
     const tip = await lookupSpellTooltip(id);
     if (!tip) return c.json({ error: `No tooltip found for spell ${id}` }, 404);
+    return c.json(tip);
+  } catch (err) {
+    return fail(c, err);
+  }
+});
+
+// An item's identity + rich Wowhead tooltip HTML, for the M4.0 gear table (name + hover card).
+// `?bonus=1:2:3` selects the exact variant (colon- or comma-separated bonus ids).
+app.get('/api/items/:id/tooltip', async (c) => {
+  const id = Number(c.req.param('id'));
+  if (!Number.isFinite(id) || id <= 0) return c.json({ error: 'id must be a positive number' }, 400);
+  const bonusIds = (c.req.query('bonus') ?? '')
+    .split(/[,:]/)
+    .map(Number)
+    .filter((n) => Number.isFinite(n) && n > 0);
+  try {
+    const tip = await lookupItemTooltip(id, bonusIds);
+    if (!tip) return c.json({ error: `No tooltip found for item ${id}` }, 404);
     return c.json(tip);
   } catch (err) {
     return fail(c, err);

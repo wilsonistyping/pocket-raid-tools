@@ -141,6 +141,17 @@ export interface SpellCandidate {
   description?: string;
 }
 
+/** An item's rich Wowhead tooltip — the M4.0 gear table's name + hover card. */
+export interface ItemTooltip {
+  id: number; // in-game itemID
+  name: string;
+  /** Wowhead quality index (used for the tooltip only; chrome stays grayscale). */
+  quality?: number;
+  icon?: string;
+  /** Wowhead's tooltip HTML (a self-contained `<table>` block). */
+  tooltip: string;
+}
+
 /** A spell's rich Wowhead tooltip, rendered in the interactive filter-lane tooltip (comments.md #14). */
 export interface SpellTooltip {
   id: number; // in-game spellID

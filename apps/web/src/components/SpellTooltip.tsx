@@ -24,39 +24,57 @@ const HIDE_DELAY = 260; // grace period to bridge the gap from icon → tooltip 
 const GAP = 8; // px between the icon and the tooltip (keep `.spell-tip::before` bridge in sync)
 const MARGIN = 10; // min px kept from the viewport edge
 
-/** id → fetched tooltip (or null when Wowhead has none). Spell identity is immutable per patch. */
-const cache = new Map<number, SpellTooltipData | null>();
+/** What a tooltip anchors to: a spell id, or an item id + its variant bonus ids (M4.0 gear). */
+export interface TooltipSubject {
+  kind?: 'spell' | 'item';
+  bonus?: number[];
+}
+
+/** key → fetched tooltip (or null when Wowhead has none). Spell/item identity is immutable per patch. */
+const cache = new Map<string, SpellTooltipData | null>();
+const cacheKey = (id: number, subject?: TooltipSubject) =>
+  `${subject?.kind ?? 'spell'}:${id}:${subject?.bonus?.join(':') ?? ''}`;
 
 /**
- * The spell card itself: fetch/cache + Wowhead body + the click-through footer, no positioning.
- * Shared by the hover tooltip layer (fine pointers) and the tap-to-inspect sheet (coarse).
- * `onData` fires when the fetched content lands, so a positioned host can re-measure.
+ * The spell/item card itself: fetch/cache + Wowhead body + the click-through footer, no
+ * positioning. Shared by the hover tooltip layer (fine pointers) and the tap-to-inspect sheet
+ * (coarse). `onData` fires when the fetched content lands, so a positioned host can re-measure.
  */
-export function SpellCard({ id, header, onData }: { id: number; header?: ReactNode; onData?: () => void }) {
+export function SpellCard({
+  id,
+  header,
+  subject,
+  onData,
+}: {
+  id: number;
+  header?: ReactNode;
+  subject?: TooltipSubject;
+  onData?: () => void;
+}) {
+  const key = cacheKey(id, subject);
   const [data, setData] = useState<SpellTooltipData | null | undefined>(() =>
-    cache.has(id) ? cache.get(id) : undefined,
+    cache.has(key) ? cache.get(key) : undefined,
   );
 
   useEffect(() => {
-    if (cache.has(id)) {
-      setData(cache.get(id));
+    if (cache.has(key)) {
+      setData(cache.get(key));
       return;
     }
     let alive = true;
-    api
-      .spellTooltip(id)
+    (subject?.kind === 'item' ? api.itemTooltip(id, subject.bonus) : api.spellTooltip(id))
       .then((d) => {
-        cache.set(id, d);
+        cache.set(key, d);
         if (alive) setData(d);
       })
       .catch(() => {
-        cache.set(id, null);
+        cache.set(key, null);
         if (alive) setData(null);
       });
     return () => {
       alive = false;
     };
-  }, [id]);
+  }, [id, key, subject]);
 
   const onDataRef = useRef(onData);
   onDataRef.current = onData;
@@ -65,7 +83,13 @@ export function SpellCard({ id, header, onData }: { id: number; header?: ReactNo
   }, [data]);
 
   const open = () =>
-    window.open(`https://www.wowhead.com/spell=${id}`, '_blank', 'noopener,noreferrer');
+    window.open(
+      subject?.kind === 'item'
+        ? `https://www.wowhead.com/item=${id}${subject.bonus?.length ? `?bonus=${subject.bonus.join(':')}` : ''}`
+        : `https://www.wowhead.com/spell=${id}`,
+      '_blank',
+      'noopener,noreferrer',
+    );
 
   return (
     <div className="spell-card" onClick={open} role="link" aria-label="Open on Wowhead">
@@ -90,15 +114,18 @@ interface Anchor {
   rect: DOMRect;
   /** Optional styled content shown above the Wowhead body (e.g. M3.1 damage stats). */
   header?: ReactNode;
+  /** Spell (default) or item + variant bonus ids (M4.0 gear). */
+  subject?: TooltipSubject;
 }
 
 export interface SpellTooltipHandle {
   /**
    * Spread onto a hover target to drive the shared tooltip. Pass `header` to prepend custom styled
-   * content (the damage stats for a damage mark) above the spell's Wowhead card.
-   * Empty on coarse pointers: hover does not exist there (RESPONSIVE.md #6).
+   * content (the damage stats for a damage mark) above the spell's Wowhead card; pass `subject`
+   * to anchor an item instead of a spell. Empty on coarse pointers: hover does not exist there
+   * (RESPONSIVE.md #6).
    */
-  anchorProps: (id: number, header?: ReactNode) => {
+  anchorProps: (id: number, header?: ReactNode, subject?: TooltipSubject) => {
     onMouseEnter?: (e: React.MouseEvent) => void;
     onMouseLeave?: () => void;
   };
@@ -136,7 +163,7 @@ export function useSpellTooltip(): SpellTooltipHandle {
   }, [apply, cancelHide]);
 
   const show = useCallback(
-    (id: number, el: HTMLElement, header?: ReactNode) => {
+    (id: number, el: HTMLElement, header?: ReactNode, subject?: TooltipSubject) => {
       cancelHide();
       const rect = el.getBoundingClientRect();
       if (showTimer.current) {
@@ -144,8 +171,8 @@ export function useSpellTooltip(): SpellTooltipHandle {
         showTimer.current = undefined;
       }
       // Switch instantly while a tooltip is already open; otherwise debounce the first show.
-      if (anchorRef.current) apply({ id, rect, header });
-      else showTimer.current = window.setTimeout(() => apply({ id, rect, header }), SHOW_DELAY);
+      if (anchorRef.current) apply({ id, rect, header, subject });
+      else showTimer.current = window.setTimeout(() => apply({ id, rect, header, subject }), SHOW_DELAY);
     },
     [apply, cancelHide],
   );
@@ -172,11 +199,12 @@ export function useSpellTooltip(): SpellTooltipHandle {
   }, [anchor, apply]);
 
   const anchorProps = useCallback(
-    (id: number, header?: ReactNode) =>
+    (id: number, header?: ReactNode, subject?: TooltipSubject) =>
       pointerKind === 'coarse'
         ? {}
         : {
-            onMouseEnter: (e: React.MouseEvent) => show(id, e.currentTarget as HTMLElement, header),
+            onMouseEnter: (e: React.MouseEvent) =>
+              show(id, e.currentTarget as HTMLElement, header, subject),
             onMouseLeave: scheduleHide,
           },
     [show, scheduleHide, pointerKind],
@@ -251,7 +279,12 @@ function TooltipLayer({
       onMouseEnter={onEnter}
       onMouseLeave={onLeave}
     >
-      <SpellCard id={anchor.id} header={anchor.header} onData={() => setMeasureTick((t) => t + 1)} />
+      <SpellCard
+        id={anchor.id}
+        header={anchor.header}
+        subject={anchor.subject}
+        onData={() => setMeasureTick((t) => t + 1)}
+      />
     </div>,
     document.body,
   );
