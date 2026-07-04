@@ -4246,14 +4246,22 @@ button:disabled {
   gap: 10px;
   margin: auto 0;
 }
-/* Collapse toggle: a bare eye glyph (in-game grammar) — the visual stays a dense 14px icon;
-   the invisible ::after expands the hit area to --touch-target (RESPONSIVE.md). */
+/* Collapse toggle: the in-game eye button — a small dark circle seated on the bottom edge of
+   the hero badge art (circle = in-game grammar, like the node shapes; not chrome rounding).
+   The negative margin pulls it up over the art across the pane's 10px gap; the invisible
+   ::after expands the hit area to --touch-target (RESPONSIVE.md). */
 .tt-hero-toggle {
   position: relative;
-  background: none;
-  border: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  background: var(--bg-elev2);
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
   color: var(--muted);
-  padding: 2px;
+  padding: 0;
   line-height: 0;
   cursor: pointer;
 }
@@ -4268,6 +4276,11 @@ button:disabled {
 }
 .tt-hero-toggle:hover {
   color: var(--text);
+  border-color: var(--muted);
+}
+/* Overlap only when the badge art actually rendered above it (no art: the button sits inline). */
+.tt-hero-art + .tt-hero-toggle {
+  margin-top: -21px;
 }
 .tt-rank {
   position: absolute;
