@@ -1,7 +1,10 @@
 import { useState } from 'react';
 import type { PlayerTalents, TalentNodeView, TalentTreeView } from '@raid/core';
+import { usePointerKind } from '../responsive.js';
 import { atlasUrl } from '../wow.js';
+import { Sheet } from './Sheet.js';
 import { SpellIcon } from './SpellIcon.js';
+import { SpellCard } from './SpellTooltip.js';
 import type { SpellTooltipHandle } from './SpellTooltip.js';
 
 /**
@@ -27,7 +30,7 @@ import type { SpellTooltipHandle } from './SpellTooltip.js';
 
 const CELL = 38; // px per dataset grid cell
 const ICON = 26; // node icon edge
-const RING = 1; // shape border thickness (the tt-shape padding)
+const RING = 2; // shape border thickness (the tt-shape padding; keep in sync with .tt-shape)
 
 /** The collapse toggle glyph, mirroring the in-game pane: open eye = reveal the full tree,
  *  slashed eye = hide the granted nodes (the icon shows the action, not the state). */
@@ -46,14 +49,39 @@ function nodeShape(n: TalentNodeView): 'octagon' | 'square' | 'circle' {
   return n.entryType === 'active' ? 'square' : 'circle';
 }
 
+/**
+ * Choice-node context for the tooltip/inspect card: every selectable option with the picked one
+ * marked, so a picked octagon still tells you what the alternative was (mobile + desktop).
+ */
+function choiceHeader(n: TalentNodeView): React.ReactNode {
+  if (n.type !== 'choice' || (n.choices?.length ?? 0) < 2) return undefined;
+  return (
+    <div className="tt-choice-head">
+      {n.choices!.map((c, i) => {
+        const picked = n.rank > 0 && c.spellId === n.spellId;
+        return (
+          <span key={i} className={`tt-choice-opt${picked ? ' is-picked' : ''}`}>
+            <SpellIcon slug={c.icon} size={18} title={c.name} />
+            <span className="tt-choice-opt-name">{c.name}</span>
+            {picked && <span className="tt-choice-opt-mark">✓ picked</span>}
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
 /** The shaped icon + rank badge for one node (shared by the grid and the collapsed hero list). */
 function NodeIcon({
   n,
   anchorProps,
+  onInspect,
   style,
 }: {
   n: TalentNodeView;
   anchorProps: SpellTooltipHandle['anchorProps'];
+  /** Coarse pointers: tap-to-inspect (hover does not exist there); undefined on fine. */
+  onInspect?: (n: TalentNodeView) => void;
   style?: React.CSSProperties;
 }) {
   // An unpicked choice node shows both options split; a picked one shows the chosen entry.
@@ -62,7 +90,8 @@ function NodeIcon({
     <div
       className={`tt-node tt-node--${nodeShape(n)}${n.rank > 0 ? ' is-picked' : ''}`}
       style={style}
-      {...(n.spellId != null ? anchorProps(n.spellId) : {})}
+      {...(n.spellId != null ? anchorProps(n.spellId, choiceHeader(n)) : {})}
+      onClick={onInspect && n.spellId != null ? () => onInspect(n) : undefined}
     >
       <span className="tt-shape">
         <span className="tt-inner">
@@ -88,6 +117,7 @@ function TreePane({
   tree,
   label,
   anchorProps,
+  onInspect,
   side,
   backgroundAtlas,
   choicesOnly,
@@ -96,6 +126,7 @@ function TreePane({
   tree: TalentTreeView;
   label: string;
   anchorProps: SpellTooltipHandle['anchorProps'];
+  onInspect?: (n: TalentNodeView) => void;
   /** Which half of the shared background image this pane shows (hero pane: neither — glass). */
   side?: 'left' | 'right';
   backgroundAtlas?: string;
@@ -128,7 +159,7 @@ function TreePane({
       {choiceNodes ? (
         <div className="tt-hero-choices">
           {choiceNodes.map((n) => (
-            <NodeIcon key={n.nodeId} n={n} anchorProps={anchorProps} />
+            <NodeIcon key={n.nodeId} n={n} anchorProps={anchorProps} onInspect={onInspect} />
           ))}
         </div>
       ) : (
@@ -155,6 +186,7 @@ function TreePane({
               key={n.nodeId}
               n={n}
               anchorProps={anchorProps}
+              onInspect={onInspect}
               style={{
                 position: 'absolute',
                 left: center(n.x) - ICON / 2 - RING,
@@ -176,6 +208,11 @@ export function TalentTrees({
   anchorProps: SpellTooltipHandle['anchorProps'];
 }) {
   const [heroChoicesOnly, setHeroChoicesOnly] = useState(false);
+  // Touch: hover does not exist, so a tap opens the node's spell card (with the choice-node
+  // options header) in the shared inspect sheet — same pattern as the timeline casts.
+  const pointerKind = usePointerKind();
+  const [inspect, setInspect] = useState<TalentNodeView | null>(null);
+  const onInspect = pointerKind === 'coarse' ? setInspect : undefined;
   return (
     <div className="tt">
       <TreePane
@@ -184,6 +221,7 @@ export function TalentTrees({
         side="left"
         backgroundAtlas={talents.backgroundAtlas}
         anchorProps={anchorProps}
+        onInspect={onInspect}
       />
       {talents.heroTree && (
         <TreePane
@@ -191,6 +229,7 @@ export function TalentTrees({
           label={talents.heroTreeName ?? 'Hero'}
           backgroundAtlas={talents.backgroundAtlas}
           anchorProps={anchorProps}
+          onInspect={onInspect}
           choicesOnly={heroChoicesOnly}
         >
           {talents.heroAtlas && (
@@ -219,7 +258,15 @@ export function TalentTrees({
         side="right"
         backgroundAtlas={talents.backgroundAtlas}
         anchorProps={anchorProps}
+        onInspect={onInspect}
       />
+      {inspect && inspect.spellId != null && (
+        <Sheet label={inspect.name} variant="spell" onClose={() => setInspect(null)}>
+          <div className="spell-sheet">
+            <SpellCard id={inspect.spellId} header={choiceHeader(inspect)} />
+          </div>
+        </Sheet>
+      )}
     </div>
   );
 }

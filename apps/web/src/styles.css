@@ -4179,16 +4179,13 @@ button:disabled {
 .tt-label {
   position: relative;
   z-index: 1;
-  align-self: flex-start;
+  align-self: center;
   color: var(--muted);
   font-size: 10px;
   text-transform: uppercase;
   letter-spacing: 0.06em;
   font-weight: 700;
   padding-bottom: 6px;
-}
-.tt-pane--hero .tt-label {
-  align-self: center;
 }
 .tt-hero-art {
   width: 96px;
@@ -4226,14 +4223,15 @@ button:disabled {
    re-clips the art to the same silhouette. */
 .tt-shape {
   display: block;
-  padding: 1px;
+  padding: 2px; /* = RING in TalentTrees.tsx */
+  background: var(--border-strong); /* every node wears its silhouette, picked or not */
 }
 .tt-inner {
   display: block;
   line-height: 0;
 }
 .tt-node.is-picked .tt-shape {
-  background: var(--border-strong);
+  background: var(--muted-dim); /* picked ring steps up so the selection still pops */
 }
 .tt-node--circle :is(.tt-shape, .tt-inner) {
   clip-path: circle(50% at 50% 50%);
@@ -4254,6 +4252,31 @@ button:disabled {
 }
 .tt-choice-half:last-child .spell-icon {
   margin-left: -100%;
+}
+/* Choice-node options list (tooltip/inspect header): both sides of the octagon with the picked
+   one marked, so the alternative stays one hover/tap away. */
+.tt-choice-head {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 11px;
+}
+.tt-choice-opt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted-dim);
+}
+.tt-choice-opt.is-picked {
+  color: var(--text);
+}
+.tt-choice-opt-mark {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-weight: 700;
 }
 /* Collapsed hero pane: just the tree's choice nodes, stacked (the decisions that vary). */
 .tt-hero-choices {
