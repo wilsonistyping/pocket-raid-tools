@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { PlayerTalents, TalentNodeView, TalentTreeView } from '@raid/core';
 import { atlasUrl } from '../wow.js';
 import { SpellIcon } from './SpellIcon.js';
@@ -19,6 +20,9 @@ import type { SpellTooltipHandle } from './SpellTooltip.js';
  * carries a heavily blurred center slice of the same image under a glass wash, so the three
  * panes read as one continuous artwork. Art is artwork — data, not chrome — layered under a dark
  * wash so the icons stay legible; a 404 simply leaves the plain panel surface.
+ *
+ * The hero pane can collapse to just its choice nodes (the decisions that vary between players);
+ * everything else in a hero tree is granted by picking the subtree.
  */
 
 const CELL = 38; // px per dataset grid cell
@@ -74,6 +78,7 @@ function TreePane({
   anchorProps,
   side,
   backgroundAtlas,
+  choicesOnly,
   children,
 }: {
   tree: TalentTreeView;
@@ -82,6 +87,8 @@ function TreePane({
   /** Which half of the shared background image this pane shows (hero pane: neither — glass). */
   side?: 'left' | 'right';
   backgroundAtlas?: string;
+  /** Hero pane: render only the tree's choice nodes as a vertical stack. */
+  choicesOnly?: boolean;
   /** Extra content above the canvas (the hero badge art / collapse toggle). */
   children?: React.ReactNode;
 }) {
@@ -89,6 +96,11 @@ function TreePane({
   const height = (tree.maxY + 1) * CELL;
   const center = (v: number) => v * CELL + CELL / 2;
   const byId = new Map(tree.nodes.map((n) => [n.nodeId, n]));
+  const choiceNodes = choicesOnly
+    ? [...tree.nodes]
+        .filter((n) => n.type === 'choice')
+        .sort((a, b) => a.y - b.y || a.x - b.x)
+    : undefined;
 
   return (
     <div
@@ -101,7 +113,14 @@ function TreePane({
     >
       <div className="tt-label">{label}</div>
       {children}
-      <div className="tt-canvas" style={{ width, height }}>
+      {choiceNodes ? (
+        <div className="tt-hero-choices">
+          {choiceNodes.map((n) => (
+            <NodeIcon key={n.nodeId} n={n} anchorProps={anchorProps} />
+          ))}
+        </div>
+      ) : (
+        <div className="tt-canvas" style={{ width, height }}>
           <svg className="tt-edges" width={width} height={height} aria-hidden="true">
             {tree.nodes.flatMap((n) =>
               n.next
@@ -131,7 +150,8 @@ function TreePane({
               }}
             />
           ))}
-      </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -143,6 +163,7 @@ export function TalentTrees({
   talents: PlayerTalents;
   anchorProps: SpellTooltipHandle['anchorProps'];
 }) {
+  const [heroChoicesOnly, setHeroChoicesOnly] = useState(false);
   return (
     <div className="tt">
       <TreePane
@@ -158,6 +179,7 @@ export function TalentTrees({
           label={talents.heroTreeName ?? 'Hero'}
           backgroundAtlas={talents.backgroundAtlas}
           anchorProps={anchorProps}
+          choicesOnly={heroChoicesOnly}
         >
           {talents.heroAtlas && (
             <img
@@ -168,6 +190,13 @@ export function TalentTrees({
               onError={(e) => ((e.target as HTMLImageElement).style.display = 'none')}
             />
           )}
+          <button
+            type="button"
+            className="tt-hero-toggle"
+            onClick={() => setHeroChoicesOnly((v) => !v)}
+          >
+            {heroChoicesOnly ? 'Full tree' : 'Choices only'}
+          </button>
         </TreePane>
       )}
       <TreePane
