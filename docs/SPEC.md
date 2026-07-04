@@ -1,9 +1,9 @@
-# raid-analyst — Product & Technical Spec
+# Pocket Raid Timelines (PRTL) — Product & Technical Spec
 
-**Status:** Draft v0.2 · **Last updated:** 2026-06-27 · **Owner:** Wilson
+**Status:** Draft v0.3 · **Last updated:** 2026-07-04 · **Owner:** Wilson
 
-> A bespoke, interactive dashboard built on Warcraft Logs data — purpose-built to go beyond
-> the stock WCL views for raid analysis and tailored to specific analytical tasks.
+> A timeline-first, mobile-first tool built on Warcraft Logs data. Purpose-built to go beyond
+> the stock WCL views for raid analysis, usable on a phone mid-raid instead of a second monitor.
 
 This is a living document. **[ASSUMPTION]** records a default we'll run with unless changed.
 M2+ are intentionally high-level here and each will get its **own full spec** before implementation.
@@ -12,10 +12,20 @@ M2+ are intentionally high-level here and each will get its **own full spec** be
 
 ## 1. Vision & goals
 
-Warcraft Logs is the industry-standard data source, but its UI is general-purpose. raid-analyst
+Warcraft Logs is the industry-standard data source, but its UI is general-purpose. PRTL
 treats WCL as a **data backend** and builds analytical views tailored to the questions a raid
 analyst actually asks — starting with cooldown usage and expanding toward death attribution and
 avoidable damage.
+
+Two commitments define the product:
+
+- **Timeline-first.** The timeline is the centerpiece and organizing idiom, not one view among
+  many. New analytical questions should be answered by enriching or recomposing timelines
+  (lanes, markers, overlays) before inventing a different presentation.
+- **Mobile front and center.** The primary raid-night device is a **phone**: an analyst mid-raid
+  glancing between pulls, without a second monitor. Phone is a first-class design target for every
+  view (see `docs/RESPONSIVE.md`), not a degraded afterthought; desktop remains fully supported
+  for deep post-raid review.
 
 This is an **analyst / troubleshooting tool**, not a performance-ranking tool. The question is never
 "how do I rank vs. others" — it's "**where is execution going wrong, and was it preventable?**"
@@ -29,14 +39,15 @@ This is an **analyst / troubleshooting tool**, not a performance-ranking tool. T
 - **Match the mental models players already have** by closely emulating familiar tools (Warcraft
   Logs, Lorrgs, Consistency) — see §9.
 - Be **extensible** — easy to add a new view tailored to a new analytical task.
-- Be usable **during** a raid (second-monitor), not only in post-mortem.
+- Be usable **during** a raid (on a phone between pulls, or on a second monitor), not only in
+  post-mortem.
 
 **Non-goals**
 - **No parse/ranking comparison.** Not "how am I performing relative to others." Analyst view only.
 - **No positional replay.** (Descoped — see §1.1.) 
 - Not a public multi-tenant SaaS competitor to WCL. Single analyst / small team.
 - Not a sub-second real-time streaming engine — but it **does** support in-progress (live) reports
-  with refresh (see M0), for second-monitor use during raid night.
+  with refresh (see M0), for phone / second-monitor use during raid night.
 
 ### 1.1 Explicitly descoped: positional replay
 
@@ -51,21 +62,21 @@ the future if a low-effort path appears; not a planned milestone.
 
 ### Primary persona — "The Analyst-Officer"
 An officer/analyst for a progression-focused raid team. Deep class and encounter knowledge. Reviews
-logs after raid — and increasingly **during** raid on a second monitor — to find *why* a pull failed
+logs after raid — and increasingly **during** raid on a phone or second monitor — to find *why* a pull failed
 and *who* needs to change behavior. Fluent in WCL but frustrated clicking through its general-purpose
 UI to answer the same few questions every night. Does **not** care about parse colors; cares about
 execution: cooldown timing, rotation breaks, deaths, and preventability.
 
 ### Core user journey (M1 — cooldown review)
 1. A pull/raid ends; the analyst has the WCL report code or link.
-2. Paste into raid-analyst → encounter list loads (pulls grouped by boss).
+2. Paste into PRTL → encounter list loads (pulls grouped by boss).
 3. Pick the boss they're progressing → see every pull.
 4. Select a healer from the roster → **across-pulls** view shows when they used raid CDs each pull;
    analyst spots a pull where a key CD was late/missing relative to a phase transition.
 5. Switch to **by-pull** for the wipe → see the whole raid's defensive usage around the damage event.
 6. *(M2)* Click a death marker → what killed them, and whether a defensive/external was available.
-7. **Live use:** keep it on a second monitor; refresh between pulls to review the pull that just
-   happened, immediately.
+7. **Live use:** pull it up on a phone (or keep it on a second monitor); refresh between pulls to
+   review the pull that just happened, immediately.
 
 ### Jobs to be done
 1. *Cooldown review* — timing/consistency of defensives, majors, utility across pulls. **(M1)**

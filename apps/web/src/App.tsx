@@ -210,7 +210,7 @@ export function App() {
         <button type="button" className="brand" onClick={goHome} aria-label="Home">
           <span className="brand-mark">◢◤</span>
           <span className="brand-name">
-            <span className="brand-pocket">pocket</span> raid tools
+            <span className="brand-pocket">pocket</span> raid timelines
           </span>
         </button>
         {tier === 'phone' && <div className="topbar-context" ref={setTopbarSlot} />}

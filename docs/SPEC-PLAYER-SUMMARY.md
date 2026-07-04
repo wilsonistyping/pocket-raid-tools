@@ -1,4 +1,4 @@
-# raid-analyst: Player Summary Page Spec
+# Pocket Raid Timelines (PRTL): Player Summary Page Spec
 
 **Status:** READY TO BUILD (rev 2, 2026-07-03: reference image received, §1a reconciliation
 added, open decisions settled). · **Owner:** Wilson

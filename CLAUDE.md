@@ -1,7 +1,8 @@
-# raid-analyst
+# Pocket Raid Timelines (PRTL)
 
-Bespoke Warcraft Logs (WCL) analysis dashboard — purpose-built views beyond stock WCL, starting with a
-cross-pull cooldown timeline. Single analyst / small team; not a public SaaS.
+Timeline-first, mobile-first Warcraft Logs (WCL) analysis tool (repo folder: `raid-analyst`) —
+purpose-built views beyond stock WCL, centered on cross-pull timelines and designed for phone use
+mid-raid instead of a second monitor. Single analyst / small team; not a public SaaS.
 
 **The full product & technical spec lives in `docs/SPEC.md`** — read it for vision, milestones with
 acceptance criteria, the WCL API mapping, and the UI design spec (§9). Treat it as the source of truth.

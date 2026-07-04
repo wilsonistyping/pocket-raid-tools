@@ -1,4 +1,4 @@
-# raid-analyst — M2 Death Analysis Spec
+# Pocket Raid Timelines (PRTL) — M2 Death Analysis Spec
 
 **Status:** BUILT & verified (2026-06-28) · **Owner:** Wilson
 **Parent:** `docs/SPEC.md` (§4 M2, §5 WCL mapping, §6 model, §9 UI). This is the dedicated

@@ -1,4 +1,4 @@
-# Deploying raid-analyst (Railway)
+# Deploying Pocket Raid Timelines (Railway)
 
 Production shape: **one Railway service** built from the repo `Dockerfile`. The Node server
 (Hono, run via tsx) serves both the REST API and the built web app from the same origin, so

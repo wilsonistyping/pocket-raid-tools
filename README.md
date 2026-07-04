@@ -1,18 +1,19 @@
-# raid-analyst
+# Pocket Raid Timelines (PRTL)
 
-A bespoke, interactive dashboard for analyzing Warcraft Logs data — built to go beyond the
-stock WCL views for raid analysis: per-pull browsing, cooldown/defensive timelines across all
-pulls of an encounter, death & avoidable-damage analysis, and (later) a positional replay.
+A timeline-first, mobile-first tool for analyzing Warcraft Logs data, built to go beyond the
+stock WCL views: per-pull browsing, cooldown/defensive timelines across all pulls of an
+encounter, and death & avoidable-damage analysis. Designed to be used on a phone mid-raid
+instead of a second monitor.
 
 ## Status
 
-Early scaffold. **v1 milestone:** the cross-pull defensive/major-cooldown/utility timeline.
+Live (Railway). **v1 (shipped):** the cross-pull defensive/major-cooldown/utility timeline.
 
 ## Architecture
 
 Monorepo (pnpm workspaces):
 
-- **`apps/web`** — Vite + React + TypeScript frontend (timelines, tables, replay).
+- **`apps/web`** — Vite + React + TypeScript frontend (timelines, tables).
 - **`apps/server`** — Hono (Node) backend: holds WCL OAuth credentials, talks to the WCL v2
   GraphQL API, and caches immutable report data in SQLite. The browser never sees the secret.
 - **`packages/core`** — shared types, the ability taxonomy (defensive / major-cooldown /
@@ -27,7 +28,7 @@ also caches responses — report data is immutable once uploaded, so we cache ag
 ## Data source
 
 API-first against the WCL v2 GraphQL API. The ingestion layer is abstracted so a raw combat-log
-(`.txt`) parser can be added later for denser positional data when we build the replay view.
+(`.txt`) parser could be added later if a view ever needs denser data than the API exposes.
 
 ## Getting started
 
@@ -42,6 +43,6 @@ Create a WCL API client at <https://www.warcraftlogs.com/api/clients> to get you
 
 ## Deployment
 
-Not deployed yet. The plan is to host it as-is: an always-on Node server with the embedded SQLite
-database on a persistent volume, web build served alongside. Rationale and a step-by-step checklist
-live in [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
+Deployed as a single Railway service from the root `Dockerfile`: an always-on Node server with the
+embedded SQLite database on a persistent volume, serving the web build same-origin. Runbook:
+[`docs/DEPLOY.md`](docs/DEPLOY.md).

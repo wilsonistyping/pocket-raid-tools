@@ -276,14 +276,14 @@ if (existsSync(join(webDist, 'index.html'))) {
     if (c.req.path.startsWith('/api/')) return c.json({ error: 'not found' }, 404);
     return c.html(indexHtml);
   });
-  console.log(`[raid-analyst] serving web app from ${webDist}`);
+  console.log(`[prtl] serving web app from ${webDist}`);
 }
 
 serve({ fetch: app.fetch, port: env.PORT }, (info) => {
-  console.log(`[raid-analyst] server listening on http://localhost:${info.port}`);
+  console.log(`[prtl] server listening on http://localhost:${info.port}`);
   if (!hasWclCredentials) {
     console.warn(
-      '[raid-analyst] WCL credentials not set — add WCL_CLIENT_ID / WCL_CLIENT_SECRET to .env to hit the API.',
+      '[prtl] WCL credentials not set — add WCL_CLIENT_ID / WCL_CLIENT_SECRET to .env to hit the API.',
     );
   }
 });

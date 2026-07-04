@@ -1,5 +1,5 @@
 /**
- * Shared domain types for raid-analyst.
+ * Shared domain types for Pocket Raid Timelines (PRTL).
  *
  * These model the slice of the Warcraft Logs v2 GraphQL API we consume, plus the
  * normalized shapes the frontend renders. WCL event JSON is loosely typed (the API
