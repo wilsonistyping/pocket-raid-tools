@@ -4246,21 +4246,28 @@ button:disabled {
   gap: 10px;
   margin: auto 0;
 }
+/* Collapse toggle: a bare eye glyph (in-game grammar) — the visual stays a dense 14px icon;
+   the invisible ::after expands the hit area to --touch-target (RESPONSIVE.md). */
 .tt-hero-toggle {
+  position: relative;
   background: none;
-  border: 1px solid var(--border-soft);
+  border: none;
   color: var(--muted);
-  font: inherit;
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  font-weight: 700;
-  padding: 2px 8px;
+  padding: 2px;
+  line-height: 0;
   cursor: pointer;
+}
+.tt-hero-toggle::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: var(--touch-target);
+  height: var(--touch-target);
+  transform: translate(-50%, -50%);
 }
 .tt-hero-toggle:hover {
   color: var(--text);
-  border-color: var(--border-strong);
 }
 .tt-rank {
   position: absolute;

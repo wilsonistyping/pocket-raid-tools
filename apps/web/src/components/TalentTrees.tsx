@@ -29,6 +29,18 @@ const CELL = 38; // px per dataset grid cell
 const ICON = 26; // node icon edge
 const RING = 1; // shape border thickness (the tt-shape padding)
 
+/** The collapse toggle glyph, mirroring the in-game pane: open eye = reveal the full tree,
+ *  slashed eye = hide the granted nodes (the icon shows the action, not the state). */
+function EyeIcon({ off }: { off?: boolean }) {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
+      <path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8Z" />
+      <circle cx="8" cy="8" r="2.2" />
+      {off && <line x1="2.5" y1="13.5" x2="13.5" y2="2.5" />}
+    </svg>
+  );
+}
+
 function nodeShape(n: TalentNodeView): 'octagon' | 'square' | 'circle' {
   if (n.type === 'choice') return 'octagon';
   return n.entryType === 'active' ? 'square' : 'circle';
@@ -194,8 +206,10 @@ export function TalentTrees({
             type="button"
             className="tt-hero-toggle"
             onClick={() => setHeroChoicesOnly((v) => !v)}
+            aria-label={heroChoicesOnly ? 'Show full tree' : 'Show choices only'}
+            title={heroChoicesOnly ? 'Show full tree' : 'Show choices only'}
           >
-            {heroChoicesOnly ? 'Full tree' : 'Choices only'}
+            <EyeIcon off={!heroChoicesOnly} />
           </button>
         </TreePane>
       )}
