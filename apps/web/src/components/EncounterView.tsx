@@ -1715,12 +1715,6 @@ function AlignBar({
           </button>
         ))}
       </div>
-      {alignment && alignment.aligned < alignment.total && (
-        <span className="align-note">
-          {alignment.aligned} of {alignment.total} pulls reached{' '}
-          {options.find((o) => o.id === alignPhase)?.name}
-        </span>
-      )}
     </div>
   );
 }

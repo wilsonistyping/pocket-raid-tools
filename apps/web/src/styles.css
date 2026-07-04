@@ -568,10 +568,6 @@ button:disabled {
   font-size: 11px;
   color: var(--muted);
 }
-.align-note {
-  color: var(--muted-dim);
-  font-size: 11px;
-}
 
 .ov-panel {
   background: var(--bg-elev);
