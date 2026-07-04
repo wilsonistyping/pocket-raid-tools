@@ -105,6 +105,9 @@ overlays (the detail drawer). No glows. Sharp edges do the structural work.
 - ❌ Add arbitrary/decorative color where an icon or shade conveys it.
 - ❌ Leave a vertical gap around a row-anchoring icon/art. Media defines the row height and sits
   flush; pad horizontally only (§5).
+- ❌ Nest a bordered box inside a bordered container with a gutter between them (the
+  "double-rectangle" effect). Child panes sit **flush** with their container's edges and separate
+  with 1px `--border-soft` dividers, not with gaps + their own borders (#user, talent panes).
 - ❌ Use gamer display fonts or the chunky OS scrollbar (use the thin/implied one).
 - ❌ Over-explain. No filler helper/hint text ("How things work", "Click to expand", "Hide") where
   the control already reads for itself. It's noise, not guidance.

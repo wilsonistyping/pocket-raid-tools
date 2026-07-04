@@ -3856,7 +3856,7 @@ button:disabled {
   padding: 18px 2px;
 }
 
-/* Header band: spec icon + class-colored name + stat tiles. */
+/* Header band: spec icon + class-colored name. */
 .ps-head {
   display: flex;
   align-items: center;
@@ -3883,33 +3883,6 @@ button:disabled {
   color: var(--muted);
   font-size: 12px;
 }
-.ps-tiles {
-  display: flex;
-  gap: 6px;
-  margin-left: auto;
-  padding: 8px 0;
-  flex-wrap: wrap;
-}
-.ps-tile {
-  background: var(--bg-elev2);
-  border: 1px solid var(--border);
-  padding: 6px 12px;
-  min-width: 62px;
-  text-align: center;
-}
-.ps-tile-value {
-  font-weight: 700;
-  font-size: 15px;
-  font-variant-numeric: tabular-nums;
-}
-.ps-tile-label {
-  color: var(--muted-dim);
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  font-weight: 700;
-}
-
 /* Player switcher dropdown (header). */
 .ps-switch {
   position: relative;
@@ -4055,134 +4028,6 @@ button:disabled {
   font-size: 11px;
 }
 
-/* Per-encounter panels: reuse .ov-panel chrome; body = kit table + deaths/damage/consumables. */
-.ps-enc-body {
-  display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-  gap: 0 18px;
-  padding: 4px 12px 12px;
-}
-.ps-sec-label {
-  color: var(--muted-dim);
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  font-weight: 700;
-  padding: 12px 0 4px;
-}
-.ps-dim {
-  color: var(--muted-dim);
-}
-
-/* Kit usage table. */
-.ps-kit,
-.ps-deaths,
-.ps-dmg {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 12px;
-}
-.ps-kit td,
-.ps-deaths td,
-.ps-dmg td {
-  padding: 0 8px 0 0;
-  border-top: 1px solid var(--border-soft);
-}
-.ps-kit-lane td {
-  color: var(--muted-dim);
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  font-weight: 700;
-  padding-top: 8px;
-  border-top: none;
-}
-.ps-kit tr.is-uncast .ps-kit-name {
-  opacity: 0.55;
-}
-.ps-kit-name span:first-child,
-.ps-death-blow > span,
-.ps-dmg-name > span {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  min-height: 24px; /* icon anchors the row; horizontal padding only (DESIGN.md §5) */
-}
-.ps-kit-casts {
-  width: 40px;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
-}
-.ps-kit-cpp {
-  width: 44px;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-  color: var(--muted);
-}
-.ps-kit-ready {
-  width: 128px;
-}
-.ps-ready-bar {
-  display: inline-block;
-  vertical-align: middle;
-  width: 72px;
-  height: 4px;
-  background: var(--bg-track);
-  border: 1px solid var(--border-soft);
-  margin-right: 7px;
-}
-.ps-ready-fill {
-  display: block;
-  height: 100%;
-  background: var(--accent);
-  opacity: 0.75;
-}
-.ps-ready-pct {
-  font-variant-numeric: tabular-nums;
-  color: var(--muted);
-  font-size: 11px;
-}
-
-/* Death rows: click → the M2 death drawer. */
-.ps-death {
-  cursor: pointer;
-}
-.ps-death:hover {
-  background: var(--bg-elev2);
-}
-.ps-death-pull {
-  width: 56px;
-  color: var(--muted);
-  white-space: nowrap;
-}
-.ps-death-time {
-  width: 44px;
-  font-variant-numeric: tabular-nums;
-  color: var(--danger);
-}
-.ps-death-verdict {
-  text-align: right;
-  color: var(--muted-dim);
-  font-size: 11px;
-}
-.ps-dmg-total {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-  color: var(--muted);
-  width: 64px;
-}
-.ps-more {
-  margin-top: 6px;
-  font-size: 11px;
-  color: var(--muted);
-  padding: 3px 8px;
-}
-.ps-cons {
-  color: var(--muted);
-  font-size: 12px;
-}
-
 /* Overview Players panel (M4.0 entry point). */
 .ov-players {
   display: flex;
@@ -4199,11 +4044,8 @@ button:disabled {
   padding: 4px 10px;
 }
 
-/* Narrow tiers: the encounter body stacks to one column; tiles wrap under the identity. */
+/* Narrow tiers: gear names wrap instead of forcing a wide table. */
 @media (max-width: 820px) {
-  .ps-enc-body {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .ps-gear td {
     white-space: normal;
   }
@@ -4226,22 +4068,23 @@ button:disabled {
 .tt {
   display: flex;
   align-items: stretch;
-  gap: 6px;
-  padding: 10px 12px 14px;
   overflow-x: auto;
   scrollbar-width: thin;
 }
 /* Class and spec panes share the row's width evenly; the hero pane stays compact between them.
    Each pane centers its fixed-size tree canvas, so the three trees read balanced regardless of
-   their differing node counts. */
+   their differing node counts. Panes sit FLUSH with the band — no outer gutter, 1px separators
+   only (no nested-rectangle effect; #user design rule). */
 .tt-pane {
   position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   padding: 8px 10px 14px;
-  border: 1px solid var(--border-soft);
   overflow: hidden;
+}
+.tt-pane + .tt-pane {
+  border-left: 1px solid var(--border-soft);
 }
 .tt-pane--left,
 .tt-pane--right {
@@ -4341,17 +4184,25 @@ button:disabled {
   font-variant-numeric: tabular-nums;
 }
 
-/* Narrow tiers: panes keep their natural width (no shrink — a squeezed pane would clip its
-   fixed-size tree) and the band pans horizontally: density degrades by deferring behind a swipe,
-   never by dropping nodes. */
+/* Narrow tiers: the panes stack vertically (the WCL mobile layout) — each full-width with its
+   tree centered; a tree wider than the viewport pans within its own pane. */
 @media (max-width: 820px) {
   .tt {
-    justify-content: flex-start;
+    flex-direction: column;
+    overflow-x: visible;
   }
+  .tt-pane,
   .tt-pane--left,
   .tt-pane--right {
     flex: 0 0 auto;
-    min-width: max-content;
+    width: 100%;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+  .tt-pane + .tt-pane {
+    border-left: none;
+    border-top: 1px solid var(--border-soft);
   }
 }
 

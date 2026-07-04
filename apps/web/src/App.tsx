@@ -320,7 +320,6 @@ export function App() {
           report={report}
           actorId={summaryActorId}
           onSelectPlayer={openPlayer}
-          onOpenEncounter={openEncounter}
           onBack={closePlayer}
         />
       ) : report ? (
