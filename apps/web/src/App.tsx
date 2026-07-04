@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ReportMeta } from '@raid/core';
 import { api } from './api.js';
 import { recordReport } from './history.js';
-import { EncounterView } from './components/EncounterView.js';
+import { EncounterView, type EncounterRouteNav, type EncounterRouteSub } from './components/EncounterView.js';
 import { Landing } from './components/Landing.js';
 import { Overview } from './components/Overview.js';
 import { RecentsMenu } from './components/RecentsMenu.js';
@@ -10,7 +10,7 @@ import { GuildBrowser } from './components/GuildBrowser.js';
 import { Sheet } from './components/Sheet.js';
 import { TopbarSlotContext } from './components/LayoutShell.js';
 import { PlayerSummaryView } from './components/PlayerSummaryView.js';
-import { parseReportCode, parseAppPath } from './format.js';
+import { parseReportCode, parseAppPath, routePath, type AppRoute } from './format.js';
 import { useBreakpoint } from './responsive.js';
 
 type View = 'overview' | 'encounter' | 'player';
@@ -40,8 +40,37 @@ export function App() {
   // Phone: LayoutShell portals the context content (back, switcher, meta) into this topbar slot,
   // folding what was a second chrome row into the brand row (callback-ref state; null off-phone).
   const [topbarSlot, setTopbarSlot] = useState<HTMLElement | null>(null);
+  // Route steering for a mounted EncounterView (popstate within the same encounter — back/forward
+  // between its by-pull/by-player states must not remount it and lose filters/zoom).
+  const [routeNav, setRouteNav] = useState<EncounterRouteNav | null>(null);
+  // The popstate handler is registered once on mount; refs keep it reading current state.
+  const reportRef = useRef<ReportMeta | null>(null);
+  reportRef.current = report;
 
-  async function loadReport(input: string, opts: { fresh?: boolean; actorId?: number } = {}) {
+  /** Apply a parsed route to the view state (the report itself is already loaded). */
+  function applyRouteState(route: AppRoute) {
+    if (route.view === 'encounter' && route.encounterID != null) {
+      const section: Section = route.pullId != null ? 'byPull' : 'byPlayer';
+      setEntry({ section, pullId: route.pullId ?? null });
+      setEntryActorId(route.actorId ?? null);
+      setSelectedEncounterId(route.encounterID);
+      setView('encounter');
+      // Steer an already-mounted EncounterView (same encounter) without a remount.
+      setRouteNav((r) => ({
+        seq: (r?.seq ?? 0) + 1,
+        section,
+        actorId: route.actorId,
+        pullId: route.pullId,
+      }));
+    } else if (route.view === 'player' && route.actorId != null) {
+      setSummaryActorId(route.actorId);
+      setView('player');
+    } else {
+      setView('overview');
+    }
+  }
+
+  async function loadReport(input: string, opts: { fresh?: boolean; route?: AppRoute } = {}) {
     const code = parseReportCode(input);
     if (!code) return;
     // Collapse a pasted full WCL URL back to its bare code in the field.
@@ -49,19 +78,19 @@ export function App() {
     setLoading(true);
     setError(null);
     setReport(null);
-    // Land on the overview (or the deep-linked player summary), never mid-encounter — a stale
+    // Land on the deep-linked page once loaded; show the neutral overview meanwhile — a stale
     // encounter must not flash on the new report.
-    setView(opts.actorId != null ? 'player' : 'overview');
-    setSummaryActorId(opts.actorId ?? null);
+    setView('overview');
+    setSummaryActorId(null);
     setSelectedEncounterId(null);
     try {
       const meta = await api.report(code, { fresh: opts.fresh });
       setReport(meta);
+      if (opts.route) applyRouteState(opts.route);
       // Mirror the open report into the URL path (comments.md #52) so the address bar is a
       // shareable deep link and back/forward walks report opens. Skipped when the path already
       // matches (initial deep-link load, popstate replays) so history gains no duplicate entries.
-      const wanted =
-        opts.actorId != null ? `/${meta.code}/player/${opts.actorId}` : `/${meta.code}`;
+      const wanted = routePath(opts.route ?? { code: meta.code, view: 'overview' });
       if (window.location.pathname !== wanted) {
         window.history.pushState(null, '', wanted);
       }
@@ -83,33 +112,57 @@ export function App() {
     }
   }
 
+  /** Push a route onto history (skipped when the path already matches — popstate replays). */
+  function pushRoute(route: Omit<AppRoute, 'code'>) {
+    if (!report) return;
+    const path = routePath({ code: report.code, ...route });
+    if (window.location.pathname !== path) window.history.pushState(null, '', path);
+  }
+
   /** Drill from the overview into an encounter (boss panel → across-pulls; pull card → by-pull). */
   function openEncounter(encounterID: number, section: Section, pullId?: number, actorId?: number) {
     setEntry({ section, pullId: pullId ?? null });
     setEntryActorId(actorId ?? null);
     setSelectedEncounterId(encounterID);
     setView('encounter');
-    // Leaving the player page for an encounter: fold the URL back to the report deep link.
-    if (report && window.location.pathname !== `/${report.code}`) {
-      window.history.pushState(null, '', `/${report.code}`);
-    }
+    pushRoute({
+      view: 'encounter',
+      encounterID,
+      pullId: section === 'byPull' ? pullId : undefined,
+      actorId: section === 'byPlayer' ? actorId : undefined,
+    });
   }
 
   /** Open a player's report-wide summary page (M4.0), mirrored into the URL as a deep link. */
   function openPlayer(actorId: number) {
     setSummaryActorId(actorId);
     setView('player');
-    if (report && window.location.pathname !== `/${report.code}/player/${actorId}`) {
-      window.history.pushState(null, '', `/${report.code}/player/${actorId}`);
-    }
+    pushRoute({ view: 'player', actorId });
   }
 
-  /** Player page → overview (breadcrumb / back). */
+  /** Player page → overview (breadcrumb; browser back retraces the actual arrival path). */
   function closePlayer() {
     setView('overview');
-    if (report && window.location.pathname !== `/${report.code}`) {
-      window.history.pushState(null, '', `/${report.code}`);
-    }
+    pushRoute({ view: 'overview' });
+  }
+
+  /**
+   * A mounted EncounterView reports its canonical sub-route as its selection changes, keeping the
+   * URL a truthful deep link: 'replace' for ordinary selection changes, 'push' for the deliberate
+   * cross-view jump (by-pull player label → by-player) so the browser Back button retraces it.
+   */
+  function syncEncounterRoute(sub: EncounterRouteSub, mode: 'push' | 'replace') {
+    if (!report || selectedEncounterId == null) return;
+    const path = routePath({
+      code: report.code,
+      view: 'encounter',
+      encounterID: selectedEncounterId,
+      actorId: sub.section === 'byPlayer' ? sub.actorId : undefined,
+      pullId: sub.section === 'byPull' ? sub.pullId : undefined,
+    });
+    if (window.location.pathname === path) return;
+    if (mode === 'push') window.history.pushState(null, '', path);
+    else window.history.replaceState(null, '', path);
   }
 
   /** Brand mark → back to the landing page (drops the open report; the field keeps its code). */
@@ -126,11 +179,17 @@ export function App() {
   // Mount reads the initial path; popstate replays back/forward between "/" and report paths.
   useEffect(() => {
     const initial = parseAppPath(window.location.pathname);
-    if (initial) void loadReport(initial.code, { actorId: initial.actorId });
+    if (initial) void loadReport(initial.code, { route: initial });
     const onPop = () => {
       const parsed = parseAppPath(window.location.pathname);
-      if (parsed) void loadReport(parsed.code, { actorId: parsed.actorId });
-      else goHome();
+      if (!parsed) {
+        goHome();
+      } else if (reportRef.current?.code === parsed.code) {
+        // Same report: back/forward is pure view-state replay, no refetch/flash.
+        applyRouteState(parsed);
+      } else {
+        void loadReport(parsed.code, { route: parsed });
+      }
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
@@ -246,8 +305,14 @@ export function App() {
           initialSection={entry.section}
           initialPullId={entry.pullId}
           initialActorId={entryActorId}
+          routeNav={routeNav}
+          onRouteSync={syncEncounterRoute}
+          onOpenPlayer={openPlayer}
           onSelectEncounter={(id) => openEncounter(id, 'byPlayer')}
-          onBack={() => setView('overview')}
+          onBack={() => {
+            setView('overview');
+            pushRoute({ view: 'overview' });
+          }}
         />
       ) : view === 'player' && report && summaryActorId != null ? (
         <PlayerSummaryView

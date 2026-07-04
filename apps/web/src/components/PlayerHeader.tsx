@@ -31,6 +31,8 @@ interface Props {
   onToggleSelect?: (abilityId: number) => void;
   onAbilityMenu?: (abilityId: number, name: string, x: number, y: number) => void;
   onLaneMenu?: (abilityIds: number[], label: string, x: number, y: number) => void;
+  /** Makes the identity block a link to the player's report-wide summary page (M4.0). */
+  onIdentityClick?: () => void;
 }
 
 const ROLE_LABEL: Record<string, string> = { tank: 'Tank', healer: 'Healer', dps: 'DPS' };
@@ -51,22 +53,37 @@ export function PlayerHeader({
   onToggleSelect,
   onAbilityMenu,
   onLaneMenu,
+  onIdentityClick,
 }: Props) {
   const color = classColor(member.class);
   // e.g. "Blood Death Knight" (or just "Death Knight" when the player ran multiple specs).
   const specClass = [specLabel(member.spec), classLabel(member.class)].filter(Boolean).join(' ');
   const sub = [member.role ? ROLE_LABEL[member.role] : '', specClass].filter(Boolean).join(' · ');
+  const identity = (
+    <>
+      <SpellIcon slug={playerIconSlug(member.class, member.spec)} size={40} title={specClass} fallbackColor={color} />
+      <div className="ph-name-block">
+        <div className="ph-name" style={{ color }}>
+          {member.name}
+        </div>
+        <div className="ph-sub">{sub}</div>
+      </div>
+    </>
+  );
   return (
     <div className="player-header">
-      <div className="ph-identity">
-        <SpellIcon slug={playerIconSlug(member.class, member.spec)} size={40} title={specClass} fallbackColor={color} />
-        <div className="ph-name-block">
-          <div className="ph-name" style={{ color }}>
-            {member.name}
-          </div>
-          <div className="ph-sub">{sub}</div>
-        </div>
-      </div>
+      {onIdentityClick ? (
+        <button
+          type="button"
+          className="ph-identity ph-identity--link"
+          onClick={onIdentityClick}
+          title={`${member.name} — player summary`}
+        >
+          {identity}
+        </button>
+      ) : (
+        <div className="ph-identity">{identity}</div>
+      )}
 
       <SpellFilter
         abilities={abilities}

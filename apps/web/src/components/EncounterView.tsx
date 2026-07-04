@@ -35,7 +35,7 @@ import { useBreakpoint, usePointerKind } from '../responsive.js';
 import { BossIcon } from './BossIcon.js';
 import { mmss, pct2sf } from '../format.js';
 import { alignToPhase, phaseOptions, type Alignment, type PhaseOption } from '../align.js';
-import { bossPctColor, classColor, classOrder, difficultyLabel, playerIconSlug } from '../wow.js';
+import { atlasUrl, bossPctColor, classColor, classOrder, difficultyLabel, playerIconSlug, talentBackgroundAtlas } from '../wow.js';
 
 /** Per-encounter sections: per-player (across pulls), raid-wide (by pull), deaths, damage-taken,
     and the bespoke L'ura kick-order view (shown only when the encounter has a kick mechanic). */
@@ -84,6 +84,21 @@ function errMsg(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
+/** Route steering for a mounted EncounterView (popstate replay; `seq` marks each navigation). */
+export interface EncounterRouteNav {
+  seq: number;
+  section?: 'byPlayer' | 'byPull';
+  actorId?: number;
+  pullId?: number;
+}
+
+/** The canonical sub-route of the current selection, reported back for the URL. */
+export interface EncounterRouteSub {
+  section?: 'byPlayer' | 'byPull';
+  actorId?: number;
+  pullId?: number;
+}
+
 export interface EncounterViewProps {
   report: ReportMeta;
   /** The encounter being viewed. EncounterView is keyed on this by its parent, so a switch
@@ -97,6 +112,13 @@ export interface EncounterViewProps {
   initialPullId?: number | null;
   /** Player to preselect in the by-player view (entry from the M4.0 Player Summary page). */
   initialActorId?: number | null;
+  /** Back/forward replay within this encounter (URL routes — see App.applyRouteState). */
+  routeNav?: EncounterRouteNav | null;
+  /** Report the canonical sub-route as selections change ('replace'), or on a deliberate
+      cross-view jump ('push': by-pull player label → by-player). */
+  onRouteSync?: (sub: EncounterRouteSub, mode: 'push' | 'replace') => void;
+  /** Open a player's report-wide summary page (the by-player identity block). */
+  onOpenPlayer?: (actorId: number) => void;
   /** Return to the overview (boss panels). */
   onBack?: () => void;
 }
@@ -113,6 +135,9 @@ export function EncounterView({
   initialSection,
   initialPullId,
   initialActorId,
+  routeNav,
+  onRouteSync,
+  onOpenPlayer,
   onBack,
 }: EncounterViewProps) {
   const [timeline, setTimeline] = useState<EncounterCooldownTimeline | null>(null);
@@ -422,6 +447,46 @@ export function EncounterView({
     if (idx >= 0) setSelectedPullIdx(idx);
   }, [timeline]);
 
+  // ---- URL routing (browser back/forward through pull → player → summary) --
+
+  // Apply a route replay (popstate within this encounter): steer section/player/pull in place, so
+  // Back from "by-player, Mashio" to "by-pull, pull 12" retraces without a remount.
+  const appliedRouteSeq = useRef(routeNav?.seq ?? 0);
+  useEffect(() => {
+    if (!routeNav || routeNav.seq === appliedRouteSeq.current) return;
+    appliedRouteSeq.current = routeNav.seq;
+    if (routeNav.section) setSection(routeNav.section);
+    if (routeNav.actorId != null) setSelectedActorId(routeNav.actorId);
+    if (routeNav.pullId != null) {
+      const idx = timeline?.pulls.findIndex((p) => p.pullId === routeNav.pullId) ?? -1;
+      if (idx >= 0) setSelectedPullIdx(idx);
+      else pendingPullId.current = routeNav.pullId; // timeline not in yet
+    }
+  }, [routeNav, timeline]);
+
+  // Keep the URL a truthful deep link for the current selection (replaceState — ordinary
+  // selection changes shouldn't grow the history stack; the deliberate jumps push explicitly).
+  useEffect(() => {
+    if (!onRouteSync) return;
+    if (section === 'byPlayer' && selectedActorId != null) {
+      onRouteSync({ section: 'byPlayer', actorId: selectedActorId }, 'replace');
+    } else if (section === 'byPull') {
+      const pull = timeline?.pulls[selectedPullIdx];
+      onRouteSync({ section: 'byPull', pullId: pull?.pullId }, 'replace');
+    } else {
+      onRouteSync({}, 'replace');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- sync on selection changes only
+  }, [section, selectedActorId, selectedPullIdx, timeline]);
+
+  /** By-pull row label → the by-player view for that player (a pushed history step: Back returns
+      to the pull). The flow the routes exist for: pull → player → summary. */
+  function openPlayerView(actorId: number) {
+    setSelectedActorId(actorId);
+    setSection('byPlayer');
+    onRouteSync?.({ section: 'byPlayer', actorId }, 'push');
+  }
+
   // Lazily load deaths the first time the Deaths section is opened for this encounter.
   useEffect(() => {
     if (section === 'deaths' && !deaths && !deathsLoading) void loadDeaths();
@@ -665,6 +730,7 @@ export function EncounterView({
           uses: p.uses.filter(pass),
           deaths: p.deaths,
           phases: pull.phases,
+          onLabelClick: () => openPlayerView(p.actorId),
         }));
       // Boss mechanics row at the top (Lorrgs layout): the boss's major casts above the raid, so
       // player cooldowns read against the mechanic that prompted them. Only when tracked.
@@ -828,6 +894,12 @@ export function EncounterView({
           uses: p.marks.filter(markPass),
           deaths: p.deaths,
           phases: pull.phases,
+          // Same gesture as the cooldown by-pull view: the label jumps to this player's rows
+          // (within the damage section, so the mechanic context is kept).
+          onLabelClick: () => {
+            setSelectedActorId(p.actorId);
+            setDmgMode('byPlayer');
+          },
         }));
       if (pull.bossUses.length > 0) {
         const bossRow: TimelineRow = {
@@ -1333,6 +1405,11 @@ export function EncounterView({
                     onToggleSelect={toggleAbilitySelect}
                     onAbilityMenu={openAbilityMenu}
                     onLaneMenu={openLaneMenu}
+                    onIdentityClick={
+                      onOpenPlayer && selectedActorId != null
+                        ? () => onOpenPlayer(selectedActorId)
+                        : undefined
+                    }
                   />
                 </FilterSlot>
               )}
@@ -1347,18 +1424,30 @@ export function EncounterView({
                 />
               )}
               {timeline ? (
-                <Timeline
-                  rows={rows}
-                  maxMs={axisMax}
-                  axisPhases={axisPhases}
-                  anchorMs={alignment?.anchorMs}
-                  selectedUseKey={selectedUse ? useKey(selectedUse) : null}
-                  onSelectUse={setSelectedUse}
-                  onDeathClick={onTimelineDeathClick}
-                  selectedAbilities={selectedAbilities}
-                  onToggleSelect={toggleAbilitySelect}
-                  onAbilityMenu={openAbilityMenu}
-                />
+                // The selected player's spec splash art (same atlas as the talent panes) washes
+                // faintly behind their across-pulls timeline — identity, not chrome (#user ask).
+                <div
+                  className="tl-splashwrap"
+                  style={(() => {
+                    const atlas = talentBackgroundAtlas(selectedMember?.class, selectedMember?.spec);
+                    return atlas
+                      ? ({ '--tl-splash': `url(${atlasUrl(atlas)})` } as React.CSSProperties)
+                      : undefined;
+                  })()}
+                >
+                  <Timeline
+                    rows={rows}
+                    maxMs={axisMax}
+                    axisPhases={axisPhases}
+                    anchorMs={alignment?.anchorMs}
+                    selectedUseKey={selectedUse ? useKey(selectedUse) : null}
+                    onSelectUse={setSelectedUse}
+                    onDeathClick={onTimelineDeathClick}
+                    selectedAbilities={selectedAbilities}
+                    onToggleSelect={toggleAbilitySelect}
+                    onAbilityMenu={openAbilityMenu}
+                  />
+                </div>
               ) : (
                 <div className="banner">{loading ? 'Loading…' : 'No data.'}</div>
               )}

@@ -65,14 +65,52 @@ export function parseReportPath(pathname: string): string | null {
   return pathname.match(/^\/([A-Za-z0-9]{10,})\/?$/)?.[1] ?? null;
 }
 
+/** A parsed app deep link: which page of a report the URL addresses (comments.md #52, M4.0). */
+export interface AppRoute {
+  code: string;
+  view: 'overview' | 'player' | 'encounter';
+  /** Player-summary actor, or the by-player selection inside an encounter. */
+  actorId?: number;
+  encounterID?: number;
+  /** By-pull selection (WCL fight id) inside an encounter. */
+  pullId?: number;
+}
+
 /**
- * App deep-link path → report code + optional player summary actor (M4.0), e.g.
- * "/QLY48Jq3tHmPXg1G/player/21" -> { code, actorId: 21 }. Null when the path is neither a bare
- * report nor a player page.
+ * App deep-link path → route. Shapes:
+ *   /<code>                                  → overview
+ *   /<code>/player/<actorId>                 → player summary (M4.0)
+ *   /<code>/encounter/<encId>                → encounter (by-player default)
+ *   /<code>/encounter/<encId>/player/<id>    → encounter by-player, that player selected
+ *   /<code>/encounter/<encId>/pull/<fightId> → encounter by-pull, that pull selected
+ * Null for "/" and anything else.
  */
-export function parseAppPath(pathname: string): { code: string; actorId?: number } | null {
+export function parseAppPath(pathname: string): AppRoute | null {
   const code = parseReportPath(pathname);
-  if (code) return { code };
-  const m = pathname.match(/^\/([A-Za-z0-9]{10,})\/player\/(\d+)\/?$/);
-  return m ? { code: m[1]!, actorId: Number(m[2]) } : null;
+  if (code) return { code, view: 'overview' };
+  let m = pathname.match(/^\/([A-Za-z0-9]{10,})\/player\/(\d+)\/?$/);
+  if (m) return { code: m[1]!, view: 'player', actorId: Number(m[2]) };
+  m = pathname.match(/^\/([A-Za-z0-9]{10,})\/encounter\/(\d+)(?:\/(player|pull)\/(\d+))?\/?$/);
+  if (m) {
+    return {
+      code: m[1]!,
+      view: 'encounter',
+      encounterID: Number(m[2]),
+      actorId: m[3] === 'player' ? Number(m[4]) : undefined,
+      pullId: m[3] === 'pull' ? Number(m[4]) : undefined,
+    };
+  }
+  return null;
+}
+
+/** The canonical path for a route (the inverse of {@link parseAppPath}). */
+export function routePath(r: AppRoute): string {
+  if (r.view === 'player' && r.actorId != null) return `/${r.code}/player/${r.actorId}`;
+  if (r.view === 'encounter' && r.encounterID != null) {
+    const base = `/${r.code}/encounter/${r.encounterID}`;
+    if (r.pullId != null) return `${base}/pull/${r.pullId}`;
+    if (r.actorId != null) return `${base}/player/${r.actorId}`;
+    return base;
+  }
+  return `/${r.code}`;
 }

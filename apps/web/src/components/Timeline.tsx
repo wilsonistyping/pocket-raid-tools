@@ -40,6 +40,8 @@ export interface TimelineRow {
   /** Pin this row just below the time ruler so it stays visible while the rest scrolls (boss
       reference row in the by-player view). */
   sticky?: boolean;
+  /** Makes the row's label column clickable (by-pull player labels → the by-player view). */
+  onLabelClick?: () => void;
 }
 
 interface Props {
@@ -598,8 +600,17 @@ export function Timeline({
         )}
         <div className={`tl-row${row.sticky ? ' tl-row--sticky' : ''}${rowIsDense(row.uses) ? ' tl-row-dense' : ''}`}>
           <div
-            className="tl-label"
+            className={`tl-label${row.onLabelClick ? ' tl-label--link' : ''}`}
             style={row.accent ? { borderLeftColor: row.accent } : undefined}
+            onClick={row.onLabelClick}
+            onKeyDown={
+              row.onLabelClick
+                ? (e) => (e.key === 'Enter' || e.key === ' ') && row.onLabelClick!()
+                : undefined
+            }
+            role={row.onLabelClick ? 'button' : undefined}
+            tabIndex={row.onLabelClick ? 0 : undefined}
+            title={row.onLabelClick ? 'Open the by-player view' : undefined}
           >
             <span className="tl-label-main">{row.labelMain}</span>
             {row.labelSub != null && <span className="tl-label-sub">{row.labelSub}</span>}
