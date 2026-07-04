@@ -4389,7 +4389,21 @@ button:disabled {
   gap: 6px;
   color: var(--muted-dim);
 }
-.tt-choice-opt.is-picked {
+/* Highlight follows the option whose card is displayed; "✓ picked" marks the player's choice. */
+.tt-choice-opt.is-shown {
+  color: var(--text);
+}
+/* The other option is a button: clicking it swaps the card to that ability (no Wowhead nav). */
+button.tt-choice-opt {
+  background: none;
+  border: 0;
+  padding: 0;
+  width: 100%;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+button.tt-choice-opt:hover {
   color: var(--text);
 }
 .tt-choice-opt-mark {

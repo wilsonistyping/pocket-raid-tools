@@ -196,10 +196,12 @@ export function useSpellTooltip(): SpellTooltipHandle {
   const pin = useCallback(
     (id: number, el: HTMLElement, header?: ReactNode, subject?: TooltipSubject) => {
       if (pointerKind === 'coarse') return;
-      if (pinnedElRef.current === el) {
-        apply(null); // re-click the pinned anchor: toggle closed
+      if (pinnedElRef.current === el && anchorRef.current?.id === id) {
+        apply(null); // re-click the pinned anchor on the same spell: toggle closed
         return;
       }
+      // Same anchor, different spell (a choice-option swap from the header): fall through and
+      // re-pin in place with the new content.
       cancelHide();
       if (showTimer.current) {
         clearTimeout(showTimer.current);

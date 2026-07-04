@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { PlayerTalents, TalentNodeView, TalentTreeView } from '@raid/core';
 import { usePointerKind } from '../responsive.js';
 import { atlasUrl } from '../wow.js';
@@ -52,18 +52,44 @@ function nodeShape(n: TalentNodeView): 'octagon' | 'square' | 'circle' {
 /**
  * Choice-node context for the tooltip/inspect card: every selectable option with the picked one
  * marked, so a picked octagon still tells you what the alternative was (mobile + desktop).
+ * `shownId` is the option whose tooltip body is currently displayed; the OTHER option becomes a
+ * button that swaps the card to that ability via `onPick` (instead of falling through to the
+ * card's Wowhead click-through).
  */
-function choiceHeader(n: TalentNodeView): React.ReactNode {
+function choiceHeader(
+  n: TalentNodeView,
+  onPick?: (spellId: number) => void,
+  shownId?: number,
+): React.ReactNode {
   if (n.type !== 'choice' || (n.choices?.length ?? 0) < 2) return undefined;
   return (
     <div className="tt-choice-head">
       {n.choices!.map((c, i) => {
         const picked = n.rank > 0 && c.spellId === n.spellId;
-        return (
-          <span key={i} className={`tt-choice-opt${picked ? ' is-picked' : ''}`}>
+        const shown = shownId != null && c.spellId === shownId;
+        const cls = `tt-choice-opt${picked ? ' is-picked' : ''}${shown ? ' is-shown' : ''}`;
+        const body = (
+          <>
             <SpellIcon slug={c.icon} size={18} title={c.name} />
             <span className="tt-choice-opt-name">{c.name}</span>
             {picked && <span className="tt-choice-opt-mark">✓ picked</span>}
+          </>
+        );
+        return onPick && !shown && c.spellId != null ? (
+          <button
+            key={i}
+            type="button"
+            className={cls}
+            onClick={(e) => {
+              e.stopPropagation(); // don't fall through to the card's Wowhead click-through
+              onPick(c.spellId!);
+            }}
+          >
+            {body}
+          </button>
+        ) : (
+          <span key={i} className={cls}>
+            {body}
           </span>
         );
       })}
@@ -83,10 +109,12 @@ function NodeIcon({
   anchorProps: SpellTooltipHandle['anchorProps'];
   /** Coarse pointers: tap-to-inspect (hover does not exist there); undefined on fine. */
   onInspect?: (n: TalentNodeView) => void;
-  /** Fine pointers: click pins the hover tooltip open (choice header included); undefined on coarse. */
-  onPin?: (n: TalentNodeView, el: HTMLElement) => void;
+  /** Fine pointers: click pins the hover tooltip open (choice header included); undefined on
+   *  coarse. `spellId` overrides the shown entry — a choice-option swap from the header. */
+  onPin?: (n: TalentNodeView, el: HTMLElement, spellId?: number) => void;
   style?: React.CSSProperties;
 }) {
+  const elRef = useRef<HTMLDivElement>(null);
   // An unpicked choice node shows both options split; a picked one shows the chosen entry.
   const both = n.type === 'choice' && n.rank === 0 && (n.choices?.length ?? 0) > 1;
   const onClick =
@@ -97,11 +125,26 @@ function NodeIcon({
         : onPin
           ? (e: React.MouseEvent) => onPin(n, e.currentTarget as HTMLElement)
           : undefined;
+  // Hover-tooltip header: clicking the other choice option pins the tooltip on THAT ability,
+  // anchored to this node (the pin path rebuilds its own header for further swaps).
+  const header =
+    n.spellId != null
+      ? choiceHeader(
+          n,
+          onPin
+            ? (sid) => {
+                if (elRef.current) onPin(n, elRef.current, sid);
+              }
+            : undefined,
+          n.spellId,
+        )
+      : undefined;
   return (
     <div
+      ref={elRef}
       className={`tt-node tt-node--${nodeShape(n)}${n.rank > 0 ? ' is-picked' : ''}`}
       style={style}
-      {...(n.spellId != null ? anchorProps(n.spellId, choiceHeader(n)) : {})}
+      {...(n.spellId != null ? anchorProps(n.spellId, header) : {})}
       onClick={onClick}
     >
       <span className="tt-shape">
@@ -145,7 +188,7 @@ function TreePane({
   label: string;
   anchorProps: SpellTooltipHandle['anchorProps'];
   onInspect?: (n: TalentNodeView) => void;
-  onPin?: (n: TalentNodeView, el: HTMLElement) => void;
+  onPin?: (n: TalentNodeView, el: HTMLElement, spellId?: number) => void;
   /** Which half of the shared background image this pane shows (hero pane: neither — glass). */
   side?: 'left' | 'right';
   backgroundAtlas?: string;
@@ -231,15 +274,23 @@ export function TalentTrees({
 }) {
   const [heroChoicesOnly, setHeroChoicesOnly] = useState(false);
   // Touch: hover does not exist, so a tap opens the node's spell card (with the choice-node
-  // options header) in the shared inspect sheet — same pattern as the timeline casts.
+  // options header) in the shared inspect sheet — same pattern as the timeline casts. `spellId`
+  // tracks which option's card the sheet shows (tapping the other option in the header swaps it).
   const pointerKind = usePointerKind();
-  const [inspect, setInspect] = useState<TalentNodeView | null>(null);
-  const onInspect = pointerKind === 'coarse' ? setInspect : undefined;
+  const [inspect, setInspect] = useState<{ n: TalentNodeView; spellId: number } | null>(null);
+  const onInspect =
+    pointerKind === 'coarse'
+      ? (n: TalentNodeView) => setInspect({ n, spellId: n.spellId! })
+      : undefined;
   // Fine pointers: clicking a node pins its tooltip open — the spell card plus, on choice nodes,
-  // the options header with the picked side marked — so it holds still to read/compare.
+  // the options header with the picked side marked — so it holds still to read/compare. Clicking
+  // the other option in the header re-pins on that ability (pinAs recurses so swaps keep working).
   const onPin =
     pointerKind !== 'coarse' && pin
-      ? (n: TalentNodeView, el: HTMLElement) => pin(n.spellId!, el, choiceHeader(n))
+      ? (n: TalentNodeView, el: HTMLElement, spellId = n.spellId!) => {
+          const pinAs = (sid: number): void => pin(sid, el, choiceHeader(n, pinAs, sid));
+          pinAs(spellId);
+        }
       : undefined;
   return (
     <div className="tt">
@@ -291,10 +342,17 @@ export function TalentTrees({
         onInspect={onInspect}
         onPin={onPin}
       />
-      {inspect && inspect.spellId != null && (
-        <Sheet label={inspect.name} variant="spell" onClose={() => setInspect(null)}>
+      {inspect && (
+        <Sheet label={inspect.n.name} variant="spell" onClose={() => setInspect(null)}>
           <div className="spell-sheet">
-            <SpellCard id={inspect.spellId} header={choiceHeader(inspect)} />
+            <SpellCard
+              id={inspect.spellId}
+              header={choiceHeader(
+                inspect.n,
+                (sid) => setInspect({ n: inspect.n, spellId: sid }),
+                inspect.spellId,
+              )}
+            />
           </div>
         </Sheet>
       )}
