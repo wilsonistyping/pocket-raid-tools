@@ -487,6 +487,14 @@ button:disabled {
   min-height: 0;
   overflow-y: auto;
   padding: 14px 16px 28px;
+  /* Same Silvermoon splash as the landing, under a heavier wash — this screen is data-dense, so
+     the art reads mostly in the side gutters around the width-capped column. Panels/cards sit on
+     opaque elevated surfaces, so content legibility never depends on the wash. */
+  background-image:
+    linear-gradient(180deg, rgba(6, 7, 9, 0.88), rgba(6, 7, 9, 0.74) 45%, rgba(6, 7, 9, 0.94)),
+    var(--landing-splash, none);
+  background-size: cover;
+  background-position: center 30%;
 }
 /* Cap the reading width and center it so wide monitors get generous side gutters. */
 .ov-inner {

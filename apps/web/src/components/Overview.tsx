@@ -4,7 +4,7 @@ import { reachedPhaseId, phaseLabel } from '@raid/core';
 import { BossIcon } from './BossIcon.js';
 import { SpellIcon } from './SpellIcon.js';
 import { mmss, wallClock } from '../format.js';
-import { bossPctColor, classColor, classOrder, difficultyLabel, playerIconSlug } from '../wow.js';
+import { bossPctColor, classColor, classOrder, difficultyLabel, LANDING_SPLASH_URL, playerIconSlug } from '../wow.js';
 
 export interface OverviewProps {
   report: ReportMeta;
@@ -82,7 +82,10 @@ export function Overview({ report, onOpenEncounter, onOpenPlayer, onRefresh, ref
   }
 
   return (
-    <div className="overview">
+    <div
+      className="overview"
+      style={{ '--landing-splash': `url(${LANDING_SPLASH_URL})` } as React.CSSProperties}
+    >
       {/* Centered, width-capped column — the dense card grid is easier to scan than full-bleed
           content on a wide monitor. */}
       <div className="ov-inner">
