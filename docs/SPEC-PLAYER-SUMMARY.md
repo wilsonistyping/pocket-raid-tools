@@ -77,7 +77,7 @@ in scope: only the WCL-processed `talents` name-array is empty; `gear`, the stat
 |---|---|---|
 | Stats row | Header-adjacent **Stats** row, snapshot from the player's latest attended pull | **In scope** |
 | Gear table | **Gear** panel: ilvl, slot, icon, item name via Wowhead tooltip, enchant/gem markers, overall avg ilvl | **In scope** |
-| Talents panel | Deferred: `talentTree` gives trait **node ids + ranks**, not spell ids/names; a faithful render needs external trait-tree metadata (a versioned community dataset per the CLAUDE.md sourcing rule) | **Deferred** `[CONFIRM]` if wanted, it is a follow-up spec |
+| Talents panel | **Shipped (2026-07-03 follow-up):** WCL `talentTree` node/entry ids joined against **Raidbots talents.json** (versioned community dataset; live probe matched 78/79 nodes, 80/81 entries) → class/hero/spec panes with dataset positions, edges, rank badges; picked nodes in color, unpicked dimmed grayscale. `core/talents.ts` (pure join) + `server/services/talents.ts` (24h-TTL cached fetch, best-effort: band omitted on any miss) + `web/TalentTrees.tsx`. | **In** |
 | Per-second chart | Deferred: needs one `graph` query per pull per player (new query type, N-per-page WCL cost) and duplicates what the cooldown/damage-taken timelines already show | **Deferred** `[DECIDED]` |
 | Export to SimC / Edit | Out of scope (ranking/theorycraft tooling, parent §1) | Out |
 
@@ -394,7 +394,7 @@ pull are ignored for v1 `[ASSUMPTION]` (WCL resurrect events exist but we do not
   after plain-language review).
 - `[DECIDED 2026-07-03]` Entry affordances: click-through everywhere — player names link to the
   summary; roster keeps its select behavior via the existing row mechanics.
-- `[CONFIRM]` Talents section (§1a): worth a follow-up spec that adopts a versioned trait-tree
-  dataset (needed to map `talentTree` node ids → names/icons/layout), or drop talents entirely?
+- `[DECIDED 2026-07-03]` Talents section (§1a): shipped same day on owner request, via the
+  Raidbots talents.json dataset (see the §1a table row for the implementation shape).
 - Acceptance addition for §1a: gear/stat values on the page match the WCL site's Summary tab for
   the same player and the snapshot pull.

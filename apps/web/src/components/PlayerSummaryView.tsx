@@ -16,6 +16,7 @@ import { BossIcon } from './BossIcon.js';
 import { SpellIcon } from './SpellIcon.js';
 import { useSpellTooltip } from './SpellTooltip.js';
 import { DeathDrawer } from './DeathDrawer.js';
+import { TalentTrees } from './TalentTrees.js';
 
 export interface PlayerSummaryViewProps {
   report: ReportMeta;
@@ -216,6 +217,10 @@ export function PlayerSummaryView({
               <LoadoutBand loadout={summary.loadout} anchorProps={anchorProps} />
             )}
 
+            {summary.loadout?.talents && (
+              <TalentsBand talents={summary.loadout.talents} anchorProps={anchorProps} />
+            )}
+
             {summary.encounters.map((enc, i) => (
               <EncounterPanel
                 key={enc.encounterID}
@@ -333,6 +338,31 @@ function PlayerSwitcher({
         </div>
       )}
     </div>
+  );
+}
+
+/** The rendered talent trees (class / hero / spec), collapsible since they run tall. */
+function TalentsBand({
+  talents,
+  anchorProps,
+}: {
+  talents: NonNullable<NonNullable<PlayerSummary['loadout']>['talents']>;
+  anchorProps: ReturnType<typeof useSpellTooltip>['anchorProps'];
+}) {
+  const [collapsed, setCollapsed] = useState(false);
+  return (
+    <section className="ps-band">
+      <header
+        className="ps-band-head ps-band-head--toggle"
+        onClick={() => setCollapsed((c) => !c)}
+        title={collapsed ? 'Expand' : 'Collapse'}
+      >
+        <span className="ps-band-caret">{collapsed ? '▸' : '▾'}</span>
+        <span className="ps-band-title">Talents</span>
+        {talents.heroTreeName && <span className="ps-band-meta">{talents.heroTreeName}</span>}
+      </header>
+      {!collapsed && <TalentTrees talents={talents} anchorProps={anchorProps} />}
+    </section>
   );
 }
 
