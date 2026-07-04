@@ -1,6 +1,7 @@
 # raid-analyst: Player Summary Page Spec
 
-**Status:** DRAFT (2026-07-03), awaiting owner review before build. · **Owner:** Wilson
+**Status:** READY TO BUILD (rev 2, 2026-07-03: reference image received, §1a reconciliation
+added, open decisions settled). · **Owner:** Wilson
 **Parent:** `docs/SPEC.md` (§1 vision, §4 M4 adjacency, §9 UI). **Source request:**
 `comments/comments.md` #46:
 
@@ -11,11 +12,22 @@
 to settle before or during build. `[VERIFY]` marks a data detail to confirm against the live API at
 build time (never sourced from model memory: CLAUDE.md rule).
 
-**`[CONFIRM]` The "Like this" reference image never landed in `comments/` (no image is attached to
-#46).** This spec proposes a concrete design in its place, modeled on the WCL report-side player
-summary pane (per-player breakdown within one report) rather than the wcl character/rankings page,
-because rankings and parses are explicitly out of scope (parent §1: troubleshooting, not ranking).
-If the missing screenshot showed something else, say so and this spec gets revised before build.
+**`[RESOLVED 2026-07-03]` The reference image landed** (chat attachment; drop a copy into
+`comments/` as `image-46.png` when convenient). It is the **WCL fight-scoped player Summary tab**
+(Analyze → Tables → Summary with one player selected), showing top to bottom:
+
+1. a per-second line chart (Damage Done / Damage Taken / Healing Done / Healing Received) with an
+   "Ignore Events After Player Deaths" toggle,
+2. a **Stats** row (Intellect, Stamina, Crit, Haste, Mastery, Versatility, Avoidance, Leech, Speed),
+3. a **Talents** panel: full class + spec trees plus the hero-talent subtree, with Export/Edit,
+4. a **Gear** table (ilvl, slot, item name, gems/enchants) with an overall Item Level and
+   "Export to SimC".
+
+§1a reconciles that reference with the report-scoped rollup this spec originally proposed: the
+loadout sections (stats/gear/talents) are **feasible** — a 2026-07-03 API probe on both test
+reports confirmed `combatantInfo` events carry the full stat block, 18 gear items (id, ilvl, icon,
+enchants, gems), and the raw `talentTree` — and are added to scope; the per-second chart and a
+faithful talent-tree render are deferred with stated reasons.
 
 ---
 
@@ -53,10 +65,29 @@ Questions it answers at a glance:
 - A new composing endpoint `GET /api/reports/:code/players/:actorId/summary` built entirely from
   already-cached raw responses.
 
+### 1a. Reconciling the WCL reference image (added 2026-07-03)
+
+The reference is fight-scoped (one pull); this page stays **report-scoped** (§1 goal: "how did the
+night go"), so the WCL sections map on as follows. Data feasibility was probed live on both test
+reports (`tHWrbwRdF68JxNLG`, `GKbAR2kapTnCJrV6`) — the old "combatantInfo is empty" note was wrong
+in scope: only the WCL-processed `talents` name-array is empty; `gear`, the stat block, and the raw
+`talentTree` node list are fully populated via `events(dataType: CombatantInfo)`.
+
+| WCL section | Here | Status |
+|---|---|---|
+| Stats row | Header-adjacent **Stats** row, snapshot from the player's latest attended pull | **In scope** |
+| Gear table | **Gear** panel: ilvl, slot, icon, item name via Wowhead tooltip, enchant/gem markers, overall avg ilvl | **In scope** |
+| Talents panel | Deferred: `talentTree` gives trait **node ids + ranks**, not spell ids/names; a faithful render needs external trait-tree metadata (a versioned community dataset per the CLAUDE.md sourcing rule) | **Deferred** `[CONFIRM]` if wanted, it is a follow-up spec |
+| Per-second chart | Deferred: needs one `graph` query per pull per player (new query type, N-per-page WCL cost) and duplicates what the cooldown/damage-taken timelines already show | **Deferred** `[DECIDED]` |
+| Export to SimC / Edit | Out of scope (ranking/theorycraft tooling, parent §1) | Out |
+
+Loadout snapshot semantics: gear/stats come from the **latest attended pull's** combatantinfo
+event, labeled "Snapshot · Pull N" `[ASSUMPTION]` (gear rarely changes mid-night; per-pull diffs
+are a non-goal for v1).
+
 **Out of scope (explicitly):**
-- Rankings, parses, ilvl/gear, talents. Public client-credentials logs do not reliably carry
-  `combatantInfo` (verified empty on both Midnight probes; see hero-talent notes in memory), and
-  parent §1 rules out ranking tools.
+- Rankings, parses, talent-tree rendering (see §1a), SimC export. Parent §1 rules out ranking
+  tools.
 - Cross-report history ("this player over the season"). The store is per-report; recents/guilds
   give navigation, not aggregation. Future follow-up if wanted.
 - Editing/curation. Read-only analysis.
@@ -83,8 +114,9 @@ Questions it answers at a glance:
 
 ## 3. Data sources
 
-**No new WCL queries.** Everything composes from queries the server already issues and caches per
-encounter, keyed by `(query, variables)` in SQLite:
+**One new WCL query type** (CombatantInfo events, for the §1a loadout sections); everything else
+composes from queries the server already issues and caches per encounter, keyed by
+`(query, variables)` in SQLite:
 
 | Need | Source (existing) |
 |---|---|
@@ -94,6 +126,7 @@ encounter, keyed by `(query, variables)` in SQLite:
 | Deaths + killing blows + no-fault | `DEATHS_TABLE_QUERY` via `services/deaths.ts` |
 | Damage taken totals + per-mechanic | `DAMAGE_TAKEN_TABLE_QUERY` via `services/damageTaken.ts` |
 | Ability kit + cooldownSec + categories | `GET /api/abilities` taxonomy (seed + WCL masterData) |
+| Gear + stat block (§1a) | **NEW** `COMBATANT_INFO_QUERY`: `events(dataType: CombatantInfo, fightIDs: [...])`, one query per attended encounter, cached like every other raw response. Probed 2026-07-03: `gear[]` has id/quality/icon/itemLevel/permanentEnchant/gems/bonusIDs/setID; stat fields are flat on the event (`intellect`, `stamina`, `critSpell`, `hasteSpell`, `mastery`, `versatilityDamageDone`, `leech`, `avoidance`, `speed`). `[VERIFY]` per-class stat variants (melee vs spell crit/haste; str/agi vs int) at build time. |
 
 Cost note: a summary for a player who attended N encounters touches the same cached raw responses
 the per-encounter views already fetched. Cold-cache worst case equals opening each encounter once;
@@ -114,7 +147,43 @@ export interface PlayerSummary {
   heroSpec?: string;
   role?: Role;
   totals: PlayerSummaryTotals;             // report-wide rollup
+  loadout?: PlayerLoadout;                 // §1a snapshot; absent when no combatantinfo event
   encounters: PlayerEncounterSummary[];    // one per encounter attended
+}
+
+/** Gear + stats snapshot from the latest attended pull's combatantinfo event (§1a). */
+export interface PlayerLoadout {
+  pullNumber: number;          // which pull the snapshot came from
+  encounterID: number;
+  avgItemLevel: number;        // mean of equipped ilvls, shirt/tabard (ilvl<=1) excluded
+  stats: PlayerStatBlock;
+  gear: PlayerGearItem[];      // equipped order as WCL sends it
+}
+
+export interface PlayerStatBlock {
+  // flat combatantinfo fields, class-appropriate variant picked server-side [VERIFY]
+  primary: number;             // int / agi / str per class-spec
+  primaryLabel: 'Intellect' | 'Agility' | 'Strength';
+  stamina: number;
+  crit: number;
+  haste: number;
+  mastery: number;
+  versatility: number;
+  leech: number;
+  avoidance: number;
+  speed: number;
+}
+
+export interface PlayerGearItem {
+  id: number;                  // 0 => empty slot (skip)
+  slot: number;                // WCL gear array index; label map client-side
+  itemLevel: number;
+  quality?: number;
+  icon?: string;               // WCL icon slug
+  enchantId?: number;          // permanentEnchant
+  gemIds?: number[];
+  bonusIds?: number[];         // needed for exact Wowhead tooltip variant
+  setId?: number;
 }
 
 export interface PlayerSummaryTotals {
@@ -200,9 +269,12 @@ readiness      = min(1, casts / possible)   aggregated as  sum(casts) / sum(poss
   charges, cooldown reduction, and encounter-forced downtime `[ASSUMPTION]`.
 - Only computed when `cooldownSec` is present and `cooldownSec <= pullDuration` for at least one
   attended pull; otherwise the cell renders "·" (no fabricated precision).
-- Short-pull guard: pulls shorter than `cooldownSec` contribute `possible = 1` only if the ability
-  was actually cast in them, else they are excluded from the denominator `[CONFIRM]` (alternative:
-  always count 1 possible per pull, which punishes 30-second resets).
+- Short-pull guard `[DECIDED 2026-07-03, default adopted]`: pulls shorter than `cooldownSec`
+  count toward the denominator only if the ability was actually cast in them. In plain terms: if a
+  pull lasted 25 seconds and the ability has a 3-minute cooldown, not pressing it there is not a
+  missed use, so that pull does not lower the readiness score; pressing it there still counts as a
+  use. The alternative (every pull always counts as one possible use) would make readiness look
+  bad on nights with many quick resets.
 
 **No-fault deaths** reuse the M2/#47 curated verdict exactly as the Deaths view shows it: the
 badge appears only for curated no-fault deaths; every other verdict is not surfaced here (the
@@ -228,7 +300,11 @@ pull are ignored for v1 `[ASSUMPTION]` (WCL resurrect events exist but we do not
   `getCooldownTimeline` / `getDeaths` / damage-taken mechanics services (all cache-backed).
   Skips encounters where the player never appears.
 - Route: `GET /api/reports/:code/players/:actorId/summary` in `index.ts`.
-- No DB migration. No new WCL query strings. `[VERIFY]` at build time that the damage-taken table
+- `apps/server/src/wcl/queries.ts`: NEW `COMBATANT_INFO_QUERY` (events, dataType CombatantInfo,
+  fightIDs for the encounter's pulls); `services/summary.ts` picks the player's latest event and
+  maps it to `PlayerLoadout` (§4), choosing the class-appropriate primary stat and crit/haste
+  variants `[VERIFY]`.
+- No DB migration. `[VERIFY]` at build time that the damage-taken table
   rollup exposes per-victim totals in the shape §4 needs (M3 found the table is keyed by victim
   with nested `abilities[]`, which is exactly this pivot).
 
@@ -250,6 +326,14 @@ pull are ignored for v1 `[ASSUMPTION]` (WCL resurrect events exist but we do not
   the page besides icons and the no-fault/death accents, per the grayscale-chrome rule),
   "Role · Spec Class" sub-copy, then a row of stat tiles (pulls, deaths, no-fault, alive %,
   pots). Tiles are square, elevation-token surfaces, no arbitrary color.
+- **Stats + Gear band (§1a):** directly under the header, mirroring the WCL reference order.
+  Stats render as the same dense single-row strip WCL uses (label: value pairs, grayscale). Gear
+  is a dense table: ilvl (monospace), slot label, square icon + item name with the shared Wowhead
+  tooltip (item id + bonusIDs so the tooltip shows the exact variant; the tooltip also supplies
+  the name text `[VERIFY]` Wowhead item-name fetch via the existing tooltip pattern), enchant/gem
+  presence as icon markers with tooltips — no green/purple text, quality shows through the icon
+  border only `[ASSUMPTION]` (grayscale-chrome rule; WCL's colored names violate it). Header of
+  the band shows "Item Level NNN · Snapshot Pull N".
 - **Encounter panels:** reuse the Overview collapsible-panel pattern (boss icon, difficulty,
   pull counts). Inside: the kit-usage table (icon + name + casts + casts/pull + readiness bar),
   deaths as compact rows with skull marker and time (click → DeathDrawer), top damage-taken
@@ -269,11 +353,13 @@ pull are ignored for v1 `[ASSUMPTION]` (WCL resurrect events exist but we do not
 
 1. **core:** types (§4) + `summary.ts` builder + readiness math, with fixture-free unit
    assertions on the formula edge cases (short pulls, missing cooldownSec).
-2. **server:** `services/summary.ts` + route; verify on `tHWrbwRdF68JxNLG` (37 pulls, 722
-   deaths) and `GKbAR2kapTnCJrV6` against hand-checked counts for one player each.
+2. **server:** `COMBATANT_INFO_QUERY` + `services/summary.ts` + route; verify on
+   `tHWrbwRdF68JxNLG` (37 pulls, 722 deaths) and `GKbAR2kapTnCJrV6` against hand-checked counts
+   for one player each, including the loadout snapshot.
 3. **web:** page shell + routing + header band (deep link, breadcrumb, player switcher).
-4. **web:** encounter panels (kit table, deaths, damage taken, consumables) + click-throughs.
-5. **web:** responsive + tooltip pass, Playwright verification at 390/820/1440, 0 console errors.
+4. **web:** stats + gear band (§1a).
+5. **web:** encounter panels (kit table, deaths, damage taken, consumables) + click-throughs.
+6. **web:** responsive + tooltip pass, Playwright verification at 390/820/1440, 0 console errors.
 
 ---
 
@@ -289,6 +375,8 @@ pull are ignored for v1 `[ASSUMPTION]` (WCL resurrect events exist but we do not
 - [ ] Deaths rows open the existing DeathDrawer with the correct death.
 - [ ] Damage-taken mechanics ranked by total, per-encounter, matching the M3 table rollup.
 - [ ] Consumable counts match the folded canonical-id casts (#30) for that player.
+- [ ] Stats + gear band matches the WCL site's Summary tab for the same player at the snapshot
+      pull (spot-check ilvl, primary stat, 3 items with enchants/gems).
 - [ ] Warm-cache summary issues zero WCL requests (server log clean); cold cache issues only the
       per-encounter queries the individual views would have issued.
 - [ ] typecheck + web build pass; Playwright pass at 3 tiers with 0 console errors; grayscale
@@ -299,9 +387,14 @@ pull are ignored for v1 `[ASSUMPTION]` (WCL resurrect events exist but we do not
 ## 11. Decisions
 
 - `[DECIDED]` (this spec) Report-scoped, per-encounter breakdown; no cross-report aggregation.
-- `[DECIDED]` (this spec) No rankings/parses/gear/talents; troubleshooting only (parent §1).
-- `[CONFIRM]` The missing #46 reference image (top of doc): does the proposed layout match what
-  you had in mind?
-- `[CONFIRM]` Readiness denominator treatment of short pulls (§5).
-- `[CONFIRM]` Entry affordances: is click-on-name everywhere right, or should roster clicks keep
-  their current select behavior with summary behind a context-menu item instead?
+- `[DECIDED]` (this spec) No rankings/parses; troubleshooting only (parent §1).
+- `[DECIDED 2026-07-03]` Reference image received (WCL fight-scoped Summary tab): stats + gear
+  added to scope (§1a); per-second chart and SimC export stay out; talent-tree render deferred.
+- `[DECIDED 2026-07-03]` Readiness short-pull treatment: exclude-unless-cast (§5, default adopted
+  after plain-language review).
+- `[DECIDED 2026-07-03]` Entry affordances: click-through everywhere — player names link to the
+  summary; roster keeps its select behavior via the existing row mechanics.
+- `[CONFIRM]` Talents section (§1a): worth a follow-up spec that adopts a versioned trait-tree
+  dataset (needed to map `talentTree` node ids → names/icons/layout), or drop talents entirely?
+- Acceptance addition for §1a: gear/stat values on the page match the WCL site's Summary tab for
+  the same player and the snapshot pull.
