@@ -2103,7 +2103,7 @@ button:disabled {
   margin-top: 20px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 8px; /* label ↔ list; the rows themselves are flush (one group, gestalt proximity) */
 }
 .landing-recent {
   display: flex;
@@ -2114,9 +2114,14 @@ button:disabled {
   padding: 9px 12px;
   background: var(--bg-elev);
 }
+/* Rows of one list read as a single block: overlap the 1px borders instead of gapping. */
+.landing-recent + .landing-recent {
+  margin-top: -9px; /* the container's 8px gap + 1px border collapse */
+}
 .landing-recent:hover:not(:disabled) {
   background: var(--bg-elev2);
   border-color: var(--border-strong);
+  position: relative; /* paint above the overlapping neighbor so the full hover border shows */
 }
 .landing-recent-text {
   display: flex;
