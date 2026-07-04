@@ -4114,8 +4114,27 @@ button:disabled {
 .tt-pane--right::before {
   background-position: right center;
 }
+/* The hero pane continues the same splash as frosted glass: a heavily blurred center slice of
+   the class/spec image under the shared wash, so the three panes read as one artwork. Oversized
+   inset hides the blur's edge fringe (the pane clips it). */
+.tt-pane--hero::before {
+  content: '';
+  position: absolute;
+  inset: -28px;
+  background-image: var(--tt-bg);
+  background-size: cover;
+  background-position: center;
+  filter: blur(16px) saturate(0.85);
+  opacity: 0.45;
+  pointer-events: none;
+}
+.tt-pane--hero > * {
+  position: relative;
+  z-index: 1;
+}
 .tt-pane--left::after,
-.tt-pane--right::after {
+.tt-pane--right::after,
+.tt-pane--hero::after {
   content: '';
   position: absolute;
   inset: 0;
@@ -4160,15 +4179,46 @@ button:disabled {
   stroke: var(--border-strong);
 }
 .tt-node {
-  position: absolute;
+  position: relative;
   line-height: 0;
 }
 .tt-node:not(.is-picked) .spell-icon {
   filter: grayscale(1);
   opacity: 0.28;
 }
-.tt-node.is-picked .spell-icon {
-  outline: 1px solid var(--border-strong);
+/* Node silhouettes are data (in-game grammar): circle = passive, square = active, octagon =
+   choice. The ring is a padded shape layer (outline can't follow clip-path); the inner layer
+   re-clips the art to the same silhouette. */
+.tt-shape {
+  display: block;
+  padding: 1px;
+}
+.tt-inner {
+  display: block;
+  line-height: 0;
+}
+.tt-node.is-picked .tt-shape {
+  background: var(--border-strong);
+}
+.tt-node--circle :is(.tt-shape, .tt-inner) {
+  clip-path: circle(50% at 50% 50%);
+}
+.tt-node--octagon :is(.tt-shape, .tt-inner) {
+  clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%);
+}
+/* Unpicked choice nodes show both options split left/right, like the in-game expandable node:
+   left option's left half, right option's right half. */
+.tt-choice {
+  display: flex;
+}
+.tt-choice-half {
+  display: block;
+  width: 50%;
+  height: 100%;
+  overflow: hidden;
+}
+.tt-choice-half:last-child .spell-icon {
+  margin-left: -100%;
 }
 .tt-rank {
   position: absolute;

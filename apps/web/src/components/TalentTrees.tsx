@@ -1,4 +1,4 @@
-import type { PlayerTalents, TalentTreeView } from '@raid/core';
+import type { PlayerTalents, TalentNodeView, TalentTreeView } from '@raid/core';
 import { atlasUrl } from '../wow.js';
 import { SpellIcon } from './SpellIcon.js';
 import type { SpellTooltipHandle } from './SpellTooltip.js';
@@ -10,14 +10,63 @@ import type { SpellTooltipHandle } from './SpellTooltip.js';
  * identity (name/icon/spell) comes from the dataset join server-side; hovering a node shows the
  * shared Wowhead spell tooltip.
  *
+ * Node silhouettes mirror the in-game grammar — data, not decoration: circle = passive,
+ * square = active ability, octagon = choice node. Unpicked choice nodes show both entry icons
+ * split left/right (the in-game "expandable" render); picked ones show the chosen entry.
+ *
  * Splash art mirrors the in-game panel: one wide `talents-background-<class>-<spec>` atlas image
- * whose LEFT half backs the class pane and RIGHT half the spec pane, plus the hero tree's
- * circular badge art above its (smaller) tree. Art is artwork — data, not chrome — layered under
- * a dark wash so the icons stay legible; a 404 simply leaves the plain panel surface.
+ * whose LEFT half backs the class pane and RIGHT half the spec pane. The hero pane between them
+ * carries a heavily blurred center slice of the same image under a glass wash, so the three
+ * panes read as one continuous artwork. Art is artwork — data, not chrome — layered under a dark
+ * wash so the icons stay legible; a 404 simply leaves the plain panel surface.
  */
 
 const CELL = 38; // px per dataset grid cell
 const ICON = 26; // node icon edge
+const RING = 1; // shape border thickness (the tt-shape padding)
+
+function nodeShape(n: TalentNodeView): 'octagon' | 'square' | 'circle' {
+  if (n.type === 'choice') return 'octagon';
+  return n.entryType === 'active' ? 'square' : 'circle';
+}
+
+/** The shaped icon + rank badge for one node (shared by the grid and the collapsed hero list). */
+function NodeIcon({
+  n,
+  anchorProps,
+  style,
+}: {
+  n: TalentNodeView;
+  anchorProps: SpellTooltipHandle['anchorProps'];
+  style?: React.CSSProperties;
+}) {
+  // An unpicked choice node shows both options split; a picked one shows the chosen entry.
+  const both = n.type === 'choice' && n.rank === 0 && (n.choices?.length ?? 0) > 1;
+  return (
+    <div
+      className={`tt-node tt-node--${nodeShape(n)}${n.rank > 0 ? ' is-picked' : ''}`}
+      style={style}
+      {...(n.spellId != null ? anchorProps(n.spellId) : {})}
+    >
+      <span className="tt-shape">
+        <span className="tt-inner">
+          {both ? (
+            <span className="tt-choice" style={{ width: ICON, height: ICON }}>
+              {n.choices!.slice(0, 2).map((c, i) => (
+                <span key={i} className="tt-choice-half">
+                  <SpellIcon slug={c.icon} size={ICON} title={c.name} />
+                </span>
+              ))}
+            </span>
+          ) : (
+            <SpellIcon slug={n.icon} size={ICON} title={n.name} />
+          )}
+        </span>
+      </span>
+      {n.rank > 0 && n.maxRanks > 1 && <span className="tt-rank">{n.rank}</span>}
+    </div>
+  );
+}
 
 function TreePane({
   tree,
@@ -30,10 +79,10 @@ function TreePane({
   tree: TalentTreeView;
   label: string;
   anchorProps: SpellTooltipHandle['anchorProps'];
-  /** Which half of the shared background image this pane shows. */
+  /** Which half of the shared background image this pane shows (hero pane: neither — glass). */
   side?: 'left' | 'right';
   backgroundAtlas?: string;
-  /** Extra content above the canvas (the hero badge art). */
+  /** Extra content above the canvas (the hero badge art / collapse toggle). */
   children?: React.ReactNode;
 }) {
   const width = (tree.maxX + 1) * CELL;
@@ -45,7 +94,7 @@ function TreePane({
     <div
       className={`tt-pane${side ? ` tt-pane--${side}` : ' tt-pane--hero'}`}
       style={
-        backgroundAtlas && side
+        backgroundAtlas
           ? ({ '--tt-bg': `url(${atlasUrl(backgroundAtlas)})` } as React.CSSProperties)
           : undefined
       }
@@ -53,34 +102,35 @@ function TreePane({
       <div className="tt-label">{label}</div>
       {children}
       <div className="tt-canvas" style={{ width, height }}>
-        <svg className="tt-edges" width={width} height={height} aria-hidden="true">
-          {tree.nodes.flatMap((n) =>
-            n.next
-              .map((id) => byId.get(id))
-              .filter((m) => !!m)
-              .map((m) => (
-                <line
-                  key={`${n.nodeId}-${m!.nodeId}`}
-                  x1={center(n.x)}
-                  y1={center(n.y)}
-                  x2={center(m!.x)}
-                  y2={center(m!.y)}
-                  className={n.rank > 0 && m!.rank > 0 ? 'tt-edge is-active' : 'tt-edge'}
-                />
-              )),
-          )}
-        </svg>
-        {tree.nodes.map((n) => (
-          <div
-            key={n.nodeId}
-            className={`tt-node${n.rank > 0 ? ' is-picked' : ''}`}
-            style={{ left: center(n.x) - ICON / 2, top: center(n.y) - ICON / 2 }}
-            {...(n.spellId != null ? anchorProps(n.spellId) : {})}
-          >
-            <SpellIcon slug={n.icon} size={ICON} title={n.name} />
-            {n.rank > 0 && n.maxRanks > 1 && <span className="tt-rank">{n.rank}</span>}
-          </div>
-        ))}
+          <svg className="tt-edges" width={width} height={height} aria-hidden="true">
+            {tree.nodes.flatMap((n) =>
+              n.next
+                .map((id) => byId.get(id))
+                .filter((m) => !!m)
+                .map((m) => (
+                  <line
+                    key={`${n.nodeId}-${m!.nodeId}`}
+                    x1={center(n.x)}
+                    y1={center(n.y)}
+                    x2={center(m!.x)}
+                    y2={center(m!.y)}
+                    className={n.rank > 0 && m!.rank > 0 ? 'tt-edge is-active' : 'tt-edge'}
+                  />
+                )),
+            )}
+          </svg>
+          {tree.nodes.map((n) => (
+            <NodeIcon
+              key={n.nodeId}
+              n={n}
+              anchorProps={anchorProps}
+              style={{
+                position: 'absolute',
+                left: center(n.x) - ICON / 2 - RING,
+                top: center(n.y) - ICON / 2 - RING,
+              }}
+            />
+          ))}
       </div>
     </div>
   );
@@ -106,6 +156,7 @@ export function TalentTrees({
         <TreePane
           tree={talents.heroTree}
           label={talents.heroTreeName ?? 'Hero'}
+          backgroundAtlas={talents.backgroundAtlas}
           anchorProps={anchorProps}
         >
           {talents.heroAtlas && (

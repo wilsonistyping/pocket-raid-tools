@@ -747,6 +747,13 @@ export interface PlayerLoadout {
   talents?: PlayerTalents;
 }
 
+/** One side of a choice node (both sides are shown split on unpicked choice nodes). */
+export interface TalentChoiceView {
+  name: string;
+  icon?: string;
+  spellId?: number;
+}
+
 /** One node in a rendered talent tree (selected AND unselected — the full tree shape). */
 export interface TalentNodeView {
   nodeId: number;
@@ -760,6 +767,10 @@ export interface TalentNodeView {
   maxRanks: number;
   /** 'single' | 'choice' | dataset passthrough. */
   type: string;
+  /** Shown entry's kind per the dataset — 'active' (square) vs 'passive' (circle). */
+  entryType?: string;
+  /** Choice nodes: every selectable entry in dataset order (drives the split render). */
+  choices?: TalentChoiceView[];
   /** Tree-local grid coordinates in 600-unit dataset cells (float; origin at the tree's min). */
   x: number;
   y: number;

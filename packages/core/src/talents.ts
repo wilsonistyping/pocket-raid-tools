@@ -25,6 +25,8 @@ export interface RaidbotsEntry {
   spellId?: number;
   icon?: string;
   maxRanks?: number;
+  /** 'active' | 'passive' | 'subtree' — drives the node shape (square/circle). */
+  type?: string;
   /** Hero-subtree selection entries carry these instead of a spell. */
   traitSubTreeId?: number;
   nodes?: number[];
@@ -90,6 +92,11 @@ function toView(
       rank,
       maxRanks,
       type: n.type ?? 'single',
+      entryType: entry?.type,
+      choices:
+        n.type === 'choice'
+          ? n.entries?.map((e) => ({ name: e.name ?? '', icon: e.icon, spellId: e.spellId }))
+          : undefined,
       x: (n.posX - minX) / CELL_UNITS,
       y: (n.posY - minY) / CELL_UNITS,
       next: n.next ?? [],
