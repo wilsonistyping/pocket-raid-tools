@@ -326,7 +326,6 @@ export function App() {
         <Overview
           report={report}
           onOpenEncounter={openEncounter}
-          onOpenPlayer={openPlayer}
           onRefresh={() => void loadReport(report.code, { fresh: true })}
           refreshing={loading}
         />

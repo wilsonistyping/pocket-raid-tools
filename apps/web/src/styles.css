@@ -4113,22 +4113,6 @@ button:disabled {
   color: var(--green);
 }
 
-/* Overview Players panel (M4.0 entry point). */
-.ov-players {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  padding: 10px 12px;
-}
-.ov-player {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 12px;
-  font-weight: 600;
-  padding: 4px 10px;
-}
-
 /* Narrow tiers: gear names wrap instead of forcing a wide table. The enchant column gets
    overflow-wrap: anywhere so its min-content stays tiny — with boosted fonts (iOS in-app
    browsers) the auto table layout otherwise exceeds the viewport and clips the right column. */
