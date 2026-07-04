@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { CooldownUse, DamageTakenMark, PhaseMarker } from '@raid/core';
-import { mmss, fmtAmount } from '../format.js';
+import { mmss, relMmss, fmtAmount } from '../format.js';
 import { useSpellTooltip, SpellCard } from './SpellTooltip.js';
 import { Sheet } from './Sheet.js';
 import { useLongPress } from '../hooks/useLongPress.js';
@@ -25,6 +25,9 @@ export interface TimelineRow {
   labelSub?: ReactNode;
   /** Length of this row's pull in ms; area beyond is shaded "not in fight". */
   durationMs: number;
+  /** Where this row's pull starts on the axis (phase alignment pads short-P1 pulls right,
+      comments.md #10); the region before is shaded like the beyond-end region. Default 0. */
+  startMs?: number;
   uses: TimelineMark[];
   /** ms offsets of deaths to mark on this row. */
   deaths?: number[];
@@ -45,6 +48,9 @@ interface Props {
   maxMs: number;
   /** Labeled phase ticks for the axis header (used in by-pull mode). */
   axisPhases?: PhaseMarker[];
+  /** Phase-aligned mode (comments.md #10): the axis position every row's anchor phase starts at.
+      Ticks and time labels turn anchor-relative ("-0:30 … 0:00 … 1:10" = 70s into the phase). */
+  anchorMs?: number;
   selectedUseKey?: string | null;
   onSelectUse?: (use: CooldownUse) => void;
   /** Click a death skull → open its M2 detail (rowId + death offset identify the death). */
@@ -122,6 +128,7 @@ export function Timeline({
   rows,
   maxMs,
   axisPhases,
+  anchorMs,
   selectedUseKey,
   onSelectUse,
   onDeathClick,
@@ -338,6 +345,9 @@ export function Timeline({
     applyZoom(z1, (el.clientWidth - labelWRef.current) / 2);
   }
 
+  /** Axis-space time as a label: pull-relative m:ss, or signed anchor-relative when aligned. */
+  const fmtT = (ms: number) => (anchorMs != null ? relMmss(ms - anchorMs) : mmss(ms));
+
   // Interactive Wowhead tooltip shared across every cast marker (comments.md #14 pattern): hover a
   // cast → its live Wowhead tooltip, move into it and click through to the spell page. Portaled to
   // <body>, so it's never clipped by the scrolling timeline (the old CSS `.tl-tip` was — #11).
@@ -367,7 +377,7 @@ export function Timeline({
     <div className="dmg-tip">
       <div className="dmg-tip-amt">{u.abilityName}</div>
       <div className="dmg-tip-meta">
-        <span>@ {mmss(u.offsetMs)}</span>
+        <span>@ {fmtT(u.offsetMs)}</span>
       </div>
     </div>
   );
@@ -423,7 +433,7 @@ export function Timeline({
         ) : (
           <span className="tl-cast-img tl-cast-fallback" />
         )}
-        <span className="tl-cast-time">{mmss(u.offsetMs)}</span>
+        <span className="tl-cast-time">{fmtT(u.offsetMs)}</span>
       </button>
     );
   };
@@ -478,7 +488,13 @@ export function Timeline({
     while (durSec / tickSec > 240) tickSec *= 2; // gridline-count cap at deep zooms
   }
   const ticks: number[] = [];
-  for (let t = 0; t <= maxMs; t += tickSec * 1000) ticks.push(t);
+  if (anchorMs != null) {
+    // Anchored mode: ticks radiate from the anchor so 0:00 lands exactly on the phase start.
+    const step = tickSec * 1000;
+    for (let t = anchorMs - step * Math.floor(anchorMs / step); t <= maxMs; t += step) ticks.push(t);
+  } else {
+    for (let t = 0; t <= maxMs; t += tickSec * 1000) ticks.push(t);
+  }
   // When casts average closer than their own icons, the per-cast time labels are pure overlap.
   const dense = pxPerSec > 0 && pxPerSec < DENSE_PX_PER_SEC;
   /** A row whose own casts sit closer than icon+label width hides its labels (boss rows pack far
@@ -546,8 +562,12 @@ export function Timeline({
         <div className="tl-label" />
         <div className="tl-track">
           {ticks.map((t) => (
-            <div key={t} className={`tl-tick${t === 0 ? ' tl-tick-zero' : ''}`} style={{ left: `${pct(t, maxMs)}%` }}>
-              <span>{mmss(t)}</span>
+            <div
+              key={t}
+              className={`tl-tick${t === (anchorMs ?? 0) ? ' tl-tick-zero' : ''}`}
+              style={{ left: `${pct(t, maxMs)}%` }}
+            >
+              <span>{fmtT(t)}</span>
             </div>
           ))}
           {axisPhases?.map((ph, i) => (
@@ -589,12 +609,20 @@ export function Timeline({
             {ticks.map((t) => (
               <div key={t} className="tl-grid" style={{ left: `${pct(t, maxMs)}%` }} />
             ))}
+            {/* shaded region before this pull's start (phase alignment pads short-P1 pulls right) */}
+            {(row.startMs ?? 0) > 0 && (
+              <div
+                className="tl-beyond tl-before"
+                style={{ left: 0, width: `${pct(row.startMs!, maxMs)}%` }}
+                title={`Pull started at ${fmtT(row.startMs!)}`}
+              />
+            )}
             {/* shaded region beyond this pull's end */}
             {row.durationMs < maxMs && (
               <div
                 className="tl-beyond"
                 style={{ left: `${pct(row.durationMs, maxMs)}%`, right: 0 }}
-                title={`Pull ended at ${mmss(row.durationMs)}`}
+                title={`Pull ended at ${fmtT(row.durationMs)}`}
               />
             )}
             {/* phase lines */}
@@ -603,7 +631,7 @@ export function Timeline({
                 key={`ph-${i}`}
                 className="tl-phase"
                 style={{ left: `${pct(ph.offsetMs, maxMs)}%` }}
-                title={`${ph.name} — ${mmss(ph.offsetMs)}`}
+                title={`${ph.name} — ${fmtT(ph.offsetMs)}`}
               />
             ))}
             {/* duration windows (faint neutral bars behind icons) */}
@@ -627,13 +655,13 @@ export function Timeline({
                   type="button"
                   className="tl-death tl-death-btn"
                   style={{ left: `${pct(d, maxMs)}%` }}
-                  title={`Died at ${mmss(d)} — open death detail`}
+                  title={`Died at ${fmtT(d)} — open death detail`}
                   onClick={() => onDeathClick(row.id, d)}
                 >
                   <span className="tl-skull">💀</span>
                 </button>
               ) : (
-                <div key={`d-${i}`} className="tl-death" style={{ left: `${pct(d, maxMs)}%` }} title={`Died at ${mmss(d)}`}>
+                <div key={`d-${i}`} className="tl-death" style={{ left: `${pct(d, maxMs)}%` }} title={`Died at ${fmtT(d)}`}>
                   <span className="tl-skull">💀</span>
                 </div>
               ),

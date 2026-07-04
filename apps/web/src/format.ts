@@ -6,6 +6,11 @@ export function mmss(ms: number): string {
   return `${m}:${s.toString().padStart(2, '0')}`;
 }
 
+/** Signed m:ss around an anchor, e.g. -30_000 -> "-0:30", 70_000 -> "1:10" (phase-aligned axis). */
+export function relMmss(ms: number): string {
+  return ms < 0 ? `-${mmss(-ms)}` : mmss(ms);
+}
+
 /** Boss % folded to 2 significant figures, e.g. 92.08 -> "92", 7.46 -> "7.5" (dense phone labels). */
 export function pct2sf(p: number): string {
   return `${Number(p.toPrecision(2))}`;

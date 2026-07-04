@@ -538,6 +538,31 @@ button:disabled {
   color: var(--muted);
 }
 
+/* ---- Phase-align bar (comments.md #10) -------------------------------- */
+.align-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 0 6px;
+  font-size: 12px;
+}
+.align-label {
+  color: var(--muted-dim);
+  text-transform: uppercase;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+.align-seg button {
+  padding: 3px 10px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.align-note {
+  color: var(--muted-dim);
+  font-size: 11px;
+}
+
 .ov-panel {
   background: var(--bg-elev);
   border: 1px solid var(--border);
@@ -1642,6 +1667,11 @@ button:disabled {
     rgba(0, 0, 0, 0.26) 1.5px,
     rgba(0, 0, 0, 0.26) 10px
   );
+}
+/* "Pull hadn't started yet" pad on the left in phase-aligned mode (comments.md #10): the same
+   dead-zone hatch as .tl-beyond, closed off by an edge where the pull actually begins. */
+.tl-before {
+  border-right: 1px solid var(--border);
 }
 .tl-phase {
   position: absolute;

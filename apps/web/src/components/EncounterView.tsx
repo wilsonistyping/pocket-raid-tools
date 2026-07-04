@@ -12,6 +12,7 @@ import type {
   Role,
   AbilityDef,
   AbilityCategory,
+  TimelinePull,
 } from '@raid/core';
 import { CATEGORY_TO_LANE, kickMechanicFor } from '@raid/core';
 import { api } from '../api.js';
@@ -32,6 +33,7 @@ import type { SectionDef } from './SectionNav.js';
 import { useBreakpoint, usePointerKind } from '../responsive.js';
 import { BossIcon } from './BossIcon.js';
 import { mmss, pct2sf } from '../format.js';
+import { alignToPhase, phaseOptions } from '../align.js';
 import { bossPctColor, classColor, classOrder, difficultyLabel, playerIconSlug } from '../wow.js';
 
 /** Per-encounter sections: per-player (across pulls), raid-wide (by pull), deaths, damage-taken,
@@ -120,6 +122,9 @@ export function EncounterView({
   });
   const [selectedPullIdx, setSelectedPullIdx] = useState(0);
   const [selectedActorId, setSelectedActorId] = useState<number | null>(null);
+  // Across-pulls phase alignment (comments.md #10): null = align to pull start (the default),
+  // otherwise the WCL phase id every pull is shifted to share.
+  const [alignPhase, setAlignPhase] = useState<number | null>(null);
   const [hiddenAbilities, setHiddenAbilities] = useState<Set<number>>(new Set());
   // By-player mirrors the by-pull single-select tabs (filter behavior parity): one category at a
   // time; `hiddenAbilities` is derived to hide every other. The tab is the sticky part — it carries
@@ -609,6 +614,14 @@ export function EncounterView({
     [timeline],
   );
 
+  // Phase-alignment derived state (#10). Options come from the phases actually seen in this
+  // report's pulls; a stale selection (e.g. after a refresh drops a phase) falls back to pull start.
+  const alignOptions = useMemo(() => phaseOptions(timeline?.pulls ?? []), [timeline]);
+  const alignment = useMemo(() => {
+    if (alignPhase == null || !timeline || !alignOptions.some((o) => o.id === alignPhase)) return null;
+    return alignToPhase(timeline.pulls, alignPhase);
+  }, [timeline, alignPhase, alignOptions]);
+
   // Boss-mechanic ids across the encounter. Boss-ability customization (the old BossAbilityBar
   // filter, comments.md #11) is paused — the boss row always shows every mechanic. This set only
   // routes right-clicks on boss casts away from the ally filter ops, so an "isolate" on a boss
@@ -670,11 +683,16 @@ export function EncounterView({
       return playerRows;
     }
 
-    // acrossPulls: rows are pulls, for the one selected player.
-    const playerRows: TimelineRow[] = timeline.pulls.map((pull) => {
+    // acrossPulls: rows are pulls, for the one selected player. With phase alignment on (#10),
+    // every pull shifts right so the anchor phase starts on one shared vertical; pulls that never
+    // reached it drop out (the align bar reports the count).
+    const pulls = alignment ? timeline.pulls.filter((p) => alignment.deltas.has(p.pullId)) : timeline.pulls;
+    const shift = (pull: TimelinePull) => alignment?.deltas.get(pull.pullId) ?? 0;
+    const playerRows: TimelineRow[] = pulls.map((pull) => {
       const player = pull.players.find((p) => p.actorId === selectedActorId);
       const col = bossPctColor(pull.fightPercentage, pull.kill);
       const maxPhase = pull.phases.length ? pull.phases[pull.phases.length - 1]!.name : 'P1';
+      const d = shift(pull);
       return {
         id: pull.pullId,
         labelMain: (
@@ -690,20 +708,22 @@ export function EncounterView({
             {mmss(pull.durationMs)} · {maxPhase}
           </span>
         ),
-        durationMs: pull.durationMs,
-        uses: (player?.uses ?? []).filter(pass),
-        deaths: player?.deaths,
-        phases: pull.phases,
+        startMs: d || undefined,
+        durationMs: pull.durationMs + d,
+        uses: (player?.uses ?? []).filter(pass).map((u) => (d ? { ...u, offsetMs: u.offsetMs + d } : u)),
+        deaths: d ? player?.deaths?.map((x) => x + d) : player?.deaths,
+        phases: d ? pull.phases.map((ph) => ({ ...ph, offsetMs: ph.offsetMs + d })) : pull.phases,
         accent: pull.kill ? '#48d17a' : undefined,
       };
     });
     // A single boss reference row at the very top (#11), drawn from the longest pull (fullest
-    // mechanic coverage; spans the shared axis). Lets a player's per-pull cooldowns be scanned
-    // against roughly when the boss acts; precise per-pull phase alignment is comments.md #10.
-    if (timeline.pulls.length) {
-      const ref = timeline.pulls.reduce((a, b) => (b.durationMs > a.durationMs ? b : a));
+    // mechanic coverage; spans the shared axis) — under alignment, the pull whose shifted end
+    // reaches furthest, shifted like any other row so its mechanics line up with the anchor.
+    if (pulls.length) {
+      const ref = pulls.reduce((a, b) => (b.durationMs + shift(b) > a.durationMs + shift(a) ? b : a));
       const bossUses = ref.bossUses;
       if (bossUses.length) {
+        const d = shift(ref);
         const bossRow: TimelineRow = {
           id: 'boss',
           // Pinned below the ruler (no group header, which would scroll away); the boss icon +
@@ -715,19 +735,25 @@ export function EncounterView({
               <span>{timeline.encounterName}</span>
             </span>
           ),
-          durationMs: ref.durationMs,
-          uses: bossUses,
-          phases: ref.phases,
+          startMs: d || undefined,
+          durationMs: ref.durationMs + d,
+          uses: d ? ref.bossUses.map((u) => ({ ...u, offsetMs: u.offsetMs + d })) : bossUses,
+          phases: d ? ref.phases.map((ph) => ({ ...ph, offsetMs: ph.offsetMs + d })) : ref.phases,
         };
         return [bossRow, ...playerRows];
       }
     }
     return playerRows;
-  }, [timeline, section, selectedPullIdx, selectedActorId, hiddenAbilities, hiddenPullAbilities, encounterID, tier]);
+  }, [timeline, section, selectedPullIdx, selectedActorId, hiddenAbilities, hiddenPullAbilities, encounterID, tier, alignment]);
 
   const selectedPull = timeline?.pulls[selectedPullIdx] ?? null;
-  const axisMax = section === 'byPull' ? (selectedPull?.durationMs ?? maxMs) : maxMs;
-  const axisPhases = section === 'byPull' ? selectedPull?.phases : undefined;
+  const axisMax =
+    section === 'byPull' ? (selectedPull?.durationMs ?? maxMs) : (alignment?.maxMs ?? maxMs);
+  // Aligned mode labels the shared anchor in the ruler (the per-row green phase lines all meet it).
+  const alignedAxisPhase = alignment
+    ? [{ id: alignPhase!, name: alignOptions.find((o) => o.id === alignPhase)?.name ?? 'P?', offsetMs: alignment.anchorMs }]
+    : undefined;
+  const axisPhases = section === 'byPull' ? selectedPull?.phases : alignedAxisPhase;
 
   // ---- M3.1 damage-taken derived ------------------------------------------
   function toggleMechanic(abilityId: number) {
@@ -1283,10 +1309,44 @@ export function EncounterView({
                   />
                 </FilterSlot>
               )}
+              {/* Phase alignment (#10): shift every pull so a chosen transition shares one vertical.
+                  Only offered when the encounter actually phases and there's more than one pull. */}
+              {alignOptions.length > 0 && (timeline?.pulls.length ?? 0) > 1 && (
+                <div className="align-bar">
+                  <span className="align-label">Align</span>
+                  <div className="seg align-seg">
+                    <button
+                      className={alignment == null ? 'is-active' : ''}
+                      onClick={() => setAlignPhase(null)}
+                      title="Align pulls to their start"
+                    >
+                      Pull
+                    </button>
+                    {alignOptions.map((o) => (
+                      <button
+                        key={o.id}
+                        className={alignment && alignPhase === o.id ? 'is-active' : ''}
+                        onClick={() => setAlignPhase(o.id)}
+                        title={`Align pulls to the start of ${o.name}`}
+                      >
+                        {o.name}
+                      </button>
+                    ))}
+                  </div>
+                  {alignment && alignment.aligned < alignment.total && (
+                    <span className="align-note">
+                      {alignment.aligned} of {alignment.total} pulls reached{' '}
+                      {alignOptions.find((o) => o.id === alignPhase)?.name}
+                    </span>
+                  )}
+                </div>
+              )}
               {timeline ? (
                 <Timeline
                   rows={rows}
                   maxMs={axisMax}
+                  axisPhases={axisPhases}
+                  anchorMs={alignment?.anchorMs}
                   selectedUseKey={selectedUse ? useKey(selectedUse) : null}
                   onSelectUse={setSelectedUse}
                   onDeathClick={onTimelineDeathClick}
