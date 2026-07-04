@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Actor, ItemTooltip, PlayerSummary, ReportMeta } from '@raid/core';
 import { api } from '../api.js';
-import { classColor, classLabel, playerIconSlug, specLabel } from '../wow.js';
+import { classColor, classLabel, playerIconSlug, qualityColor, specLabel } from '../wow.js';
 import { SpellIcon } from './SpellIcon.js';
 import { useSpellTooltip } from './SpellTooltip.js';
 import { TalentTrees } from './TalentTrees.js';
@@ -33,19 +33,49 @@ function fetchItemInfo(id: number, bonusIds?: number[]): Promise<ItemTooltip | n
   return p;
 }
 
-/** An item's Wowhead name, fetched + cached ("…" until it lands). */
-function ItemName({ id, bonusIds }: { id: number; bonusIds?: number[] }) {
-  const [name, setName] = useState<string | null>(null);
+/** An item's Wowhead name, fetched + cached ("…" until it lands), colored by rarity (data). */
+function ItemName({ id, quality, bonusIds }: { id: number; quality?: number; bonusIds?: number[] }) {
+  const [info, setInfo] = useState<{ name: string; quality?: number } | null>(null);
   useEffect(() => {
     let alive = true;
     void fetchItemInfo(id, bonusIds).then((d) => {
-      if (alive) setName(d?.name ?? `Item ${id}`);
+      if (alive) setInfo({ name: d?.name ?? `Item ${id}`, quality: d?.quality });
     });
     return () => {
       alive = false;
     };
   }, [id, bonusIds]);
-  return <span className={`ps-item-name${name ? '' : ' is-loading'}`}>{name ?? '…'}</span>;
+  return (
+    <span
+      className={`ps-item-name${info ? '' : ' is-loading'}`}
+      style={{ color: qualityColor(quality ?? info?.quality) }}
+    >
+      {info?.name ?? '…'}
+    </span>
+  );
+}
+
+/** A socketed gem: its item icon with the shared item tooltip on hover ("…" fallback badge). */
+function GemIcon({
+  id,
+  anchorProps,
+}: {
+  id: number;
+  anchorProps: ReturnType<typeof useSpellTooltip>['anchorProps'];
+}) {
+  const [info, setInfo] = useState<ItemTooltip | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void fetchItemInfo(id).then((d) => alive && setInfo(d));
+    return () => {
+      alive = false;
+    };
+  }, [id]);
+  return (
+    <span className="ps-gear-gem" {...anchorProps(id, undefined, { kind: 'item' })}>
+      <SpellIcon slug={info?.icon} size={16} title={info?.name ?? `Item ${id}`} />
+    </span>
+  );
 }
 
 export function PlayerSummaryView({ report, actorId, onSelectPlayer, onBack }: PlayerSummaryViewProps) {
@@ -235,20 +265,23 @@ function LoadoutBand({
           {loadout.gear
             .filter((g) => g.slot !== 3 && g.slot !== 17) // shirt/tabard: no analytical value
             .map((g) => (
-              <tr key={g.slot} {...anchorProps(g.id, undefined, { kind: 'item', bonus: g.bonusIds })}>
+              <tr key={g.slot}>
                 <td className="ps-gear-ilvl">{g.itemLevel > 1 ? g.itemLevel : ''}</td>
                 <td className="ps-gear-slot">{SLOT_LABELS[g.slot] ?? `Slot ${g.slot}`}</td>
-                <td className="ps-gear-item">
+                <td
+                  className="ps-gear-item"
+                  {...anchorProps(g.id, undefined, { kind: 'item', bonus: g.bonusIds })}
+                >
                   <SpellIcon slug={g.icon} size={18} />
-                  <ItemName id={g.id} bonusIds={g.bonusIds} />
+                  <ItemName id={g.id} quality={g.quality} bonusIds={g.bonusIds} />
                 </td>
                 <td className="ps-gear-extra">
-                  {[
-                    g.enchantId ? 'ench' : null,
-                    g.gemIds?.length ? `${g.gemIds.length} gem${g.gemIds.length === 1 ? '' : 's'}` : null,
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
+                  {g.gemIds?.map((gemId, i) => (
+                    <GemIcon key={`${gemId}-${i}`} id={gemId} anchorProps={anchorProps} />
+                  ))}
+                  {g.enchantId != null && (
+                    <span className="ps-gear-ench">{g.enchantName ?? `Enchant ${g.enchantId}`}</span>
+                  )}
                 </td>
               </tr>
             ))}

@@ -4044,6 +4044,15 @@ button:disabled {
   color: var(--muted-dim);
   font-size: 11px;
 }
+/* Sockets + enchant (WCL reference): gem item icons inline, enchant name in the data green. */
+.ps-gear-gem {
+  display: inline-flex;
+  vertical-align: middle;
+  margin-right: 6px;
+}
+.ps-gear-ench {
+  color: var(--green);
+}
 
 /* Overview Players panel (M4.0 entry point). */
 .ov-players {

@@ -28,6 +28,19 @@ export function classColor(cls?: string): string {
 }
 
 /**
+ * Item quality index → the game's canonical rarity colors (data, like class colors: identity the
+ * whole playerbase reads at a glance). Index order per the game API: poor, common, uncommon,
+ * rare, epic, legendary, artifact, heirloom.
+ */
+const QUALITY_COLORS = [
+  '#9d9d9d', '#ffffff', '#1eff00', '#0070dd', '#a335ee', '#ff8000', '#e6cc80', '#00ccff',
+];
+
+export function qualityColor(quality?: number): string | undefined {
+  return quality != null ? QUALITY_COLORS[quality] : undefined;
+}
+
+/**
  * Sort key that clusters players by class (comments.md #40). WCL class tokens are space-free, so
  * an alphabetical sort on the token already matches the in-game class order (DeathKnight,
  * DemonHunter, Druid, Evoker, …). Unknown/undefined classes sort last.
