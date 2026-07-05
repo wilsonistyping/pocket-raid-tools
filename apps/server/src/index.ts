@@ -7,7 +7,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { env, hasWclCredentials, repoRoot } from './env.js';
-import { allAbilities } from './cache/db.js';
+import { allAbilities, pruneCache } from './cache/db.js';
 import { verifyAuth } from './wcl/auth.js';
 import { getReportMeta } from './services/report.js';
 import { getEncounterCooldowns } from './services/cooldowns.js';
@@ -318,4 +318,21 @@ serve({ fetch: app.fetch, port: env.PORT }, (info) => {
       '[prtl] WCL credentials not set — add WCL_CLIENT_ID / WCL_CLIENT_SECRET to .env to hit the API.',
     );
   }
+  // Evict long-unused cache entries: once shortly after boot (off the healthcheck path — VACUUM
+  // can take seconds on a big DB), then every 12h for long-lived deployments.
+  const runPrune = () => {
+    try {
+      const { removed, reclaimedMb } = pruneCache();
+      if (removed > 0) {
+        console.log(
+          `[prtl] cache prune: removed ${removed} entries` +
+            (reclaimedMb > 0 ? `, reclaimed ~${reclaimedMb} MB` : ''),
+        );
+      }
+    } catch (err) {
+      console.error('[prtl] cache prune failed:', err);
+    }
+  };
+  setTimeout(runPrune, 15_000).unref();
+  setInterval(runPrune, 12 * 60 * 60 * 1000).unref();
 });

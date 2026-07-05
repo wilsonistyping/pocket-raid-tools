@@ -36,6 +36,13 @@ db.exec(`
 // Report/guild history moved to the browser (apps/web/src/history.ts) — per-user, not shared.
 // Old DBs may still carry the abandoned recent_reports/guilds tables; they are ignored.
 
+// Migration: cache rows created before eviction existed lack last_used_at (NULL reads as
+// created_at, so pre-migration rows age from their creation, not from zero).
+const cacheCols = db.prepare('PRAGMA table_info(cache)').all() as Array<{ name: string }>;
+if (!cacheCols.some((c) => c.name === 'last_used_at')) {
+  db.exec('ALTER TABLE cache ADD COLUMN last_used_at INTEGER');
+}
+
 // Migration: DBs created before icons / per-spec scoping / per-spec category overrides lack these
 // columns. `exclude_specs` and `spec_category` store JSON (a string[] and a category map).
 const abilityCols = db.prepare('PRAGMA table_info(abilities)').all() as Array<{ name: string }>;
@@ -62,18 +69,58 @@ if (!abilityCols.some((c) => c.name === 'aliases')) {
 }
 
 // ---- Generic immutable-response cache ------------------------------------
-const getCacheStmt = db.prepare('SELECT value FROM cache WHERE key = ?');
-const setCacheStmt = db.prepare(
-  'INSERT OR REPLACE INTO cache (key, value, created_at) VALUES (?, ?, ?)',
+const getCacheStmt = db.prepare(
+  'SELECT value, COALESCE(last_used_at, created_at) AS used_at FROM cache WHERE key = ?',
 );
+const setCacheStmt = db.prepare(
+  'INSERT OR REPLACE INTO cache (key, value, created_at, last_used_at) VALUES (?, ?, ?, ?)',
+);
+const touchCacheStmt = db.prepare('UPDATE cache SET last_used_at = ? WHERE key = ?');
+
+// Recency is only needed at day granularity for eviction, so a hit refreshes last_used_at at
+// most once a day — reads stay read-only instead of writing on every cache hit.
+const TOUCH_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
 export function getCache(key: string): string | undefined {
-  const row = getCacheStmt.get(key) as { value: string } | undefined;
-  return row?.value;
+  const row = getCacheStmt.get(key) as { value: string; used_at: number } | undefined;
+  if (!row) return undefined;
+  const now = Date.now();
+  if (now - row.used_at > TOUCH_INTERVAL_MS) touchCacheStmt.run(now, key);
+  return row.value;
 }
 
 export function setCache(key: string, value: string): void {
-  setCacheStmt.run(key, value, Date.now());
+  const now = Date.now();
+  setCacheStmt.run(key, value, now, now);
+}
+
+// ---- Cache eviction --------------------------------------------------------
+// Raw WCL responses are refetchable (a few rate-limit points each), so eviction is safe: entries
+// unused for MAX_UNUSED_DAYS get dropped. Without this the cache grows forever and eventually
+// fills the Railway volume — writes then fail and every uncached report errors.
+const MAX_UNUSED_DAYS = 45;
+
+/**
+ * Drop cache entries unused for MAX_UNUSED_DAYS, then VACUUM if that freed real space (SQLite
+ * never shrinks the file on DELETE alone). Called at startup and on a timer (index.ts).
+ */
+export function pruneCache(): { removed: number; reclaimedMb: number } {
+  const cutoff = Date.now() - MAX_UNUSED_DAYS * 24 * 60 * 60 * 1000;
+  const res = db
+    .prepare('DELETE FROM cache WHERE COALESCE(last_used_at, created_at) < ?')
+    .run(cutoff);
+  let reclaimedMb = 0;
+  if (res.changes > 0) {
+    const freePages = (db.pragma('freelist_count', { simple: true }) as number) ?? 0;
+    const pageSize = (db.pragma('page_size', { simple: true }) as number) ?? 4096;
+    const freeBytes = freePages * pageSize;
+    // VACUUM rewrites the whole file — only worth it once a meaningful amount is reclaimable.
+    if (freeBytes > 64 * 1024 * 1024) {
+      db.exec('VACUUM');
+      reclaimedMb = Math.round(freeBytes / (1024 * 1024));
+    }
+  }
+  return { removed: res.changes, reclaimedMb };
 }
 
 // ---- Ability taxonomy store ----------------------------------------------
