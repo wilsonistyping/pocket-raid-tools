@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useReducer, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { CooldownUse, DamageTakenMark, PhaseMarker } from '@raid/core';
 import { mmss, relMmss, fmtAmount } from '../format.js';
@@ -17,6 +17,27 @@ export type TimelineMark = CooldownUse | DamageTakenMark;
 
 const isDamageMark = (m: TimelineMark): m is DamageTakenMark =>
   (m as DamageTakenMark).kind === 'damage';
+
+// Icon slugs whose zamimg fetch failed (CDN down, adblock lists hit zamimg). Module-level so the
+// verdict is shared by every marker with that slug and survives re-renders — a per-img retry
+// would re-fire the failing request on every zoom/pan render.
+const failedIcons = new Set<string>();
+
+/** Marker art with the square-badge fallback (SpellIcon's contract) instead of a broken-image glyph. */
+function CastIcon({ icon, onFail }: { icon?: string; onFail: (slug: string) => void }) {
+  if (!icon || failedIcons.has(icon)) return <span className="tl-cast-img tl-cast-fallback" />;
+  return (
+    <span className="tl-cast-img">
+      <img
+        className="tl-cast-art"
+        src={`https://wow.zamimg.com/images/wow/icons/large/${icon}.jpg`}
+        alt=""
+        draggable={false}
+        onError={() => onFail(icon)}
+      />
+    </span>
+  );
+}
 
 export interface TimelineRow {
   id: string | number;
@@ -384,6 +405,14 @@ export function Timeline({
     </div>
   );
 
+  // Re-render once when a new icon slug fails so its markers swap to the badge fallback.
+  const [, iconFailBump] = useReducer((c: number) => c + 1, 0);
+  const markIconFailed = (slug: string) => {
+    if (failedIcons.has(slug)) return;
+    failedIcons.add(slug);
+    iconFailBump();
+  };
+
   /** One cast marker (icon + time) with the shared interactive Wowhead tooltip. */
   const renderCast = (u: CooldownUse, idx: number) => {
     const key = useKey(u);
@@ -423,18 +452,7 @@ export function Timeline({
         }
         {...anchorProps(u.variantId ?? u.abilityId)}
       >
-        {u.icon ? (
-          <span className="tl-cast-img">
-            <img
-              className="tl-cast-art"
-              src={`https://wow.zamimg.com/images/wow/icons/large/${u.icon}.jpg`}
-              alt=""
-              draggable={false}
-            />
-          </span>
-        ) : (
-          <span className="tl-cast-img tl-cast-fallback" />
-        )}
+        <CastIcon icon={u.icon} onFail={markIconFailed} />
         <span className="tl-cast-time">{fmtT(u.offsetMs)}</span>
       </button>
     );
@@ -459,18 +477,7 @@ export function Timeline({
         }
         {...anchorProps(m.abilityId, damageHeader(m))}
       >
-        {m.icon ? (
-          <span className="tl-cast-img">
-            <img
-              className="tl-cast-art"
-              src={`https://wow.zamimg.com/images/wow/icons/large/${m.icon}.jpg`}
-              alt=""
-              draggable={false}
-            />
-          </span>
-        ) : (
-          <span className="tl-cast-img tl-cast-fallback" />
-        )}
+        <CastIcon icon={m.icon} onFail={markIconFailed} />
         <span className="tl-cast-time tl-dmg-amt">
           {fmtAmount(m.amount)}
           {m.hitCount > 1 ? `×${m.hitCount}` : ''}
