@@ -1,5 +1,5 @@
 import type { ItemTooltip, SpellCandidate, SpellTooltip } from '@raid/core';
-import { getCache, setCache } from '../cache/db.js';
+import { deleteCache, getCache, setCache } from '../cache/db.js';
 
 /**
  * Spell identity lookup against a trusted external database (Wowhead) — by id, via Wowhead's
@@ -20,14 +20,50 @@ async function fetchText(url: string): Promise<string> {
   return res.text();
 }
 
+// Negative results ("Wowhead has no such id") expire. On patch day WCL reports brand-new spell
+// ids before Wowhead indexes them; a permanently-cached miss would leave exactly those tooltips
+// broken forever, even after Wowhead catches up. Positive entries stay indefinitely (identity is
+// immutable within a patch).
+const MISS_TTL_MS = 24 * 60 * 60 * 1000;
+
+interface CachedMiss {
+  miss: true;
+  at: number; // epoch ms
+}
+
+function isMiss(v: unknown): v is CachedMiss {
+  return typeof v === 'object' && v !== null && (v as CachedMiss).miss === true;
+}
+
+/**
+ * Read a cached lookup: the value, `null` for an unexpired miss, or `undefined` when there is no
+ * usable entry (absent, corrupt, expired miss, or a legacy TTL-less `null`) — caller re-fetches.
+ */
+function readCached<T>(key: string): T | null | undefined {
+  const cached = getCache(key);
+  if (cached == null) return undefined;
+  let v: unknown;
+  try {
+    v = JSON.parse(cached);
+  } catch {
+    deleteCache(key); // corrupt row: self-heal by refetching
+    return undefined;
+  }
+  if (isMiss(v)) return Date.now() - v.at < MISS_TTL_MS ? null : undefined;
+  if (v === null) return undefined;
+  return v as T;
+}
+
+/** Cache a lookup result; a null result becomes a TTL'd miss marker. */
+function writeCached(key: string, value: unknown | null): void {
+  setCache(key, JSON.stringify(value ?? { miss: true, at: Date.now() }));
+}
+
 /** Resolve one spell by id via Wowhead's tooltip endpoint. Cached; null if not found. */
 export async function lookupSpell(id: number): Promise<SpellCandidate | null> {
   const key = `wh:spell:${id}`;
-  const cached = getCache(key);
-  if (cached != null) {
-    const v = JSON.parse(cached) as SpellCandidate | null;
-    return v;
-  }
+  const hit = readCached<SpellCandidate>(key);
+  if (hit !== undefined) return hit;
   let result: SpellCandidate | null = null;
   try {
     const body = await fetchText(`https://nether.wowhead.com/tooltip/spell/${id}?dataEnv=1&locale=0`);
@@ -39,7 +75,7 @@ export async function lookupSpell(id: number): Promise<SpellCandidate | null> {
     // network/parse failure → treat as not found, but don't cache the miss
     return null;
   }
-  setCache(key, JSON.stringify(result));
+  writeCached(key, result);
   return result;
 }
 
@@ -52,8 +88,8 @@ export async function lookupSpell(id: number): Promise<SpellCandidate | null> {
 export async function lookupItemTooltip(id: number, bonusIds: number[] = []): Promise<ItemTooltip | null> {
   const bonus = [...bonusIds].sort((a, b) => a - b).join(':');
   const key = `wh:item:${id}:${bonus}`;
-  const cached = getCache(key);
-  if (cached != null) return JSON.parse(cached) as ItemTooltip | null;
+  const hit = readCached<ItemTooltip>(key);
+  if (hit !== undefined) return hit;
   let result: ItemTooltip | null = null;
   try {
     const qs = bonus ? `&bonus=${bonus}` : '';
@@ -66,7 +102,7 @@ export async function lookupItemTooltip(id: number, bonusIds: number[] = []): Pr
     // network/parse failure → treat as not found, but don't cache the miss
     return null;
   }
-  setCache(key, JSON.stringify(result));
+  writeCached(key, result);
   return result;
 }
 
@@ -77,8 +113,8 @@ export async function lookupItemTooltip(id: number, bonusIds: number[] = []): Pr
  */
 export async function lookupSpellTooltip(id: number): Promise<SpellTooltip | null> {
   const key = `wh:tooltip:${id}`;
-  const cached = getCache(key);
-  if (cached != null) return JSON.parse(cached) as SpellTooltip | null;
+  const hit = readCached<SpellTooltip>(key);
+  if (hit !== undefined) return hit;
   let result: SpellTooltip | null = null;
   try {
     const body = await fetchText(`https://nether.wowhead.com/tooltip/spell/${id}?dataEnv=1&locale=0`);
@@ -90,6 +126,6 @@ export async function lookupSpellTooltip(id: number): Promise<SpellTooltip | nul
     // network/parse failure → treat as not found, but don't cache the miss
     return null;
   }
-  setCache(key, JSON.stringify(result));
+  writeCached(key, result);
   return result;
 }

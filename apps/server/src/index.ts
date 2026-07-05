@@ -50,6 +50,13 @@ const isFresh = (v: string | undefined) => v === '1' || v === 'true';
 const wclLimit = rateLimit({ limit: 60, cost: (c) => (isFresh(c.req.query('fresh')) ? 5 : 1) });
 app.use('/api/reports/*', wclLimit);
 app.use('/api/guilds/*', wclLimit);
+// Wowhead-proxied lookups: every previously-unseen id costs an outbound Wowhead fetch through
+// our shared Railway egress IP. A tighter bucket keeps an id-enumeration loop from turning the
+// open site into a Wowhead-hammering proxy (and getting that IP blocked); real hover bursts are
+// far below this and mostly cache hits anyway.
+const wowheadLimit = rateLimit({ limit: 120 });
+app.use('/api/spells/*', wowheadLimit);
+app.use('/api/items/*', wowheadLimit);
 
 // Shared-key gate: with PRTL_ACCESS_KEY set (production), every /api route requires the key in
 // the x-prtl-key header. Unset (local dev) leaves the API open. This is a door lock for a small
@@ -325,6 +332,9 @@ app.get('/api/items/:id/tooltip', async (c) => {
     .split(/[,:]/)
     .map(Number)
     .filter((n) => Number.isFinite(n) && n > 0);
+  // Real items carry a handful of bonus ids; an uncapped list is an unbounded cache-key space
+  // (every crafted combination = a distinct SQLite row + Wowhead fetch).
+  if (bonusIds.length > 16) return c.json({ error: 'too many bonus ids' }, 400);
   try {
     const tip = await lookupItemTooltip(id, bonusIds);
     if (!tip) return c.json({ error: `No tooltip found for item ${id}` }, 404);
