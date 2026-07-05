@@ -8,6 +8,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { env, hasWclCredentials, repoRoot } from './env.js';
+import { rateLimit } from './rateLimit.js';
 import { allAbilities, pruneCache } from './cache/db.js';
 import { verifyAuth } from './wcl/auth.js';
 import { getReportMeta } from './services/report.js';
@@ -40,6 +41,15 @@ function safeEqual(a: string, b: string): boolean {
   const bb = Buffer.from(b);
   return ab.length === bb.length && timingSafeEqual(ab, bb);
 }
+
+// Per-IP rate limits for the open deployment (see rateLimit.ts). General API traffic is
+// generous (tooltip lookups fan out on hover); endpoints that can spend the shared WCL quota
+// on a cache miss get a tighter budget, and ?fresh=1 (a forced WCL re-fetch) costs 5x within it.
+app.use('/api/*', rateLimit({ limit: 300 }));
+const isFresh = (v: string | undefined) => v === '1' || v === 'true';
+const wclLimit = rateLimit({ limit: 60, cost: (c) => (isFresh(c.req.query('fresh')) ? 5 : 1) });
+app.use('/api/reports/*', wclLimit);
+app.use('/api/guilds/*', wclLimit);
 
 // Shared-key gate: with PRTL_ACCESS_KEY set (production), every /api route requires the key in
 // the x-prtl-key header. Unset (local dev) leaves the API open. This is a door lock for a small
