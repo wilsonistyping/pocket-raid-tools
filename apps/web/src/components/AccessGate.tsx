@@ -21,7 +21,7 @@ export function AccessGate() {
       <div className="access-gate-box">
         <div className="access-gate-title">Access key required</div>
         <p className="access-gate-hint">
-          This deployment is locked. Paste the access key once and this browser stays signed in —
+          This deployment is locked. Paste the access key once and this browser stays signed in,
           or open a share link that already carries it.
         </p>
         <form className="report-form" onSubmit={onSubmit}>
