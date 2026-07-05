@@ -47,6 +47,8 @@ export function App() {
   // The popstate handler is registered once on mount; refs keep it reading current state.
   const reportRef = useRef<ReportMeta | null>(null);
   reportRef.current = report;
+  // Monotonic id of the latest loadReport call; late responses from superseded loads are dropped.
+  const loadSeqRef = useRef(0);
   // Locked deployment: any 401 raises the full-screen access-key gate (see api.ts).
   const [locked, setLocked] = useState(false);
   useEffect(() => {
@@ -81,6 +83,10 @@ export function App() {
   async function loadReport(input: string, opts: { fresh?: boolean; route?: AppRoute } = {}) {
     const code = parseReportCode(input);
     if (!code) return;
+    // Stale-response guard: a slow load of report A must not clobber a faster, newer load of B
+    // (or teleport the user back to A and push a bogus history entry). Only the latest sequence
+    // number is allowed to touch state.
+    const seq = ++loadSeqRef.current;
     // Collapse a pasted full WCL URL back to its bare code in the field.
     if (code !== reportCode) setReportCode(code);
     setLoading(true);
@@ -93,6 +99,7 @@ export function App() {
     setSelectedEncounterId(null);
     try {
       const meta = await api.report(code, { fresh: opts.fresh });
+      if (seq !== loadSeqRef.current) return;
       setReport(meta);
       if (opts.route) applyRouteState(opts.route);
       // Mirror the open report into the URL path (comments.md #52) so the address bar is a
@@ -113,10 +120,11 @@ export function App() {
         );
       }
     } catch (e) {
+      if (seq !== loadSeqRef.current) return;
       setError(errMsg(e));
       setReport(null);
     } finally {
-      setLoading(false);
+      if (seq === loadSeqRef.current) setLoading(false);
     }
   }
 
@@ -175,6 +183,8 @@ export function App() {
 
   /** Brand mark → back to the landing page (drops the open report; the field keeps its code). */
   function goHome() {
+    loadSeqRef.current++; // supersede any in-flight load so it can't repopulate the landing page
+    setLoading(false);
     setReport(null);
     setView('overview');
     setSelectedEncounterId(null);
@@ -295,14 +305,27 @@ export function App() {
         <div className="banner error">
           <span>{error}</span>
           {reportCode && (
-            <button
-              type="button"
-              className="banner-action"
-              onClick={() => void loadReport(reportCode, { fresh: true })}
-              disabled={loading}
-            >
-              <span className={loading ? 'spin' : ''}>⟳</span> Refresh from WCL
-            </button>
+            <>
+              {/* Plain retry rides the cache (free, and the natural response to a rate-limit
+                  banner); the WCL re-pull costs 5x in the rate limit, so it stays the second,
+                  deliberate choice. */}
+              <button
+                type="button"
+                className="banner-action"
+                onClick={() => void loadReport(reportCode)}
+                disabled={loading}
+              >
+                Try again
+              </button>
+              <button
+                type="button"
+                className="banner-action"
+                onClick={() => void loadReport(reportCode, { fresh: true })}
+                disabled={loading}
+              >
+                <span className={loading ? 'spin' : ''}>⟳</span> Refresh from WCL
+              </button>
+            </>
           )}
         </div>
       )}
