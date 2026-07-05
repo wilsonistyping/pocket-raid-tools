@@ -101,10 +101,14 @@ export function Overview({ report, onOpenEncounter, onRefresh, refreshing }: Ove
             {totals.bosses} {totals.bosses === 1 ? 'boss' : 'bosses'} · {totals.kills}{' '}
             {totals.kills === 1 ? 'kill' : 'kills'} · {totals.pulls} pulls
           </div>
-          <label className="ov-phase-toggle" title="Group each boss's wipes by the phase they reached">
-            <input type="checkbox" checked={byPhase} onChange={(e) => setByPhase(e.target.checked)} />
-            Separate wipes by phase
-          </label>
+          <button
+            type="button"
+            className={`ov-phase-toggle${byPhase ? ' is-active' : ''}`}
+            onClick={() => setByPhase((v) => !v)}
+            title="Group each boss's wipes by the phase they reached"
+          >
+            Wipes by phase
+          </button>
           <div className="seg ov-sort" title="Order pulls chronologically or longest first">
             <button className={sortBy === 'time' ? 'is-active' : ''} onClick={() => setSortBy('time')}>
               Time

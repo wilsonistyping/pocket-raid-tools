@@ -550,18 +550,38 @@ button:disabled {
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
+/* Same grouping affordance as .pull-group-toggle in the pull rail, sized to the
+   11px/12px overview-head chrome so it sits flush with the sort seg + refresh. */
 .ov-phase-toggle {
   margin-left: auto;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 5px;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 4px 10px;
+  font-size: 11px;
   color: var(--muted);
-  font-size: 12px;
   cursor: pointer;
   user-select: none;
 }
-.ov-phase-toggle input {
-  accent-color: var(--accent);
+.ov-phase-toggle::before {
+  content: '⊞';
+  font-size: 12px;
+  line-height: 1;
+}
+.ov-phase-toggle:hover {
+  background: var(--surface-3);
+  border-color: var(--accent);
+  color: var(--text);
+}
+.ov-phase-toggle.is-active {
+  background: var(--surface-3);
+  border-color: var(--border-strong);
+  color: var(--text);
+  font-weight: 700;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 /* Pull-card sort (comments.md #25): compact seg sized to the 12px overview-head chrome. */
 .ov-sort {
