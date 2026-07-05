@@ -12,7 +12,10 @@ const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) prtl/0.1';
 
 async function fetchText(url: string): Promise<string> {
-  const res = await fetch(url, { headers: { 'User-Agent': UA, Accept: '*/*' } });
+  const res = await fetch(url, {
+    headers: { 'User-Agent': UA, Accept: '*/*' },
+    signal: AbortSignal.timeout(10_000),
+  });
   if (!res.ok) throw new Error(`Wowhead request failed: ${res.status} ${res.statusText}`);
   return res.text();
 }

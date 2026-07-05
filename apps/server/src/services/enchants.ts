@@ -51,7 +51,10 @@ async function loadDataset(): Promise<Map<number, string> | null> {
   }
 
   try {
-    const res = await fetch(DATASET_URL, { headers: { Accept: 'application/json' } });
+    const res = await fetch(DATASET_URL, {
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(15_000),
+    });
     if (!res.ok) throw new Error(`enchantments.json ${res.status}`);
     const enchants = (await res.json()) as RaidbotsEnchant[];
     if (!Array.isArray(enchants) || !enchants.length) {

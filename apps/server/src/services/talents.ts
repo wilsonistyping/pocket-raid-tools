@@ -39,7 +39,10 @@ async function loadDataset(): Promise<RaidbotsSpec[] | null> {
   }
 
   try {
-    const res = await fetch(DATASET_URL, { headers: { Accept: 'application/json' } });
+    const res = await fetch(DATASET_URL, {
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(15_000),
+    });
     if (!res.ok) throw new Error(`talents.json ${res.status}`);
     const specs = (await res.json()) as RaidbotsSpec[];
     if (!Array.isArray(specs) || !specs.length) throw new Error('talents.json: unexpected shape');

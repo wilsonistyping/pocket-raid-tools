@@ -33,6 +33,9 @@ export async function getAccessToken(): Promise<string> {
         'Content-Type': 'application/x-www-form-urlencoded',
       },
       body: new URLSearchParams({ grant_type: 'client_credentials' }),
+      // Every WCL caller awaits this one shared promise; a hung token fetch must not stall
+      // every WCL-backed route for undici's ~300s default.
+      signal: AbortSignal.timeout(10_000),
     });
     if (!res.ok) {
       throw new Error(`WCL token request failed: ${res.status} ${await res.text()}`);
