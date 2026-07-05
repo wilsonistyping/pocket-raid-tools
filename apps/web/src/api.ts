@@ -36,10 +36,14 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const accessKey = getAccessKey();
   const headers = accessKey ? { ...init?.headers, 'x-prtl-key': accessKey } : init?.headers;
   try {
-    res = await fetch(`${BASE}${path}`, { ...init, headers });
+    // Bounded so a hung cell connection surfaces as a retryable error instead of an
+    // infinite spinner; generous enough for a cold build of a large report.
+    res = await fetch(`${BASE}${path}`, { ...init, headers, signal: AbortSignal.timeout(60_000) });
   } catch {
     throw new Error(
-      `Could not reach the server at ${BASE || 'this origin'}. Is it running (pnpm dev:server)?`,
+      import.meta.env.DEV
+        ? `Could not reach the server at ${BASE || 'this origin'}. Is it running (pnpm dev:server)?`
+        : 'Could not reach the server. Check your connection and try again.',
     );
   }
   if (res.status === 401) {
