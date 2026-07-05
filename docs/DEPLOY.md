@@ -27,6 +27,7 @@ The server only serves static files when `apps/web/dist` exists (i.e. inside the
    | `WCL_CLIENT_ID` | from the WCL client (same as local `.env`) |
    | `WCL_CLIENT_SECRET` | from the WCL client |
    | `CACHE_DB_PATH` | `/data/cache.sqlite` |
+   | `PRTL_ACCESS_KEY` | any long random string (see Access control below) |
 
    Do **not** set `PORT`: Railway injects it and the server reads it. Without `CACHE_DB_PATH`
    the DB lands on the container's ephemeral disk and resets every deploy.
@@ -37,20 +38,23 @@ The server only serves static files when `apps/web/dist` exists (i.e. inside the
 
 ## Access control (do this before sharing the URL)
 
-The app itself has **no authentication**. Anyone with the URL can spend the WCL rate limit
-(3,600 pts/hr) and grow the cache DB. Put **Cloudflare Access** (Zero Trust, free tier) in
-front:
+Without a key, anyone with the URL can spend the WCL rate limit (3,600 pts/hr) and grow the
+cache DB. The built-in lock is the `PRTL_ACCESS_KEY` env var: when set, every `/api` route
+requires that key (the static app shell stays public; the data behind it is gated).
 
-1. Attach a custom domain you manage through Cloudflare to the Railway service
-   (Railway Settings -> Networking -> Custom Domain; add the CNAME in Cloudflare with the
-   proxy/orange-cloud enabled).
-2. Cloudflare dashboard -> Zero Trust -> Access -> Applications -> Add self-hosted app for
-   that hostname.
-3. Add a policy allowing your (and teammates') emails; login is a one-time email code or
-   Google sign-in. No code changes needed.
+1. Generate a long random string (a password manager's generator is fine) and set it as
+   `PRTL_ACCESS_KEY` in Railway service Variables. The service redeploys automatically.
+2. Open the site. It asks for the key once per browser and remembers it (localStorage).
+3. To onboard a teammate, send a share link: `https://<domain>/?key=<the key>`. The app
+   stores the key and strips it from the address bar on load.
 
-If you skip this, at minimum keep the generated `*.up.railway.app` URL unguessable and
-private.
+Rotating the key (paste a new value in Railway) instantly locks out every browser until it
+enters the new one. Leaving `PRTL_ACCESS_KEY` unset keeps the API open, which is the normal
+local-dev state.
+
+This is a shared door lock, not per-user auth. If real logins are ever wanted, Cloudflare
+Access (Zero Trust, free tier) in front of a custom domain gives per-email sign-in with no
+code changes.
 
 ## Day-to-day
 
@@ -58,6 +62,8 @@ private.
   healthcheck gates cutover.
 - **Cache/DB**: the volume persists raw WCL responses plus the recent-reports/guilds history.
   It is safe to wipe (everything refetches on demand) at the cost of re-spending WCL points.
+  Entries unused for 45 days are evicted automatically (prune at boot + every 12h), so the
+  volume no longer grows without bound.
 - **Logs**: Railway service -> Deployments -> View logs.
 - **Cost**: Hobby plan, $5/month including $5 of usage; this app idles well inside that.
 

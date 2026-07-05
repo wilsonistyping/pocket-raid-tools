@@ -6,7 +6,8 @@ mid-raid instead of a second monitor. Single analyst / small team; not a public 
 
 **The full product & technical spec lives in `docs/SPEC.md`** — read it for vision, milestones with
 acceptance criteria, the WCL API mapping, and the UI design spec (§9). Treat it as the source of truth.
-The user also drops async UI/feature feedback into `comments.md` (a queue, not a spec).
+The user also drops async UI/feature feedback into `comments.md` (a queue, not a spec; the file
+may be absent when the queue is empty — that's normal, not a missing doc).
 
 ## Commands
 
@@ -84,5 +85,7 @@ The essentials:
   `cache/db.ts`, and to be safe after `packages/core` changes.
 - `.env` at the repo root holds `WCL_CLIENT_ID` / `WCL_CLIENT_SECRET` (OAuth client-credentials, public
   reports only). The SQLite cache is `data/cache.sqlite`. Both are gitignored.
+- `PRTL_ACCESS_KEY` (production env var) gates every `/api` route behind a shared key; unset locally,
+  so dev stays open. See `docs/DEPLOY.md` "Access control".
 - A stale background server can keep answering on :8787 with old code after a session restart — kill the
   listener and restart if behavior doesn't match the source.
