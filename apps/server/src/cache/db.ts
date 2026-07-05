@@ -76,22 +76,53 @@ const setCacheStmt = db.prepare(
   'INSERT OR REPLACE INTO cache (key, value, created_at, last_used_at) VALUES (?, ?, ?, ?)',
 );
 const touchCacheStmt = db.prepare('UPDATE cache SET last_used_at = ? WHERE key = ?');
+const deleteCacheStmt = db.prepare('DELETE FROM cache WHERE key = ?');
 
 // Recency is only needed at day granularity for eviction, so a hit refreshes last_used_at at
 // most once a day — reads stay read-only instead of writing on every cache hit.
 const TOUCH_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
+// A full (or read-only) volume must degrade to "caching paused", never to failed requests:
+// setCache runs AFTER the upstream fetch succeeded (the data is in hand, the quota is spent),
+// and getCache's recency touch is bookkeeping on the read path. Warn at most once a minute.
+let lastWriteWarn = 0;
+function warnCacheWrite(err: unknown): void {
+  const now = Date.now();
+  if (now - lastWriteWarn < 60_000) return;
+  lastWriteWarn = now;
+  console.warn('[cache] write failed (disk full?):', err instanceof Error ? err.message : err);
+}
+
 export function getCache(key: string): string | undefined {
   const row = getCacheStmt.get(key) as { value: string; used_at: number } | undefined;
   if (!row) return undefined;
   const now = Date.now();
-  if (now - row.used_at > TOUCH_INTERVAL_MS) touchCacheStmt.run(now, key);
+  if (now - row.used_at > TOUCH_INTERVAL_MS) {
+    try {
+      touchCacheStmt.run(now, key);
+    } catch (err) {
+      warnCacheWrite(err);
+    }
+  }
   return row.value;
 }
 
 export function setCache(key: string, value: string): void {
   const now = Date.now();
-  setCacheStmt.run(key, value, now, now);
+  try {
+    setCacheStmt.run(key, value, now, now);
+  } catch (err) {
+    warnCacheWrite(err);
+  }
+}
+
+/** Drop one cache entry (best-effort) — used to self-heal a corrupt row on JSON parse failure. */
+export function deleteCache(key: string): void {
+  try {
+    deleteCacheStmt.run(key);
+  } catch (err) {
+    warnCacheWrite(err);
+  }
 }
 
 // ---- Cache eviction --------------------------------------------------------
