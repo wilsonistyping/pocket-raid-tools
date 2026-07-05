@@ -85,7 +85,8 @@ The essentials:
   `cache/db.ts`, and to be safe after `packages/core` changes.
 - `.env` at the repo root holds `WCL_CLIENT_ID` / `WCL_CLIENT_SECRET` (OAuth client-credentials, public
   reports only). The SQLite cache is `data/cache.sqlite`. Both are gitignored.
-- `PRTL_ACCESS_KEY` (production env var) gates every `/api` route behind a shared key; unset locally,
-  so dev stays open. See `docs/DEPLOY.md` "Access control".
+- The app is deliberately **open** (free site, no login — decided 2026-07-05). Scraper protection is
+  per-IP rate limiting (`apps/server/src/rateLimit.ts`); `PRTL_ACCESS_KEY` is break-glass only — when
+  set it gates every `/api` route behind a shared key. See `docs/DEPLOY.md` "Access control".
 - A stale background server can keep answering on :8787 with old code after a session restart — kill the
   listener and restart if behavior doesn't match the source.
