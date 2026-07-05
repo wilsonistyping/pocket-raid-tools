@@ -14,8 +14,8 @@ export async function getEncounterKicks(
   encounterID: number,
   opts: { fresh?: boolean } = {},
 ): Promise<EncounterKicks> {
-  const cache = !opts.fresh;
-  const meta = await getReportMeta(code, { fresh: opts.fresh });
+  const fresh = opts.fresh ?? false;
+  const meta = await getReportMeta(code, { fresh });
   const encounter = meta.encounters.find((e) => e.encounterID === encounterID);
   if (!encounter) {
     throw new Error(`Encounter ${encounterID} not found in report ${code}`);
@@ -42,8 +42,8 @@ export async function getEncounterKicks(
   // In parallel, the boss's Terminate casts — whose completions (un-interrupted) are the leaks
   // (missed kicks). Scoped to the mechanic's spell id so it's cheap on rate-limit points.
   const [events, castEvents] = await Promise.all([
-    fetchEvents(code, fightIDs, start, end, 'Interrupts', null, cache),
-    fetchEnemyCasts(code, fightIDs, start, end, `ability.id = ${mech.interruptedSpellId}`, cache),
+    fetchEvents(code, fightIDs, start, end, 'Interrupts', null, fresh),
+    fetchEnemyCasts(code, fightIDs, start, end, `ability.id = ${mech.interruptedSpellId}`, fresh),
   ]);
   const byPull = new Map<number, WclEvent[]>();
   for (const e of events) {

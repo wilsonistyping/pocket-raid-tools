@@ -132,7 +132,7 @@ async function getLoadout(
   meta: ReportMeta,
   actorId: number,
   attendedEncounterIDs: number[],
-  cache: boolean,
+  fresh: boolean,
 ): Promise<PlayerLoadout | undefined> {
   for (let i = attendedEncounterIDs.length - 1; i >= 0; i--) {
     const encounter = meta.encounters.find((e) => e.encounterID === attendedEncounterIDs[i]);
@@ -147,7 +147,7 @@ async function getLoadout(
       end,
       'CombatantInfo',
       null,
-      cache,
+      fresh,
     )) as CombatantInfoEvent[];
     const mine = events.filter((e) => e.sourceID === actorId);
     if (!mine.length) continue;
@@ -174,7 +174,7 @@ async function getDamageEntry(
   meta: ReportMeta,
   encounterID: number,
   actorId: number,
-  cache: boolean,
+  fresh: boolean,
 ): Promise<WclDamageTakenEntry | undefined> {
   const encounter = meta.encounters.find((e) => e.encounterID === encounterID);
   if (!encounter) return undefined;
@@ -184,7 +184,7 @@ async function getDamageEntry(
   const res = await wclRequest<DamageTableResult>(
     DAMAGE_TAKEN_TABLE_QUERY,
     { code, start, end, fightIDs },
-    { cache },
+    { refresh: fresh },
   );
   return (res.reportData.report?.table?.data?.entries ?? []).find((v) => v.id === actorId);
 }
@@ -196,7 +196,7 @@ async function getDamageEntry(
  * design (§3): the summary is a rollup of immutable finished-report data.
  */
 export async function getPlayerSummary(code: string, actorId: number): Promise<PlayerSummary> {
-  const cache = true;
+  const fresh = false;
   const meta = await getReportMeta(code);
   const actor = meta.actors.find((a) => a.id === actorId && a.type === 'Player');
   if (!actor) throw new Error(`Player ${actorId} not found in report ${code}`);
@@ -208,14 +208,14 @@ export async function getPlayerSummary(code: string, actorId: number): Promise<P
   const allFightIDs = meta.encounters.flatMap((e) => e.pulls.map((f) => f.id));
   const [roleMap, loadout, encounterInputs] = await Promise.all([
     // Same variables as the report-meta scope fetch, so this is a cache hit.
-    getRoleMap(code, allFightIDs, cache),
-    getLoadout(code, meta, actorId, attended.map((e) => e.encounterID), cache),
+    getRoleMap(code, allFightIDs, fresh),
+    getLoadout(code, meta, actorId, attended.map((e) => e.encounterID), fresh),
     Promise.all(
       attended.map(async (enc): Promise<PlayerEncounterInput> => {
         const [timeline, deaths, damageEntry] = await Promise.all([
           getEncounterCooldowns(code, enc.encounterID),
           getEncounterDeaths(code, enc.encounterID),
-          getDamageEntry(code, meta, enc.encounterID, actorId, cache),
+          getDamageEntry(code, meta, enc.encounterID, actorId, fresh),
         ]);
         return {
           timeline,

@@ -26,7 +26,11 @@ interface EventsQueryResult {
   };
 }
 
-/** Pull all events of one dataType across a set of fights, following pagination. */
+/**
+ * Pull all events of one dataType across a set of fights, following pagination. `fresh` uses
+ * refresh semantics (bypass the cached read, write the result back) so a fresh view REPAIRS the
+ * cache for everyone instead of re-spending the same WCL points on every subsequent request.
+ */
 export async function fetchEvents(
   code: string,
   fightIDs: number[],
@@ -34,7 +38,7 @@ export async function fetchEvents(
   end: number,
   dataType: 'Casts' | 'Deaths' | 'DamageTaken' | 'Interrupts' | 'CombatantInfo',
   filter: string | null,
-  cache: boolean,
+  fresh: boolean,
 ): Promise<WclEvent[]> {
   const all: WclEvent[] = [];
   let cursor = start;
@@ -49,7 +53,7 @@ export async function fetchEvents(
         dataType,
         filter,
       },
-      { cache },
+      { refresh: fresh },
     );
     const events = data.reportData.report?.events;
     if (!events) break;
@@ -67,7 +71,7 @@ export async function fetchEnemyCasts(
   start: number,
   end: number,
   filter: string | null,
-  cache: boolean,
+  fresh: boolean,
 ): Promise<WclEvent[]> {
   const all: WclEvent[] = [];
   let cursor = start;
@@ -75,7 +79,7 @@ export async function fetchEnemyCasts(
     const data = await wclRequest<EventsQueryResult>(
       ENEMY_CASTS_QUERY,
       { code, start: cursor, end, fightIDs, filter },
-      { cache },
+      { refresh: fresh },
     );
     const events = data.reportData.report?.events;
     if (!events) break;
@@ -124,14 +128,14 @@ interface RawPlayer {
 export async function getRoleMap(
   code: string,
   fightIDs: number[],
-  cache: boolean,
+  fresh: boolean,
 ): Promise<Map<number, Role>> {
   const map = new Map<number, Role>();
   try {
     const res = await wclRequest<PlayerDetailsResult>(
       PLAYER_DETAILS_QUERY,
       { code, fightIDs },
-      { cache },
+      { refresh: fresh },
     );
     const pd = res.reportData.report?.playerDetails?.data?.playerDetails;
     for (const p of pd?.tanks ?? []) map.set(p.id, 'tank');
@@ -197,9 +201,9 @@ export async function getEncounterCooldowns(
   encounterID: number,
   opts: { fresh?: boolean } = {},
 ): Promise<EncounterCooldownTimeline> {
-  // For an in-progress (live) report, `fresh` bypasses the cache so newly-uploaded pulls show.
-  const cache = !opts.fresh;
-  const meta = await getReportMeta(code, { fresh: opts.fresh });
+  // For an in-progress (live) report, `fresh` bypasses cached reads so newly-uploaded pulls show.
+  const fresh = opts.fresh ?? false;
+  const meta = await getReportMeta(code, { fresh });
   const encounter = meta.encounters.find((e) => e.encounterID === encounterID);
   if (!encounter) {
     throw new Error(`Encounter ${encounterID} not found in report ${code}`);
@@ -228,10 +232,10 @@ export async function getEncounterCooldowns(
   const end = Math.max(...encounter.pulls.map((f) => f.endTime));
 
   const [castEvents, deathsByPull, roleMap, bossCastEvents] = await Promise.all([
-    fetchEvents(code, fightIDs, start, end, 'Casts', filter, cache),
-    getDeathsByPull(code, encounter, cache),
-    getRoleMap(code, fightIDs, cache),
-    bossFilter ? fetchEnemyCasts(code, fightIDs, start, end, bossFilter, cache) : Promise.resolve([]),
+    fetchEvents(code, fightIDs, start, end, 'Casts', filter, fresh),
+    getDeathsByPull(code, encounter, fresh),
+    getRoleMap(code, fightIDs, fresh),
+    bossFilter ? fetchEnemyCasts(code, fightIDs, start, end, bossFilter, fresh) : Promise.resolve([]),
   ]);
 
   const eventsByPull = groupByFight(castEvents);
@@ -256,7 +260,7 @@ export async function getBossUsesByPull(
   code: string,
   encounter: EncounterGroup,
   meta: ReportMeta,
-  cache: boolean,
+  fresh: boolean,
 ): Promise<Map<number, CooldownUse[]>> {
   const bossAbilities = bossAbilitiesFor(encounter.encounterID);
   if (!bossAbilities.length) return new Map();
@@ -265,7 +269,7 @@ export async function getBossUsesByPull(
   const start = Math.min(...encounter.pulls.map((f) => f.startTime));
   const end = Math.max(...encounter.pulls.map((f) => f.endTime));
   const filter = `ability.id in (${bossAbilities.map((b) => b.spellId).join(', ')})`;
-  const events = await fetchEnemyCasts(code, fightIDs, start, end, filter, cache);
+  const events = await fetchEnemyCasts(code, fightIDs, start, end, filter, fresh);
   const byFight = groupByFight(events);
   const out = new Map<number, CooldownUse[]>();
   for (const fight of encounter.pulls) {
@@ -289,12 +293,12 @@ export async function getBossUsesByPull(
 export async function getDeathsByPull(
   code: string,
   encounter: EncounterGroup,
-  cache: boolean,
+  fresh: boolean,
 ): Promise<Map<number, DeathRecord[]>> {
   const fightIDs = encounter.pulls.map((f) => f.id);
   const start = Math.min(...encounter.pulls.map((f) => f.startTime));
   const end = Math.max(...encounter.pulls.map((f) => f.endTime));
-  const deathEvents = await fetchEvents(code, fightIDs, start, end, 'Deaths', null, cache);
+  const deathEvents = await fetchEvents(code, fightIDs, start, end, 'Deaths', null, fresh);
   const fightStart = new Map(encounter.pulls.map((f) => [f.id, f.startTime]));
   const deathsByPull = new Map<number, DeathRecord[]>();
   for (const e of deathEvents) {

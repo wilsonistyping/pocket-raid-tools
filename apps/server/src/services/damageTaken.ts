@@ -38,7 +38,7 @@ async function loadMechanics(
   code: string,
   encounter: EncounterGroup,
   meta: ReportMeta,
-  cache: boolean,
+  fresh: boolean,
 ): Promise<DamageMechanic[]> {
   const fightIDs = encounter.pulls.map((f) => f.id);
   const start = Math.min(...encounter.pulls.map((f) => f.startTime));
@@ -46,7 +46,7 @@ async function loadMechanics(
   const res = await wclRequest<DamageTableResult>(
     DAMAGE_TAKEN_TABLE_QUERY,
     { code, start, end, fightIDs },
-    { cache },
+    { refresh: fresh },
   );
   const entries = res.reportData.report?.table?.data?.entries ?? [];
   // Marquee defaults: name-match the boss-cast whitelist (#11) — the cast names, since cast ids
@@ -61,11 +61,11 @@ export async function getDamageMechanics(
   encounterID: number,
   opts: { fresh?: boolean } = {},
 ): Promise<{ encounterID: number; encounterName: string; mechanics: DamageMechanic[] }> {
-  const cache = !opts.fresh;
-  const meta = await getReportMeta(code, { fresh: opts.fresh });
+  const fresh = opts.fresh ?? false;
+  const meta = await getReportMeta(code, { fresh });
   const encounter = meta.encounters.find((e) => e.encounterID === encounterID);
   if (!encounter) throw new Error(`Encounter ${encounterID} not found in report ${code}`);
-  const mechanics = await loadMechanics(code, encounter, meta, cache);
+  const mechanics = await loadMechanics(code, encounter, meta, fresh);
   return { encounterID, encounterName: encounter.name, mechanics };
 }
 
@@ -82,8 +82,8 @@ export async function getDamageTimeline(
   abilityIds: number[],
   opts: { fresh?: boolean } = {},
 ): Promise<EncounterDamageTimeline> {
-  const cache = !opts.fresh;
-  const meta = await getReportMeta(code, { fresh: opts.fresh });
+  const fresh = opts.fresh ?? false;
+  const meta = await getReportMeta(code, { fresh });
   const encounter = meta.encounters.find((e) => e.encounterID === encounterID);
   if (!encounter) throw new Error(`Encounter ${encounterID} not found in report ${code}`);
 
@@ -101,12 +101,12 @@ export async function getDamageTimeline(
   const filter = ids.length ? `ability.id in (${ids.join(', ')})` : null;
 
   const [mechanics, bossUsesByPull, deathsByPull, roleMap, damageEvents] = await Promise.all([
-    loadMechanics(code, encounter, meta, cache),
-    getBossUsesByPull(code, encounter, meta, cache),
-    getDeathsByPull(code, encounter, cache),
-    getRoleMap(code, fightIDs, cache),
+    loadMechanics(code, encounter, meta, fresh),
+    getBossUsesByPull(code, encounter, meta, fresh),
+    getDeathsByPull(code, encounter, fresh),
+    getRoleMap(code, fightIDs, fresh),
     filter
-      ? fetchEvents(code, fightIDs, start, end, 'DamageTaken', filter, cache)
+      ? fetchEvents(code, fightIDs, start, end, 'DamageTaken', filter, fresh)
       : Promise.resolve([] as WclEvent[]),
   ]);
 

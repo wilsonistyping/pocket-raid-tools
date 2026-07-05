@@ -61,7 +61,7 @@ async function fetchTargetEvents(
   end: number,
   dataType: 'DamageTaken' | 'Buffs',
   victimId: number,
-  cache: boolean,
+  fresh: boolean,
 ): Promise<WclEvent[]> {
   const all: WclEvent[] = [];
   let cursor = start;
@@ -69,7 +69,7 @@ async function fetchTargetEvents(
     const res = await wclRequest<TargetEventsResult>(
       TARGET_EVENTS_QUERY,
       { code, start: cursor, end, fightIDs, dataType, sourceID: victimId },
-      { cache },
+      { refresh: fresh },
     );
     const events = res.reportData.report?.events;
     if (!events) break;
@@ -90,7 +90,7 @@ async function loadCastsByFight(
   encounter: EncounterGroup,
   resolve: AbilityResolver,
   abilityIds: number[],
-  cache: boolean,
+  fresh: boolean,
 ): Promise<Map<number, CooldownUse[]>> {
   const filter = abilityIds.length ? `ability.id in (${abilityIds.join(', ')})` : null;
   const start = Math.min(...encounter.pulls.map((f) => f.startTime));
@@ -102,7 +102,7 @@ async function loadCastsByFight(
     end,
     'Casts',
     filter,
-    cache,
+    fresh,
   );
   const byFight = new Map<number, CooldownUse[]>();
   for (const fight of encounter.pulls) {
@@ -128,8 +128,8 @@ export async function getEncounterDeaths(
   encounterID: number,
   opts: { fresh?: boolean } = {},
 ): Promise<EncounterDeaths> {
-  const cache = !opts.fresh;
-  const meta = await getReportMeta(code, { fresh: opts.fresh });
+  const fresh = opts.fresh ?? false;
+  const meta = await getReportMeta(code, { fresh });
   const encounter = meta.encounters.find((e) => e.encounterID === encounterID);
   if (!encounter) throw new Error(`Encounter ${encounterID} not found in report ${code}`);
 
@@ -139,8 +139,8 @@ export async function getEncounterDeaths(
   const kit = [...abilityMap.values()].filter((d) => isDefenseCategory(d.category));
 
   const [roleMap, castsByFight] = await Promise.all([
-    getRoleMap(code, fightIDs, cache),
-    loadCastsByFight(code, encounter, resolve, [...abilityMap.keys()], cache),
+    getRoleMap(code, fightIDs, fresh),
+    loadCastsByFight(code, encounter, resolve, [...abilityMap.keys()], fresh),
   ]);
 
   const entriesByFight = new Map<number, WclDeathEntry[]>();
@@ -148,7 +148,7 @@ export async function getEncounterDeaths(
     const res = await wclRequest<DeathsTableResult>(
       DEATHS_TABLE_QUERY,
       { code, start: fight.startTime, end: fight.endTime, fightIDs: [fight.id] },
-      { cache },
+      { refresh: fresh },
     );
     entriesByFight.set(fight.id, res.reportData.report?.table?.data?.entries ?? []);
   });
@@ -167,12 +167,12 @@ export async function getDeathDetail(
   key: string,
   opts: { fresh?: boolean } = {},
 ): Promise<DeathReport> {
-  const cache = !opts.fresh;
+  const fresh = opts.fresh ?? false;
   const list = await getEncounterDeaths(code, encounterID, opts);
   const death = list.deaths.find((d) => d.key === key);
   if (!death) throw new Error(`Death ${key} not found in encounter ${encounterID}`);
 
-  const meta = await getReportMeta(code, { fresh: opts.fresh });
+  const meta = await getReportMeta(code, { fresh });
   const encounter = meta.encounters.find((e) => e.encounterID === encounterID)!;
   const fight = encounter.pulls.find((f) => f.id === death.pullId);
   if (!fight) throw new Error(`Pull ${death.pullId} not found`);
@@ -194,9 +194,9 @@ export async function getDeathDetail(
 
   // Per-death windows (new queries, cached) + the reused all-fights cast stream (cache hit).
   const [damageEvents, buffEvents, castsByFight] = await Promise.all([
-    fetchTargetEvents(code, [fight.id], windowStart, deathTs, 'DamageTaken', death.actorId, cache),
-    fetchTargetEvents(code, [fight.id], fight.startTime, deathTs, 'Buffs', death.actorId, cache),
-    loadCastsByFight(code, encounter, resolve, [...abilityMap.keys()], cache),
+    fetchTargetEvents(code, [fight.id], windowStart, deathTs, 'DamageTaken', death.actorId, fresh),
+    fetchTargetEvents(code, [fight.id], fight.startTime, deathTs, 'Buffs', death.actorId, fresh),
+    loadCastsByFight(code, encounter, resolve, [...abilityMap.keys()], fresh),
   ]);
 
   const uses = castsByFight.get(fight.id) ?? [];
