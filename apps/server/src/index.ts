@@ -19,7 +19,19 @@ import { getGuildReports, resolveGuild } from './services/guild.js';
 import { lookupSpell, lookupSpellTooltip, lookupItemTooltip } from './services/spelldb.js';
 
 const app = new Hono();
-app.use('*', cors());
+
+// CORS exists only for dev, where Vite (:5173) calls the API (:8787) cross-origin. Production
+// serves the built web app same-origin, so no legitimate cross-origin browser caller exists —
+// non-local origins get no CORS headers, which stops other websites from scripting this API
+// with a visitor's browser. (Non-browser clients are handled by the access key, not CORS.)
+const DEV_ORIGIN = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
+app.use(
+  '*',
+  cors({
+    origin: (origin) => (DEV_ORIGIN.test(origin) ? origin : ''),
+    allowHeaders: ['Content-Type', 'x-prtl-key'],
+  }),
+);
 
 /** Constant-time string compare (a plain === leaks how many leading chars matched via timing). */
 function safeEqual(a: string, b: string): boolean {
