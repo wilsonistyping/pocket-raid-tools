@@ -1,6 +1,6 @@
 import { groupFightsByEncounter, detectHeroSpec } from '@raid/core';
 import type { ReportMeta, Fight, Actor, RawTalent } from '@raid/core';
-import { wclRequest } from '../wcl/client.js';
+import { isCached, wclRequest } from '../wcl/client.js';
 import { PLAYER_DETAILS_QUERY, REPORT_QUERY } from '../wcl/queries.js';
 
 interface RawAbility {
@@ -102,11 +102,37 @@ async function getPlayerScopeMap(
   return map;
 }
 
+// Report data is only immutable once the log FINISHES uploading, but the cache treats every
+// response as immutable — so a log opened mid-raid froze its fight list at that moment forever
+// (only a manual ?fresh=1 healed it). Reports whose latest activity (endTime) is recent are
+// treated as possibly-live: their cached metadata auto-refreshes, throttled per report code so
+// a busy live view costs at most one extra meta query every couple of minutes. Event caches
+// self-heal from there (their keys include the meta-derived fight ids/windows). The same
+// throttle retries a cached `report: null` snapshot (a log opened before its first fight
+// uploaded, which would otherwise 404 forever).
+const LIVE_WINDOW_MS = 3 * 60 * 60 * 1000;
+const REFRESH_THROTTLE_MS = 2 * 60 * 1000;
+const lastMetaRefresh = new Map<string, number>();
+
 /** Fetch and normalize a report's metadata: actors + fights grouped into encounters. */
 export async function getReportMeta(code: string, opts: { fresh?: boolean } = {}): Promise<ReportMeta> {
-  const refresh = opts.fresh ?? false;
-  const data = await wclRequest<ReportQueryResult>(REPORT_QUERY, { code }, { refresh });
-  const report = data.reportData.report;
+  let refresh = opts.fresh ?? false;
+  const hadCache = !refresh && isCached(REPORT_QUERY, { code });
+  let data = await wclRequest<ReportQueryResult>(REPORT_QUERY, { code }, { refresh });
+  let report = data.reportData.report;
+
+  const now = Date.now();
+  const throttled = now - (lastMetaRefresh.get(code) ?? 0) < REFRESH_THROTTLE_MS;
+  const staleLive = hadCache && !!report && now - report.endTime < LIVE_WINDOW_MS;
+  const cachedNull = hadCache && !report;
+  if (refresh) {
+    lastMetaRefresh.set(code, now);
+  } else if (!throttled && (staleLive || cachedNull)) {
+    lastMetaRefresh.set(code, now);
+    data = await wclRequest<ReportQueryResult>(REPORT_QUERY, { code }, { refresh: true });
+    report = data.reportData.report;
+    refresh = true; // the roster can have grown too — re-pull the playerDetails scope below
+  }
   if (!report) throw new Error(`Report not found or not accessible: ${code}`);
 
   // Spec is keyed off the whole report (raid night) so a spec-swapper resolves to multi -> class;
