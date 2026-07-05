@@ -2,6 +2,7 @@ import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono } from 'hono';
 import type { Context } from 'hono';
+import { ClientError } from 'graphql-request';
 import { cors } from 'hono/cors';
 import { timingSafeEqual } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
@@ -52,7 +53,36 @@ app.use('/api/*', async (c, next) => {
   return c.json({ error: 'access key required' }, 401);
 });
 
+/**
+ * Map an upstream failure to a real status + phone-readable message instead of a blanket 502.
+ * WCL failures arrive as graphql-request ClientErrors: HTTP 429 is the hourly rate limit, and
+ * private/nonexistent reports come back as GraphQL error messages on a 200. Everything else
+ * passes its message through (clients are the keyed-in team; the text helps debugging) with the
+ * full error logged server-side.
+ */
 function fail(c: Context, err: unknown) {
+  if (err instanceof ClientError) {
+    const status = err.response.status;
+    const wclMessage = err.response.errors?.map((e) => e.message).join(' ') ?? '';
+    if (status === 429) {
+      return c.json(
+        { error: 'Warcraft Logs rate limit reached. It resets hourly — already-loaded reports keep working from cache.' },
+        429,
+      );
+    }
+    if (/permission|private/i.test(wclMessage)) {
+      return c.json(
+        { error: 'This report is private on Warcraft Logs. PRTL uses public API access, so only public or unlisted reports can be loaded.' },
+        403,
+      );
+    }
+    if (/does not exist|no report/i.test(wclMessage)) {
+      return c.json({ error: 'No Warcraft Logs report with that code.' }, 404);
+    }
+    console.error('[prtl] WCL request failed:', status, wclMessage || err.message);
+    return c.json({ error: `Warcraft Logs request failed${wclMessage ? `: ${wclMessage}` : ''}` }, 502);
+  }
+  console.error('[prtl] request failed:', err);
   const message = err instanceof Error ? err.message : String(err);
   return c.json({ error: message }, 502);
 }
