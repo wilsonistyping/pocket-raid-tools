@@ -13,6 +13,7 @@ import type {
   ItemTooltip,
   PlayerSummary,
 } from '@raid/core';
+import { getAccessKey } from './accessKey.js';
 
 /** Tier-1 damage-taken response: the mechanic picker list for an encounter (M3.1). */
 export interface DamageMechanicsResponse {
@@ -27,14 +28,25 @@ const BASE =
   (import.meta.env.VITE_API_BASE as string | undefined) ??
   (import.meta.env.DEV ? 'http://localhost:8787' : '');
 
+/** Fired when the server rejects our access key (401); App shows the key-entry gate. */
+export const UNAUTHORIZED_EVENT = 'prtl:unauthorized';
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
+  const accessKey = getAccessKey();
+  const headers = accessKey ? { ...init?.headers, 'x-prtl-key': accessKey } : init?.headers;
   try {
-    res = await fetch(`${BASE}${path}`, init);
+    res = await fetch(`${BASE}${path}`, { ...init, headers });
   } catch {
     throw new Error(
       `Could not reach the server at ${BASE || 'this origin'}. Is it running (pnpm dev:server)?`,
     );
+  }
+  if (res.status === 401) {
+    // Locked deployment and our key is missing/wrong: raise the gate, keep the thrown error terse
+    // (the gate overlays whatever error banner this lands in).
+    window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+    throw new Error('This deployment requires an access key.');
   }
   if (!res.ok) {
     let message = `${res.status} ${res.statusText}`;

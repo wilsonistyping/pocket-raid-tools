@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReportMeta } from '@raid/core';
-import { api } from './api.js';
+import { api, UNAUTHORIZED_EVENT } from './api.js';
 import { recordReport } from './history.js';
+import { AccessGate } from './components/AccessGate.js';
 import { EncounterView, type EncounterRouteNav, type EncounterRouteSub } from './components/EncounterView.js';
 import { Landing } from './components/Landing.js';
 import { Overview } from './components/Overview.js';
@@ -46,6 +47,13 @@ export function App() {
   // The popstate handler is registered once on mount; refs keep it reading current state.
   const reportRef = useRef<ReportMeta | null>(null);
   reportRef.current = report;
+  // Locked deployment: any 401 raises the full-screen access-key gate (see api.ts).
+  const [locked, setLocked] = useState(false);
+  useEffect(() => {
+    const onUnauthorized = () => setLocked(true);
+    window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
+    return () => window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
+  }, []);
 
   /** Apply a parsed route to the view state (the report itself is already loaded). */
   function applyRouteState(route: AppRoute) {
@@ -202,6 +210,8 @@ export function App() {
   }
 
   const inEncounter = view === 'encounter' && report && selectedEncounterId != null;
+
+  if (locked) return <AccessGate />;
 
   return (
     <TopbarSlotContext.Provider value={topbarSlot}>

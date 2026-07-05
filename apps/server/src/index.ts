@@ -3,6 +3,7 @@ import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono } from 'hono';
 import type { Context } from 'hono';
 import { cors } from 'hono/cors';
+import { timingSafeEqual } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { env, hasWclCredentials, repoRoot } from './env.js';
@@ -19,6 +20,25 @@ import { lookupSpell, lookupSpellTooltip, lookupItemTooltip } from './services/s
 
 const app = new Hono();
 app.use('*', cors());
+
+/** Constant-time string compare (a plain === leaks how many leading chars matched via timing). */
+function safeEqual(a: string, b: string): boolean {
+  const ab = Buffer.from(a);
+  const bb = Buffer.from(b);
+  return ab.length === bb.length && timingSafeEqual(ab, bb);
+}
+
+// Shared-key gate: with PRTL_ACCESS_KEY set (production), every /api route requires the key in
+// the x-prtl-key header. Unset (local dev) leaves the API open. This is a door lock for a small
+// team — it stops strangers from spending the WCL rate limit and filling the cache volume, not
+// per-user auth. The static web shell stays public; only the data behind it is gated. /health
+// stays open for Railway's healthcheck (it reveals nothing beyond liveness).
+app.use('/api/*', async (c, next) => {
+  if (!env.PRTL_ACCESS_KEY) return next();
+  const key = c.req.header('x-prtl-key') ?? '';
+  if (safeEqual(key, env.PRTL_ACCESS_KEY)) return next();
+  return c.json({ error: 'access key required' }, 401);
+});
 
 function fail(c: Context, err: unknown) {
   const message = err instanceof Error ? err.message : String(err);
