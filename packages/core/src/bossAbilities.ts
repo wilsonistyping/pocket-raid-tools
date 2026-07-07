@@ -119,7 +119,7 @@ export const BOSS_ABILITIES: Record<number, BossAbilityDef[]> = {
     // The "Termination Matrix" sets (the P1 kick mechanic): L'ura's set-starting cast logs as
     // Termination Prism; the matrices themselves are NPCs, not a castable ability.
     { spellId: 1284931, name: 'Termination Prism', durationSec: 20, icon: 'ability_revendreth_mage' },
-    { spellId: 1285563, name: 'Total Eclipse', durationSec: 30, icon: 'inv12_ability_druid_totaleclipse' },
+    { spellId: 1255743, name: 'Total Eclipse', durationSec: 30, icon: 'inv12_ability_druid_totaleclipse' },
     { spellId: 1284525, name: 'Galvanize', durationSec: 6, icon: 'ability_vehicle_electrocharge' },
     { spellId: 1282412, name: 'Core Harvest', durationSec: 3, icon: 'inv_112_raiddimensius_crushinggravity' },
     { spellId: 1285708, name: 'Grim Symphony', durationSec: 25, icon: 'inv_achievement_raid_darkwell' },
