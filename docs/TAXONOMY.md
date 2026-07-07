@@ -4,7 +4,7 @@ The source-of-truth list of which spells the analyzer tracks and **what category
 
 **Sourcing rule (CLAUDE.md):** ability *names/icons* come from WCL `masterData` at request time; *category* is curated from versioned community datasets (LibPlayerSpells-1.0 / WeakAuras / Wowhead), never from model memory. Cooldown/duration seconds drift per patch — treat them as a bootstrap, not gospel.
 
-_267 spells tracked across 13 categories._
+_270 spells tracked across 13 categories._
 
 ## Lanes & categories
 
@@ -71,7 +71,7 @@ _43 spells._
 | Ardent Defender | 31850 | Paladin | — | — | — | `spell_holy_ardentdefender` |
 | Divine Protection [folds 403876/184662] | 498 | Paladin | — | 60s | 8s | `spell_holy_divineprotection` |
 | Guardian of Ancient Kings | 86659 | Paladin | — | — | — | `spell_holy_heroism` |
-| Desperate Prayer | 19236 | Priest | — | 90s | 10s | `spell_holy_testoffaith` |
+| Desperate Prayer (Holy→healer_cd, Discipline→healer_cd) | 19236 | Priest | — | 90s | 10s | `spell_holy_testoffaith` |
 | Dispersion | 47585 | Priest | Shadow | 120s | 6s | `spell_shadow_dispersion` |
 | Fade | 586 | Priest | — | — | — | `spell_magic_lesserinvisibilty` |
 | Crimson Vial | 185311 | Rogue | — | — | — | `ability_rogue_crimsonvial` |
@@ -113,7 +113,7 @@ _11 spells._
 
 > Group damage-reduction cooldown (Rallying Cry, Anti-Magic Zone, Darkness, Zephyr, Aura Mastery, Power Word: Barrier).
 
-_7 spells._
+_6 spells._
 
 | Spell | ID | Class | Spec | Cooldown | Duration | Icon |
 |---|---|---|---|---|---|---|
@@ -122,14 +122,13 @@ _7 spells._
 | Zephyr | 374227 | Evoker | — | — | — | `ability_evoker_hoverblack` |
 | Aura Mastery | 31821 | Paladin | all but Retribution | 180s | 8s | `spell_holy_auramastery` |
 | Power Word: Barrier | 62618 | Priest | Discipline | 180s | 10s | `spell_holy_powerwordbarrier` |
-| Spirit Link Totem | 98008 | Shaman | Restoration | 180s | 6s | `spell_shaman_spiritlink` |
 | Rallying Cry | 97462 | Warrior | — | 180s | 10s | `ability_toughness` |
 
 ## Healer cooldown `healer_cd` · Healer CDs lane
 
 > Raid-heal / healer throughput cooldown (Tranquility, Divine Hymn, Revival, Rewind, Spirit Link Totem).
 
-_16 spells._
+_18 spells._
 
 | Spell | ID | Class | Spec | Cooldown | Duration | Icon |
 |---|---|---|---|---|---|---|
@@ -137,7 +136,7 @@ _16 spells._
 | Tranquility | 740 | Druid | Restoration | 180s | 8s | `spell_nature_tranquility` |
 | Dream Flight | 359816 | Evoker | Preservation | — | — | `ability_evoker_dreamflight` |
 | Rewind | 363534 | Evoker | Preservation | — | — | `ability_evoker_rewind` |
-| Stasis | 370537 | Evoker | Preservation | — | — | `ability_evoker_stasis` |
+| Stasis [folds 370564] | 370537 | Evoker | Preservation | — | — | `ability_evoker_stasis` |
 | Invoke Chi-Ji, the Red Crane | 325197 | Monk | Mistweaver | — | — | `inv_pet_cranegod` |
 | Invoke Yu'lon, the Jade Serpent | 322118 | Monk | Mistweaver | — | — | `ability_monk_dragonkick` |
 | Restoral | 388615 | Monk | Mistweaver | — | — | `ability_monk_tigerstyle` |
@@ -148,7 +147,9 @@ _16 spells._
 | Evangelism | 472433 | Priest | Discipline | — | — | `spell_holy_divineillumination` |
 | Ultimate Penitence | 421453 | Priest | Discipline | — | — | `ability_priest_ascendance` |
 | Ancestral Protection Totem | 207399 | Shaman | Restoration | — | — | `spell_nature_reincarnation` |
+| Ascendance | 114052 | Shaman | Restoration | 180s | — | `spell_fire_elementaldevastation` |
 | Healing Tide Totem | 108280 | Shaman | Restoration | — | — | `ability_shaman_healingtide` |
+| Spirit Link Totem | 98008 | Shaman | Restoration | 180s | 6s | `spell_shaman_spiritlink` |
 
 ## DPS cooldown `major_dps` · DPS CDs lane
 
@@ -180,7 +181,7 @@ _70 spells._
 | Breath of Eons | 403631 | Evoker | Augmentation | — | — | `ability_evoker_breathofeons` |
 | Deep Breath | 357210 | Evoker | — | — | — | `ability_evoker_deepbreath` |
 | Dragonrage | 375087 | Evoker | Devastation | 120s | 18s | `ability_evoker_dragonrage` |
-| Fire Breath | 357208 | Evoker | — | — | — | `ability_evoker_firebreath` |
+| Fire Breath | 357208 | Evoker | all but Preservation | — | — | `ability_evoker_firebreath` |
 | Aspect of the Wild | 193530 | Hunter | BeastMastery | — | — | `spell_nature_protectionformnature` |
 | Bestial Wrath | 19574 | Hunter | BeastMastery | — | — | `ability_druid_ferociousbite` |
 | Bloodshed | 321530 | Hunter | BeastMastery | — | — | `ability_druid_primaltenacity` |
@@ -372,7 +373,7 @@ _5 spells._
 
 > Everything else worth tracking (battle rez, Bloodlust, Innervate). The Utility "Misc" sub-group.
 
-_31 spells._
+_33 spells._
 
 | Spell | ID | Class | Spec | Cooldown | Duration | Icon |
 |---|---|---|---|---|---|---|
@@ -380,6 +381,7 @@ _31 spells._
 | Innervate | 29166 | Druid | — | — | — | `spell_nature_lightning` |
 | Nature's Swiftness | 132158 | Druid | — | — | — | `spell_nature_ravenform` |
 | Rebirth | 20484 | Druid | — | 600s | — | `spell_nature_reincarnation` |
+| Dream Breath | 355936 | Evoker | Preservation | 30s | — | `ability_evoker_dreambreath` |
 | Fury of the Aspects | 390386 | Evoker | — | — | — | `ability_evoker_furyoftheaspects` |
 | Rescue | 370665 | Evoker | — | — | — | `ability_evoker_flywithme` |
 | Return | 361227 | Evoker | — | 600s | — | `ability_evoker_timedilation` |
@@ -387,6 +389,7 @@ _31 spells._
 | Spatial Paradox | 406732 | Evoker | — | — | — | `ability_evoker_stretchtime` |
 | Time Skip | 404977 | Evoker | — | — | — | `ability_evoker_timeskip` |
 | Tip the Scales | 370553 | Evoker | — | — | — | `ability_evoker_tipthescales` |
+| Verdant Embrace | 360995 | Evoker | Preservation | 24s | — | `ability_evoker_rescue` |
 | Master's Call | 53271 | Hunter | — | — | — | `ability_hunter_masterscall` |
 | Misdirection | 34477 | Hunter | — | — | — | `ability_hunter_misdirection` |
 | Primal Rage | 272678 | Hunter | — | — | — | `spell_shadow_unholyfrenzy` |

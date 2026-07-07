@@ -35,7 +35,9 @@ export const SEED_ABILITIES: AbilityDef[] = [
   { id: 109304, name: 'Exhilaration', category: 'defensive_personal', class: 'Hunter', cooldownSec: 120, icon: 'ability_hunter_onewithnature' },
   { id: 11426, name: 'Ice Barrier', category: 'defensive_personal', class: 'Mage', cooldownSec: 25, durationSec: 60, icon: 'spell_ice_lament' },
   { id: 115203, name: 'Fortifying Brew', category: 'defensive_personal', class: 'Monk', cooldownSec: 360, durationSec: 15, icon: 'ability_monk_fortifyingale_new' },
-  { id: 19236, name: 'Desperate Prayer', category: 'defensive_personal', class: 'Priest', cooldownSec: 90, durationSec: 10, icon: 'spell_holy_testoffaith' },
+  // For healer Priests, Desperate Prayer reads as part of the cooldown kit (Cooldowns tab); for
+  // Shadow it stays a personal defensive.
+  { id: 19236, name: 'Desperate Prayer', category: 'defensive_personal', class: 'Priest', specCategory: { Holy: 'healer_cd', Discipline: 'healer_cd' }, cooldownSec: 90, durationSec: 10, icon: 'spell_holy_testoffaith' },
   { id: 47585, name: 'Dispersion', category: 'defensive_personal', class: 'Priest', spec: 'Shadow', cooldownSec: 120, durationSec: 6, icon: 'spell_shadow_dispersion' },
   { id: 5277, name: 'Evasion', category: 'defensive_personal', class: 'Rogue', cooldownSec: 120, durationSec: 10, icon: 'spell_shadow_shadowward' },
   { id: 1966, name: 'Feint', category: 'defensive_personal', class: 'Rogue', cooldownSec: 15, durationSec: 6, icon: 'ability_rogue_feint' },
@@ -65,8 +67,9 @@ export const SEED_ABILITIES: AbilityDef[] = [
   // ---- Healer cooldowns — raid-heal / throughput CDs (#26) ---------------
   { id: 740, name: 'Tranquility', category: 'healer_cd', class: 'Druid', spec: 'Restoration', cooldownSec: 180, durationSec: 8, icon: 'spell_nature_tranquility' },
   { id: 64843, name: 'Divine Hymn', category: 'healer_cd', class: 'Priest', spec: 'Holy', cooldownSec: 180, durationSec: 8, icon: 'spell_holy_divinehymn' },
-  // Spirit Link Totem is a raid damage-reduction cooldown (redistributes + 10% DR), not a throughput CD (#39).
-  { id: 98008, name: 'Spirit Link Totem', category: 'raid_dr', class: 'Shaman', spec: 'Restoration', cooldownSec: 180, durationSec: 6, icon: 'spell_shaman_spiritlink' },
+  // Spirit Link Totem redistributes + 10% DR, but the user tracks it alongside the healer's other
+  // throughput CDs, so it lives in the Cooldowns tab rather than Externals & DR.
+  { id: 98008, name: 'Spirit Link Totem', category: 'healer_cd', class: 'Shaman', spec: 'Restoration', cooldownSec: 180, durationSec: 6, icon: 'spell_shaman_spiritlink' },
   { id: 115310, name: 'Revival', category: 'healer_cd', class: 'Monk', spec: 'Mistweaver', cooldownSec: 180, icon: 'spell_monk_revival' },
 
   // ---- Major DPS cooldowns ---------------------------------------------
@@ -164,10 +167,15 @@ export const SEED_ABILITIES: AbilityDef[] = [
   // ---- Evoker ----
   { id: 359816, name: 'Dream Flight', category: 'healer_cd', class: 'Evoker', spec: 'Preservation', icon: 'ability_evoker_dreamflight' },
   { id: 363534, name: 'Rewind', category: 'healer_cd', class: 'Evoker', spec: 'Preservation', icon: 'ability_evoker_rewind' },
-  { id: 370537, name: 'Stasis', category: 'healer_cd', class: 'Evoker', spec: 'Preservation', icon: 'ability_evoker_stasis' },
+  // Stasis is two moments: 370537 stores the next 3 helpful spells, 370564 (same name in-game) pops
+  // them. The release folds in as an alias so one row/toggle shows both markers per use.
+  { id: 370537, name: 'Stasis', category: 'healer_cd', class: 'Evoker', spec: 'Preservation', aliases: [370564], icon: 'ability_evoker_stasis' },
   { id: 374227, name: 'Zephyr', category: 'raid_dr', class: 'Evoker', icon: 'ability_evoker_hoverblack' },
   { id: 403631, name: 'Breath of Eons', category: 'major_dps', class: 'Evoker', spec: 'Augmentation', icon: 'ability_evoker_breathofeons' },
-  { id: 357208, name: 'Fire Breath', category: 'major_dps', class: 'Evoker', icon: 'ability_evoker_firebreath' },
+  // Fire Breath is filler for Preservation, not a tracked cooldown — hide it from that spec.
+  { id: 357208, name: 'Fire Breath', category: 'major_dps', class: 'Evoker', excludeSpecs: ['Preservation'], icon: 'ability_evoker_firebreath' },
+  { id: 355936, name: 'Dream Breath', category: 'utility', class: 'Evoker', spec: 'Preservation', cooldownSec: 30, icon: 'ability_evoker_dreambreath' },
+  { id: 360995, name: 'Verdant Embrace', category: 'utility', class: 'Evoker', spec: 'Preservation', cooldownSec: 24, icon: 'ability_evoker_rescue' },
   { id: 357210, name: 'Deep Breath', category: 'major_dps', class: 'Evoker', icon: 'ability_evoker_deepbreath' },
   { id: 374251, name: 'Cauterizing Flame', category: 'dispel', class: 'Evoker', icon: 'ability_evoker_fontofmagic_red' },
   { id: 360823, name: 'Naturalize', category: 'dispel', class: 'Evoker', icon: 'ability_evoker_fontofmagic_green' },
@@ -284,9 +292,10 @@ export const SEED_ABILITIES: AbilityDef[] = [
   // ---- Shaman ----
   { id: 198103, name: 'Earth Elemental', category: 'defensive_personal', class: 'Shaman', cooldownSec: 300, icon: 'spell_nature_earthelemental_totem' },
   { id: 207399, name: 'Ancestral Protection Totem', category: 'healer_cd', class: 'Shaman', spec: 'Restoration', icon: 'spell_nature_reincarnation' },
-  // The two damage Ascendances are spec-locked so a Shaman only sees their own (#39): 114050 = Flame
-  // (Elemental), 114051 = Air (Enhancement). Water Ascendance (114052, Resto) is a healer CD, not tracked here.
+  // The three Ascendances are spec-locked so a Shaman only sees their own (#39): 114050 = Flame
+  // (Elemental, DPS), 114051 = Air (Enhancement, DPS), 114052 = Water (Restoration, healer CD).
   { id: 114050, name: 'Ascendance', category: 'major_dps', class: 'Shaman', spec: 'Elemental', icon: 'spell_fire_elementaldevastation' },
+  { id: 114052, name: 'Ascendance', category: 'healer_cd', class: 'Shaman', spec: 'Restoration', cooldownSec: 180, icon: 'spell_fire_elementaldevastation' },
   { id: 108280, name: 'Healing Tide Totem', category: 'healer_cd', class: 'Shaman', spec: 'Restoration', icon: 'ability_shaman_healingtide' },
   { id: 114051, name: 'Ascendance', category: 'major_dps', class: 'Shaman', spec: 'Enhancement', icon: 'spell_fire_elementaldevastation' },
   { id: 384352, name: 'Doom Winds', category: 'major_dps', class: 'Shaman', icon: 'ability_ironmaidens_swirlingvortex' },
