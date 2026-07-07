@@ -109,16 +109,20 @@ export const BOSS_ABILITIES: Record<number, BossAbilityDef[]> = {
     { spellId: 1244344, name: 'Eternal Burns', durationSec: 8, icon: 'spell_frost_manaburn' },
     { spellId: 1260763, name: 'Guardian\'s Edict', durationSec: 4, icon: 'spell_holy_serendipity' },
   ],
-  // L'ura — march_on_qualdanas
+  // L'ura — march_on_qualdanas. Ids beyond the lorrgs set (Termination Prism, Grim Symphony,
+  // Total Eclipse) were confirmed against real enemy cast events in a loaded report — several
+  // L'ura mechanics have sibling spell ids that never log as casts.
   3183: [
     { spellId: 1249609, name: 'Dark Rune', durationSec: 11.5, icon: 'inv_10_inscription_vantusrune_color1' },
     { spellId: 1253915, name: 'Heaven\'s Glaives', durationSec: 3, icon: 'inv_glaive_1h_darknaaru_d_01' },
     { spellId: 1251386, name: 'Safeguard Prism', durationSec: 4, icon: 'ability_priest_cascade_shadow' },
-    { spellId: 1267049, name: 'Heaven\'s Lance', durationSec: 2.5, icon: 'inv_chest_armor_voidelf_d_01' },
+    // The "Termination Matrix" sets (the P1 kick mechanic): L'ura's set-starting cast logs as
+    // Termination Prism; the matrices themselves are NPCs, not a castable ability.
+    { spellId: 1284931, name: 'Termination Prism', durationSec: 20, icon: 'ability_revendreth_mage' },
     { spellId: 1285563, name: 'Total Eclipse', durationSec: 30, icon: 'inv12_ability_druid_totaleclipse' },
-    { spellId: 1282043, name: 'Into the Darkwell', durationSec: 6, icon: 'inv_112_raidtrinkets_blobofswirlingvoid_purple' },
     { spellId: 1284525, name: 'Galvanize', durationSec: 6, icon: 'ability_vehicle_electrocharge' },
     { spellId: 1282412, name: 'Core Harvest', durationSec: 3, icon: 'inv_112_raiddimensius_crushinggravity' },
+    { spellId: 1285708, name: 'Grim Symphony', durationSec: 25, icon: 'inv_achievement_raid_darkwell' },
   ],
   // Chimaerus the Undreamt God — dreamrift
   3306: [
