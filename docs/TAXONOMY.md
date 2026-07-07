@@ -155,7 +155,7 @@ _18 spells._
 
 > Major offensive throughput cooldown (Combustion, Avatar, Metamorphosis, Ray of Frost).
 
-_70 spells._
+_69 spells._
 
 | Spell | ID | Class | Spec | Cooldown | Duration | Icon |
 |---|---|---|---|---|---|---|
@@ -181,7 +181,6 @@ _70 spells._
 | Breath of Eons | 403631 | Evoker | Augmentation | — | — | `ability_evoker_breathofeons` |
 | Deep Breath | 357210 | Evoker | — | — | — | `ability_evoker_deepbreath` |
 | Dragonrage | 375087 | Evoker | Devastation | 120s | 18s | `ability_evoker_dragonrage` |
-| Fire Breath | 357208 | Evoker | all but Preservation | — | — | `ability_evoker_firebreath` |
 | Aspect of the Wild | 193530 | Hunter | BeastMastery | — | — | `spell_nature_protectionformnature` |
 | Bestial Wrath | 19574 | Hunter | BeastMastery | — | — | `ability_druid_ferociousbite` |
 | Bloodshed | 321530 | Hunter | BeastMastery | — | — | `ability_druid_primaltenacity` |
@@ -373,7 +372,7 @@ _5 spells._
 
 > Everything else worth tracking (battle rez, Bloodlust, Innervate). The Utility "Misc" sub-group.
 
-_33 spells._
+_34 spells._
 
 | Spell | ID | Class | Spec | Cooldown | Duration | Icon |
 |---|---|---|---|---|---|---|
@@ -382,6 +381,7 @@ _33 spells._
 | Nature's Swiftness | 132158 | Druid | — | — | — | `spell_nature_ravenform` |
 | Rebirth | 20484 | Druid | — | 600s | — | `spell_nature_reincarnation` |
 | Dream Breath | 355936 | Evoker | Preservation | 30s | — | `ability_evoker_dreambreath` |
+| Fire Breath | 357208 | Evoker | — | — | — | `ability_evoker_firebreath` |
 | Fury of the Aspects | 390386 | Evoker | — | — | — | `ability_evoker_furyoftheaspects` |
 | Rescue | 370665 | Evoker | — | — | — | `ability_evoker_flywithme` |
 | Return | 361227 | Evoker | — | 600s | — | `ability_evoker_timedilation` |

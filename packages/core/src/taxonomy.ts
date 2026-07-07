@@ -172,8 +172,8 @@ export const SEED_ABILITIES: AbilityDef[] = [
   { id: 370537, name: 'Stasis', category: 'healer_cd', class: 'Evoker', spec: 'Preservation', aliases: [370564], icon: 'ability_evoker_stasis' },
   { id: 374227, name: 'Zephyr', category: 'raid_dr', class: 'Evoker', icon: 'ability_evoker_hoverblack' },
   { id: 403631, name: 'Breath of Eons', category: 'major_dps', class: 'Evoker', spec: 'Augmentation', icon: 'ability_evoker_breathofeons' },
-  // Fire Breath is filler for Preservation, not a tracked cooldown — hide it from that spec.
-  { id: 357208, name: 'Fire Breath', category: 'major_dps', class: 'Evoker', excludeSpecs: ['Preservation'], icon: 'ability_evoker_firebreath' },
+  // Fire Breath is rotational filler rather than a burst cooldown, so it lives in Misc for every spec.
+  { id: 357208, name: 'Fire Breath', category: 'utility', class: 'Evoker', icon: 'ability_evoker_firebreath' },
   { id: 355936, name: 'Dream Breath', category: 'utility', class: 'Evoker', spec: 'Preservation', cooldownSec: 30, icon: 'ability_evoker_dreambreath' },
   { id: 360995, name: 'Verdant Embrace', category: 'utility', class: 'Evoker', spec: 'Preservation', cooldownSec: 24, icon: 'ability_evoker_rescue' },
   { id: 357210, name: 'Deep Breath', category: 'major_dps', class: 'Evoker', icon: 'ability_evoker_deepbreath' },
