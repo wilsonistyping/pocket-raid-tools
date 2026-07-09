@@ -58,9 +58,21 @@ export function App() {
   }, []);
 
   /** Apply a parsed route to the view state (the report itself is already loaded). */
-  function applyRouteState(route: AppRoute) {
+  function applyRouteState(route: AppRoute, meta?: ReportMeta) {
     if (route.view === 'encounter' && route.encounterID != null) {
-      const section: Section = route.pullId != null ? 'byPull' : 'byPlayer';
+      // A dungeon's primary lens is the run view (SPEC-MPLUS): a bare encounter deep link
+      // lands there; an explicit player link still opens by-player.
+      const kind = (meta ?? reportRef.current)?.encounters.find(
+        (e) => e.encounterID === route.encounterID,
+      )?.kind;
+      const section: Section =
+        route.pullId != null
+          ? 'byPull'
+          : route.actorId != null
+            ? 'byPlayer'
+            : kind === 'dungeon'
+              ? 'byPull'
+              : 'byPlayer';
       setEntry({ section, pullId: route.pullId ?? null });
       setEntryActorId(route.actorId ?? null);
       setSelectedEncounterId(route.encounterID);
@@ -101,7 +113,7 @@ export function App() {
       const meta = await api.report(code, { fresh: opts.fresh });
       if (seq !== loadSeqRef.current) return;
       setReport(meta);
-      if (opts.route) applyRouteState(opts.route);
+      if (opts.route) applyRouteState(opts.route, meta);
       // Mirror the open report into the URL path (comments.md #52) so the address bar is a
       // shareable deep link and back/forward walks report opens. Skipped when the path already
       // matches (initial deep-link load, popstate replays) so history gains no duplicate entries.
@@ -341,7 +353,14 @@ export function App() {
           routeNav={routeNav}
           onRouteSync={syncEncounterRoute}
           onOpenPlayer={openPlayer}
-          onSelectEncounter={(id) => openEncounter(id, 'byPlayer')}
+          onSelectEncounter={(id) =>
+            openEncounter(
+              id,
+              report?.encounters.find((e) => e.encounterID === id)?.kind === 'dungeon'
+                ? 'byPull'
+                : 'byPlayer',
+            )
+          }
           onBack={() => {
             setView('overview');
             pushRoute({ view: 'overview' });

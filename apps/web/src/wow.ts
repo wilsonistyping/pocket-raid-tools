@@ -230,16 +230,36 @@ export const ROLE_GROUPS: Array<{ role: 'tank' | 'healer' | 'dps'; label: string
   { role: 'dps', label: 'DPS' },
 ];
 
-/** WCL difficulty id → label. 1/2 are LFR tiers; 3 Normal, 4 Heroic, 5 Mythic. */
+/** WCL difficulty id → label. 1/2 are LFR tiers; 3 Normal, 4 Heroic, 5 Mythic, 10 Mythic+. */
 export const DIFFICULTY_LABEL: Record<number, string> = {
   1: 'LFR',
   2: 'LFR',
   3: 'Normal',
   4: 'Heroic',
   5: 'Mythic',
+  10: 'Mythic+',
+  24: 'Timewalking',
 };
 
 export function difficultyLabel(diff?: number | null): string {
   if (diff == null) return '';
   return DIFFICULTY_LABEL[diff] ?? `Diff ${diff}`;
+}
+
+/**
+ * Keystone run result → color (the M+ analog of bossPctColor; SPEC-MPLUS §6). Timed reads as
+ * a kill (green), completed-over-timer as the near-miss amber bucket, depleted as the muted
+ * early-wipe gray — red stays reserved for deaths.
+ */
+export function keystoneResultColor(result: 'timed' | 'over' | 'depleted'): string {
+  if (result === 'timed') return 'var(--green)';
+  if (result === 'over') return 'var(--pct-amber)';
+  return 'var(--pct-gray)';
+}
+
+/** Keystone run result → short label ("Timed +2", "Over timer", "Depleted"). */
+export function keystoneResultLabel(result: 'timed' | 'over' | 'depleted', bonus?: number): string {
+  if (result === 'timed') return bonus != null && bonus > 1 ? `Timed +${bonus}` : 'Timed';
+  if (result === 'over') return 'Over timer';
+  return 'Depleted';
 }

@@ -1,10 +1,17 @@
 import { useMemo, useState } from 'react';
-import type { EncounterGroup, Fight, ReportMeta } from '@raid/core';
-import { reachedPhaseId, phaseLabel } from '@raid/core';
+import type { AffixRef, EncounterGroup, Fight, KeystoneResult, ReportMeta } from '@raid/core';
+import { keystoneResult, reachedPhaseId, phaseLabel } from '@raid/core';
 import { BossIcon } from './BossIcon.js';
 import { SiteFooter } from './SiteFooter.js';
+import { SpellIcon } from './SpellIcon.js';
 import { mmss, wallClock } from '../format.js';
-import { bossPctColor, difficultyLabel, LANDING_SPLASH_URL } from '../wow.js';
+import {
+  bossPctColor,
+  difficultyLabel,
+  keystoneResultColor,
+  keystoneResultLabel,
+  LANDING_SPLASH_URL,
+} from '../wow.js';
 
 export interface OverviewProps {
   report: ReportMeta;
@@ -28,9 +35,12 @@ interface PullCard {
   clock: string;
   /** Phase reached (1-based); 1 when the fight had no mid-fight transitions. */
   phase: number;
+  /** Keystone identity for a dungeon run card (SPEC-MPLUS); absent on raid pulls. */
+  keystone?: { level: number; result: KeystoneResult; bonus?: number; affixes: AffixRef[] };
 }
 
-function toCards(enc: EncounterGroup, reportStart: number): PullCard[] {
+function toCards(enc: EncounterGroup, reportStart: number, affixes?: AffixRef[]): PullCard[] {
+  const affixMap = new Map((affixes ?? []).map((a) => [a.id, a]));
   return enc.pulls.map((f: Fight, i) => ({
     fightId: f.id,
     encounterID: enc.encounterID,
@@ -40,6 +50,17 @@ function toCards(enc: EncounterGroup, reportStart: number): PullCard[] {
     durationMs: f.endTime - f.startTime,
     clock: wallClock(reportStart + f.startTime),
     phase: reachedPhaseId(f),
+    keystone:
+      enc.kind === 'dungeon' && f.keystoneLevel != null
+        ? {
+            level: f.keystoneLevel,
+            result: keystoneResult(f) ?? 'depleted',
+            bonus: f.keystoneBonus ?? undefined,
+            affixes: (f.keystoneAffixes ?? [])
+              .map((id) => affixMap.get(id))
+              .filter((a): a is AffixRef => !!a),
+          }
+        : undefined,
   }));
 }
 
@@ -60,11 +81,22 @@ export function Overview({ report, onOpenEncounter, onRefresh, refreshing }: Ove
   const totals = useMemo(() => {
     let kills = 0;
     let pulls = 0;
+    let runs = 0;
+    let timed = 0;
+    let dungeons = 0;
+    let bosses = 0;
     for (const enc of report.encounters) {
-      pulls += enc.pulls.length;
-      kills += enc.pulls.filter((p) => p.kill).length;
+      if (enc.kind === 'dungeon') {
+        dungeons++;
+        runs += enc.pulls.length;
+        timed += enc.pulls.filter((p) => keystoneResult(p) === 'timed').length;
+      } else {
+        bosses++;
+        pulls += enc.pulls.length;
+        kills += enc.pulls.filter((p) => p.kill).length;
+      }
     }
-    return { kills, pulls, bosses: report.encounters.length };
+    return { kills, pulls, bosses, dungeons, runs, timed };
   }, [report]);
 
   function toggle(encounterID: number) {
@@ -98,8 +130,16 @@ export function Overview({ report, onOpenEncounter, onRefresh, refreshing }: Ove
             {report.title}
           </a>
           <div className="ov-summary-top">
-            {totals.bosses} {totals.bosses === 1 ? 'boss' : 'bosses'} · {totals.kills}{' '}
-            {totals.kills === 1 ? 'kill' : 'kills'} · {totals.pulls} pulls
+            {[
+              totals.bosses > 0
+                ? `${totals.bosses} ${totals.bosses === 1 ? 'boss' : 'bosses'} · ${totals.kills} ${totals.kills === 1 ? 'kill' : 'kills'} · ${totals.pulls} pulls`
+                : null,
+              totals.dungeons > 0
+                ? `${totals.dungeons} ${totals.dungeons === 1 ? 'dungeon' : 'dungeons'} · ${totals.runs} ${totals.runs === 1 ? 'run' : 'runs'} · ${totals.timed} timed`
+                : null,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
           </div>
           <button
             type="button"
@@ -135,7 +175,7 @@ export function Overview({ report, onOpenEncounter, onRefresh, refreshing }: Ove
           <EncounterPanel
             key={enc.encounterID}
             enc={enc}
-            cards={toCards(enc, report.startTime)}
+            cards={toCards(enc, report.startTime, report.affixes)}
             collapsed={collapsed.has(enc.encounterID)}
             byPhase={byPhase}
             sortBy={sortBy}
@@ -166,6 +206,7 @@ function EncounterPanel({
   onToggle: () => void;
   onOpenEncounter: OverviewProps['onOpenEncounter'];
 }) {
+  const dungeon = enc.kind === 'dungeon';
   const kills = cards.filter((c) => c.kill).length;
   const wipes = cards.length - kills;
   // Best result: a kill clears it; otherwise the lowest boss-% any pull reached.
@@ -176,12 +217,22 @@ function EncounterPanel({
   // Highest difficulty pulled (re-pulls can mix difficulties).
   const difficulty = enc.pulls.reduce<number | null>((m, p) => Math.max(m ?? 0, p.difficulty ?? 0) || null, null);
 
-  const summary = [
-    kills > 0 ? `${kills} ${kills === 1 ? 'Kill' : 'Kills'}` : null,
-    wipes > 0 ? `${wipes} ${wipes === 1 ? 'Wipe' : 'Wipes'}` : null,
-  ]
-    .filter(Boolean)
-    .join(', ');
+  // Dungeon panels summarize by run result; raid panels by kills/wipes.
+  const resultCount = (r: KeystoneResult) => cards.filter((c) => c.keystone?.result === r).length;
+  const summary = dungeon
+    ? [
+        resultCount('timed') > 0 ? `${resultCount('timed')} Timed` : null,
+        resultCount('over') > 0 ? `${resultCount('over')} Over timer` : null,
+        resultCount('depleted') > 0 ? `${resultCount('depleted')} Depleted` : null,
+      ]
+        .filter(Boolean)
+        .join(', ')
+    : [
+        kills > 0 ? `${kills} ${kills === 1 ? 'Kill' : 'Kills'}` : null,
+        wipes > 0 ? `${wipes} ${wipes === 1 ? 'Wipe' : 'Wipes'}` : null,
+      ]
+        .filter(Boolean)
+        .join(', ');
 
   return (
     <section className="ov-panel">
@@ -191,7 +242,7 @@ function EncounterPanel({
         </button>
         <button
           className="ov-panel-open"
-          onClick={() => onOpenEncounter(enc.encounterID, 'byPlayer')}
+          onClick={() => onOpenEncounter(enc.encounterID, dungeon ? 'byPull' : 'byPlayer')}
           title={`Open ${enc.name}`}
         >
           <BossIcon encounterID={enc.encounterID} name={enc.name} size={30} />
@@ -201,7 +252,7 @@ function EncounterPanel({
             {summary}
           </span>
         </button>
-        {kills === 0 && bestPct != null && (
+        {!dungeon && kills === 0 && bestPct != null && (
           <span className="ov-best" style={{ color: bossPctColor(bestPct, false) }} title="Best pull">
             {bestPct}%
           </span>
@@ -304,6 +355,7 @@ function fmtPct(pct: number): string {
 }
 
 function PullCardEl({ card, onOpen }: { card: PullCard; onOpen: () => void }) {
+  if (card.keystone) return <RunCardEl card={card} keystone={card.keystone} onOpen={onOpen} />;
   const color = bossPctColor(card.pct, card.kill);
   // Progress fill: how far into the fight the raid got (kill = full).
   const fill = card.kill ? 100 : card.pct == null ? 0 : Math.max(0, Math.min(100, 100 - card.pct));
@@ -337,6 +389,57 @@ function PullCardEl({ card, onOpen }: { card: PullCard; onOpen: () => void }) {
       </span>
       <span className="ov-card-bar">
         <span className="ov-card-bar-fill" style={{ width: `${fill}%`, background: color }} />
+      </span>
+    </button>
+  );
+}
+
+/**
+ * A keystone run card (SPEC-MPLUS §6): key level + result (color = result, the M+ analog of
+ * boss-%), affix icons with names on hover, run # (duration), wall clock. The bar reads
+ * completion honestly: full for a completed run, empty for a depleted one (no fabricated
+ * mid-run progress — par times aren't in the payload).
+ */
+function RunCardEl({
+  card,
+  keystone,
+  onOpen,
+}: {
+  card: PullCard;
+  keystone: NonNullable<PullCard['keystone']>;
+  onOpen: () => void;
+}) {
+  const color = keystoneResultColor(keystone.result);
+  const result = keystoneResultLabel(keystone.result, keystone.bonus);
+  return (
+    <button
+      className={`ov-card${card.kill ? ' is-kill' : ''}`}
+      onClick={onOpen}
+      title={`Run ${card.pullNumber} · +${keystone.level} ${result} (${mmss(card.durationMs)})`}
+    >
+      <span className="ov-card-top">
+        <span className="ov-card-left">
+          <span className="ov-card-pct" style={{ color }}>
+            +{keystone.level}
+          </span>
+          <span className="ov-card-phase">{result}</span>
+          {keystone.affixes.length > 0 && (
+            <span className="ov-card-affixes">
+              {keystone.affixes.map((a) => (
+                <SpellIcon key={a.id} slug={a.icon} size={14} title={a.name} />
+              ))}
+            </span>
+          )}
+        </span>
+        <span className="ov-card-right">
+          <span className="ov-card-id">
+            {card.pullNumber} ({mmss(card.durationMs)})
+          </span>
+          <span className="ov-card-clock">{card.clock}</span>
+        </span>
+      </span>
+      <span className="ov-card-bar">
+        <span className="ov-card-bar-fill" style={{ width: card.kill ? '100%' : '0%', background: color }} />
       </span>
     </button>
   );
