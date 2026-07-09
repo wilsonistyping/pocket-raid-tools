@@ -28,6 +28,7 @@ export const REPORT_QUERY = /* GraphQL */ `
             type
             subType
             petOwner
+            gameID
           }
           abilities {
             gameID
@@ -49,7 +50,39 @@ export const REPORT_QUERY = /* GraphQL */ `
             id
             startTime
           }
+          keystoneLevel
+          keystoneAffixes
+          keystoneBonus
+          keystoneTime
+          gameZone {
+            name
+          }
+          dungeonPulls {
+            id
+            encounterID
+            name
+            kill
+            startTime
+            endTime
+          }
         }
+      }
+    }
+  }
+`;
+
+/**
+ * Keystone affix names/icons from WCL gameData — joined server-side so the client never
+ * sees bare affix ids (SPEC-MPLUS §5). Patch-static; the (query, variables) cache holds it
+ * indefinitely like any finished-report response.
+ */
+export const AFFIXES_QUERY = /* GraphQL */ `
+  query Affixes {
+    gameData {
+      affixes {
+        id
+        name
+        icon
       }
     }
   }

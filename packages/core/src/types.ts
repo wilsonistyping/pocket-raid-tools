@@ -216,6 +216,12 @@ export interface Actor {
   heroSpec?: string;
   /** Pet/guardian owner id when type === "Pet". */
   petOwner?: number | null;
+  /**
+   * In-game creature/npc id for NPC/Boss actors (WCL masterData `gameID`). Report actor
+   * `id` is what events carry as sourceID; `gameID` is what filterExpressions match on
+   * (`source.id in (...)` — verified live 2026-07-09, SPEC-MPLUS §3).
+   */
+  gameID?: number | null;
 }
 
 /** WCL difficulty id for a Mythic+ keystone run (verified live 2026-07-09). */

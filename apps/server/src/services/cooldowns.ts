@@ -1,4 +1,9 @@
-import { buildEncounterCooldownTimeline, bossAbilitiesFor, normalizeBossCasts } from '@raid/core';
+import {
+  buildEncounterCooldownTimeline,
+  bossAbilitiesFor,
+  normalizeBossCasts,
+  segmentEnemyNames,
+} from '@raid/core';
 import type {
   WclEvent,
   Role,
@@ -110,6 +115,46 @@ function makeBossAbilityResolver(
   };
 }
 
+/**
+ * Same-source-same-spell dedupe window for dungeon enemy rows: collapses channel/volley
+ * spam into one mechanic mark without hiding genuine recasts (dungeon mechanics recur on
+ * multi-second cooldowns).
+ */
+const ENEMY_DEDUPE_MS = 2500;
+
+/**
+ * Resolve an enemy spellID for a dungeon run's boss/lieutenant row. No curated whitelist
+ * exists for dungeons (SPEC-MPLUS: data-driven v1), so any ability WCL itself names is
+ * eligible; melee and unnamed internals are dropped. Source scoping happens separately
+ * (filterExpression by gameID + `allowedSources` by report actor id in core).
+ */
+function makeDungeonEnemyResolver(meta: ReportMeta): (id: number) => BossAbilityDef | undefined {
+  const wclAbility = new Map(meta.abilities.map((a) => [a.gameID, a]));
+  return (id: number) => {
+    if (id <= 1) return undefined; // 0 = none, 1 = melee
+    const live = wclAbility.get(id);
+    if (!live?.name || live.name === 'Melee') return undefined;
+    return { spellId: id, name: live.name, icon: live.icon };
+  };
+}
+
+/**
+ * The in-game NPC ids (`gameID`) behind a dungeon encounter's segment rows: every segment's
+ * namesake mob (boss or lieutenant), across all runs. These feed the enemy-cast
+ * filterExpression, which matches on gameID, not report actor id (verified live).
+ */
+function collectSegmentEnemyGameIds(encounter: EncounterGroup, actors: ReportMeta['actors']): number[] {
+  const names = new Set(
+    encounter.pulls.flatMap((f) => (f.dungeonPulls ?? []).flatMap((dp) => segmentEnemyNames(dp.name))),
+  );
+  const ids = new Set<number>();
+  for (const a of actors) {
+    if (a.type !== 'NPC' && a.type !== 'Boss') continue;
+    if (a.gameID != null && names.has(a.name)) ids.add(a.gameID);
+  }
+  return [...ids];
+}
+
 interface PlayerDetailsResult {
   reportData: {
     report: {
@@ -218,14 +263,27 @@ export async function getEncounterCooldowns(
 
   const resolve = makeAbilityResolver(meta, abilityMap);
 
-  // Boss major-ability whitelist for this encounter (comments.md #11). When present, fetch the
-  // boss's casts (filtered to those ids) so the timeline can show a "Boss" mechanics row; skip
-  // the extra query entirely for encounters with no tracked boss abilities.
-  const bossAbilities = bossAbilitiesFor(encounterID);
-  const bossResolve = bossAbilities.length ? makeBossAbilityResolver(meta, bossAbilities) : undefined;
-  const bossFilter = bossAbilities.length
-    ? `ability.id in (${bossAbilities.map((b) => b.spellId).join(', ')})`
-    : null;
+  // Enemy-cast scoping differs by kind. Raid: the curated per-encounter whitelist filters by
+  // ability id (comments.md #11). Dungeon: no whitelist; filter by the segments' namesake
+  // boss/lieutenant NPCs instead (gameID space; SPEC-MPLUS §3) and let masterData name any
+  // ability they cast. Either way, no filter -> no extra query.
+  const isDungeon = encounter.kind === 'dungeon';
+  const bossAbilities = isDungeon ? [] : bossAbilitiesFor(encounterID);
+  const enemyGameIds = isDungeon ? collectSegmentEnemyGameIds(encounter, meta.actors) : [];
+  const bossResolve = isDungeon
+    ? enemyGameIds.length
+      ? makeDungeonEnemyResolver(meta)
+      : undefined
+    : bossAbilities.length
+      ? makeBossAbilityResolver(meta, bossAbilities)
+      : undefined;
+  const bossFilter = isDungeon
+    ? enemyGameIds.length
+      ? `source.id in (${enemyGameIds.join(', ')})`
+      : null
+    : bossAbilities.length
+      ? `ability.id in (${bossAbilities.map((b) => b.spellId).join(', ')})`
+      : null;
 
   const fightIDs = encounter.pulls.map((f) => f.id);
   const start = Math.min(...encounter.pulls.map((f) => f.startTime));
@@ -241,12 +299,20 @@ export async function getEncounterCooldowns(
   const eventsByPull = groupByFight(castEvents);
   const bossEventsByPull = groupByFight(bossCastEvents);
 
+  const affixMap = new Map((meta.affixes ?? []).map((a) => [a.id, a]));
   return buildEncounterCooldownTimeline(
     encounter,
     meta.actors,
     eventsByPull,
     resolve,
-    { roleMap, deathsByPull, bossEventsByPull, bossResolve },
+    {
+      roleMap,
+      deathsByPull,
+      bossEventsByPull,
+      bossResolve,
+      affixResolve: (id) => affixMap.get(id),
+      enemyDedupeMs: ENEMY_DEDUPE_MS,
+    },
   );
 }
 

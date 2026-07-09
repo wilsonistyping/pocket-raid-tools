@@ -1,12 +1,20 @@
 import { groupFightsByEncounter, detectHeroSpec } from '@raid/core';
-import type { ReportMeta, Fight, Actor, RawTalent } from '@raid/core';
+import type { ReportMeta, Fight, Actor, AffixRef, DungeonPull, RawTalent } from '@raid/core';
 import { isCached, wclRequest } from '../wcl/client.js';
-import { PLAYER_DETAILS_QUERY, REPORT_QUERY } from '../wcl/queries.js';
+import { AFFIXES_QUERY, PLAYER_DETAILS_QUERY, REPORT_QUERY } from '../wcl/queries.js';
 
 interface RawAbility {
   gameID: number;
   name?: string | null;
   icon?: string | null;
+}
+
+/** A fight as REPORT_QUERY returns it: core Fight plus the raw keystone/zone sub-objects. */
+interface RawFight extends Omit<Fight, 'gameZoneName' | 'keystoneBonus' | 'keystoneTime' | 'dungeonPulls'> {
+  keystoneBonus?: number | null;
+  keystoneTime?: number | null;
+  gameZone?: { name?: string | null } | null;
+  dungeonPulls?: DungeonPull[] | null;
 }
 
 interface ReportQueryResult {
@@ -19,9 +27,45 @@ interface ReportQueryResult {
       zone?: { id: number; name: string } | null;
       guild?: { id: number; name: string; server?: { slug?: string; region?: { slug?: string } | null } | null } | null;
       masterData: { actors: Actor[]; abilities?: RawAbility[] };
-      fights: Fight[];
+      fights: RawFight[];
     } | null;
   };
+}
+
+interface AffixesQueryResult {
+  gameData: { affixes?: Array<{ id: number; name?: string | null; icon?: string | null }> | null };
+}
+
+/** Normalize a raw fight: flatten gameZone, null -> undefined on keystone fields. */
+function normalizeFight(f: RawFight): Fight {
+  const { gameZone, dungeonPulls, keystoneBonus, keystoneTime, ...rest } = f;
+  return {
+    ...rest,
+    keystoneLevel: f.keystoneLevel ?? undefined,
+    keystoneAffixes: f.keystoneAffixes ?? undefined,
+    keystoneBonus: keystoneBonus ?? undefined,
+    keystoneTime: keystoneTime ?? undefined,
+    gameZoneName: gameZone?.name ?? undefined,
+    dungeonPulls: dungeonPulls ?? undefined,
+  };
+}
+
+/**
+ * Affix names/icons for the given ids, joined from WCL gameData (cached indefinitely;
+ * patch-static). Best-effort: a fetch failure just omits the join and the client falls
+ * back to "Affix N" labels rather than failing the report load.
+ */
+async function getAffixRefs(ids: Set<number>): Promise<AffixRef[] | undefined> {
+  if (ids.size === 0) return undefined;
+  try {
+    const res = await wclRequest<AffixesQueryResult>(AFFIXES_QUERY, {});
+    const all = res.gameData.affixes ?? [];
+    return all
+      .filter((a) => ids.has(a.id) && a.name)
+      .map((a) => ({ id: a.id, name: a.name!, icon: iconSlug(a.icon) }));
+  } catch {
+    return undefined;
+  }
 }
 
 /** Drop the file extension from a WCL icon name to get a Wowhead CDN slug. */
@@ -135,9 +179,11 @@ export async function getReportMeta(code: string, opts: { fresh?: boolean } = {}
   }
   if (!report) throw new Error(`Report not found or not accessible: ${code}`);
 
+  const fights = (report.fights ?? []).map(normalizeFight);
+
   // Spec is keyed off the whole report (raid night) so a spec-swapper resolves to multi -> class;
   // hero spec rides along from the same playerDetails fetch.
-  const scopeMap = await getPlayerScopeMap(code, (report.fights ?? []).map((f) => f.id), refresh);
+  const scopeMap = await getPlayerScopeMap(code, fights.map((f) => f.id), refresh);
   const actors = (report.masterData.actors ?? []).map((a) => {
     const scope = scopeMap.get(a.id);
     return scope ? { ...a, spec: scope.spec ?? a.spec, heroSpec: scope.heroSpec } : a;
@@ -152,6 +198,9 @@ export async function getReportMeta(code: string, opts: { fresh?: boolean } = {}
       }
     : undefined;
 
+  const affixIds = new Set(fights.flatMap((f) => f.keystoneAffixes ?? []));
+  const affixes = await getAffixRefs(affixIds);
+
   return {
     code: report.code,
     title: report.title,
@@ -163,8 +212,9 @@ export async function getReportMeta(code: string, opts: { fresh?: boolean } = {}
       name: a.name ?? undefined,
       icon: iconSlug(a.icon),
     })),
-    encounters: groupFightsByEncounter(report.fights ?? []),
+    encounters: groupFightsByEncounter(fights),
     guild,
     zoneName: report.zone?.name ?? undefined,
+    affixes,
   };
 }
