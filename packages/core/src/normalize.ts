@@ -1,15 +1,19 @@
 import type {
   Actor,
+  AffixRef,
   Fight,
+  KeystoneInfo,
+  KeystoneResult,
   Role,
   EncounterGroup,
+  SegmentMarker,
   WclEvent,
   AbilityDef,
   CooldownUse,
   PlayerPullTimeline,
   EncounterCooldownTimeline,
 } from './types.js';
-import { CATEGORY_TO_LANE } from './types.js';
+import { CATEGORY_TO_LANE, MYTHIC_PLUS_DIFFICULTY } from './types.js';
 import type { BossAbilityDef } from './bossAbilities.js';
 import { phaseLabel } from './phases.js';
 
@@ -25,14 +29,28 @@ export interface DeathRecord {
   offsetMs: number;
 }
 
-/** Group a report's fights into encounters (encounterID > 0 are real bosses; 0 = trash). */
+/** True when a fight is a Mythic+ keystone run (one long fight per run; SPEC-MPLUS §3). */
+export function isKeystoneFight(fight: Pick<Fight, 'difficulty'>): boolean {
+  return fight.difficulty === MYTHIC_PLUS_DIFFICULTY;
+}
+
+/**
+ * Group a report's fights into encounters (encounterID > 0 are real bosses; 0 = trash).
+ * Keystone runs carry a synthetic per-dungeon encounterID (verified live), so runs of one
+ * dungeon group exactly like pulls of one boss; the group is marked `kind: 'dungeon'`.
+ */
 export function groupFightsByEncounter(fights: Fight[]): EncounterGroup[] {
   const byId = new Map<number, EncounterGroup>();
   for (const f of fights) {
     if (f.encounterID === 0) continue; // skip trash for the encounter view
     let group = byId.get(f.encounterID);
     if (!group) {
-      group = { encounterID: f.encounterID, name: f.name, pulls: [] };
+      group = {
+        encounterID: f.encounterID,
+        name: f.name,
+        kind: isKeystoneFight(f) ? 'dungeon' : 'raid',
+        pulls: [],
+      };
       byId.set(f.encounterID, group);
     }
     group.pulls.push(f);
@@ -41,11 +59,42 @@ export function groupFightsByEncounter(fights: Fight[]): EncounterGroup[] {
   return [...byId.values()];
 }
 
+/** m:ss for run/segment durations (runs exceed an hour never; keys cap ~45 min). */
+function fmtMinSec(ms: number): string {
+  const totalSec = Math.round(ms / 1000);
+  const m = Math.floor(totalSec / 60);
+  const s = totalSec % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+/**
+ * How a keystone run ended. `kill` means completed; `keystoneBonus >= 1` means the timer
+ * was beaten. A completed-over-timer run is asserted-but-unobserved (SPEC-MPLUS §3), so the
+ * kill-without-bonus case maps to 'over' defensively. Undefined for non-keystone fights.
+ */
+export function keystoneResult(
+  fight: Pick<Fight, 'difficulty' | 'kill' | 'keystoneBonus'>,
+): KeystoneResult | undefined {
+  if (!isKeystoneFight(fight)) return undefined;
+  if (!fight.kill) return 'depleted';
+  return (fight.keystoneBonus ?? 0) >= 1 ? 'timed' : 'over';
+}
+
 /** Human label for a pull, e.g. "Pull 3 — Kill" or "Pull 7 — Wipe (42%)". */
 export function pullLabel(fight: Fight, pullNumber: number): string {
+  if (isKeystoneFight(fight)) return runLabel(fight, pullNumber);
   if (fight.kill) return `Pull ${pullNumber} — Kill`;
   const pct = fight.fightPercentage;
   return pct == null ? `Pull ${pullNumber} — Wipe` : `Pull ${pullNumber} — Wipe (${pct}%)`;
+}
+
+/** Human label for a keystone run, e.g. "Run 2 · +22 Timed (27:47)" or "Run 1 · +22 Depleted". */
+export function runLabel(fight: Fight, runNumber: number): string {
+  const key = fight.keystoneLevel != null ? `+${fight.keystoneLevel} ` : '';
+  const result = keystoneResult(fight);
+  const clear = fight.keystoneTime != null ? ` (${fmtMinSec(fight.keystoneTime)})` : '';
+  const outcome = result === 'timed' ? 'Timed' : result === 'over' ? 'Over timer' : 'Depleted';
+  return `Run ${runNumber} · ${key}${outcome}${clear}`;
 }
 
 /**
@@ -104,15 +153,26 @@ export function normalizeCasts(
  * "Boss" timeline row (comments.md #11). Same `type === "cast"` keying as player casts, but
  * resolved against the boss-ability whitelist; untracked enemy casts are dropped. The result
  * reuses CooldownUse with a nominal category/lane so the timeline renders it like any cast.
+ *
+ * Dungeon runs (SPEC-MPLUS) reuse this with two extras: `allowedSources` scopes the row to
+ * the run's boss/lieutenant actors, and `dedupeMs` collapses same-source-same-spell repeats
+ * within a short window so channel/volley spam reads as one mechanic mark.
  */
 export function normalizeBossCasts(
   events: WclEvent[],
-  opts: { pullId: number; pullStart: number; resolve: BossAbilityResolver },
+  opts: {
+    pullId: number;
+    pullStart: number;
+    resolve: BossAbilityResolver;
+    allowedSources?: Set<number>;
+    dedupeMs?: number;
+  },
 ): CooldownUse[] {
   const out: CooldownUse[] = [];
   for (const e of events) {
     if (e.type !== 'cast') continue;
     if (e.sourceID == null || e.abilityGameID == null) continue;
+    if (opts.allowedSources && !opts.allowedSources.has(e.sourceID)) continue;
     const def = opts.resolve(e.abilityGameID);
     if (!def) continue;
     out.push({
@@ -128,7 +188,45 @@ export function normalizeBossCasts(
     });
   }
   out.sort((a, b) => a.offsetMs - b.offsetMs);
-  return out;
+  if (opts.dedupeMs == null) return out;
+  const lastAt = new Map<string, number>();
+  return out.filter((u) => {
+    const key = `${u.actorId}:${u.abilityId}`;
+    const prev = lastAt.get(key);
+    if (prev != null && u.offsetMs - prev < opts.dedupeMs!) return false;
+    lastAt.set(key, u.offsetMs);
+    return true;
+  });
+}
+
+/**
+ * Map NPC/Boss actor name -> report actor ids. WCL masterData assigns one actor id per
+ * distinct NPC (instances share it), so a dungeon segment's namesake mob resolves to a
+ * small id list this way — the v1 "important lieutenant" signal (SPEC-MPLUS §1).
+ */
+export function npcActorIdsByName(actors: Actor[]): Map<string, number[]> {
+  const map = new Map<string, number[]>();
+  for (const a of actors) {
+    if (a.type !== 'NPC' && a.type !== 'Boss') continue;
+    const list = map.get(a.name);
+    if (list) list.push(a.id);
+    else map.set(a.name, [a.id]);
+  }
+  return map;
+}
+
+/** Pull-relative segment markers for a keystone run, from WCL `fight.dungeonPulls`. */
+export function buildSegments(fight: Fight, npcByName: Map<string, number[]>): SegmentMarker[] {
+  return (fight.dungeonPulls ?? []).map((dp) => ({
+    id: dp.id,
+    name: dp.name,
+    boss: dp.encounterID !== 0,
+    encounterID: dp.encounterID,
+    kill: dp.kill,
+    startMs: Math.max(0, dp.startTime - fight.startTime),
+    endMs: Math.max(0, dp.endTime - fight.startTime),
+    enemyActorIds: npcByName.get(dp.name) ?? [],
+  }));
 }
 
 /**
@@ -196,18 +294,31 @@ export function buildEncounterCooldownTimeline(
     /** Boss cast events per pull + the boss-ability resolver — populate the "Boss" row (#11). */
     bossEventsByPull?: Map<number, WclEvent[]>;
     bossResolve?: BossAbilityResolver;
+    /** Affix id -> name/icon, joined from WCL gameData (dungeon runs only). */
+    affixResolve?: (id: number) => AffixRef | undefined;
+    /** Same-source-same-spell dedupe window for enemy rows (dungeon runs only). */
+    enemyDedupeMs?: number;
   } = {},
 ): EncounterCooldownTimeline {
   const actorMap = new Map(actors.map((a) => [a.id, a]));
+  const npcByName = encounter.kind === 'dungeon' ? npcActorIdsByName(actors) : undefined;
   const pulls = encounter.pulls.map((fight, i) => {
     const raw = eventsByPull.get(fight.id) ?? [];
     const uses = normalizeCasts(raw, { pullId: fight.id, pullStart: fight.startTime, resolve });
+    const segments = npcByName ? buildSegments(fight, npcByName) : undefined;
+    // Dungeon enemy rows are scoped to the segments' boss/lieutenant actors; the raid boss
+    // row is already scoped upstream by the whitelist filterExpression.
+    const allowedSources = segments
+      ? new Set(segments.flatMap((s) => s.enemyActorIds))
+      : undefined;
     const bossUses =
       opts.bossResolve != null
         ? normalizeBossCasts(opts.bossEventsByPull?.get(fight.id) ?? [], {
             pullId: fight.id,
             pullStart: fight.startTime,
             resolve: opts.bossResolve,
+            allowedSources,
+            dedupeMs: segments ? opts.enemyDedupeMs : undefined,
           })
         : [];
     const phases = (fight.phaseTransitions ?? [])
@@ -217,6 +328,18 @@ export function buildEncounterCooldownTimeline(
         name: phaseLabel(encounter.encounterID, pt.id),
         offsetMs: pt.startTime - fight.startTime,
       }));
+    const keystone: KeystoneInfo | undefined =
+      isKeystoneFight(fight) && fight.keystoneLevel != null
+        ? {
+            level: fight.keystoneLevel,
+            affixes: (fight.keystoneAffixes ?? [])
+              .map((id) => opts.affixResolve?.(id) ?? { id, name: `Affix ${id}` })
+              .filter((a): a is AffixRef => !!a),
+            result: keystoneResult(fight) ?? 'depleted',
+            bonus: fight.keystoneBonus ?? undefined,
+            timeMs: fight.keystoneTime ?? undefined,
+          }
+        : undefined;
     return {
       pullId: fight.id,
       pullNumber: i + 1,
@@ -233,6 +356,8 @@ export function buildEncounterCooldownTimeline(
         roleMap: opts.roleMap,
       }),
       bossUses,
+      segments,
+      keystone,
     };
   });
   return {

@@ -218,6 +218,23 @@ export interface Actor {
   petOwner?: number | null;
 }
 
+/** WCL difficulty id for a Mythic+ keystone run (verified live 2026-07-09). */
+export const MYTHIC_PLUS_DIFFICULTY = 10;
+
+/**
+ * One segment of a keystone run, straight off WCL `fight.dungeonPulls`: a trash pack
+ * (encounterID 0, named after its notable mob) or a boss (journal encounterID).
+ * Times are report-relative ms, same basis as the parent fight.
+ */
+export interface DungeonPull {
+  id: number;
+  encounterID: number;
+  name: string;
+  kill: boolean | null;
+  startTime: number;
+  endTime: number;
+}
+
 /** A single fight = one pull (or a trash segment). Many pulls share an encounterID. */
 export interface Fight {
   id: number;
@@ -232,14 +249,28 @@ export interface Fight {
   difficulty: number | null;
   /** Actor ids of friendly players present in this fight. */
   friendlyPlayers: number[];
-  /** Boss phase transitions; `id` is the phase number (1 = pull start). */
+  /** Boss phase transitions; `id` is the phase number (1 = pull start). Absent on M+ runs. */
   phaseTransitions?: Array<{ id: number; startTime: number }>;
+  /** Keystone level for an M+ run (difficulty 10); absent otherwise. */
+  keystoneLevel?: number;
+  /** WCL affix ids for the run (names/icons joined server-side from gameData). */
+  keystoneAffixes?: number[];
+  /** Timer result: 1..3 when the key was timed (+1/+2/+3); null/absent when not. */
+  keystoneBonus?: number;
+  /** Clear time in ms for a completed run; absent when depleted/abandoned. */
+  keystoneTime?: number;
+  /** The dungeon zone name from `fight.gameZone` (e.g. "Pit of Saron"). */
+  gameZoneName?: string;
+  /** The run's pack/boss segments (M+ only; may be sparse on odd uploads). */
+  dungeonPulls?: DungeonPull[];
 }
 
 /** All pulls of one encounter within a report, in chronological order. */
 export interface EncounterGroup {
   encounterID: number;
   name: string;
+  /** 'dungeon' when the pulls are Mythic+ keystone runs (difficulty 10); 'raid' otherwise. */
+  kind: 'raid' | 'dungeon';
   pulls: Fight[];
 }
 
@@ -300,6 +331,11 @@ export interface ReportMeta {
   guild?: GuildRef;
   /** WCL zone/raid name (e.g. the current raid tier). */
   zoneName?: string;
+  /**
+   * Affix names/icons for every affix id appearing on the report's keystone runs, joined
+   * server-side from WCL gameData (SPEC-MPLUS §5). Absent when the report has no M+ runs.
+   */
+  affixes?: AffixRef[];
 }
 
 // ---------------------------------------------------------------------------
@@ -378,6 +414,51 @@ export interface PhaseMarker {
   offsetMs: number;
 }
 
+/** A keystone affix, joined server-side from WCL gameData (never hardcoded). */
+export interface AffixRef {
+  id: number;
+  name: string;
+  /** Icon slug without extension, ready for the Wowhead CDN. */
+  icon?: string;
+}
+
+/** How a keystone run ended. */
+export type KeystoneResult = 'timed' | 'over' | 'depleted';
+
+/** Run identity for a dungeon TimelinePull (M+ only). */
+export interface KeystoneInfo {
+  level: number;
+  affixes: AffixRef[];
+  result: KeystoneResult;
+  /** +1/+2/+3 when timed. */
+  bonus?: number;
+  /** Clear time ms when completed. */
+  timeMs?: number;
+}
+
+/**
+ * One pack/boss segment of a keystone run, pull-relative — the M+ analog of a PhaseMarker.
+ * Boss segments render as green marquee bands and expand to an enemy ability row.
+ */
+export interface SegmentMarker {
+  /** WCL dungeon-pull id (unique within the run). */
+  id: number;
+  name: string;
+  /** True for a boss segment (journal encounterID != 0). */
+  boss: boolean;
+  /** Boss journal encounter id; 0 for trash. */
+  encounterID: number;
+  kill: boolean | null;
+  /** ms from run start. */
+  startMs: number;
+  endMs: number;
+  /**
+   * Enemy actor ids whose casts belong to this segment's expandable row: the boss for a
+   * boss segment, the namesake lieutenant(s) for trash. Empty when unresolved (row hidden).
+   */
+  enemyActorIds: number[];
+}
+
 /** A single pull within the encounter timeline. */
 export interface TimelinePull {
   pullId: number;
@@ -393,8 +474,14 @@ export interface TimelinePull {
    * shape so the timeline renders them like any other cast row. `actorId` is the casting enemy
    * (boss/add); `category`/`lane` are nominal ('other'/'utility') — boss casts aren't lane-filtered.
    * Empty when the encounter has no tracked boss abilities (see core `bossAbilities.ts`).
+   * For a dungeon run this instead holds the run's boss + lieutenant casts (SPEC-MPLUS §4);
+   * the client clips them to a segment's window when that segment is expanded.
    */
   bossUses: CooldownUse[];
+  /** Pack/boss segments of a keystone run (M+ only; the phase analog). */
+  segments?: SegmentMarker[];
+  /** Keystone identity (M+ only): level, affixes, timed/over/depleted. */
+  keystone?: KeystoneInfo;
 }
 
 /** The v1 payload: every player's cooldown usage across every pull of an encounter. */
