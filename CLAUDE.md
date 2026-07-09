@@ -6,6 +6,7 @@ mid-raid instead of a second monitor. Single analyst / small team; not a public 
 
 **The full product & technical spec lives in `docs/SPEC.md`** — read it for vision, milestones with
 acceptance criteria, the WCL API mapping, and the UI design spec (§9). Treat it as the source of truth.
+Mythic+ dungeon analysis (keystone runs, segments, enemy rows) has its own spec: `docs/SPEC-MPLUS.md`.
 The user also drops async UI/feature feedback into `comments.md` (a queue, not a spec; the file
 may be absent when the queue is empty — that's normal, not a missing doc).
 

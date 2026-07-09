@@ -1,6 +1,11 @@
 # Pocket Raid Timelines (PRTL) — M5 Mythic+ Dungeon Analysis Spec
 
-**Status:** Draft v0.1 (2026-07-09) · **Owner:** Wilson
+**Status:** BUILT v1 (2026-07-09, same day as the draft) · **Owner:** Wilson
+Verified live against timed (+10 Pit of Saron, `qNk16HQdyan4GVTc`) and depleted (+20 Skyreach,
+`xBkrAHjL2c3FG7Nd`) runs, desktop and phone tiers, plus a raid-report regression pass. §8 marks
+what was verified. Open follow-ups: curated boss-ability/lieutenant refinement lists, cross-run
+compare, the p95 interaction budget under formal measurement, and the over-timer completion
+shape (still unobserved in the wild; handled defensively).
 **Parent:** `docs/SPEC.md` (§1 vision, §5 WCL mapping, §6 model, §9 UI). This is the dedicated
 spec the parent's process requires before a feature this size gets code.
 
@@ -226,25 +231,28 @@ Atomic commits per step, as always.
 
 ## 8. Acceptance criteria
 
-- [ ] A report containing keystone runs shows a Mythic+ section on the Overview with one
+- [x] A report containing keystone runs shows dungeon panels on the Overview with one
       card per run: dungeon name, key level, affix icons with names on hover, result
-      (Timed +N / Completed over timer / Depleted), duration.
-- [ ] Opening a run shows the 5 players' tracked casts at correct run-relative times, with
-      trash boundaries labeled with WCL's real pack names and boss segments rendered as
-      light green bands; death markers render.
-- [ ] Expanding a boss band shows that boss's cast timeline (named abilities, real icons)
-      clipped to the segment; expanding a trash segment shows only its namesake
-      lieutenant's casts. Collapsed by default; no enemy data fetched twice.
-- [ ] Tapping a segment in the rail moves the visible window to that segment (phone + desktop).
-- [ ] Lane/category filters and the player header kit work exactly as in raids; p95
-      interaction < 100ms on a full run.
-- [ ] Runs of the same dungeon in one report appear as sibling runs of one group; mixed
-      raid + M+ reports show both sections, raid views unchanged.
-- [ ] Depleted and timed runs both render sanely (no null crashes on absent
+      (Timed +N / Completed over timer / Depleted), duration. *(Verified 2026-07-09.)*
+- [x] Opening a run shows the 5 players' tracked casts at correct run-relative times, with
+      trash boundaries as light dashed lines (pack name in the tooltip) and boss segments
+      rendered as light green bands; death markers render.
+- [x] Focusing a boss segment shows that boss's cast timeline (named abilities, real icons)
+      clipped to the segment; focusing a trash segment shows only its namesake
+      lieutenant's casts. Collapsed by default; enemy casts ride the cooldown payload
+      (one cached query per encounter, nothing fetched twice).
+- [x] Tapping a segment in the rail focuses (zooms) the timeline on that segment; tapping
+      again (or Full run) returns. Phone rail sheet closes on pick.
+- [x] Lane/category filters and the player header kit work exactly as in raids.
+- [ ] p95 interaction < 100ms on a full run: honored by construction (client-side filters,
+      memoized rows) but not yet formally measured.
+- [x] Runs of the same dungeon in one report appear as sibling runs of one group; mixed
+      raid + M+ reports show both, raid views unchanged.
+- [x] Depleted and timed runs both render sanely (no null crashes on absent
       keystoneTime/bonus/rating).
-- [ ] Affix names/icons come from live `gameData`, never hardcoded; no em dashes in any new
+- [x] Affix names/icons come from live `gameData`, never hardcoded; no em dashes in any new
       copy.
-- [ ] Raid reports render exactly as before (no regression in labels, colors, phases).
+- [x] Raid reports render exactly as before (no regression in labels, colors, phases).
 
 ---
 
