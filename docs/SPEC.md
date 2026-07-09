@@ -193,6 +193,12 @@ per-encounter rule set (no API flag exists). → **Dedicated spec before buildin
 WCL-parity tables (DamageDone, Healing, Casts, Buffs, Debuffs, Threat) + raw event view, with rich
 filtering, composed into our chrome. → **Dedicated spec before building.**
 
+### M5 — Mythic+ dungeon analysis  *(spec: `docs/SPEC-MPLUS.md`)*
+The cooldown-timeline idiom applied to keystone runs: one run segmented by its real trash packs and
+bosses (WCL `dungeonPulls`), boss segments as green marquee bands with expandable enemy ability
+rows, key level / affixes / timed-or-depleted identity throughout. Scope locked 2026-07-09
+(cooldown timing, single-run deep dive, any log); see the dedicated spec.
+
 ---
 
 ## 5. Data sources & WCL API mapping
