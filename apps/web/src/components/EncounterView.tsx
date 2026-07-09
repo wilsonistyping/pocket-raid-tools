@@ -27,7 +27,7 @@ import { DeathDrawer } from './DeathDrawer.js';
 import { KicksView } from './KicksView.js';
 import { DamageMechanicBar } from './DamageMechanicBar.js';
 import { ContextMenu, type MenuItem } from './ContextMenu.js';
-import { Timeline, useKey, type TimelineRow } from './Timeline.js';
+import { Timeline, useKey, type TimelineBand, type TimelineRow } from './Timeline.js';
 import { LayoutShell } from './LayoutShell.js';
 import { FilterSlot } from './FilterSlot.js';
 import type { SectionDef } from './SectionNav.js';
@@ -35,7 +35,7 @@ import { useBreakpoint, usePointerKind } from '../responsive.js';
 import { BossIcon } from './BossIcon.js';
 import { mmss, pct2sf } from '../format.js';
 import { alignToPhase, phaseOptions, type Alignment, type PhaseOption } from '../align.js';
-import { atlasUrl, bossPctColor, classColor, classOrder, difficultyLabel, playerIconSlug, talentBackgroundAtlas } from '../wow.js';
+import { atlasUrl, bossPctColor, classColor, classOrder, difficultyLabel, keystoneResultColor, keystoneResultLabel, playerIconSlug, talentBackgroundAtlas } from '../wow.js';
 
 /** Per-encounter sections: per-player (across pulls), raid-wide (by pull), deaths, damage-taken,
     and the bespoke L'ura kick-order view (shown only when the encounter has a kick mechanic). */
@@ -145,11 +145,21 @@ export function EncounterView({
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Keystone runs (SPEC-MPLUS): the group's kind branches labels (run vs pull), the result
+  // color channel, segment bands, and the by-run default section.
+  const isDungeon =
+    report.encounters.find((e) => e.encounterID === encounterID)?.kind === 'dungeon';
+
   const [section, setSection] = useState<Section>(() => {
-    const s = initialSection ?? 'byPlayer';
+    // A dungeon's primary lens is the run itself (rows = the 5 players); across-runs is secondary.
+    const s = initialSection ?? (isDungeon ? 'byPull' : 'byPlayer');
     return !SHOW_WIP_SECTIONS && isWipSection(s) ? 'byPlayer' : s;
   });
   const [selectedPullIdx, setSelectedPullIdx] = useState(0);
+  // Focused run segment (dungeon by-run view): zooms the timeline to the segment and shows its
+  // boss/lieutenant cast row. Null = the full run. Reset when the run or section changes.
+  const [focusSegId, setFocusSegId] = useState<number | null>(null);
+  useEffect(() => setFocusSegId(null), [selectedPullIdx, section]);
   const [selectedActorId, setSelectedActorId] = useState<number | null>(initialActorId ?? null);
   // Across-pulls phase alignment (comments.md #10): null = align to pull start (the default),
   // otherwise the WCL phase id every pull is shifted to share.
@@ -706,9 +716,22 @@ export function EncounterView({
     const hide = section === 'byPull' ? hiddenPullAbilities : hiddenAbilities;
     const pass = (u: CooldownUse) => !hide.has(u.abilityId);
 
+    // Dungeon runs (SPEC-MPLUS §6): boss segments are green marquee bands; trash pack starts
+    // reuse the phase-line channel (dashed green, name in the tooltip) since M+ has no phases.
+    const segBands = (pull: TimelinePull): TimelineBand[] =>
+      (pull.segments ?? [])
+        .filter((s) => s.boss)
+        .map((s) => ({ key: s.id, name: s.name, startMs: s.startMs, endMs: s.endMs, active: s.id === focusSegId }));
+    const segLines = (pull: TimelinePull) =>
+      (pull.segments ?? [])
+        .filter((s) => !s.boss)
+        .map((s) => ({ id: s.id, name: s.name, offsetMs: s.startMs }));
+
     if (section === 'byPull') {
       const pull = timeline.pulls[selectedPullIdx] ?? timeline.pulls[0];
       if (!pull) return [];
+      const bands = isDungeon ? segBands(pull) : undefined;
+      const phases = isDungeon ? segLines(pull) : pull.phases;
       const playerRows: TimelineRow[] = [...pull.players]
         .sort(
           (a, b) =>
@@ -729,9 +752,38 @@ export function EncounterView({
           durationMs: pull.durationMs,
           uses: p.uses.filter(pass),
           deaths: p.deaths,
-          phases: pull.phases,
+          phases,
+          bands,
           onLabelClick: () => openPlayerView(p.actorId),
         }));
+      if (isDungeon) {
+        // The enemy row appears only while a segment is focused, scoped to that segment's
+        // boss/lieutenant casts (collapsed by default per SPEC-MPLUS; the full-run enemy dump
+        // would be noise). Sticky so it pins under the ruler like the raid boss row.
+        const seg = (pull.segments ?? []).find((s) => s.id === focusSegId);
+        if (seg && seg.enemyActorIds.length && pull.bossUses.length) {
+          const enemySet = new Set(seg.enemyActorIds);
+          const uses = pull.bossUses.filter(
+            (u) => enemySet.has(u.actorId) && u.offsetMs >= seg.startMs - 1500 && u.offsetMs <= seg.endMs + 1500,
+          );
+          const enemyRow: TimelineRow = {
+            id: 'enemies',
+            sticky: true,
+            labelMain: (
+              <span className="row-player">
+                {seg.boss && <BossIcon encounterID={seg.encounterID} name={seg.name} size={16} />}
+                <span>{seg.name}</span>
+              </span>
+            ),
+            durationMs: pull.durationMs,
+            uses,
+            phases,
+            bands,
+          };
+          return [enemyRow, ...playerRows];
+        }
+        return playerRows;
+      }
       // Boss mechanics row at the top (Lorrgs layout): the boss's major casts above the raid, so
       // player cooldowns read against the mechanic that prompted them. Only when tracked.
       if (pull.bossUses.length > 0) {
@@ -760,7 +812,8 @@ export function EncounterView({
     const shift = (pull: TimelinePull) => alignment?.deltas.get(pull.pullId) ?? 0;
     const playerRows: TimelineRow[] = pulls.map((pull) => {
       const player = pull.players.find((p) => p.actorId === selectedActorId);
-      const col = bossPctColor(pull.fightPercentage, pull.kill);
+      const ks = pull.keystone;
+      const col = ks ? keystoneResultColor(ks.result) : bossPctColor(pull.fightPercentage, pull.kill);
       const maxPhase = pull.phases.length ? pull.phases[pull.phases.length - 1]!.name : 'P1';
       const d = shift(pull);
       return {
@@ -769,23 +822,27 @@ export function EncounterView({
           <span className="pull-head">
             <span className="pull-num">#{pull.pullNumber}</span>
             <span className="pull-pct" style={{ color: col }}>
-              {pullPct(pull.kill, pull.fightPercentage)}
+              {ks ? `+${ks.level}` : pullPct(pull.kill, pull.fightPercentage)}
             </span>
           </span>
         ),
         labelSub: (
           <span className="pull-meta">
-            {mmss(pull.durationMs)} · {maxPhase}
+            {mmss(pull.durationMs)} · {ks ? keystoneResultLabel(ks.result, ks.bonus) : maxPhase}
           </span>
         ),
         startMs: d || undefined,
         durationMs: pull.durationMs + d,
         uses: (player?.uses ?? []).filter(pass).map((u) => (d ? { ...u, offsetMs: u.offsetMs + d } : u)),
         deaths: d ? player?.deaths?.map((x) => x + d) : player?.deaths,
-        phases: d ? pull.phases.map((ph) => ({ ...ph, offsetMs: ph.offsetMs + d })) : pull.phases,
+        phases: isDungeon ? segLines(pull) : d ? pull.phases.map((ph) => ({ ...ph, offsetMs: ph.offsetMs + d })) : pull.phases,
+        bands: isDungeon ? segBands(pull) : undefined,
         accent: pull.kill ? '#48d17a' : undefined,
       };
     });
+    // Dungeon runs carry their mechanics context in the segment bands themselves; the raid boss
+    // reference row (whitelist-driven) doesn't apply.
+    if (isDungeon) return playerRows;
     // A single boss reference row at the very top (#11), drawn from the longest pull (fullest
     // mechanic coverage; spans the shared axis) — under alignment, the pull whose shifted end
     // reaches furthest, shifted like any other row so its mechanics line up with the anchor.
@@ -814,11 +871,26 @@ export function EncounterView({
       }
     }
     return playerRows;
-  }, [timeline, section, selectedPullIdx, selectedActorId, hiddenAbilities, hiddenPullAbilities, encounterID, tier, alignment]);
+  }, [timeline, section, selectedPullIdx, selectedActorId, hiddenAbilities, hiddenPullAbilities, encounterID, tier, alignment, isDungeon, focusSegId]);
 
   const selectedPull = timeline?.pulls[selectedPullIdx] ?? null;
   const axisMax =
     section === 'byPull' ? (selectedPull?.durationMs ?? maxMs) : (alignment?.maxMs ?? maxMs);
+
+  // Dungeon segment focus (SPEC-MPLUS §6): the selected run's segments feed the rail list and
+  // the labeled axis bands; focusing one zooms the timeline and mounts its enemy cast row.
+  const runSegments = isDungeon ? (selectedPull?.segments ?? []) : [];
+  const focusedSeg = runSegments.find((s) => s.id === focusSegId) ?? null;
+  const axisBands: TimelineBand[] | undefined =
+    isDungeon && section === 'byPull' && runSegments.length
+      ? runSegments
+          .filter((s) => s.boss)
+          .map((s) => ({ key: s.id, name: s.name, startMs: s.startMs, endMs: s.endMs, active: s.id === focusSegId }))
+      : undefined;
+  const focusWindow =
+    section === 'byPull' && focusedSeg ? { startMs: focusedSeg.startMs, endMs: focusedSeg.endMs } : null;
+  const toggleFocusSeg = (key: string | number) =>
+    setFocusSegId((prev) => (prev === Number(key) ? null : Number(key)));
   // Aligned mode labels the shared anchor in the ruler (the per-row green phase lines all meet it).
   const alignedAxisPhase = alignment
     ? [{ id: alignPhase!, name: alignOptions.find((o) => o.id === alignPhase)?.name ?? 'P?', offsetMs: alignment.anchorMs }]
@@ -1211,7 +1283,7 @@ export function EncounterView({
   }
 
   const sections: SectionDef[] = [
-    { key: 'byPull', label: 'By pull', short: 'Pull', icon: SECTION_GLYPHS.byPull },
+    { key: 'byPull', label: isDungeon ? 'By run' : 'By pull', short: isDungeon ? 'Run' : 'Pull', icon: SECTION_GLYPHS.byPull },
     { key: 'byPlayer', label: 'By player', short: 'Player', icon: SECTION_GLYPHS.byPlayer },
     ...(SHOW_WIP_SECTIONS
       ? [
@@ -1229,7 +1301,15 @@ export function EncounterView({
   const railPulls =
     (section === 'kicks' ? kicks?.pulls : section === 'damage' ? damageTimeline?.pulls : timeline?.pulls) ?? [];
   const railNode = isPullRail ? (
-    <PullSidebar pulls={railPulls} selectedPullIdx={selectedPullIdx} onSelect={setSelectedPullIdx} />
+    <PullSidebar
+      pulls={railPulls}
+      selectedPullIdx={selectedPullIdx}
+      onSelect={setSelectedPullIdx}
+      // Dungeon by-run rail: the selected run's segments, for jump/focus (SPEC-MPLUS §6).
+      segments={isDungeon && section === 'byPull' ? runSegments : undefined}
+      focusSegmentId={focusSegId}
+      onFocusSegment={setFocusSegId}
+    />
   ) : (
     <RosterSidebar
       members={roster}
@@ -1250,14 +1330,23 @@ export function EncounterView({
 
   // What the touch-tier selector chip shows while the rail sheet is closed.
   const chipPull = railPulls[selectedPullIdx] ?? railPulls[0] ?? null;
+  const chipKeystone = (chipPull as TimelinePull | null)?.keystone;
   const railSummary = isPullRail ? (
     chipPull ? (
       <span className="pull-head">
         <span className="pull-num">#{chipPull.pullNumber}</span>
-        <span className="pull-pct" style={{ color: bossPctColor(chipPull.fightPercentage, chipPull.kill) }}>
-          {pullPct(chipPull.kill, chipPull.fightPercentage)}
-        </span>
+        {chipKeystone ? (
+          <span className="pull-pct" style={{ color: keystoneResultColor(chipKeystone.result) }}>
+            +{chipKeystone.level}
+          </span>
+        ) : (
+          <span className="pull-pct" style={{ color: bossPctColor(chipPull.fightPercentage, chipPull.kill) }}>
+            {pullPct(chipPull.kill, chipPull.fightPercentage)}
+          </span>
+        )}
       </span>
+    ) : isDungeon ? (
+      'Runs'
     ) : (
       'Pulls'
     )
@@ -1358,7 +1447,11 @@ export function EncounterView({
             />
             <div className="ctx-meta">
               {difficulty != null && <span className="ctx-diff">{difficultyLabel(difficulty)}</span>}
-              {timeline && <span>{timeline.pulls.length} pulls</span>}
+              {timeline && (
+                <span>
+                  {timeline.pulls.length} {isDungeon ? (timeline.pulls.length === 1 ? 'run' : 'runs') : 'pulls'}
+                </span>
+              )}
               <button
                 type="button"
                 className="refresh"
@@ -1375,7 +1468,7 @@ export function EncounterView({
         rail={{
           node: railNode,
           summary: railSummary,
-          label: isPullRail ? 'Pick a pull' : 'Pick a player',
+          label: isPullRail ? (isDungeon ? 'Pick a run' : 'Pick a pull') : 'Pick a player',
           action: railAction,
         }}
         inspector={
@@ -1479,17 +1572,33 @@ export function EncounterView({
               {selectedPull && (
                 <div className="bypull-head">
                   <span className="bypull-title">{selectedPull.label}</span>
-                  <span
-                    className="bypull-pct"
-                    style={{ color: bossPctColor(selectedPull.fightPercentage, selectedPull.kill) }}
-                  >
-                    {selectedPull.kill
-                      ? 'Kill'
-                      : selectedPull.fightPercentage != null
-                        ? `${selectedPull.fightPercentage}%`
-                        : '—'}
-                  </span>
+                  {selectedPull.keystone ? (
+                    <span
+                      className="bypull-pct"
+                      style={{ color: keystoneResultColor(selectedPull.keystone.result) }}
+                    >
+                      {keystoneResultLabel(selectedPull.keystone.result, selectedPull.keystone.bonus)}
+                    </span>
+                  ) : (
+                    <span
+                      className="bypull-pct"
+                      style={{ color: bossPctColor(selectedPull.fightPercentage, selectedPull.kill) }}
+                    >
+                      {selectedPull.kill
+                        ? 'Kill'
+                        : selectedPull.fightPercentage != null
+                          ? `${selectedPull.fightPercentage}%`
+                          : '—'}
+                    </span>
+                  )}
                   <span className="bypull-meta">{mmss(selectedPull.durationMs)}</span>
+                  {selectedPull.keystone && selectedPull.keystone.affixes.length > 0 && (
+                    <span className="bypull-affixes">
+                      {selectedPull.keystone.affixes.map((a) => (
+                        <SpellIcon key={a.id} slug={a.icon} size={16} title={a.name} />
+                      ))}
+                    </span>
+                  )}
                 </div>
               )}
               {visiblePullAbilities.length > 0 && (
@@ -1536,6 +1645,9 @@ export function EncounterView({
                   rows={rows}
                   maxMs={axisMax}
                   axisPhases={axisPhases}
+                  axisBands={axisBands}
+                  onBandClick={axisBands ? toggleFocusSeg : undefined}
+                  focusWindow={focusWindow}
                   selectedUseKey={selectedUse ? useKey(selectedUse) : null}
                   onSelectUse={setSelectedUse}
                   onDeathClick={onTimelineDeathClick}

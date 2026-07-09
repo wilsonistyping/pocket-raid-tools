@@ -785,6 +785,17 @@ button:disabled {
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
+/* Keystone affix icons on a run card / the by-run header: square spell art, flush row. */
+.ov-card-affixes,
+.bypull-affixes {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.bypull-affixes {
+  align-self: center;
+  gap: 3px;
+}
 .ov-card-id {
   color: var(--text);
   font-weight: 600;
@@ -965,6 +976,30 @@ button:disabled {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+/* ---- Dungeon segment rail (SPEC-MPLUS §6) ----------------------------- */
+/* The selected run's pack/boss list under the run picker. Same row chrome as pull rows;
+   boss rows read in the phase-green data color (they're the marquee bands' list twins). */
+.seg-rail {
+  margin-top: 10px;
+  border-top: 1px solid var(--border-soft);
+  padding-top: 6px;
+}
+.seg-row {
+  grid-template-columns: 1fr auto;
+}
+.seg-row-name {
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.seg-row--boss .seg-row-name {
+  color: var(--green);
+  font-weight: 700;
+}
+.seg-row.is-active {
+  border-left-color: var(--green);
 }
 /* ---- Main ------------------------------------------------------------ */
 .main {
@@ -1744,6 +1779,48 @@ button:disabled {
   background: var(--bg);
   padding: 1px 3px;
   margin-left: 1px;
+}
+/* Marquee band (SPEC-MPLUS): a dungeon boss segment's span, washed in the phase-green data
+   color at low alpha so casts/deaths stay fully legible over it. */
+.tl-band {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: rgba(72, 209, 122, 0.07);
+  border-left: 1px solid rgba(72, 209, 122, 0.35);
+  border-right: 1px solid rgba(72, 209, 122, 0.35);
+  pointer-events: none;
+}
+.tl-band.is-active {
+  background: rgba(72, 209, 122, 0.12);
+}
+/* The labeled axis copy of a band: boss name on the ruler; clicking toggles segment focus. */
+.tl-band-axis {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  background: rgba(72, 209, 122, 0.1);
+  border: none;
+  border-left: 1px solid rgba(72, 209, 122, 0.7);
+  border-radius: var(--radius);
+  padding: 0;
+  cursor: pointer;
+}
+.tl-band-axis span {
+  font-size: 9px;
+  font-weight: 700;
+  color: var(--green);
+  background: var(--bg);
+  padding: 1px 3px;
+  margin-left: 1px;
+  white-space: nowrap;
+}
+.tl-band-axis:hover,
+.tl-band-axis.is-active {
+  background: rgba(72, 209, 122, 0.2);
 }
 .tl-window {
   position: absolute;

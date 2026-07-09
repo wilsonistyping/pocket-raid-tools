@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import type { TimelinePull } from '@raid/core';
-import { bossPctColor } from '../wow.js';
+import type { SegmentMarker, TimelinePull } from '@raid/core';
+import { bossPctColor, keystoneResultColor, keystoneResultLabel } from '../wow.js';
 import { mmss, pct2sf } from '../format.js';
 import { useBreakpoint } from '../responsive.js';
 
@@ -12,12 +12,19 @@ import { useBreakpoint } from '../responsive.js';
 type PullRowInfo = Pick<
   TimelinePull,
   'pullId' | 'pullNumber' | 'label' | 'kill' | 'fightPercentage' | 'durationMs' | 'phases'
->;
+> &
+  Partial<Pick<TimelinePull, 'keystone' | 'segments'>>;
 
 interface Props {
   pulls: PullRowInfo[];
   selectedPullIdx: number;
   onSelect: (idx: number) => void;
+  /** Dungeon runs (SPEC-MPLUS): the selected run's segments, listed for jump/focus. */
+  segments?: SegmentMarker[];
+  /** The focused segment id (zoomed + enemy row shown), or null for the full run. */
+  focusSegmentId?: number | null;
+  /** Toggle segment focus (same id again = back to the full run). */
+  onFocusSegment?: (id: number | null) => void;
 }
 
 /**
@@ -35,12 +42,24 @@ function reachedPhase(p: PullRowInfo): { label: string; id: number } {
  * roster rail). Each row shows pull #, boss-% (color-coded by progress — data), duration, and
  * phase. A "Phase" toggle additionally groups the pulls by the phase they reached
  * (P1 / P2 / P3 …), so progress tiers cluster together. Selecting a pull drives the raid timeline.
+ *
+ * Dungeon runs swap the boss-% for the keystone result (+22 Timed, color = result) and list the
+ * selected run's pack/boss segments below: tapping one focuses the timeline on that segment
+ * (zoom + enemy ability row); tapping it again returns to the full run (SPEC-MPLUS §6).
  */
-export function PullSidebar({ pulls, selectedPullIdx, onSelect }: Props) {
+export function PullSidebar({
+  pulls,
+  selectedPullIdx,
+  onSelect,
+  segments,
+  focusSegmentId,
+  onFocusSegment,
+}: Props) {
   const [groupByPhase, setGroupByPhase] = useState(false);
   // Dense-timeline parity: the phone dropdown folds boss % to 2 significant figures like the chip
   // it drops from and the by-player row labels; desktop/tablet keep full precision.
   const tier = useBreakpoint();
+  const dungeon = pulls.some((p) => p.keystone != null);
 
   const distinctPhases = new Set(pulls.map((p) => reachedPhase(p).id));
   const canGroup = distinctPhases.size > 1; // grouping is pointless on a single-phase encounter
@@ -68,7 +87,7 @@ export function PullSidebar({ pulls, selectedPullIdx, onSelect }: Props) {
   return (
     <aside className="roster pull-rail">
       <div className="pull-rail-head">
-        <span className="roster-group-label">Pulls</span>
+        <span className="roster-group-label">{dungeon ? 'Runs' : 'Pulls'}</span>
         {canGroup && (
           <button
             className={`pull-group-toggle${grouped ? ' is-active' : ''}`}
@@ -86,9 +105,9 @@ export function PullSidebar({ pulls, selectedPullIdx, onSelect }: Props) {
             <div className="roster-group-label pull-phase-label">{g.label}</div>
           )}
           {g.items.map(({ p, i }) => {
-            const color = bossPctColor(p.fightPercentage, p.kill);
+            const ks = p.keystone;
+            const color = ks ? keystoneResultColor(ks.result) : bossPctColor(p.fightPercentage, p.kill);
             const active = i === selectedPullIdx;
-            const lastPhase = reachedPhase(p).label;
             return (
               <button
                 key={p.pullId}
@@ -99,16 +118,18 @@ export function PullSidebar({ pulls, selectedPullIdx, onSelect }: Props) {
               >
                 <span className="pull-row-num">#{p.pullNumber}</span>
                 <span className="pull-row-pct" style={{ color }}>
-                  {p.kill
-                    ? 'Kill'
-                    : p.fightPercentage == null
-                      ? '—'
-                      : tier === 'phone'
-                        ? `${pct2sf(p.fightPercentage)}%`
-                        : `${p.fightPercentage}%`}
+                  {ks
+                    ? `+${ks.level}`
+                    : p.kill
+                      ? 'Kill'
+                      : p.fightPercentage == null
+                        ? '—'
+                        : tier === 'phone'
+                          ? `${pct2sf(p.fightPercentage)}%`
+                          : `${p.fightPercentage}%`}
                 </span>
                 <span className="pull-row-meta">
-                  {mmss(p.durationMs)} · {lastPhase}
+                  {mmss(p.durationMs)} · {ks ? keystoneResultLabel(ks.result, ks.bonus) : reachedPhase(p).label}
                 </span>
               </button>
             );
@@ -116,6 +137,41 @@ export function PullSidebar({ pulls, selectedPullIdx, onSelect }: Props) {
         </div>
       ))}
       {pulls.length === 0 && <div className="roster-empty">No pulls</div>}
+
+      {dungeon && (segments?.length ?? 0) > 0 && onFocusSegment && (
+        <div className="seg-rail">
+          <div className="pull-rail-head">
+            <span className="roster-group-label">Segments</span>
+            {focusSegmentId != null && (
+              <button
+                className="pull-group-toggle is-active"
+                onClick={() => onFocusSegment(null)}
+                title="Back to the full run"
+              >
+                Full run
+              </button>
+            )}
+          </div>
+          {segments!.map((s) => {
+            const focused = s.id === focusSegmentId;
+            return (
+              <button
+                key={s.id}
+                className={`pull-row seg-row${s.boss ? ' seg-row--boss' : ''}${focused ? ' is-active' : ''}`}
+                onClick={() => onFocusSegment(focused ? null : s.id)}
+                title={
+                  focused
+                    ? `${s.name}: back to the full run`
+                    : `${s.name}: focus this segment${s.enemyActorIds.length ? ' (shows its casts)' : ''}`
+                }
+              >
+                <span className="seg-row-name">{s.name}</span>
+                <span className="pull-row-meta">{mmss(s.endMs - s.startMs)}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
     </aside>
   );
 }

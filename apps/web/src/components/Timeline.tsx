@@ -39,6 +39,20 @@ function CastIcon({ icon, onFail }: { icon?: string; onFail: (slug: string) => v
   );
 }
 
+/**
+ * A marquee band: a labeled time span rendered as a light green wash (SPEC-MPLUS: boss
+ * segments of a keystone run). Per-row bands are unlabeled tints; the axis copy carries the
+ * label and (optionally) the focus toggle.
+ */
+export interface TimelineBand {
+  key: string | number;
+  name: string;
+  startMs: number;
+  endMs: number;
+  /** Highlighted (the focused segment). */
+  active?: boolean;
+}
+
 export interface TimelineRow {
   id: string | number;
   /** Rich, caller-built label (pull info, or class-colored player name). */
@@ -54,6 +68,8 @@ export interface TimelineRow {
   deaths?: number[];
   /** Phase transitions to draw as vertical lines on this row. */
   phases?: PhaseMarker[];
+  /** Marquee bands to tint on this row (dungeon boss segments). */
+  bands?: TimelineBand[];
   /** Optional left-edge accent (e.g. green for a kill pull). */
   accent?: string;
   /** Optional group label (e.g. role). A header row is drawn when it changes (by-pull view). */
@@ -71,6 +87,12 @@ interface Props {
   maxMs: number;
   /** Labeled phase ticks for the axis header (used in by-pull mode). */
   axisPhases?: PhaseMarker[];
+  /** Labeled marquee bands for the axis header (dungeon boss segments; SPEC-MPLUS). */
+  axisBands?: TimelineBand[];
+  /** Tap an axis band → toggle segment focus (zoom to the segment + its enemy row). */
+  onBandClick?: (key: string | number) => void;
+  /** When set, zoom/pan so this window fills the track; null returns to the default zoom. */
+  focusWindow?: { startMs: number; endMs: number } | null;
   /** Phase-aligned mode (comments.md #10): the axis position every row's anchor phase starts at.
       Ticks and time labels turn anchor-relative ("-0:30 … 0:00 … 1:10" = 70s into the phase). */
   anchorMs?: number;
@@ -151,6 +173,9 @@ export function Timeline({
   rows,
   maxMs,
   axisPhases,
+  axisBands,
+  onBandClick,
+  focusWindow,
   anchorMs,
   selectedUseKey,
   onSelectUse,
@@ -207,6 +232,26 @@ export function Timeline({
     setZoom(defaultZoomRef.current);
     setPanX(0);
   }, [maxMs, tier]);
+
+  // Segment focus (SPEC-MPLUS): zoom/pan so the focused window fills the track, with a small
+  // margin either side so the segment's edges stay visible. Clearing focus restores the default.
+  const focusKey = focusWindow ? `${focusWindow.startMs}:${focusWindow.endMs}` : null;
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!focusWindow || !el || maxMs <= 0) {
+      setZoom(defaultZoomRef.current);
+      setPanX(0);
+      return;
+    }
+    const pad = Math.max(2000, (focusWindow.endMs - focusWindow.startMs) * 0.06);
+    const start = Math.max(0, focusWindow.startMs - pad);
+    const end = Math.min(maxMs, focusWindow.endMs + pad);
+    const z = clamp(maxMs / Math.max(1, end - start), MIN_ZOOM, MAX_ZOOM);
+    const innerW = Math.max(0, el.clientWidth - labelWRef.current);
+    setZoom(z);
+    setPanX(clamp((start / maxMs) * innerW * z, 0, innerW * (z - 1)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusKey, maxMs]);
 
   /** Max horizontal pan (px): how far the zoomed track overflows the timeline's right edge. */
   const panMax = (z: number) => {
@@ -584,6 +629,30 @@ export function Timeline({
               <span>{ph.name}</span>
             </div>
           ))}
+          {/* Labeled marquee bands (dungeon boss segments); click toggles segment focus. */}
+          {axisBands?.map((b) =>
+            onBandClick ? (
+              <button
+                key={`ab-${b.key}`}
+                type="button"
+                className={`tl-band-axis${b.active ? ' is-active' : ''}`}
+                style={{ left: `${pct(b.startMs, maxMs)}%`, width: `${pct(b.endMs - b.startMs, maxMs)}%` }}
+                onClick={() => onBandClick(b.key)}
+                title={b.active ? `${b.name}: back to the full run` : `${b.name}: focus this segment`}
+              >
+                <span>{b.name}</span>
+              </button>
+            ) : (
+              <div
+                key={`ab-${b.key}`}
+                className={`tl-band-axis${b.active ? ' is-active' : ''}`}
+                style={{ left: `${pct(b.startMs, maxMs)}%`, width: `${pct(b.endMs - b.startMs, maxMs)}%` }}
+                title={b.name}
+              >
+                <span>{b.name}</span>
+              </div>
+            ),
+          )}
         </div>
         {/* Pan position indicator: which fragment of the fight the viewport shows while zoomed.
             Not inside .tl-track (it must not translate with the pan); pure CSS from --tl-pan/zoom. */}
@@ -627,20 +696,29 @@ export function Timeline({
             {ticks.map((t) => (
               <div key={t} className="tl-grid" style={{ left: `${pct(t, maxMs)}%` }} />
             ))}
-            {/* shaded region before this pull's start (phase alignment pads short-P1 pulls right) */}
+            {/* marquee bands (dungeon boss segments): a light green wash under everything else */}
+            {row.bands?.map((b) => (
+              <div
+                key={`b-${b.key}`}
+                className={`tl-band${b.active ? ' is-active' : ''}`}
+                style={{ left: `${pct(b.startMs, maxMs)}%`, width: `${pct(b.endMs - b.startMs, maxMs)}%` }}
+                title={b.name}
+              />
+            ))}
+            {/* shaded region before this row's fight start (phase alignment pads short-P1 pulls right) */}
             {(row.startMs ?? 0) > 0 && (
               <div
                 className="tl-beyond tl-before"
                 style={{ left: 0, width: `${pct(row.startMs!, maxMs)}%` }}
-                title={`Pull started at ${fmtT(row.startMs!)}`}
+                title={`Started at ${fmtT(row.startMs!)}`}
               />
             )}
-            {/* shaded region beyond this pull's end */}
+            {/* shaded region beyond this row's fight end */}
             {row.durationMs < maxMs && (
               <div
                 className="tl-beyond"
                 style={{ left: `${pct(row.durationMs, maxMs)}%`, right: 0 }}
-                title={`Pull ended at ${fmtT(row.durationMs)}`}
+                title={`Ended at ${fmtT(row.durationMs)}`}
               />
             )}
             {/* phase lines */}
