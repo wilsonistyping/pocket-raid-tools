@@ -215,6 +215,19 @@ export function npcActorIdsByName(actors: Actor[]): Map<string, number[]> {
   return map;
 }
 
+/**
+ * Candidate NPC names for a segment: the name itself, plus its parts when WCL labels a
+ * council-style segment with a compound ("Ick and Krick", "Ezzorak / Vaelgor" — both
+ * observed live). Exact names stay first so simple segments resolve without splitting.
+ */
+export function segmentEnemyNames(segmentName: string): string[] {
+  const parts = segmentName
+    .split(/\s+and\s+|\s*\/\s*/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return parts.length > 1 ? [segmentName, ...parts] : [segmentName];
+}
+
 /** Pull-relative segment markers for a keystone run, from WCL `fight.dungeonPulls`. */
 export function buildSegments(fight: Fight, npcByName: Map<string, number[]>): SegmentMarker[] {
   return (fight.dungeonPulls ?? []).map((dp) => ({
@@ -225,7 +238,7 @@ export function buildSegments(fight: Fight, npcByName: Map<string, number[]>): S
     kill: dp.kill,
     startMs: Math.max(0, dp.startTime - fight.startTime),
     endMs: Math.max(0, dp.endTime - fight.startTime),
-    enemyActorIds: npcByName.get(dp.name) ?? [],
+    enemyActorIds: [...new Set(segmentEnemyNames(dp.name).flatMap((n) => npcByName.get(n) ?? []))],
   }));
 }
 
