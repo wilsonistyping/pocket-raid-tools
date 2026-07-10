@@ -720,22 +720,24 @@ export function EncounterView({
     const hide = section === 'byPull' ? hiddenPullAbilities : hiddenAbilities;
     const pass = (u: CooldownUse) => !hide.has(u.abilityId);
 
-    // Dungeon runs (SPEC-MPLUS §6): boss segments are green marquee bands; trash pack starts
-    // reuse the phase-line channel (dashed green, name in the tooltip) since M+ has no phases.
+    // Dungeon runs (SPEC-MPLUS §6): every segment is a marquee band — green for bosses, a
+    // neutral wash for trash packs — so each pull's span (and the downtime between pulls)
+    // reads at a glance. M+ has no phases; segments own the whole structural channel.
     const segBands = (pull: TimelinePull): TimelineBand[] =>
-      (pull.segments ?? [])
-        .filter((s) => s.boss)
-        .map((s) => ({ key: s.id, name: s.name, startMs: s.startMs, endMs: s.endMs, active: s.id === focusSegId }));
-    const segLines = (pull: TimelinePull) =>
-      (pull.segments ?? [])
-        .filter((s) => !s.boss)
-        .map((s) => ({ id: s.id, name: s.name, offsetMs: s.startMs }));
+      (pull.segments ?? []).map((s) => ({
+        key: s.id,
+        name: s.name,
+        startMs: s.startMs,
+        endMs: s.endMs,
+        active: s.id === focusSegId,
+        trash: !s.boss,
+      }));
 
     if (section === 'byPull') {
       const pull = timeline.pulls[selectedPullIdx] ?? timeline.pulls[0];
       if (!pull) return [];
       const bands = isDungeon ? segBands(pull) : undefined;
-      const phases = isDungeon ? segLines(pull) : pull.phases;
+      const phases = isDungeon ? undefined : pull.phases;
       const playerRows: TimelineRow[] = [...pull.players]
         .sort(
           (a, b) =>
@@ -855,7 +857,7 @@ export function EncounterView({
         durationMs: pull.durationMs + d,
         uses: (player?.uses ?? []).filter(pass).map((u) => (d ? { ...u, offsetMs: u.offsetMs + d } : u)),
         deaths: d ? player?.deaths?.map((x) => x + d) : player?.deaths,
-        phases: isDungeon ? segLines(pull) : d ? pull.phases.map((ph) => ({ ...ph, offsetMs: ph.offsetMs + d })) : pull.phases,
+        phases: isDungeon ? undefined : d ? pull.phases.map((ph) => ({ ...ph, offsetMs: ph.offsetMs + d })) : pull.phases,
         bands: isDungeon ? segBands(pull) : undefined,
         accent: pull.kill ? '#48d17a' : undefined,
       };
@@ -903,9 +905,14 @@ export function EncounterView({
   const focusedSeg = runSegments.find((s) => s.id === focusSegId) ?? null;
   const axisBands: TimelineBand[] | undefined =
     isDungeon && section === 'byPull' && runSegments.length
-      ? runSegments
-          .filter((s) => s.boss)
-          .map((s) => ({ key: s.id, name: s.name, startMs: s.startMs, endMs: s.endMs, active: s.id === focusSegId }))
+      ? runSegments.map((s) => ({
+          key: s.id,
+          name: s.name,
+          startMs: s.startMs,
+          endMs: s.endMs,
+          active: s.id === focusSegId,
+          trash: !s.boss,
+        }))
       : undefined;
   const focusWindow =
     section === 'byPull' && focusedSeg ? { startMs: focusedSeg.startMs, endMs: focusedSeg.endMs } : null;

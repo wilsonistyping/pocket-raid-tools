@@ -1822,6 +1822,28 @@ button:disabled {
 .tl-band-axis.is-active {
   background: rgba(72, 209, 122, 0.2);
 }
+/* Trash-pack variant (SPEC-MPLUS lieutenant support): same span mechanics, neutral grayscale —
+   a pack is structure, not data, so it must not borrow the phase green. Unshaded gaps between
+   bands read as downtime. */
+.tl-band--trash {
+  background: rgba(255, 255, 255, 0.03);
+  border-left: 1px solid rgba(255, 255, 255, 0.1);
+  border-right: 1px solid rgba(255, 255, 255, 0.1);
+}
+.tl-band--trash.is-active {
+  background: rgba(255, 255, 255, 0.06);
+}
+.tl-band-axis--trash {
+  background: rgba(255, 255, 255, 0.04);
+  border-left: 1px solid rgba(255, 255, 255, 0.25);
+}
+.tl-band-axis--trash span {
+  color: var(--muted);
+}
+.tl-band-axis--trash:hover,
+.tl-band-axis--trash.is-active {
+  background: rgba(255, 255, 255, 0.1);
+}
 .tl-window {
   position: absolute;
   top: 0;

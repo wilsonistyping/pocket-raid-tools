@@ -40,9 +40,10 @@ function CastIcon({ icon, onFail }: { icon?: string; onFail: (slug: string) => v
 }
 
 /**
- * A marquee band: a labeled time span rendered as a light green wash (SPEC-MPLUS: boss
- * segments of a keystone run). Per-row bands are unlabeled tints; the axis copy carries the
- * label and (optionally) the focus toggle.
+ * A marquee band: a labeled time span (SPEC-MPLUS: one segment of a keystone run). Boss
+ * segments wash in the phase-green data color; trash segments in neutral grayscale (color
+ * is data — a pack is chrome-level structure). Per-row bands are unlabeled tints; the axis
+ * copy carries the label and (optionally) the focus toggle.
  */
 export interface TimelineBand {
   key: string | number;
@@ -51,6 +52,8 @@ export interface TimelineBand {
   endMs: number;
   /** Highlighted (the focused segment). */
   active?: boolean;
+  /** Neutral (grayscale) treatment for a trash pack; default is the boss green. */
+  trash?: boolean;
 }
 
 export interface TimelineRow {
@@ -630,12 +633,13 @@ export function Timeline({
             </div>
           ))}
           {/* Labeled marquee bands (dungeon boss segments); click toggles segment focus. */}
-          {axisBands?.map((b) =>
-            onBandClick ? (
+          {axisBands?.map((b) => {
+            const cls = `tl-band-axis${b.trash ? ' tl-band-axis--trash' : ''}${b.active ? ' is-active' : ''}`;
+            return onBandClick ? (
               <button
                 key={`ab-${b.key}`}
                 type="button"
-                className={`tl-band-axis${b.active ? ' is-active' : ''}`}
+                className={cls}
                 style={{ left: `${pct(b.startMs, maxMs)}%`, width: `${pct(b.endMs - b.startMs, maxMs)}%` }}
                 onClick={() => onBandClick(b.key)}
                 title={b.active ? `${b.name}: back to the full run` : `${b.name}: focus this segment`}
@@ -645,14 +649,14 @@ export function Timeline({
             ) : (
               <div
                 key={`ab-${b.key}`}
-                className={`tl-band-axis${b.active ? ' is-active' : ''}`}
+                className={cls}
                 style={{ left: `${pct(b.startMs, maxMs)}%`, width: `${pct(b.endMs - b.startMs, maxMs)}%` }}
                 title={b.name}
               >
                 <span>{b.name}</span>
               </div>
-            ),
-          )}
+            );
+          })}
         </div>
         {/* Pan position indicator: which fragment of the fight the viewport shows while zoomed.
             Not inside .tl-track (it must not translate with the pan); pure CSS from --tl-pan/zoom. */}
@@ -696,11 +700,12 @@ export function Timeline({
             {ticks.map((t) => (
               <div key={t} className="tl-grid" style={{ left: `${pct(t, maxMs)}%` }} />
             ))}
-            {/* marquee bands (dungeon boss segments): a light green wash under everything else */}
+            {/* marquee bands (dungeon segments): a light wash under everything else — green for
+                bosses, neutral for trash packs; the unshaded gaps between bands are downtime */}
             {row.bands?.map((b) => (
               <div
                 key={`b-${b.key}`}
-                className={`tl-band${b.active ? ' is-active' : ''}`}
+                className={`tl-band${b.trash ? ' tl-band--trash' : ''}${b.active ? ' is-active' : ''}`}
                 style={{ left: `${pct(b.startMs, maxMs)}%`, width: `${pct(b.endMs - b.startMs, maxMs)}%` }}
                 title={b.name}
               />

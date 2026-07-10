@@ -190,10 +190,13 @@ Per DESIGN.md (sharp, grayscale chrome, color = data) and the RESPONSIVE.md slot
 - **Encounter view for `kind: 'dungeon'`:**
   - Run labels replace pull labels; the boss-% chip becomes the result chip (+22 Timed).
   - `DIFFICULTY_LABEL` gains 10 = "Mythic+" (and stops rendering "Diff 10").
-  - **Segment rendering** `[DECIDED 2026-07-09]`: trash boundaries render through the
-    existing phase-line channel (vertical line + label). Boss segments render as a **light
-    green marquee band** spanning the segment (the phase green, low alpha, honoring
-    "color is data"), labeled with the boss name.
+  - **Segment rendering** `[REVISED 2026-07-09]`: every segment renders as a labeled
+    marquee band spanning its pull — boss segments in the **light green** phase color
+    (honoring "color is data"), trash segments in a **neutral grayscale wash** (a pack is
+    structure, not data), labeled with the boss/lieutenant name on the axis. Unshaded gaps
+    between bands read as travel/downtime. Any band click toggles segment focus.
+    (Originally trash boundaries were dashed phase-channel lines with tooltip-only names;
+    revised same day so which boss/lieutenant is active reads at a glance, per pull.)
   - **Enemy row:** always on for a run `[REVISED 2026-07-09]`, rendered with the existing
     boss-row machinery (sticky row, icon marks + tooltips). Unfocused it spans the whole run,
     each segment contributing its boss/lieutenant casts clipped to its own window (labeled
@@ -237,8 +240,8 @@ Atomic commits per step, as always.
       card per run: dungeon name, key level, affix icons with names on hover, result
       (Timed +N / Completed over timer / Depleted), duration. *(Verified 2026-07-09.)*
 - [x] Opening a run shows the 5 players' tracked casts at correct run-relative times, with
-      trash boundaries as light dashed lines (pack name in the tooltip) and boss segments
-      rendered as light green bands; death markers render.
+      every segment as a labeled band (boss = green, trash = neutral, downtime = unshaded
+      gaps); death markers render. *(Revised 2026-07-09 from dashed trash lines.)*
 - [x] Focusing a boss segment shows that boss's cast timeline (named abilities, real icons)
       clipped to the segment; focusing a trash segment shows only its namesake
       lieutenant's casts. Enemy casts ride the cooldown payload (one cached query per
@@ -291,3 +294,6 @@ Atomic commits per step, as always.
   marks only real encounter bosses (incl. council members like Ick and Krick, Darkfang,
   Shadewing) and never trash mobs, in both test reports. So namesake naming remains the
   lieutenant signal; curated per-dungeon lists stay the deferred refinement.
+- 2026-07-09 (owner): per-pull breakpoints with active-enemy labeling. Every segment is a
+  labeled axis band (trash = neutral grayscale variant, boss = green), each pull's span
+  delimited on the rows, downtime as unshaded gaps; the dashed trash start-lines retired.
