@@ -46,6 +46,10 @@ type DamageMode = 'byPull' | 'byPlayer';
 // Deaths and Damage taken aren't polished enough for the public deployment yet: hidden from
 // production builds, still reachable in local dev. Drop this gate once they're ready to ship.
 const SHOW_WIP_SECTIONS = import.meta.env.DEV;
+
+// Slack around a dungeon segment's window when attributing enemy casts to it: WCL's pull
+// boundaries trail the actual engage/disengage by a beat, so edge casts stay with their pack.
+const SEG_GRACE_MS = 1500;
 const isWipSection = (s: Section) => s === 'deaths' || s === 'damage';
 
 const ROLE_ORDER: Record<Role, number> = { tank: 0, healer: 1, dps: 2 };
@@ -757,22 +761,38 @@ export function EncounterView({
           onLabelClick: () => openPlayerView(p.actorId),
         }));
       if (isDungeon) {
-        // The enemy row appears only while a segment is focused, scoped to that segment's
-        // boss/lieutenant casts (collapsed by default per SPEC-MPLUS; the full-run enemy dump
-        // would be noise). Sticky so it pins under the ruler like the raid boss row.
-        const seg = (pull.segments ?? []).find((s) => s.id === focusSegId);
-        if (seg && seg.enemyActorIds.length && pull.bossUses.length) {
-          const enemySet = new Set(seg.enemyActorIds);
-          const uses = pull.bossUses.filter(
-            (u) => enemySet.has(u.actorId) && u.offsetMs >= seg.startMs - 1500 && u.offsetMs <= seg.endMs + 1500,
-          );
+        // The enemy row is always on for a run (the M+ analog of the raid boss row): each
+        // segment contributes its boss/lieutenant (namesake) casts clipped to its own window,
+        // so lieutenant mechanics read across the whole run without focusing pack by pack.
+        // Focusing a segment scopes the row to just that segment (and names it). Sticky so it
+        // pins under the ruler like the raid boss row.
+        const segs = pull.segments ?? [];
+        const focused = segs.find((s) => s.id === focusSegId) ?? null;
+        const seen = new Set<string>();
+        const uses: CooldownUse[] = [];
+        for (const s of focused ? [focused] : segs) {
+          if (!s.enemyActorIds.length) continue;
+          const enemySet = new Set(s.enemyActorIds);
+          for (const u of pull.bossUses) {
+            if (!enemySet.has(u.actorId)) continue;
+            if (u.offsetMs < s.startMs - SEG_GRACE_MS || u.offsetMs > s.endMs + SEG_GRACE_MS) continue;
+            const k = useKey(u);
+            if (seen.has(k)) continue; // segment-window grace zones can overlap a neighbor
+            seen.add(k);
+            uses.push(u);
+          }
+        }
+        uses.sort((a, b) => a.offsetMs - b.offsetMs);
+        // Focused: keep the row even when empty ("this pack cast nothing tracked" is signal).
+        // Unfocused: only when there is something to show.
+        if (focused ? focused.enemyActorIds.length && pull.bossUses.length : uses.length) {
           const enemyRow: TimelineRow = {
             id: 'enemies',
             sticky: true,
             labelMain: (
               <span className="row-player">
-                {seg.boss && <BossIcon encounterID={seg.encounterID} name={seg.name} size={16} />}
-                <span>{seg.name}</span>
+                {focused?.boss && <BossIcon encounterID={focused.encounterID} name={focused.name} size={16} />}
+                <span>{focused ? focused.name : 'Enemies'}</span>
               </span>
             ),
             durationMs: pull.durationMs,

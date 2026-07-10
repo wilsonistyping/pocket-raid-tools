@@ -194,10 +194,12 @@ Per DESIGN.md (sharp, grayscale chrome, color = data) and the RESPONSIVE.md slot
     existing phase-line channel (vertical line + label). Boss segments render as a **light
     green marquee band** spanning the segment (the phase green, low alpha, honoring
     "color is data"), labeled with the boss name.
-  - **Enemy row expand:** tapping a boss band (or a trash segment label) toggles an enemy
-    cast row for that segment, rendered with the existing boss-row machinery (sticky row,
-    icon marks + tooltips), clipped to the segment window. Collapsed by default; state is
-    per segment.
+  - **Enemy row:** always on for a run `[REVISED 2026-07-09]`, rendered with the existing
+    boss-row machinery (sticky row, icon marks + tooltips). Unfocused it spans the whole run,
+    each segment contributing its boss/lieutenant casts clipped to its own window (labeled
+    "Enemies"); tapping a boss band (or a trash segment label) scopes it to that one segment
+    and names it. Originally collapsed-by-default; revised same day for lieutenant support
+    (the scoped-per-segment merge is not the full-run enemy dump the default guarded against).
   - **Segment navigation:** the rail lists the run's segments (name, duration, boss flag);
     tapping jumps/zooms the timeline window to that segment. On phone the timeline already
     opens at a ~120s window, so "jump to segment" is the primary way to move through a
@@ -239,8 +241,10 @@ Atomic commits per step, as always.
       rendered as light green bands; death markers render.
 - [x] Focusing a boss segment shows that boss's cast timeline (named abilities, real icons)
       clipped to the segment; focusing a trash segment shows only its namesake
-      lieutenant's casts. Collapsed by default; enemy casts ride the cooldown payload
-      (one cached query per encounter, nothing fetched twice).
+      lieutenant's casts. Enemy casts ride the cooldown payload (one cached query per
+      encounter, nothing fetched twice). *(Revised 2026-07-09: the enemy row is now always
+      visible for the full run, per-segment scoped; focus narrows it. Verified desktop and
+      phone tiers, no console errors.)*
 - [x] Tapping a segment in the rail focuses (zooms) the timeline on that segment; tapping
       again (or Full run) returns. Phone rail sheet closes on pick.
 - [x] Lane/category filters and the player header kit work exactly as in raids.
@@ -280,3 +284,10 @@ Atomic commits per step, as always.
   as a span); each segment is expandable to an enemy ability timeline; trash enemy rows
   include only important lieutenant mobs. v1 lieutenant signal = the segment's namesake
   NPC (WCL's own naming), curated per-dungeon lists as a later refinement.
+- 2026-07-09 (owner asked for "lieutenant support on the timeline"): the enemy row is
+  always visible for a run, each segment contributing its boss/lieutenant casts clipped
+  to its own window; segment focus scopes it as before. Supersedes collapsed-by-default.
+  Checked for a WCL-native lieutenant flag first: `masterData.actors` `subType: 'Boss'`
+  marks only real encounter bosses (incl. council members like Ick and Krick, Darkfang,
+  Shadewing) and never trash mobs, in both test reports. So namesake naming remains the
+  lieutenant signal; curated per-dungeon lists stay the deferred refinement.
