@@ -1,4 +1,4 @@
-# Pocket Raid Timelines (PRTL) — Design System (DESIGN.md)
+# Pocket Raid Tools (PRT) — Design System (DESIGN.md)
 
 The single source of design truth. **Read this before building or editing any web UI.** The
 implementation of the token layer lives in `apps/web/src/styles.css` `:root` (CSS variables) and

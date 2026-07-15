@@ -1,4 +1,4 @@
-# Deploying Pocket Raid Timelines (Railway)
+# Deploying Pocket Raid Tools (Railway)
 
 Production shape: **one Railway service** built from the repo `Dockerfile`. The Node server
 (Hono, run via tsx) serves both the REST API and the built web app from the same origin, so
@@ -27,7 +27,7 @@ The server only serves static files when `apps/web/dist` exists (i.e. inside the
    | `WCL_CLIENT_ID` | from the WCL client (same as local `.env`) |
    | `WCL_CLIENT_SECRET` | from the WCL client |
    | `CACHE_DB_PATH` | `/data/cache.sqlite` |
-   | `PRTL_ACCESS_KEY` | leave unset — the app is deliberately open (see Access control) |
+   | `PRT_ACCESS_KEY` | leave unset — the app is deliberately open (see Access control) |
 
    Do **not** set `PORT`: Railway injects it and the server reads it. Without `CACHE_DB_PATH`
    the DB lands on the container's ephemeral disk and resets every deploy.
@@ -44,7 +44,7 @@ server: generous per-minute budgets no human browsing pattern approaches, with t
 WCL-quota-spending endpoints (report/guild loads, and `?fresh=1` especially) on a tighter
 budget than cheap ones (tooltips). Over-limit requests get a 429 with a Retry-After.
 
-Break-glass only: if the deployment is ever actively abused, set `PRTL_ACCESS_KEY` (any long
+Break-glass only: if the deployment is ever actively abused, set `PRT_ACCESS_KEY` (any long
 random string) in Railway service Variables. Every `/api` route then requires the key; the
 site asks for it once per browser, and `https://<domain>/?key=<the key>` share links onboard
 teammates silently. Rotating the value in Railway locks every browser out until re-entry.

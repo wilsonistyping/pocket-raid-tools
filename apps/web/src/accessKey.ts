@@ -1,10 +1,10 @@
 /**
- * The shared access key for a locked deployment (server PRTL_ACCESS_KEY). Kept per-browser in
- * localStorage, sent as the x-prtl-key header on every API call (api.ts). A deployment with no
+ * The shared access key for a locked deployment (server PRT_ACCESS_KEY). Kept per-browser in
+ * localStorage, sent as the x-prt-key header on every API call (api.ts). A deployment with no
  * key configured never 401s, so an empty stored key is the normal local-dev state.
  */
 
-const STORAGE_KEY = 'prtl:access-key';
+const STORAGE_KEY = 'prt:access-key';
 
 export function getAccessKey(): string {
   try {

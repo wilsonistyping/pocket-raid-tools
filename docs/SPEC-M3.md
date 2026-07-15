@@ -1,4 +1,4 @@
-# Pocket Raid Timelines (PRTL): M3 Damage-Taken Timeline Spec
+# Pocket Raid Tools (PRT): M3 Damage-Taken Timeline Spec
 
 **Status:** BUILT (2026-06-29) · core + server + web on real data; typecheck/build/live-API verified.
 Pending: a visual/console pass (needed a browser tool) and the `EncounterView.tsx` integration commit

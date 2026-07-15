@@ -17,7 +17,7 @@ export function SiteFooter() {
         </a>
         . All game images copyright Blizzard Entertainment. World of Warcraft and Blizzard
         Entertainment are trademarks or registered trademarks of Blizzard Entertainment, Inc. in
-        the U.S. and/or other countries. Pocket Raid Timelines is a fan project, not affiliated
+        the U.S. and/or other countries. Pocket Raid Tools is a fan project, not affiliated
         with or endorsed by Blizzard Entertainment.
       </p>
     </footer>

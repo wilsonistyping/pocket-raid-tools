@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { setAccessKey } from '../accessKey.js';
 
 /**
- * Full-screen key entry for a locked deployment (server PRTL_ACCESS_KEY). Shown when any API
+ * Full-screen key entry for a locked deployment (server PRT_ACCESS_KEY). Shown when any API
  * call comes back 401. Saving stores the key in this browser and reloads, so every in-flight
  * view refetches with the key attached; entering it is a once-per-device event.
  */

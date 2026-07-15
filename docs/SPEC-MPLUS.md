@@ -1,4 +1,4 @@
-# Pocket Raid Timelines (PRTL) — M5 Mythic+ Dungeon Analysis Spec
+# Pocket Raid Tools (PRT) — M5 Mythic+ Dungeon Analysis Spec
 
 **Status:** BUILT v1 (2026-07-09, same day as the draft) · **Owner:** Wilson
 Verified live against timed (+10 Pit of Saron, `qNk16HQdyan4GVTc`) and depleted (+20 Skyreach,

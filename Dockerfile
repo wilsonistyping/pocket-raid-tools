@@ -1,4 +1,4 @@
-# Pocket Raid Timelines (PRTL) production image (see docs/DEPLOY.md).
+# Pocket Raid Tools (PRT) production image (see docs/DEPLOY.md).
 # The web app is built with Vite; the server runs its TS directly via tsx (packages/core is
 # consumed as raw source, so tsx is required at runtime and dev deps stay installed).
 FROM node:22-slim

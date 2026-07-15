@@ -29,12 +29,12 @@ const BASE =
   (import.meta.env.DEV ? 'http://localhost:8787' : '');
 
 /** Fired when the server rejects our access key (401); App shows the key-entry gate. */
-export const UNAUTHORIZED_EVENT = 'prtl:unauthorized';
+export const UNAUTHORIZED_EVENT = 'prt:unauthorized';
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
   const accessKey = getAccessKey();
-  const headers = accessKey ? { ...init?.headers, 'x-prtl-key': accessKey } : init?.headers;
+  const headers = accessKey ? { ...init?.headers, 'x-prt-key': accessKey } : init?.headers;
   try {
     // Bounded so a hung cell connection surfaces as a retryable error instead of an
     // infinite spinner; generous enough for a cold build of a large report.

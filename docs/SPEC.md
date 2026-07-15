@@ -1,4 +1,4 @@
-# Pocket Raid Timelines (PRTL) — Product & Technical Spec
+# Pocket Raid Tools (PRT) — Product & Technical Spec
 
 **Status:** Draft v0.3 · **Last updated:** 2026-07-04 · **Owner:** Wilson
 
@@ -12,7 +12,7 @@ M2+ are intentionally high-level here and each will get its **own full spec** be
 
 ## 1. Vision & goals
 
-Warcraft Logs is the industry-standard data source, but its UI is general-purpose. PRTL
+Warcraft Logs is the industry-standard data source, but its UI is general-purpose. PRT
 treats WCL as a **data backend** and builds analytical views tailored to the questions a raid
 analyst actually asks — starting with cooldown usage and expanding toward death attribution and
 avoidable damage.
@@ -69,7 +69,7 @@ execution: cooldown timing, rotation breaks, deaths, and preventability.
 
 ### Core user journey (M1 — cooldown review)
 1. A pull/raid ends; the analyst has the WCL report code or link.
-2. Paste into PRTL → encounter list loads (pulls grouped by boss).
+2. Paste into PRT → encounter list loads (pulls grouped by boss).
 3. Pick the boss they're progressing → see every pull.
 4. Select a healer from the roster → **across-pulls** view shows when they used raid CDs each pull;
    analyst spots a pull where a key CD was late/missing relative to a phase transition.

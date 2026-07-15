@@ -1,4 +1,4 @@
-# Pocket Raid Timelines (PRTL): Responsive & Adaptive Design System (RESPONSIVE.md)
+# Pocket Raid Tools (PRT): Responsive & Adaptive Design System (RESPONSIVE.md)
 
 Status: **Rev 3, as built** (branch `feat/responsive-design-system`; M0 through M5 implemented).
 Extends `DESIGN.md` (the visual design system) and `docs/SPEC.md` §9 (product UI rationale). This
@@ -246,7 +246,7 @@ literals become tokens.
 └────────────────────────────────────────────────────┘
 ```
 
-- **Top bar** compacts: brand mark only (drop the "pocket raid timelines" wordmark below `--bp-phone`);
+- **Top bar** compacts: brand mark only (drop the "pocket raid tools" wordmark below `--bp-phone`);
   Guild browser, Recents, the report-code form, and the FAQ entry collapse behind a single `⋯`
   button that opens a bottom `Sheet`. The report input (currently `min-width: 280px`) lives in that
   sheet so it never blows out the bar. The fixed-width dropdown panels (`.recents-menu` 360px,

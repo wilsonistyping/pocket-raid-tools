@@ -1,4 +1,4 @@
-# Pocket Raid Timelines (PRTL)
+# Pocket Raid Tools (PRT)
 
 A timeline-first, mobile-first tool for analyzing Warcraft Logs data, built to go beyond the
 stock WCL views: per-pull browsing, cooldown/defensive timelines across all pulls of an

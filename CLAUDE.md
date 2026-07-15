@@ -1,4 +1,4 @@
-# Pocket Raid Timelines (PRTL)
+# Pocket Raid Tools (PRT)
 
 Timeline-first, mobile-first Warcraft Logs (WCL) analysis tool (repo folder: `raid-analyst`) —
 purpose-built views beyond stock WCL, centered on cross-pull timelines and designed for phone use
@@ -87,7 +87,7 @@ The essentials:
 - `.env` at the repo root holds `WCL_CLIENT_ID` / `WCL_CLIENT_SECRET` (OAuth client-credentials, public
   reports only). The SQLite cache is `data/cache.sqlite`. Both are gitignored.
 - The app is deliberately **open** (free site, no login — decided 2026-07-05). Scraper protection is
-  per-IP rate limiting (`apps/server/src/rateLimit.ts`); `PRTL_ACCESS_KEY` is break-glass only — when
+  per-IP rate limiting (`apps/server/src/rateLimit.ts`); `PRT_ACCESS_KEY` is break-glass only — when
   set it gates every `/api` route behind a shared key. See `docs/DEPLOY.md` "Access control".
 - A stale background server can keep answering on :8787 with old code after a session restart — kill the
   listener and restart if behavior doesn't match the source.

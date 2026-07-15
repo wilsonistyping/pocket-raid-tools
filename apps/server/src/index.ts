@@ -31,7 +31,7 @@ app.use(
   '*',
   cors({
     origin: (origin) => (DEV_ORIGIN.test(origin) ? origin : ''),
-    allowHeaders: ['Content-Type', 'x-prtl-key'],
+    allowHeaders: ['Content-Type', 'x-prt-key'],
   }),
 );
 
@@ -58,15 +58,15 @@ const wowheadLimit = rateLimit({ limit: 120 });
 app.use('/api/spells/*', wowheadLimit);
 app.use('/api/items/*', wowheadLimit);
 
-// Shared-key gate: with PRTL_ACCESS_KEY set (production), every /api route requires the key in
-// the x-prtl-key header. Unset (local dev) leaves the API open. This is a door lock for a small
+// Shared-key gate: with PRT_ACCESS_KEY set (production), every /api route requires the key in
+// the x-prt-key header. Unset (local dev) leaves the API open. This is a door lock for a small
 // team — it stops strangers from spending the WCL rate limit and filling the cache volume, not
 // per-user auth. The static web shell stays public; only the data behind it is gated. /health
 // stays open for Railway's healthcheck (it reveals nothing beyond liveness).
 app.use('/api/*', async (c, next) => {
-  if (!env.PRTL_ACCESS_KEY) return next();
-  const key = c.req.header('x-prtl-key') ?? '';
-  if (safeEqual(key, env.PRTL_ACCESS_KEY)) return next();
+  if (!env.PRT_ACCESS_KEY) return next();
+  const key = c.req.header('x-prt-key') ?? '';
+  if (safeEqual(key, env.PRT_ACCESS_KEY)) return next();
   return c.json({ error: 'access key required' }, 401);
 });
 
@@ -89,17 +89,17 @@ function fail(c: Context, err: unknown) {
     }
     if (/permission|private/i.test(wclMessage)) {
       return c.json(
-        { error: 'This report is private on Warcraft Logs. PRTL uses public API access, so only public or unlisted reports can be loaded.' },
+        { error: 'This report is private on Warcraft Logs. PRT uses public API access, so only public or unlisted reports can be loaded.' },
         403,
       );
     }
     if (/does not exist|no report/i.test(wclMessage)) {
       return c.json({ error: 'No Warcraft Logs report with that code.' }, 404);
     }
-    console.error('[prtl] WCL request failed:', status, wclMessage || err.message);
+    console.error('[prt] WCL request failed:', status, wclMessage || err.message);
     return c.json({ error: `Warcraft Logs request failed${wclMessage ? `: ${wclMessage}` : ''}` }, 502);
   }
-  console.error('[prtl] request failed:', err);
+  console.error('[prt] request failed:', err);
   const message = err instanceof Error ? err.message : String(err);
   return c.json({ error: message }, 502);
 }
@@ -358,14 +358,14 @@ if (existsSync(join(webDist, 'index.html'))) {
     if (c.req.path.startsWith('/api/')) return c.json({ error: 'not found' }, 404);
     return c.html(indexHtml);
   });
-  console.log(`[prtl] serving web app from ${webDist}`);
+  console.log(`[prt] serving web app from ${webDist}`);
 }
 
 serve({ fetch: app.fetch, port: env.PORT }, (info) => {
-  console.log(`[prtl] server listening on http://localhost:${info.port}`);
+  console.log(`[prt] server listening on http://localhost:${info.port}`);
   if (!hasWclCredentials) {
     console.warn(
-      '[prtl] WCL credentials not set — add WCL_CLIENT_ID / WCL_CLIENT_SECRET to .env to hit the API.',
+      '[prt] WCL credentials not set — add WCL_CLIENT_ID / WCL_CLIENT_SECRET to .env to hit the API.',
     );
   }
   // Evict long-unused cache entries: once shortly after boot (off the healthcheck path — VACUUM
@@ -375,12 +375,12 @@ serve({ fetch: app.fetch, port: env.PORT }, (info) => {
       const { removed, reclaimedMb } = pruneCache();
       if (removed > 0) {
         console.log(
-          `[prtl] cache prune: removed ${removed} entries` +
+          `[prt] cache prune: removed ${removed} entries` +
             (reclaimedMb > 0 ? `, reclaimed ~${reclaimedMb} MB` : ''),
         );
       }
     } catch (err) {
-      console.error('[prtl] cache prune failed:', err);
+      console.error('[prt] cache prune failed:', err);
     }
   };
   setTimeout(runPrune, 15_000).unref();
