@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { env } from '../env.js';
 import { getAccessToken } from './auth.js';
 import { deleteCache, getCache, setCache } from '../cache/db.js';
+import { coalesce, weightOf } from './upstream.js';
 
 // The separator is a NUL, written as the escape '\0' rather than a literal NUL byte: NUL cannot
 // occur in a GraphQL query, so it is an unambiguous delimiter and two different (query, variables)
@@ -52,8 +53,28 @@ export function isCached(
   return getCache(cacheKey(query, variables), ttlMs) !== undefined;
 }
 
+/** The actual network call. Owned by nobody once started; see upstream.ts. */
+async function execute<T>(query: string, variables: Record<string, unknown>): Promise<T> {
+  const token = await getAccessToken();
+  const client = new GraphQLClient(env.WCL_GRAPHQL_URL, {
+    headers: { Authorization: `Bearer ${token}` },
+    // A black-holed WCL socket would otherwise pin the request (and any Promise.all fan-out
+    // it belongs to) for undici's ~300s default. This is the flight's OWN timeout: no caller's
+    // signal reaches here, so one caller walking away never cancels a fetch others are awaiting.
+    signal: AbortSignal.timeout(30_000),
+  });
+  return await client.request<T>(query, variables);
+}
+
 /**
  * Execute a WCL v2 GraphQL request with a bearer token, transparently caching responses.
+ *
+ * Ordering matters and is deliberate (docs/SPEC-MPLUS-COMPARE.md §5):
+ *   1. Cache lookup      — a hit costs nothing and must not queue behind anything.
+ *   2. Flight lookup     — a follower consumes NO permit and NO semaphore slot.
+ *   3. Owner acquires the weighted permit, then a semaphore slot.
+ *   4. Execute upstream, then populate the cache exactly once (owner only).
+ *   5. Release the slot, and drop the flight when it settles.
  */
 export async function wclRequest<T>(
   query: string,
@@ -64,6 +85,7 @@ export async function wclRequest<T>(
   const refresh = opts.refresh ?? false;
   const key = cacheKey(query, variables);
 
+  // 1. Cache.
   if (useCache && !refresh) {
     const hit = getCache(key, opts.ttlMs);
     if (hit !== undefined) {
@@ -75,16 +97,18 @@ export async function wclRequest<T>(
     }
   }
 
-  const token = await getAccessToken();
-  const client = new GraphQLClient(env.WCL_GRAPHQL_URL, {
-    headers: { Authorization: `Bearer ${token}` },
-    // A black-holed WCL socket would otherwise pin the request (and any Promise.all fan-out
-    // it belongs to) for undici's ~300s default.
-    signal: AbortSignal.timeout(30_000),
-  });
-
-  const data = await client.request<T>(query, variables);
-
-  if (useCache) setCache(key, JSON.stringify(data));
-  return data;
+  // 2-5. `cache: false` opts OUT of coalescing (null key): such an owner never writes the cache, so
+  // a cache-enabled follower would receive the value while its own cache stayed empty. Those
+  // callers asked for an isolated uncached read; they still take a permit and a slot, since they
+  // still spend WCL points.
+  return await coalesce<T>(
+    useCache ? key : null,
+    weightOf(query),
+    () => execute<T>(query, variables),
+    // Owner-only, success-only: the write happens exactly once and every follower of this flight
+    // resolves against a populated cache.
+    (data) => {
+      if (useCache) setCache(key, JSON.stringify(data));
+    },
+  );
 }
