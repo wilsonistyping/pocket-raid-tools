@@ -335,3 +335,94 @@ export const PLAYER_DETAILS_QUERY = /* GraphQL */ `
     }
   }
 `;
+
+// ---- M+ Keystone Compare (docs/SPEC-MPLUS-COMPARE.md §3) --------------------
+
+/**
+ * Season discovery. `frozen` is the discriminator: of 42 zones, 14 carry the keystone difficulty
+ * and 13 are frozen, leaving exactly one live M+ season (verified 2026-07-14).
+ *
+ * Difficulty id 10 is a VERIFIED DISCOVERY CONSTANT, not a hardcode we could avoid: no WCL field
+ * marks a zone as Mythic+, and the difficulty's name is "Dungeon" (not "Keystone"/"Mythic+"), so
+ * name matching would be worse. Downstream code reads the selected zone's own `difficulties[0].id`
+ * rather than re-hardcoding 10 at each call site (spec §3).
+ */
+export const MPLUS_SEASON_QUERY = /* GraphQL */ `
+  query MplusSeason {
+    worldData {
+      zones {
+        id
+        name
+        frozen
+        expansion {
+          id
+          name
+        }
+        difficulties {
+          id
+          name
+        }
+        encounters {
+          id
+          name
+        }
+      }
+    }
+  }
+`;
+
+/**
+ * Class/spec picker source. Returns all 13 classes and their specs for the season, including specs
+ * with no tracked ability (Devourer), which is why the taxonomy cannot substitute for it.
+ *
+ * NOTE the id space: these spec ids are PER-CLASS-LOCAL (Havoc is 1). CombatantInfo's `specID` is
+ * canonical (Havoc is 577). They are never comparable; Compare matches spec by NAME (spec §3).
+ */
+export const MPLUS_CLASSES_QUERY = /* GraphQL */ `
+  query MplusClasses($zone: Int!) {
+    gameData {
+      classes(zone_id: $zone) {
+        id
+        name
+        slug
+        specs {
+          id
+          name
+          slug
+        }
+      }
+    }
+  }
+`;
+
+/**
+ * One page of a dungeon's per-player leaderboard. The payload is opaque JSON: see
+ * `parseRankingPage` in @raid/core, which treats it as hostile.
+ *
+ * Ordering is bracket-aware (key level first, throughput within a level), NOT a DPS leaderboard, so
+ * `metric` selects which throughput WCL ranks by and never re-sorts anything (spec §3).
+ */
+export const DUNGEON_RANKINGS_QUERY = /* GraphQL */ `
+  query DungeonRankings(
+    $encounterID: Int!
+    $className: String!
+    $specName: String!
+    $metric: CharacterRankingMetricType!
+    $difficulty: Int!
+    $page: Int!
+  ) {
+    worldData {
+      encounter(id: $encounterID) {
+        id
+        name
+        characterRankings(
+          className: $className
+          specName: $specName
+          metric: $metric
+          difficulty: $difficulty
+          page: $page
+        )
+      }
+    }
+  }
+`;

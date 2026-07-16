@@ -1,0 +1,243 @@
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { readFileSync, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+/**
+ * Season discovery and ranking scanning (docs/SPEC-MPLUS-COMPARE.md §3, §5).
+ *
+ * The contracts that matter here are the ones that fail QUIETLY if wrong: picking the wrong season,
+ * caching a mutable leaderboard forever, and spending points on a page the board cannot afford.
+ */
+
+process.env.CACHE_DB_PATH = join(mkdtempSync(join(tmpdir(), 'prt-season-')), 'test.sqlite');
+
+vi.mock('../../src/wcl/client.js', () => ({
+  wclRequest: vi.fn(),
+  isCached: vi.fn(() => false),
+}));
+
+const { wclRequest } = await import('../../src/wcl/client.js');
+const { getSeason, resolveSelection } = await import('../../src/services/mplusSeason.js');
+const { scanRankings, fetchRankingPage } = await import('../../src/services/mplusRankings.js');
+const { MPLUS_SEASON_QUERY, MPLUS_CLASSES_QUERY, DUNGEON_RANKINGS_QUERY } = await import(
+  '../../src/wcl/queries.js'
+);
+
+const fixtures = fileURLToPath(new URL('../fixtures/wcl/', import.meta.url));
+const load = <T>(n: string): T => JSON.parse(readFileSync(`${fixtures}${n}.json`, 'utf8')) as T;
+
+const seasonZones = load<{ zones: unknown[] }>('season-zones');
+const classes = load<{ classes: unknown[] }>('classes');
+const rankings = load<{ rankings: unknown[] }>('rankings-havoc-pitofsaron');
+
+const mock = vi.mocked(wclRequest);
+
+interface Opts {
+  ttlMs?: number;
+  refresh?: boolean;
+}
+const callsTo = (query: string) => mock.mock.calls.filter(([q]) => q === query);
+
+/** Default happy-path stub; individual tests override the zone list. */
+function stub(zones: unknown = seasonZones.zones, page: unknown = rankings) {
+  mock.mockImplementation(async (query: string) => {
+    if (query === MPLUS_SEASON_QUERY) return { worldData: { zones } };
+    if (query === MPLUS_CLASSES_QUERY) return { gameData: { classes: classes.classes } };
+    if (query === DUNGEON_RANKINGS_QUERY) {
+      return { worldData: { encounter: { id: 10658, name: 'Pit of Saron', characterRankings: page } } };
+    }
+    throw new Error('unstubbed query');
+  });
+}
+
+beforeEach(() => {
+  mock.mockReset();
+  stub();
+});
+
+describe('getSeason', () => {
+  it('finds the single unfrozen keystone zone and reads ITS difficulty', () => {
+    return getSeason().then((s) => {
+      expect(s.zoneId).toBe(47);
+      expect(s.name).toBe('Mythic+ Season 1');
+      // Read from the zone, not re-hardcoded. The constant appears once, only to FIND the zone.
+      expect(s.difficultyId).toBe(10);
+      expect(s.dungeons.length).toBeGreaterThan(0);
+      expect(s.classes).toHaveLength(13);
+    });
+  });
+
+  it('fails LOUDLY when no live season can be identified, rather than guessing', async () => {
+    // If WCL renumbers the difficulty or freezes everything, picking a zone anyway would silently
+    // serve boards for the wrong season.
+    const allFrozen = (seasonZones.zones as Array<{ frozen: boolean }>).map((z) => ({ ...z, frozen: true }));
+    stub(allFrozen);
+    await expect(getSeason()).rejects.toThrow(/expected exactly 1 unfrozen zone/i);
+  });
+
+  it('fails LOUDLY when the season is ambiguous', async () => {
+    const zones = seasonZones.zones as Array<{ frozen: boolean; difficulties?: Array<{ id: number }> }>;
+    const live = zones.find((z) => !z.frozen && (z.difficulties ?? []).some((d) => d.id === 10))!;
+    stub([...zones, { ...live, id: 999 }]); // two live keystone zones
+    await expect(getSeason()).rejects.toThrow(/found 2/i);
+  });
+
+  it('rejects non-keystone zones, which the fixture deliberately contains', async () => {
+    const zones = seasonZones.zones as Array<{ difficulties?: Array<{ id: number }> }>;
+    expect(zones.some((z) => !(z.difficulties ?? []).some((d) => d.id === 10))).toBe(true);
+    await expect(getSeason()).resolves.toMatchObject({ zoneId: 47 }); // still unambiguous
+  });
+
+  it('caches season data with a TTL, because a season rolls over', async () => {
+    await getSeason();
+    const [, , opts] = callsTo(MPLUS_SEASON_QUERY)[0] as [string, unknown, Opts];
+    expect(opts.ttlMs).toBeGreaterThan(0);
+    expect(opts.ttlMs).toBeLessThanOrEqual(24 * 60 * 60 * 1000);
+  });
+});
+
+describe('resolveSelection', () => {
+  it('maps a picker choice to the space-less class token and the spec NAME', async () => {
+    const season = await getSeason();
+    const sel = resolveSelection(season, { dungeon: 10658, className: 'DemonHunter', specName: 'Havoc' });
+    expect(sel.className).toBe('DemonHunter'); // rankings want the token, not "Demon Hunter"
+    expect(sel.specName).toBe('Havoc');
+    expect(sel.dungeon.encounterID).toBe(10658);
+  });
+
+  it('rejects anything outside the discovered season', async () => {
+    const season = await getSeason();
+    expect(() => resolveSelection(season, { dungeon: 1, className: 'DemonHunter', specName: 'Havoc' })).toThrow(/not in the current season/i);
+    expect(() => resolveSelection(season, { dungeon: 10658, className: 'Bard', specName: 'Havoc' })).toThrow(/unknown class/i);
+    expect(() => resolveSelection(season, { dungeon: 10658, className: 'DemonHunter', specName: 'Arms' })).toThrow(/unknown spec/i);
+  });
+
+  it('accepts a spec that has no tracked ability, which the taxonomy could not have supplied', async () => {
+    const season = await getSeason();
+    expect(resolveSelection(season, { dungeon: 10658, className: 'DemonHunter', specName: 'Devourer' }).specName).toBe('Devourer');
+  });
+});
+
+const Q = {
+  encounterID: 10658,
+  className: 'DemonHunter',
+  specName: 'Havoc',
+  metric: 'dps' as const,
+  difficultyId: 10,
+};
+
+describe('fetchRankingPage', () => {
+  it('sends the season difficulty and a typed metric, and TTL-caches the page', async () => {
+    await fetchRankingPage(Q, 1);
+    const [, vars, opts] = callsTo(DUNGEON_RANKINGS_QUERY)[0] as [string, Record<string, unknown>, Opts];
+    expect(vars).toEqual({
+      encounterID: 10658,
+      className: 'DemonHunter',
+      specName: 'Havoc',
+      metric: 'dps',
+      difficulty: 10,
+      page: 1,
+    });
+    // Rankings are MUTABLE: caching them immutably would serve a frozen leaderboard.
+    expect(opts.ttlMs).toBeGreaterThan(0);
+    expect(opts.ttlMs).toBeLessThanOrEqual(10 * 60 * 1000);
+  });
+
+  it('offsets rank by page, since rank is positional', async () => {
+    const out = await fetchRankingPage(Q, 3);
+    expect(out.rows[0].rank).toBe(201);
+  });
+
+  it('survives an encounter that does not resolve', async () => {
+    mock.mockImplementation(async () => ({ worldData: { encounter: null } }));
+    const out = await fetchRankingPage(Q, 1);
+    expect(out.rows).toHaveLength(0); // a skip, never a throw
+  });
+});
+
+describe('scanRankings', () => {
+  const page = (rows: unknown[], hasMorePages: boolean) => ({ page: 1, hasMorePages, count: rows.length, rankings: rows });
+
+  it('stops as soon as it has enough candidates', async () => {
+    await scanRankings(Q, { want: 2, maxRowsScanned: 300 });
+    expect(callsTo(DUNGEON_RANKINGS_QUERY)).toHaveLength(1); // the first page already suffices
+  });
+
+  it('walks further pages when a page cannot satisfy `want`', async () => {
+    // Each page must serve DISTINCT rows: serving the same two every page is a legitimate dedupe
+    // to 2, which is the parser working, not the scan failing.
+    const named = (rankings.rankings as Array<{ hidden?: boolean }>).filter((r) => !r.hidden);
+    let n = 0;
+    mock.mockImplementation(async (query: string) => {
+      if (query === DUNGEON_RANKINGS_QUERY) {
+        const slice = named.slice(n * 2, n * 2 + 2);
+        n++;
+        return { worldData: { encounter: { id: 1, name: 'd', characterRankings: page(slice, n * 2 < named.length) } } };
+      }
+      throw new Error('unstubbed');
+    });
+    const out = await scanRankings(Q, { want: 5, maxRowsScanned: 300 });
+    expect(n).toBeGreaterThan(1); // more than one page walked
+    expect(out.rows.length).toBeGreaterThanOrEqual(5);
+  });
+
+  it('honours maxRowsScanned so a thin leaderboard cannot page forever', async () => {
+    const rows = rankings.rankings as unknown[];
+    mock.mockImplementation(async () => ({
+      worldData: { encounter: { id: 1, name: 'd', characterRankings: page(rows.slice(0, 1), true) } },
+    }));
+    const out = await scanRankings(Q, { want: 999, maxRowsScanned: 5 });
+    expect(out.rowsScanned).toBeLessThanOrEqual(6); // the cap is checked after each page
+    expect(out.rows.length).toBeLessThan(999);
+  });
+
+  it('stops on an exhausted leaderboard rather than looping', async () => {
+    mock.mockImplementation(async () => ({
+      worldData: { encounter: { id: 1, name: 'd', characterRankings: page([], true) } },
+    }));
+    const out = await scanRankings(Q, { want: 10, maxRowsScanned: 300 });
+    expect(out.rows).toHaveLength(0);
+    expect(callsTo(DUNGEON_RANKINGS_QUERY)).toHaveLength(1);
+  });
+
+  it('RESERVES before fetching: a page it cannot afford is never requested', async () => {
+    // The whole point of reserve-before-spend: the budget is checked BEFORE the points are spent,
+    // not after, so an exhausted board stops rather than overspending.
+    const out = await scanRankings(Q, { want: 10, maxRowsScanned: 300, reserve: () => false });
+    expect(callsTo(DUNGEON_RANKINGS_QUERY)).toHaveLength(0);
+    expect(out.rows).toHaveLength(0);
+  });
+
+  it('charges the reserve once per page', async () => {
+    const charges: number[] = [];
+    await scanRankings(Q, { want: 2, maxRowsScanned: 300, reserve: (p) => (charges.push(p), true) });
+    expect(charges).toEqual([1]);
+  });
+
+  it('skips hidden rows and reports them', async () => {
+    const out = await scanRankings(Q, { want: 99, maxRowsScanned: 300 });
+    expect(out.skipped.length).toBeGreaterThan(0);
+    for (const s of out.skipped) expect(s.reason).toBe('hidden');
+  });
+
+  it('preserves WCL order and the repeated attempts within it', async () => {
+    const out = await scanRankings(Q, { want: 99, maxRowsScanned: 300 });
+    expect(out.rows.map((r) => r.rank)).toEqual([...out.rows.map((r) => r.rank)].sort((a, b) => a - b));
+    expect(out.sameBracket).toHaveLength(0); // the fixture's repeats are all at different brackets
+  });
+
+  it('dedupes across the whole scan, not per page, so a repeat cannot straddle pages', async () => {
+    const rows = rankings.rankings as unknown[];
+    const first = rows.filter((r) => !(r as { hidden?: boolean }).hidden)[0];
+    let n = 0;
+    mock.mockImplementation(async () => {
+      n++;
+      // The SAME row served on two consecutive pages.
+      return { worldData: { encounter: { id: 1, name: 'd', characterRankings: page([first], n < 2) } } };
+    });
+    const out = await scanRankings(Q, { want: 5, maxRowsScanned: 300 });
+    expect(out.rows).toHaveLength(1); // collapsed across the page boundary
+  });
+});
