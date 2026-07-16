@@ -1,3 +1,4 @@
+import type { MplusSeasonInfo, MplusClassRef } from '@raid/core';
 import { wclRequest } from '../wcl/client.js';
 import { MPLUS_SEASON_QUERY, MPLUS_CLASSES_QUERY } from '../wcl/queries.js';
 
@@ -23,26 +24,10 @@ const SEASON_TTL_MS = 24 * 60 * 60 * 1000;
  */
 const KEYSTONE_DIFFICULTY_ID = 10;
 
-export interface SeasonSpec {
-  id: number;
-  name: string;
-  slug: string;
-}
-export interface SeasonClass {
-  id: number;
-  name: string;
-  /** Space-less WCL token (DemonHunter), which is what rankings' `className` expects. */
-  slug: string;
-  specs: SeasonSpec[];
-}
-export interface MplusSeason {
-  zoneId: number;
-  name: string;
-  /** The zone's OWN difficulty id. Pass this downstream rather than re-hardcoding the constant. */
-  difficultyId: number;
-  dungeons: Array<{ encounterID: number; name: string }>;
-  classes: SeasonClass[];
-}
+// The season pickers are a shared contract (packages/core): the web client renders exactly what
+// discovery returns.
+export type SeasonClass = MplusClassRef;
+export type MplusSeason = MplusSeasonInfo;
 
 interface ZonesResult {
   worldData: {

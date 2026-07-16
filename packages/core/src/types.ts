@@ -972,6 +972,28 @@ export interface RankingMeta {
 
 export type CompareMetric = 'dps' | 'hps';
 
+/** The current-season pickers (shared by the discovery service and the web client). */
+export interface MplusSpecRef {
+  id: number;
+  name: string;
+  slug: string;
+}
+export interface MplusClassRef {
+  id: number;
+  name: string;
+  /** Space-less WCL token (DemonHunter), which rankings' `className` expects. */
+  slug: string;
+  specs: MplusSpecRef[];
+}
+export interface MplusSeasonInfo {
+  zoneId: number;
+  name: string;
+  /** The zone's own keystone difficulty id (never hardcoded downstream). */
+  difficultyId: number;
+  dungeons: Array<{ encounterID: number; name: string }>;
+  classes: MplusClassRef[];
+}
+
 /** Why a candidate never became a row. */
 export type SkippedReason =
   | 'hidden'

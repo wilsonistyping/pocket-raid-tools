@@ -4750,3 +4750,170 @@ button.ph-identity {
   flex: 1;
   min-width: 0;
 }
+
+/* ---- Keystone Compare (docs/SPEC-MPLUS-COMPARE.md §6) ---------------------- */
+/* Grayscale chrome, sharp surfaces; color is reserved for data (added with the rows in step 8). */
+
+.topbar-link,
+.more-sheet-link {
+  appearance: none;
+  background: var(--bg-elev2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+  padding: 6px 12px;
+}
+.topbar-link:hover,
+.more-sheet-link:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+.topbar-link.is-active {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+.more-sheet-link {
+  width: 100%;
+  text-align: left;
+  min-height: var(--touch-target);
+}
+
+.compare {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.compare-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+.compare-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text);
+}
+.compare-season {
+  color: var(--muted-dim);
+  font-size: 13px;
+}
+.compare-note,
+.compare-empty {
+  color: var(--muted-dim);
+  font-size: 14px;
+}
+
+.compare-pickers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-end;
+}
+.compare-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.compare-label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted-dim);
+}
+.compare-field select {
+  appearance: none;
+  background: var(--bg-elev2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+  font: inherit;
+  padding: 7px 10px;
+  min-width: 160px;
+  min-height: var(--touch-target);
+}
+.compare-field select:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.compare-field select:disabled {
+  color: var(--muted-dim);
+  opacity: 0.6;
+}
+
+.compare-metric {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.compare-metric button {
+  appearance: none;
+  background: var(--bg-elev2);
+  border: 0;
+  border-right: 1px solid var(--border);
+  color: var(--muted-dim);
+  font: inherit;
+  font-size: 12px;
+  letter-spacing: 0.03em;
+  padding: 8px 14px;
+  min-height: var(--touch-target);
+  cursor: pointer;
+}
+.compare-metric button:last-child {
+  border-right: 0;
+}
+.compare-metric button.is-active {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+.compare-board {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.compare-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  background: var(--border-soft);
+  border: 1px solid var(--border);
+}
+.compare-row {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 8px 12px;
+  background: var(--bg-elev);
+}
+.compare-row-rank {
+  color: var(--muted-dim);
+  font-variant-numeric: tabular-nums;
+  min-width: 3ch;
+}
+.compare-row-name {
+  color: var(--text);
+  flex: 1;
+  min-width: 0;
+}
+.compare-row-key {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.compare-row-amount {
+  color: var(--muted-dim);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.compare-scan {
+  margin: 0;
+  color: var(--muted-dim);
+  font-size: 12px;
+}

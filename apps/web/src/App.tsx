@@ -11,10 +11,20 @@ import { GuildBrowser } from './components/GuildBrowser.js';
 import { Sheet } from './components/Sheet.js';
 import { TopbarSlotContext } from './components/LayoutShell.js';
 import { PlayerSummaryView } from './components/PlayerSummaryView.js';
-import { parseReportCode, parseAppPath, routePath, type AppRoute } from './format.js';
+import { CompareView } from './components/CompareView.js';
+import {
+  parseReportCode,
+  parseAppPath,
+  routePath,
+  isComparePath,
+  parseCompareRoute,
+  compareRoutePath,
+  type AppRoute,
+  type CompareRoute,
+} from './format.js';
 import { useBreakpoint } from './responsive.js';
 
-type View = 'overview' | 'encounter' | 'player';
+type View = 'overview' | 'encounter' | 'player' | 'compare';
 type Section = 'byPlayer' | 'byPull';
 
 function errMsg(e: unknown): string {
@@ -44,6 +54,9 @@ export function App() {
   // Route steering for a mounted EncounterView (popstate within the same encounter — back/forward
   // between its by-pull/by-player states must not remount it and lose filters/zoom).
   const [routeNav, setRouteNav] = useState<EncounterRouteNav | null>(null);
+  // Keystone Compare (docs/SPEC-MPLUS-COMPARE.md): a report-independent mode. Its selection lives in
+  // `/compare?…`; the view is entered directly, not off a loaded report.
+  const [compareRoute, setCompareRoute] = useState<CompareRoute | null>(null);
   // The popstate handler is registered once on mount; refs keep it reading current state.
   const reportRef = useRef<ReportMeta | null>(null);
   reportRef.current = report;
@@ -161,6 +174,27 @@ export function App() {
     });
   }
 
+  /** Enter Keystone Compare (report-independent). Drops any open report; the field keeps its code. */
+  function openCompare(route: CompareRoute = {}) {
+    loadSeqRef.current++; // supersede any in-flight report load
+    setReport(null);
+    setLoading(false);
+    setError(null);
+    setSelectedEncounterId(null);
+    setCompareRoute(route);
+    setView('compare');
+    const path = compareRoutePath(route);
+    if (window.location.pathname + window.location.search !== path) window.history.pushState(null, '', path);
+  }
+
+  /** CompareView echoes its selection here; mirror it into the URL without a history flood. */
+  function syncCompareRoute(route: CompareRoute, mode: 'push' | 'replace') {
+    const path = compareRoutePath(route);
+    if (window.location.pathname + window.location.search === path) return;
+    if (mode === 'push') window.history.pushState(null, '', path);
+    else window.history.replaceState(null, '', path);
+  }
+
   /** Open a player's report-wide summary page (M4.0), mirrored into the URL as a deep link. */
   function openPlayer(actorId: number) {
     setSummaryActorId(actorId);
@@ -200,6 +234,7 @@ export function App() {
     setReport(null);
     setView('overview');
     setSelectedEncounterId(null);
+    setCompareRoute(null);
     setError(null);
     // Path-match guard as in loadReport: popstate back to "/" lands here with the path already home.
     if (window.location.pathname !== '/') window.history.pushState(null, '', '/');
@@ -208,9 +243,21 @@ export function App() {
   // Deep link + history (comments.md #52): "/<code>" straight after the domain loads that report.
   // Mount reads the initial path; popstate replays back/forward between "/" and report paths.
   useEffect(() => {
-    const initial = parseAppPath(window.location.pathname);
-    if (initial) void loadReport(initial.code, { route: initial });
+    if (isComparePath(window.location.pathname)) {
+      setCompareRoute(parseCompareRoute(window.location.search));
+      setView('compare');
+    } else {
+      const initial = parseAppPath(window.location.pathname);
+      if (initial) void loadReport(initial.code, { route: initial });
+    }
     const onPop = () => {
+      if (isComparePath(window.location.pathname)) {
+        // Back/forward into or within compare: replay the URL selection, no report involved.
+        setReport(null);
+        setCompareRoute(parseCompareRoute(window.location.search));
+        setView('compare');
+        return;
+      }
       const parsed = parseAppPath(window.location.pathname);
       if (!parsed) {
         goHome();
@@ -232,6 +279,7 @@ export function App() {
   }
 
   const inEncounter = view === 'encounter' && report && selectedEncounterId != null;
+  const inCompare = view === 'compare';
 
   if (locked) return <AccessGate />;
 
@@ -259,6 +307,13 @@ export function App() {
             </button>
           ) : (
             <>
+              <button
+                type="button"
+                className={`topbar-link${inCompare ? ' is-active' : ''}`}
+                onClick={() => openCompare()}
+              >
+                Compare
+              </button>
               <GuildBrowser currentCode={report?.code} onPick={(code) => void loadReport(code)} />
               <RecentsMenu currentCode={report?.code} onPick={(code) => void loadReport(code)} />
               <form className="report-form" onSubmit={onSubmitReport}>
@@ -293,6 +348,16 @@ export function App() {
               />
               <button type="submit">Load</button>
             </form>
+            <button
+              type="button"
+              className="more-sheet-link"
+              onClick={() => {
+                setMoreOpen(false);
+                openCompare();
+              }}
+            >
+              Keystone Compare
+            </button>
             <div className="more-sheet-row">
               <GuildBrowser
                 currentCode={report?.code}
@@ -342,7 +407,9 @@ export function App() {
         </div>
       )}
 
-      {inEncounter ? (
+      {inCompare ? (
+        <CompareView route={compareRoute ?? {}} onRoute={syncCompareRoute} />
+      ) : inEncounter ? (
         <EncounterView
           key={selectedEncounterId}
           report={report!}

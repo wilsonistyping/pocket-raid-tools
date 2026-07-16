@@ -103,6 +103,52 @@ export function parseAppPath(pathname: string): AppRoute | null {
   return null;
 }
 
+/**
+ * The Keystone Compare route (docs/SPEC-MPLUS-COMPARE.md §6). A separate namespace from the
+ * report deep links: `/compare?dungeon&class&spec&metric&n` (+ `pin=code:fightID:actorId`). All
+ * fields optional, so a bare `/compare` opens the empty pickers. `compare` is 7 chars, so it can
+ * never collide with a report code (`parseReportPath` needs 10+).
+ */
+export interface CompareRoute {
+  dungeon?: number;
+  className?: string;
+  specName?: string;
+  metric?: 'dps' | 'hps';
+  n?: number;
+  /** `code:fightID:actorId` of a pinned own-run row. */
+  pin?: string;
+}
+
+export function isComparePath(pathname: string): boolean {
+  return pathname === '/compare' || pathname === '/compare/';
+}
+
+export function parseCompareRoute(search: string): CompareRoute {
+  const p = new URLSearchParams(search);
+  const num = (v: string | null) => (v != null && /^\d+$/.test(v) ? Number(v) : undefined);
+  const metric = p.get('metric');
+  return {
+    dungeon: num(p.get('dungeon')),
+    className: p.get('class') ?? undefined,
+    specName: p.get('spec') ?? undefined,
+    metric: metric === 'dps' || metric === 'hps' ? metric : undefined,
+    n: num(p.get('n')),
+    pin: p.get('pin') ?? undefined,
+  };
+}
+
+export function compareRoutePath(r: CompareRoute): string {
+  const p = new URLSearchParams();
+  if (r.dungeon != null) p.set('dungeon', String(r.dungeon));
+  if (r.className) p.set('class', r.className);
+  if (r.specName) p.set('spec', r.specName);
+  if (r.metric) p.set('metric', r.metric);
+  if (r.n != null) p.set('n', String(r.n));
+  if (r.pin) p.set('pin', r.pin);
+  const qs = p.toString();
+  return `/compare${qs ? `?${qs}` : ''}`;
+}
+
 /** The canonical path for a route (the inverse of {@link parseAppPath}). */
 export function routePath(r: AppRoute): string {
   if (r.view === 'player' && r.actorId != null) return `/${r.code}/player/${r.actorId}`;

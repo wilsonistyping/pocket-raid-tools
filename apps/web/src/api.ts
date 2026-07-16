@@ -12,8 +12,59 @@ import type {
   SpellTooltip,
   ItemTooltip,
   PlayerSummary,
+  MplusSeasonInfo,
+  CompareBoard,
+  CompareEntry,
+  CompareMetric,
+  RankingMeta,
+  SkippedRow,
 } from '@raid/core';
 import { getAccessKey } from './accessKey.js';
+
+/** A dungeon+spec selection, the shared shape for the compare and rankings endpoints. */
+export interface CompareQuery {
+  dungeon: number;
+  className: string;
+  specName: string;
+  metric: CompareMetric;
+  n?: number;
+}
+export interface PinnedRunQuery {
+  code: string;
+  fightID: number;
+  actorId: number;
+  dungeon: number;
+  className: string;
+  specName: string;
+}
+/** One keystone run in a pasted own log (own-run stage 1). Mirrors the server's OwnRun. */
+export interface OwnRun {
+  fightID: number;
+  dungeon: { encounterID: number; name: string };
+  keyLevel?: number;
+  durationMs: number;
+  startTime: number;
+}
+/** A candidate player in a chosen own run (own-run stage 2), with fight-scoped class/spec. */
+export interface OwnRunPlayer {
+  actorId: number;
+  name: string;
+  class?: string;
+  spec?: string;
+  server?: string;
+  region?: string;
+}
+
+function compareParams(q: CompareQuery): string {
+  const params = new URLSearchParams({
+    dungeon: String(q.dungeon),
+    class: q.className,
+    spec: q.specName,
+    metric: q.metric,
+  });
+  if (q.n != null) params.set('n', String(q.n));
+  return params.toString();
+}
 
 /** Tier-1 damage-taken response: the mechanic picker list for an encounter (M3.1). */
 export interface DamageMechanicsResponse {
@@ -36,10 +87,18 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const accessKey = getAccessKey();
   const headers = accessKey ? { ...init?.headers, 'x-prt-key': accessKey } : init?.headers;
   try {
-    // Bounded so a hung cell connection surfaces as a retryable error instead of an
-    // infinite spinner; generous enough for a cold build of a large report.
-    res = await fetch(`${BASE}${path}`, { ...init, headers, signal: AbortSignal.timeout(60_000) });
-  } catch {
+    // Bounded so a hung cell connection surfaces as a retryable error instead of an infinite
+    // spinner; generous enough for a cold build of a large report. AbortSignal.any preserves a
+    // CALLER'S signal (the compare board aborts a superseded load) alongside our timeout — the raw
+    // `signal:` would otherwise overwrite it.
+    const signal = init?.signal
+      ? AbortSignal.any([init.signal, AbortSignal.timeout(60_000)])
+      : AbortSignal.timeout(60_000);
+    res = await fetch(`${BASE}${path}`, { ...init, headers, signal });
+  } catch (err) {
+    // A deliberate caller abort is not a connectivity failure; surface it as-is so the caller's
+    // stale-response guard can swallow it rather than flashing "could not reach the server".
+    if (err instanceof DOMException && err.name === 'AbortError' && init?.signal?.aborted) throw err;
     throw new Error(
       import.meta.env.DEV
         ? `Could not reach the server at ${BASE || 'this origin'}. Is it running (pnpm dev:server)?`
@@ -65,7 +124,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return (await res.json()) as T;
 }
 
-const get = <T>(path: string) => request<T>(path);
+const get = <T>(path: string, signal?: AbortSignal) => request<T>(path, signal ? { signal } : undefined);
 
 export const api = {
   report: (code: string, opts: { fresh?: boolean } = {}) =>
@@ -130,6 +189,34 @@ export const api = {
   // M4.0: the report-wide Player Summary (no fresh param by design — finished-report rollup).
   playerSummary: (code: string, actorId: number) =>
     get<PlayerSummary>(`/api/reports/${encodeURIComponent(code)}/players/${actorId}/summary`),
+  // M+ Keystone Compare (docs/SPEC-MPLUS-COMPARE.md). The board fan-out can take seconds, so its
+  // loads pass a caller `signal` and the client's stale-response guard aborts a superseded one.
+  mplusSeason: (signal?: AbortSignal) => get<MplusSeasonInfo>('/api/mplus/season', signal),
+  mplusCompare: (q: CompareQuery, signal?: AbortSignal) =>
+    get<CompareBoard>(`/api/mplus/compare?${compareParams(q)}`, signal),
+  mplusRankings: (q: CompareQuery & { page?: number }, signal?: AbortSignal) =>
+    get<{ rows: RankingMeta[]; skipped: SkippedRow[]; hasMorePages: boolean; season: { zoneId: number; name: string; difficultyId: number } }>(
+      `/api/mplus/rankings?${compareParams(q)}${q.page ? `&page=${q.page}` : ''}`,
+      signal,
+    ),
+  mplusOwnRuns: (code: string, signal?: AbortSignal) =>
+    get<OwnRun[]>(`/api/mplus/own-run?code=${encodeURIComponent(code)}`, signal),
+  mplusOwnRunPlayers: (code: string, fightID: number, signal?: AbortSignal) =>
+    get<OwnRunPlayer[]>(
+      `/api/mplus/own-run/players?code=${encodeURIComponent(code)}&fightID=${fightID}`,
+      signal,
+    ),
+  mplusPinnedRun: (p: PinnedRunQuery, signal?: AbortSignal) => {
+    const params = new URLSearchParams({
+      code: p.code,
+      fightID: String(p.fightID),
+      actorId: String(p.actorId),
+      dungeon: String(p.dungeon),
+      class: p.className,
+      spec: p.specName,
+    });
+    return get<CompareEntry>(`/api/mplus/pinned-run?${params.toString()}`, signal);
+  },
   abilities: () => get<AbilityDef[]>('/api/abilities'),
   // Rich Wowhead tooltip HTML for the interactive filter-lane tooltip (comments.md #14).
   spellTooltip: (id: number) => get<SpellTooltip>(`/api/spells/${id}/tooltip`),
