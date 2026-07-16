@@ -370,3 +370,189 @@ export async function buildCompareBoard(req: CompareRequest): Promise<CompareBoa
     },
   };
 }
+
+// ---- Own run: the pinned row (spec §3, §6) ----------------------------------
+
+/**
+ * Spec is compared BY NAME, never by id.
+ *
+ * CombatantInfo's `specID` is canonical (Havoc = 577); `gameData.classes` spec ids are
+ * per-class-local (Havoc = 1). They are different id spaces and are never comparable. Fight-scoped
+ * `playerDetails` hands us spec NAMES directly, which match the picker with no mapping at all.
+ */
+const stripSpaces = (s: string) => s.replace(/\s+/g, '');
+
+/** `"DemonHunter-Havoc"` / `"Hunter-BeastMastery"` -> the two space-less tokens. */
+function fromIcon(icon: string | undefined): { class?: string; spec?: string } {
+  const [cls, spec] = (icon ?? '').split('-');
+  return { class: cls || undefined, spec: spec || undefined };
+}
+
+/**
+ * Does this player's fight-scoped detail match the selected spec?
+ *
+ * Two paths with DIFFERENT normalisation, which is why multiword specs need care:
+ *  - `specs[].spec` is the display name ("Beast Mastery") and compares to the picker as-is.
+ *  - the icon token is space-less ("Hunter-BeastMastery") and compares to the picker's name with
+ *    whitespace stripped.
+ * A Havoc-only fixture cannot expose this difference, so it is unit-tested explicitly.
+ */
+export function playerMatchesSpec(
+  p: { specs?: Array<{ spec?: string }>; icon?: string },
+  want: { className: string; specName: string },
+): boolean {
+  const icon = fromIcon(p.icon);
+  if (icon.class && icon.class !== want.className) return false;
+  const direct = p.specs?.[0]?.spec;
+  if (direct) return direct === want.specName;
+  return icon.spec != null && icon.spec === stripSpaces(want.specName);
+}
+
+export interface OwnRun {
+  fightID: number;
+  dungeon: { encounterID: number; name: string };
+  keyLevel?: number;
+  durationMs: number;
+  startTime: number;
+}
+
+/**
+ * Stage 1: the report's keystone runs.
+ *
+ * Base metadata only: no per-fight spec yet, because `ReportMeta` derives spec across the WHOLE
+ * report and deliberately drops it for spec-swappers (report.ts:118) — exactly the case this flow
+ * must handle. Spec arrives in stage 2, fight-scoped.
+ */
+export async function getOwnRuns(code: string, opts: { fresh?: boolean } = {}): Promise<OwnRun[]> {
+  const meta = await getReportMeta(code, { hydratePlayerScope: false, fresh: opts.fresh });
+  const runs: OwnRun[] = [];
+  for (const encounter of meta.encounters) {
+    if (encounter.kind !== 'dungeon') continue;
+    for (const fight of encounter.pulls) {
+      if (fight.difficulty !== MYTHIC_PLUS_DIFFICULTY) continue;
+      runs.push({
+        fightID: fight.id,
+        dungeon: { encounterID: encounter.encounterID, name: encounter.name },
+        keyLevel: fight.keystoneLevel,
+        durationMs: fight.endTime - fight.startTime,
+        startTime: fight.startTime,
+      });
+    }
+  }
+  return runs.sort((a, b) => a.startTime - b.startTime);
+}
+
+export interface OwnRunPlayer {
+  actorId: number;
+  name: string;
+  class?: string;
+  spec?: string;
+  server?: string;
+  region?: string;
+}
+
+/**
+ * Stage 2: every player of the chosen fight, with a FIGHT-SCOPED class and spec name.
+ *
+ * Returns them ALL and filters nothing: the endpoint is given no spec to filter by, and showing the
+ * whole group lets the client highlight matches and say "no Havoc in this log" honestly.
+ */
+export async function getOwnRunPlayers(
+  code: string,
+  fightID: number,
+  opts: { fresh?: boolean } = {},
+): Promise<OwnRunPlayer[]> {
+  const res = await wclRequest<PlayerDetailsResult>(
+    PLAYER_DETAILS_QUERY,
+    { code, fightIDs: [fightID] },
+    { refresh: opts.fresh },
+  );
+  const buckets = res.reportData.report?.playerDetails?.data?.playerDetails ?? {};
+  return Object.values(buckets)
+    .flat()
+    .map((p) => {
+      const withSpecs = p as typeof p & { specs?: Array<{ spec?: string }> };
+      const icon = fromIcon(p.icon);
+      return {
+        actorId: p.id,
+        name: p.name,
+        class: icon.class,
+        spec: withSpecs.specs?.[0]?.spec ?? icon.spec,
+        server: p.server,
+        region: p.region,
+      };
+    });
+}
+
+/**
+ * Resolve a pinned own-run into a board row.
+ *
+ * Validation rejects unless ALL hold: the fight is a keystone run; it belongs to the selected
+ * dungeon; the actor was in that fight; and the actor's FIGHT-SCOPED spec matches the selection.
+ * Spec is checked against fight-scoped playerDetails and never `ReportMeta`, so a spec-swapper,
+ * whose report-wide spec was dropped, still validates correctly.
+ */
+export async function buildPinnedRow(
+  req: {
+    code: string;
+    fightID: number;
+    actorId: number;
+    dungeon: number;
+    className: string;
+    specName: string;
+    fresh?: boolean;
+  },
+): Promise<CompareEntry> {
+  const season = await getSeason({ fresh: req.fresh });
+  const sel = resolveSelection(season, req);
+
+  const meta = await getReportMeta(req.code, { hydratePlayerScope: false, fresh: req.fresh });
+  const encounter = meta.encounters.find((e) => e.encounterID === sel.dungeon.encounterID);
+  const fight = encounter?.pulls.find((f) => f.id === req.fightID);
+  if (!encounter || !fight) {
+    throw new Error(`Fight ${req.fightID} is not a run of ${sel.dungeon.name} in report ${req.code}`);
+  }
+  if (fight.difficulty !== season.difficultyId) {
+    throw new Error(`Fight ${req.fightID} in ${req.code} is not a keystone run`);
+  }
+  if (!(fight.friendlyPlayers ?? []).includes(req.actorId)) {
+    throw new Error(`Actor ${req.actorId} did not take part in fight ${req.fightID} of ${req.code}`);
+  }
+
+  const players = await getOwnRunPlayers(req.code, req.fightID, { fresh: req.fresh });
+  const me = players.find((p) => p.actorId === req.actorId);
+  if (!me) throw new Error(`Actor ${req.actorId} has no details in fight ${req.fightID} of ${req.code}`);
+  if (!playerMatchesSpec({ specs: me.spec ? [{ spec: me.spec }] : [], icon: `${me.class}-${me.spec}` }, sel)) {
+    throw new Error(
+      `Actor ${req.actorId} played ${me.class}/${me.spec} in fight ${req.fightID}, not ${sel.className}/${sel.specName}`,
+    );
+  }
+
+  const timeline = await buildCooldowns(req.code, meta, encounter, {
+    fightIDs: [req.fightID],
+    sourceActorId: req.actorId,
+    includeEnemies: false,
+    includeDeaths: true,
+    includeRoles: false,
+    fresh: req.fresh,
+  });
+  const pull = timeline.pulls[0];
+  const player = pull?.players[0];
+  if (!pull || !player) throw new Error(`No timeline for ${req.code}:${req.fightID}`);
+
+  return {
+    rowId: rowId(req.code, req.fightID, req.actorId),
+    // `pinned`, so NO rank and NO amount: an own run is usually unranked, and inventing either
+    // would be fabricated data.
+    source: { kind: 'pinned' },
+    run: {
+      code: req.code,
+      fightID: req.fightID,
+      dungeon: sel.dungeon,
+      keystone: pull.keystone ?? { level: fight.keystoneLevel ?? 0, affixes: [], result: 'depleted' },
+      segments: pull.segments ?? [],
+      durationMs: pull.durationMs,
+    },
+    player,
+  };
+}

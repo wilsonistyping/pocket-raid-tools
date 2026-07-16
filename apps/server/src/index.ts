@@ -19,7 +19,14 @@ import { getEncounterKicks } from './services/kicks.js';
 import { getPlayerSummary } from './services/summary.js';
 import { getGuildReports, resolveGuild } from './services/guild.js';
 import { getSeason } from './services/mplusSeason.js';
-import { buildCompareBoard, candidateCap, MAX_N } from './services/mplusCompare.js';
+import {
+  buildCompareBoard,
+  buildPinnedRow,
+  candidateCap,
+  getOwnRunPlayers,
+  getOwnRuns,
+  MAX_N,
+} from './services/mplusCompare.js';
 import { lookupSpell, lookupSpellTooltip, lookupItemTooltip } from './services/spelldb.js';
 
 const app = new Hono();
@@ -173,6 +180,52 @@ app.get('/api/mplus/compare', async (c) => {
       signal: c.req.raw.signal,
     });
     return c.json(board);
+  } catch (err) {
+    return fail(c, err);
+  }
+});
+
+// Own-run, stage 1: the report's keystone runs. No per-fight spec yet: ReportMeta derives spec
+// across the whole report and drops it for spec-swappers, which is exactly the case this handles.
+app.get('/api/mplus/own-run', async (c) => {
+  try {
+    const code = (c.req.query('code') ?? '').trim();
+    if (!code) return c.json({ error: 'code is required' }, 400);
+    return c.json(await getOwnRuns(code));
+  } catch (err) {
+    return fail(c, err);
+  }
+});
+
+// Own-run, stage 2: every player of the chosen fight with a FIGHT-SCOPED class and spec name.
+// Takes no class/spec and filters nothing; the client highlights matches.
+app.get('/api/mplus/own-run/players', async (c) => {
+  try {
+    const code = (c.req.query('code') ?? '').trim();
+    const fightID = Number(c.req.query('fightID'));
+    if (!code || !Number.isInteger(fightID) || fightID <= 0) {
+      return c.json({ error: 'code and a positive integer fightID are required' }, 400);
+    }
+    return c.json(await getOwnRunPlayers(code, fightID));
+  } catch (err) {
+    return fail(c, err);
+  }
+});
+
+// The pinned own-run row. Validates the fight is a keystone run of the selected dungeon, the actor
+// took part, and the actor's FIGHT-SCOPED spec matches.
+app.get('/api/mplus/pinned-run', async (c) => {
+  try {
+    const code = (c.req.query('code') ?? '').trim();
+    const fightID = Number(c.req.query('fightID'));
+    const actorId = Number(c.req.query('actorId'));
+    const dungeon = Number(c.req.query('dungeon'));
+    const className = (c.req.query('class') ?? '').trim();
+    const specName = (c.req.query('spec') ?? '').trim();
+    if (!code || !Number.isInteger(fightID) || !Number.isInteger(actorId) || !Number.isInteger(dungeon) || !className || !specName) {
+      return c.json({ error: 'code, fightID, actorId, dungeon, class and spec are required' }, 400);
+    }
+    return c.json(await buildPinnedRow({ code, fightID, actorId, dungeon, className, specName }));
   } catch (err) {
     return fail(c, err);
   }
