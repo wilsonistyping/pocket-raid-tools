@@ -1,0 +1,136 @@
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { render, screen, act, cleanup, fireEvent } from '@testing-library/react';
+import type { CompareBoard, MplusSeasonInfo } from '@raid/core';
+
+// Mock the api module CompareView imports; both resolve to src/api.ts, so the component gets these.
+vi.mock('../src/api.js', () => ({
+  api: { mplusSeason: vi.fn(), mplusCompare: vi.fn() },
+}));
+
+import { api } from '../src/api.js';
+import { CompareView } from '../src/components/CompareView.js';
+import type { CompareRoute } from '../src/format.js';
+
+const mockApi = api as unknown as {
+  mplusSeason: ReturnType<typeof vi.fn>;
+  mplusCompare: ReturnType<typeof vi.fn>;
+};
+
+const SEASON: MplusSeasonInfo = {
+  zoneId: 47,
+  name: 'Mythic+ Season 1',
+  difficultyId: 10,
+  dungeons: [{ encounterID: 10658, name: 'Pit of Saron' }],
+  classes: [{ id: 12, name: 'Demon Hunter', slug: 'DemonHunter', specs: [{ id: 1, name: 'Havoc', slug: 'Havoc' }] }],
+};
+
+const board = (n: number): CompareBoard => ({
+  dungeon: { encounterID: 10658, name: 'Pit of Saron' },
+  class: 'DemonHunter',
+  spec: 'Havoc',
+  metric: 'dps',
+  season: { zoneId: 47, name: 'Mythic+ Season 1', difficultyId: 10 },
+  entries: Array.from({ length: n }, (_, i) => ({
+    rowId: `C${i}:14:4`,
+    source: { kind: 'ranked', ranking: { code: `C${i}`, fightID: 14, rank: i + 1, keyLevel: 23, character: { name: `P${i}`, class: 'DemonHunter', spec: 'Havoc' }, amount: 1000, metric: 'dps' } },
+    run: { code: `C${i}`, fightID: 14, dungeon: { encounterID: 10658, name: 'Pit of Saron' }, keystone: { level: 23, affixes: [], result: 'timed' }, segments: [], durationMs: 1 },
+    player: { actorId: 4, name: `P${i}`, uses: [] },
+  })),
+  scan: { loaded: n, skipped: [], rowsScanned: 100, candidatesResolved: n, predictedPointsSpent: 25, hasMorePages: true, stoppedBy: 'satisfied' },
+});
+
+
+const COMPLETE: CompareRoute = { dungeon: 10658, className: 'DemonHunter', specName: 'Havoc', metric: 'dps' };
+const flush = () => act(async () => { await Promise.resolve(); });
+
+beforeEach(() => {
+  vi.useRealTimers();
+  mockApi.mplusSeason.mockReset().mockResolvedValue(SEASON);
+  mockApi.mplusCompare.mockReset().mockResolvedValue(board(10));
+});
+
+describe('CompareView is controlled by the route prop', () => {
+  it('renders the pickers from the seeded route selection', async () => {
+    render(<CompareView route={COMPLETE} onRoute={() => {}} />);
+    await flush();
+    expect((screen.getByRole('combobox', { name: /dungeon/i }) as HTMLSelectElement).value).toBe('10658');
+    expect((screen.getByRole('combobox', { name: /class/i }) as HTMLSelectElement).value).toBe('DemonHunter');
+    expect((screen.getByRole('combobox', { name: /spec/i }) as HTMLSelectElement).value).toBe('Havoc');
+    cleanup();
+  });
+
+  it('replays a route change (back/forward): the board reloads for the new selection', async () => {
+    vi.useFakeTimers();
+    const { rerender } = render(<CompareView route={{}} onRoute={() => {}} />);
+    await act(async () => { await mockApi.mplusSeason.mock.results[0]!.value; });
+    expect(mockApi.mplusCompare).not.toHaveBeenCalled(); // incomplete: no load
+
+    rerender(<CompareView route={COMPLETE} onRoute={() => {}} />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(400); });
+    expect(mockApi.mplusCompare).toHaveBeenCalledTimes(1); // the prop change drove the load
+    vi.useRealTimers();
+    cleanup();
+  });
+
+  it('honors n from the route and sends it explicitly (so the limiter charge matches)', async () => {
+    vi.useFakeTimers();
+    render(<CompareView route={{ ...COMPLETE, n: 25 }} onRoute={() => {}} />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(400); });
+    expect(mockApi.mplusCompare).toHaveBeenCalledWith(expect.objectContaining({ n: 25 }), expect.anything());
+    vi.useRealTimers();
+    cleanup();
+  });
+
+  it('preserves pin through a picker change rather than erasing it', async () => {
+    const onRoute = vi.fn();
+    render(<CompareView route={{ ...COMPLETE, pin: 'X:1:2' }} onRoute={onRoute} />);
+    await flush();
+    fireEvent.click(screen.getByRole('button', { name: 'HPS' }));
+    expect(onRoute).toHaveBeenCalledWith(expect.objectContaining({ metric: 'hps', pin: 'X:1:2' }), 'replace');
+    cleanup();
+  });
+});
+
+describe('the sequence guard protects complete -> incomplete', () => {
+  it('a late board response cannot restore a board after the spec is cleared', async () => {
+    vi.useFakeTimers();
+    let release!: (b: CompareBoard) => void;
+    mockApi.mplusCompare.mockReturnValueOnce(new Promise<CompareBoard>((r) => (release = r)));
+
+    // Same CompareView instance throughout (rerender with a changed route prop), so the monotonic
+    // guard is genuinely exercised rather than reset by a remount.
+    const { rerender } = render(<CompareView route={COMPLETE} onRoute={() => {}} />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(400); }); // debounce -> fetch starts, pending
+    expect(mockApi.mplusCompare).toHaveBeenCalledTimes(1);
+
+    // Clear the spec while the board is in flight. This must invalidate the pending response.
+    rerender(<CompareView route={{ ...COMPLETE, specName: undefined }} onRoute={() => {}} />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(400); });
+
+    // The stale response arrives now — it must NOT render a board.
+    await act(async () => { release(board(10)); await Promise.resolve(); });
+    expect(screen.queryByText(/loaded ·/)).toBeNull();
+    expect(screen.getByText(/pick a dungeon, class, and spec/i)).toBeTruthy();
+    vi.useRealTimers();
+    cleanup();
+  });
+});
+
+describe('the picker debounce', () => {
+  it('collapses rapid selection changes into a single board load', async () => {
+    vi.useFakeTimers();
+    const { rerender } = render(<CompareView route={COMPLETE} onRoute={() => {}} />);
+    // Three quick changes within the debounce window.
+    rerender(<CompareView route={{ ...COMPLETE, metric: 'hps' }} onRoute={() => {}} />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+    rerender(<CompareView route={{ ...COMPLETE, metric: 'dps' }} onRoute={() => {}} />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+    rerender(<CompareView route={{ ...COMPLETE, metric: 'hps' }} onRoute={() => {}} />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(400); });
+
+    expect(mockApi.mplusCompare).toHaveBeenCalledTimes(1); // one load, not three
+    vi.useRealTimers();
+    cleanup();
+  });
+});
+

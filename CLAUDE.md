@@ -17,11 +17,12 @@ may be absent when the queue is empty — that's normal, not a missing doc).
 - Dev one side: `pnpm dev:server` · `pnpm dev:web`
 - Typecheck everything: `pnpm typecheck` (per-package: `pnpm --filter @raid/web typecheck`)
 - Web production build: `pnpm --filter @raid/web build` (runs `tsc --noEmit && vite build`)
-- Tests: `pnpm test` (vitest; per-package `pnpm --filter @raid/server test`, watch with `test:watch`).
-  Server tests live in **`apps/server/test/`**, not `src/` — `tsconfig` scopes `include`/`rootDir` to
-  `src` so `pnpm typecheck` covers production source only; vitest transpiles via esbuild and is
-  unaffected. Sanitized WCL captures used as test inputs are in `apps/server/test/fixtures/wcl/`
-  (see its README before regenerating: several captured shapes are load-bearing).
+- Tests: `pnpm test` (vitest; per-package `pnpm --filter @raid/server test` / `@raid/web`, watch with
+  `test:watch`). Tests live in each package's **`test/`**, not `src/` — `tsconfig` scopes
+  `include`/`rootDir` to `src` so `pnpm typecheck` covers production source only; vitest transpiles
+  via esbuild and is unaffected. Server: node env, sanitized WCL captures in
+  `apps/server/test/fixtures/wcl/` (read its README before regenerating — several shapes are
+  load-bearing). Web: jsdom + @testing-library/react for component + routing state machines.
   Coverage is currently the M+ Compare work only (`docs/SPEC-MPLUS-COMPARE.md`); everything else is
   still verified with `pnpm typecheck` + the web build, plus UI checks by running the app and
   screenshotting :5173 with Playwright (watch the console for errors).

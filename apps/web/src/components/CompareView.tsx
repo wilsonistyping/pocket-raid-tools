@@ -5,21 +5,29 @@ import type { CompareRoute } from '../format.js';
 
 /**
  * Keystone Compare (docs/SPEC-MPLUS-COMPARE.md §6). Step 7: the structure — pickers, discovery,
- * board load with a sequence guard + AbortController, and every state. The dense per-run rows are
- * step 8; here the loaded board is summarised so the plumbing is verifiable.
+ * board load, every state. The dense per-run rows are step 8; here the board is summarised.
+ *
+ * FULLY CONTROLLED: the selection lives in the `route` prop (App owns it and the URL). This view
+ * keeps NO copy of it — a copy would drift from back/forward and from a re-click of the nav. Picker
+ * changes call `onRoute`, which App applies to both its state and history, re-rendering this view.
  */
 
 interface Props {
   route: CompareRoute;
-  /** Mirror the picker selection into the URL (replace: ordinary change; push: a deliberate jump). */
   onRoute: (route: CompareRoute, mode: 'push' | 'replace') => void;
 }
 
 type Async<T> = { status: 'idle' } | { status: 'loading' } | { status: 'ready'; data: T } | { status: 'error'; error: string };
 
-/** Default board size. Sent explicitly so the limiter charge matches (see the load effect). */
-const BOARD_SIZE = 10;
+/** Default board size; a URL `n` overrides within [1, 25]. Sent explicitly so the limiter charge
+ *  (candidateCap(n)) matches the board the handler builds. */
+const DEFAULT_N = 10;
+const MAX_N = 25;
+/** Trailing debounce before the expensive board fetch. An aborted board can still spend WCL work
+ *  already started, so this is quota protection, not just smoothing. */
+const LOAD_DEBOUNCE_MS = 350;
 
+const clampN = (n: number | undefined): number => (n != null && n >= 1 && n <= MAX_N ? Math.trunc(n) : DEFAULT_N);
 const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 /** A caller abort is not a real failure; the guard swallows it. */
 const isAbort = (e: unknown): boolean => e instanceof DOMException && e.name === 'AbortError';
@@ -27,14 +35,19 @@ const isAbort = (e: unknown): boolean => e instanceof DOMException && e.name ===
 export function CompareView({ route, onRoute }: Props) {
   const [season, setSeason] = useState<Async<MplusSeasonInfo>>({ status: 'idle' });
   const [board, setBoard] = useState<Async<CompareBoard>>({ status: 'idle' });
+  // Retry nonces: bumping one re-runs its effect without touching the selection.
+  const [seasonNonce, setSeasonNonce] = useState(0);
+  const [boardNonce, setBoardNonce] = useState(0);
 
-  // The current selection, seeded from the URL and echoed back to it.
-  const [dungeon, setDungeon] = useState<number | null>(route.dungeon ?? null);
-  const [className, setClassName] = useState<string | null>(route.className ?? null);
-  const [specName, setSpecName] = useState<string | null>(route.specName ?? null);
-  const [metric, setMetric] = useState<CompareMetric>(route.metric ?? 'dps');
+  // Selection derived from the route prop (single source of truth). No local copy.
+  const dungeon = route.dungeon ?? null;
+  const className = route.className ?? null;
+  const specName = route.specName ?? null;
+  const metric: CompareMetric = route.metric ?? 'dps';
+  const n = clampN(route.n);
+  const complete = dungeon != null && !!className && !!specName;
 
-  // Discover the season once. Its own AbortController so a quick unmount cancels it.
+  // Discover the season (retryable).
   useEffect(() => {
     const ac = new AbortController();
     setSeason({ status: 'loading' });
@@ -45,55 +58,58 @@ export function CompareView({ route, onRoute }: Props) {
         if (!isAbort(e)) setSeason({ status: 'error', error: errMsg(e) });
       });
     return () => ac.abort();
-  }, []);
+  }, [seasonNonce]);
 
   const seasonData = season.status === 'ready' ? season.data : null;
   const classes = seasonData?.classes ?? [];
   const specs = useMemo(() => classes.find((c) => c.slug === className)?.specs ?? [], [classes, className]);
 
-  // A monotonic guard: only the latest board load may touch state, and it aborts the previous fetch.
+  // One monotonic guard for the board. Incrementing it invalidates any in-flight OR pending-debounce
+  // load, so a complete → incomplete transition cannot let a late response restore a stale board.
   const seqRef = useRef(0);
   const acRef = useRef<AbortController | null>(null);
 
-  // Load the board whenever a complete selection changes. Stale/superseded loads are dropped.
   useEffect(() => {
-    if (dungeon == null || !className || !specName) {
+    // Every selection change invalidates the previous load FIRST — before the completeness test —
+    // so an incomplete selection actively supersedes a pending complete one.
+    const seq = ++seqRef.current;
+    acRef.current?.abort();
+    acRef.current = null;
+
+    if (!complete) {
       setBoard({ status: 'idle' });
       return;
     }
-    const seq = ++seqRef.current;
-    acRef.current?.abort();
-    const ac = new AbortController();
-    acRef.current = ac;
-    setBoard({ status: 'loading' });
-    // Send n EXPLICITLY: an omitted n is charged by the per-IP limiter at the worst case (n=25 ->
-    // 40 units) while the handler would build only 10, so a couple of picker changes would 429. An
-    // explicit 10 makes the charge (25 units) match the board.
-    api
-      .mplusCompare({ dungeon, className, specName, metric, n: BOARD_SIZE }, ac.signal)
-      .then((data) => {
-        if (seq === seqRef.current) setBoard({ status: 'ready', data });
-      })
-      .catch((e) => {
-        if (seq === seqRef.current && !isAbort(e)) setBoard({ status: 'error', error: errMsg(e) });
-      });
-    return () => ac.abort();
-  }, [dungeon, className, specName, metric]);
 
-  // Keep the URL a truthful deep link of the current selection.
-  useEffect(() => {
-    onRoute(
-      { dungeon: dungeon ?? undefined, className: className ?? undefined, specName: specName ?? undefined, metric },
-      'replace',
-    );
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- onRoute is stable; echo selection only
-  }, [dungeon, className, specName, metric]);
+    setBoard({ status: 'loading' });
+    // Debounce the fetch; a rapid picker change cancels this timer before it spends anything.
+    const timer = setTimeout(() => {
+      const ac = new AbortController();
+      acRef.current = ac;
+      api
+        .mplusCompare({ dungeon: dungeon!, className: className!, specName: specName!, metric, n }, ac.signal)
+        .then((data) => {
+          if (seq === seqRef.current) setBoard({ status: 'ready', data });
+        })
+        .catch((e) => {
+          if (seq === seqRef.current && !isAbort(e)) setBoard({ status: 'error', error: errMsg(e) });
+        });
+    }, LOAD_DEBOUNCE_MS);
+
+    return () => {
+      clearTimeout(timer);
+      acRef.current?.abort();
+    };
+  }, [dungeon, className, specName, metric, n, boardNonce]);
+
+  /** Echo a selection change into the route (App updates its state + history). */
+  const set = (patch: Partial<CompareRoute>) => onRoute({ ...route, ...patch }, 'replace');
 
   function pickClass(slug: string) {
-    setClassName(slug || null);
-    // A class change invalidates the spec unless the new class still has it.
     const nextSpecs = classes.find((c) => c.slug === slug)?.specs ?? [];
-    if (!nextSpecs.some((s) => s.name === specName)) setSpecName(null);
+    // A class change invalidates the spec unless the new class still has it.
+    const keepSpec = nextSpecs.some((s) => s.name === specName) ? specName ?? undefined : undefined;
+    set({ className: slug || undefined, specName: keepSpec });
   }
 
   return (
@@ -105,17 +121,19 @@ export function CompareView({ route, onRoute }: Props) {
 
       {season.status === 'loading' && <div className="compare-note">Loading the current season…</div>}
       {season.status === 'error' && (
-        <div className="banner error"><span>Could not load the M+ season: {season.error}</span></div>
+        <div className="banner error">
+          <span>Could not load the M+ season: {season.error}</span>
+          <button type="button" className="banner-action" onClick={() => setSeasonNonce((v) => v + 1)}>
+            Try again
+          </button>
+        </div>
       )}
 
       {seasonData && (
         <div className="compare-pickers" role="group" aria-label="Compare selection">
           <label className="compare-field">
             <span className="compare-label">Dungeon</span>
-            <select
-              value={dungeon ?? ''}
-              onChange={(e) => setDungeon(e.target.value ? Number(e.target.value) : null)}
-            >
+            <select value={dungeon ?? ''} onChange={(e) => set({ dungeon: e.target.value ? Number(e.target.value) : undefined })}>
               <option value="">Select…</option>
               {seasonData.dungeons.map((d) => (
                 <option key={d.encounterID} value={d.encounterID}>{d.name}</option>
@@ -135,11 +153,7 @@ export function CompareView({ route, onRoute }: Props) {
 
           <label className="compare-field">
             <span className="compare-label">Spec</span>
-            <select
-              value={specName ?? ''}
-              onChange={(e) => setSpecName(e.target.value || null)}
-              disabled={!className}
-            >
+            <select value={specName ?? ''} onChange={(e) => set({ specName: e.target.value || undefined })} disabled={!className}>
               <option value="">Select…</option>
               {specs.map((s) => (
                 <option key={s.id} value={s.name}>{s.name}</option>
@@ -157,7 +171,7 @@ export function CompareView({ route, onRoute }: Props) {
                   type="button"
                   className={metric === m ? 'is-active' : ''}
                   aria-pressed={metric === m}
-                  onClick={() => setMetric(m)}
+                  onClick={() => set({ metric: m })}
                 >
                   {m.toUpperCase()}
                 </button>
@@ -167,18 +181,21 @@ export function CompareView({ route, onRoute }: Props) {
         </div>
       )}
 
-      {seasonData && (dungeon == null || !className || !specName) && (
+      {seasonData && !complete && (
         <div className="compare-empty">Pick a dungeon, class, and spec to compare the top parses.</div>
       )}
 
       {board.status === 'loading' && <div className="compare-note">Building the board…</div>}
       {board.status === 'error' && (
-        <div className="banner error"><span>{board.error}</span></div>
+        <div className="banner error">
+          <span>{board.error}</span>
+          <button type="button" className="banner-action" onClick={() => setBoardNonce((v) => v + 1)}>
+            Try again
+          </button>
+        </div>
       )}
 
-      {board.status === 'ready' && (
-        <CompareBoardPlaceholder board={board.data} />
-      )}
+      {board.status === 'ready' && <CompareBoardPlaceholder board={board.data} />}
     </div>
   );
 }
@@ -189,11 +206,7 @@ export function CompareView({ route, onRoute }: Props) {
  */
 function CompareBoardPlaceholder({ board }: { board: CompareBoard }) {
   if (board.entries.length === 0) {
-    return (
-      <div className="compare-empty">
-        No usable rows. {scanSummary(board)}
-      </div>
-    );
+    return <div className="compare-empty">No usable rows. {scanSummary(board)}</div>;
   }
   return (
     <div className="compare-board">

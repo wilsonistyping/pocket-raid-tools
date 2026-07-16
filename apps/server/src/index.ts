@@ -150,8 +150,9 @@ const parseN = (raw: string | undefined): number | null => {
 
 // A board's cost scales with the work `n` PERMITS, not with n itself: backfill amplifies, so even
 // n=1 may resolve many inaccessible candidates. compareLimit has its OWN bucket, so a heavy board
-// cannot starve normal report browsing.
-const compareLimit = rateLimit({ limit: 60, cost: (c) => candidateCap(clampN(c.req.query('n'))) });
+// cannot starve normal report browsing. 120 units allows ~4 default boards/min (25 units each) for
+// interactive picker use; the process-global permit remains the real WCL-quota backstop.
+const compareLimit = rateLimit({ limit: 120, cost: (c) => candidateCap(clampN(c.req.query('n'))) });
 // The weighted limiter is mounted on /compare ONLY. The other M+ endpoints get the ordinary
 // WCL-facing bucket, mounted per-path rather than as a wildcard: a wildcard over /api/mplus/* would
 // ALSO match /compare, so a board would consume both buckets and could still starve report browsing

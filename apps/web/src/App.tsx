@@ -187,8 +187,12 @@ export function App() {
     if (window.location.pathname + window.location.search !== path) window.history.pushState(null, '', path);
   }
 
-  /** CompareView echoes its selection here; mirror it into the URL without a history flood. */
+  /**
+   * CompareView echoes its selection here. App is the SINGLE owner of the compare route: update
+   * both the state the view reads AND the URL, so the two can never drift.
+   */
   function syncCompareRoute(route: CompareRoute, mode: 'push' | 'replace') {
+    setCompareRoute(route);
     const path = compareRoutePath(route);
     if (window.location.pathname + window.location.search === path) return;
     if (mode === 'push') window.history.pushState(null, '', path);
@@ -310,7 +314,10 @@ export function App() {
               <button
                 type="button"
                 className={`topbar-link${inCompare ? ' is-active' : ''}`}
-                onClick={() => openCompare()}
+                aria-current={inCompare ? 'page' : undefined}
+                // No-op when already in Compare: re-clicking the active nav must NOT wipe the
+                // selection back to a bare /compare.
+                onClick={() => { if (!inCompare) openCompare(); }}
               >
                 Compare
               </button>
@@ -353,7 +360,7 @@ export function App() {
               className="more-sheet-link"
               onClick={() => {
                 setMoreOpen(false);
-                openCompare();
+                if (!inCompare) openCompare();
               }}
             >
               Keystone Compare
