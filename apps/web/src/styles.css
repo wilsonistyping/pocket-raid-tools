@@ -4963,3 +4963,25 @@ button.ph-identity {
   background: var(--surface-3);
   color: var(--text);
 }
+
+/* Compare eligible-kit legend (isolated lane) + hero-tree disclosure. */
+.compare-kit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.compare-kit-label {
+  color: var(--muted-dim);
+  font-size: 12px;
+}
+.compare-kit-ability {
+  display: inline-flex;
+}
+.compare-hero-note {
+  margin: 0 0 8px;
+  color: var(--muted-dim);
+  font-size: 11px;
+  font-style: italic;
+}

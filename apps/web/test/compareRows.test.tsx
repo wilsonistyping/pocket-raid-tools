@@ -21,8 +21,21 @@ vi.mock('../src/components/Timeline.js', () => ({
 }));
 
 import { fireEvent } from '@testing-library/react';
-import { compareRowModels, CompareBoardRows, presentLanes, filterUsesByLane } from '../src/components/CompareView.js';
-import type { CooldownUse, LaneKind } from '@raid/core';
+import { compareRowModels, CompareBoardRows, filterUsesByLane } from '../src/components/CompareView.js';
+import { eligibleKit, kitLanes } from '@raid/core';
+import type { AbilityDef, CooldownUse, LaneKind } from '@raid/core';
+
+// A small DemonHunter/Havoc kit: offensive, a personal defensive, a raid DR, an interrupt, a shared
+// (classless) consumable, a hero-tree offensive, and an off-class ability that must be excluded.
+const TAX: AbilityDef[] = [
+  { id: 191427, name: 'Metamorphosis', category: 'major_dps', class: 'DemonHunter', spec: 'Havoc', icon: 'a' },
+  { id: 198589, name: 'Blur', category: 'defensive_personal', class: 'DemonHunter', icon: 'b' },
+  { id: 196718, name: 'Darkness', category: 'raid_dr', class: 'DemonHunter', icon: 'c' },
+  { id: 183752, name: 'Disrupt', category: 'interrupt', class: 'DemonHunter', icon: 'd' },
+  { id: 6262, name: 'Healthstone', category: 'consumable', icon: 'h' }, // classless -> shared onto every spec
+  { id: 452497, name: 'Student of Suffering', category: 'major_dps', class: 'DemonHunter', heroSpec: 'FelScarred', icon: 'f' },
+  { id: 999, name: 'Frost Nova', category: 'crowd_control', class: 'Mage', icon: 'x' }, // other class -> excluded
+];
 
 /**
  * The board's row MAPPING (SPEC-MPLUS-COMPARE §6). The CompareView state-machine tests use empty
@@ -190,52 +203,81 @@ describe('the rendered board (real component, non-empty fixture)', () => {
   });
 });
 
-describe('the lane filter (isolate a category across all rows)', () => {
-  const mixed = (code: string, rank: number) => {
-    const e = entry({ code, rank });
-    e.player.uses = [cast(1000, 'offensive'), cast(2000, 'defensive'), cast(3000, 'defensive'), cast(4000, 'interrupt')];
-    return e;
-  };
-
-  it('presentLanes returns only the lanes actually cast, in canonical order', () => {
-    const lanes = presentLanes([{ uses: [cast(1, 'interrupt'), cast(2, 'defensive'), cast(3, 'offensive')] }]);
-    // LANES order is defensive, external, raid_dr, healer, offensive, ..., interrupt, ...
-    expect(lanes).toEqual(['defensive', 'offensive', 'interrupt']);
+describe('eligibleKit (the taxonomy-eligible kit, not observed casts)', () => {
+  it('includes class + shared + hero-tree abilities and excludes other classes', () => {
+    const kit = eligibleKit(TAX, { className: 'DemonHunter', specName: 'Havoc' });
+    const names = kit.map((k) => k.abilityName).sort();
+    expect(names).toContain('Blur'); // class defensive
+    expect(names).toContain('Healthstone'); // classless shared consumable
+    expect(names).toContain('Student of Suffering'); // hero-tree, included UNSCOPED
+    expect(names).not.toContain('Frost Nova'); // other class
+    expect(kit.find((k) => k.abilityName === 'Student of Suffering')?.heroTree).toBe(true);
   });
 
+  it('normalizes a multiword spec name to the taxonomy token', () => {
+    const bm: AbilityDef[] = [{ id: 1, name: 'Bestial Wrath', category: 'major_dps', class: 'Hunter', spec: 'BeastMastery', icon: 'b' }];
+    // The picker gives the display form "Beast Mastery"; the taxonomy stores "BeastMastery".
+    expect(eligibleKit(bm, { className: 'Hunter', specName: 'Beast Mastery' })).toHaveLength(1);
+  });
+
+  it('respects excludeSpecs', () => {
+    const tax: AbilityDef[] = [{ id: 1, name: 'Interrupt', category: 'interrupt', class: 'Priest', excludeSpecs: ['Holy'], icon: 'i' }];
+    expect(eligibleKit(tax, { className: 'Priest', specName: 'Shadow' })).toHaveLength(1);
+    expect(eligibleKit(tax, { className: 'Priest', specName: 'Holy' })).toHaveLength(0);
+  });
+
+  it('kitLanes offers every eligible lane in canonical order, regardless of what was cast', () => {
+    const kit = eligibleKit(TAX, { className: 'DemonHunter', specName: 'Havoc' });
+    // defensive, raid_dr, offensive, consumable, interrupt — offered even if a player pressed none.
+    expect(kitLanes(kit)).toEqual(['defensive', 'raid_dr', 'offensive', 'consumable', 'interrupt']);
+  });
+});
+
+describe('the lane filter (kit-derived, surfaces non-use)', () => {
   it('filterUsesByLane keeps only the active lane; All (null) keeps everything', () => {
     const uses = [cast(1, 'offensive'), cast(2, 'defensive'), cast(3, 'defensive')];
-    expect(filterUsesByLane(uses, null, ['offensive', 'defensive'])).toHaveLength(3);
-    expect(filterUsesByLane(uses, 'defensive', ['offensive', 'defensive'])).toHaveLength(2);
-    // A lane not present on this board reads as All, never a blank isolate.
-    expect(filterUsesByLane(uses, 'healer', ['offensive', 'defensive'])).toHaveLength(3);
+    expect(filterUsesByLane(uses, null)).toHaveLength(3);
+    expect(filterUsesByLane(uses, 'defensive')).toHaveLength(2);
+    expect(filterUsesByLane(uses, 'healer')).toHaveLength(0); // eligible-but-unused -> EMPTY, the finding
   });
 
-  it('clicking a lane isolates it across the board rows handed to Timeline', () => {
+  it('offers an eligible lane nobody pressed, and isolating it yields EMPTY rows (the finding)', () => {
+    // Both players pressed ONLY offensive casts; the kit still has a Defensive lane.
+    const offOnly = (code: string, rank: number) => {
+      const e = entry({ code, rank });
+      e.player.uses = [cast(1000, 'offensive'), cast(2000, 'offensive')];
+      return e;
+    };
     let active: LaneKind | null = null;
-    const { rerender } = render(
-      <CompareBoardRows
-        board={board([mixed('A', 1), mixed('B', 2)])}
-        activeLane={active}
-        onLane={(l) => (active = l)}
-      />,
-    );
-    // Both rows start with all 4 casts.
-    expect(capturedRows.every((r) => r.uses.length === 4)).toBe(true);
+    const props = () => ({ board: board([offOnly('A', 1), offOnly('B', 2)]), taxonomy: TAX, activeLane: active, onLane: (l: LaneKind | null) => (active = l) });
+    const { rerender } = render(<CompareBoardRows {...props()} />);
 
-    // Isolate Defensive. The bar is single-select; clicking calls onLane, which the parent applies.
-    fireEvent.click(screen.getByRole('button', { name: 'Defensive' }));
+    // Defensive is OFFERED even though nobody cast one (union-of-observed would have hidden it).
+    const defBtn = screen.getByRole('button', { name: 'Defensive' });
+    fireEvent.click(defBtn);
     expect(active).toBe('defensive');
-    rerender(
-      <CompareBoardRows board={board([mixed('A', 1), mixed('B', 2)])} activeLane={active} onLane={(l) => (active = l)} />,
-    );
-    // Every row now shows ONLY its two defensive casts — the isolate is board-wide.
-    expect(capturedRows.every((r) => r.uses.length === 2)).toBe(true);
-    expect(capturedRows.every((r) => (r.uses as CooldownUse[]).every((u) => u.lane === 'defensive'))).toBe(true);
+    rerender(<CompareBoardRows {...props()} />);
+
+    // Every row is now empty for Defensive — "eligible, nobody used it", the non-use signal.
+    expect(capturedRows.every((r) => r.uses.length === 0)).toBe(true);
+    // The eligible-kit legend surfaces the ability that was never pressed.
+    expect(screen.getByText(/Eligible Defensive:/)).toBeTruthy();
   });
 
-  it('offers no lane bar when there are no casts to filter', () => {
-    render(<CompareBoardRows board={board([entry({ code: 'A', rank: 1 })])} />); // no uses
+  it('discloses that hero-tree abilities are unscoped', () => {
+    render(<CompareBoardRows board={board([entry({ code: 'A', rank: 1 })])} taxonomy={TAX} />);
+    expect(screen.getByText(/Hero-tree abilities are shown unscoped/i)).toBeTruthy();
+  });
+
+  it('still offers the kit lanes when the board has zero casts', () => {
+    // The OPPOSITE of union-of-observed: with a kit, an empty board still offers its lanes.
+    render(<CompareBoardRows board={board([entry({ code: 'A', rank: 1 })])} taxonomy={TAX} />);
+    expect(screen.getByRole('button', { name: 'All' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Defensive' })).toBeTruthy();
+  });
+
+  it('drops the lane filter (never the board) when the taxonomy is unavailable', () => {
+    render(<CompareBoardRows board={board([entry({ code: 'A', rank: 1 })])} taxonomy={[]} />);
     expect(screen.queryByRole('button', { name: 'All' })).toBeNull();
   });
 });

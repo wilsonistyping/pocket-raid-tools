@@ -13,6 +13,7 @@ vi.mock('../src/api.js', () => ({
   api: {
     mplusSeason: vi.fn(),
     mplusCompare: vi.fn(),
+    abilities: vi.fn(async () => []), // CompareView loads the taxonomy for the kit filter
     // Everything else App/children reference; none is called on the /compare path.
     report: vi.fn(),
     guildReports: vi.fn(),

@@ -4,8 +4,14 @@ import type { CompareBoard, MplusSeasonInfo } from '@raid/core';
 
 // Mock the api module CompareView imports; both resolve to src/api.ts, so the component gets these.
 vi.mock('../src/api.js', () => ({
-  api: { mplusSeason: vi.fn(), mplusCompare: vi.fn() },
+  api: { mplusSeason: vi.fn(), mplusCompare: vi.fn(), abilities: vi.fn() },
 }));
+
+// A DemonHunter kit so the lane filter appears (it is kit-derived, not observed).
+const TAX = [
+  { id: 191427, name: 'Metamorphosis', category: 'major_dps', class: 'DemonHunter', spec: 'Havoc', icon: 'a' },
+  { id: 198589, name: 'Blur', category: 'defensive_personal', class: 'DemonHunter', icon: 'b' },
+];
 
 import { api } from '../src/api.js';
 import { CompareView } from '../src/components/CompareView.js';
@@ -14,6 +20,7 @@ import type { CompareRoute } from '../src/format.js';
 const mockApi = api as unknown as {
   mplusSeason: ReturnType<typeof vi.fn>;
   mplusCompare: ReturnType<typeof vi.fn>;
+  abilities: ReturnType<typeof vi.fn>;
 };
 
 const SEASON: MplusSeasonInfo = {
@@ -47,6 +54,7 @@ beforeEach(() => {
   vi.useRealTimers();
   mockApi.mplusSeason.mockReset().mockResolvedValue(SEASON);
   mockApi.mplusCompare.mockReset().mockResolvedValue(board(10));
+  mockApi.abilities.mockReset().mockResolvedValue(TAX);
 });
 
 describe('CompareView is controlled by the route prop', () => {
@@ -111,6 +119,30 @@ describe('the sequence guard protects complete -> incomplete', () => {
     await act(async () => { release(board(10)); await Promise.resolve(); });
     expect(screen.queryByText(/loaded ·/)).toBeNull();
     expect(screen.getByText(/pick a dungeon, class, and spec/i)).toBeTruthy();
+    vi.useRealTimers();
+    cleanup();
+  });
+});
+
+describe('the isolated lane persists across an async board reload (owned by CompareView)', () => {
+  it('keeps the lane isolated when the board is replaced by a metric change', async () => {
+    vi.useFakeTimers();
+    const { rerender } = render(<CompareView route={COMPLETE} onRoute={() => {}} />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(400); }); // season + taxonomy + board
+
+    // Isolate Defensive (from the kit).
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Defensive' })); });
+    expect(screen.getByRole('button', { name: 'Defensive' }).getAttribute('aria-pressed')).toBe('true');
+
+    // Change the metric: this replaces the board asynchronously (loading unmounts the rows, then a
+    // fresh board mounts). If the lane state lived in the unmounted rows, it would reset here.
+    mockApi.mplusCompare.mockResolvedValue({ ...board(10), metric: 'hps' });
+    rerender(<CompareView route={{ ...COMPLETE, metric: 'hps' }} onRoute={() => {}} />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(400); });
+
+    // The isolate survived the board replacement.
+    expect(screen.getByRole('button', { name: 'Defensive' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: 'All' }).getAttribute('aria-pressed')).toBe('false');
     vi.useRealTimers();
     cleanup();
   });
