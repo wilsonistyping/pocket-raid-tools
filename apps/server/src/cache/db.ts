@@ -68,9 +68,9 @@ if (!abilityCols.some((c) => c.name === 'aliases')) {
   db.exec('ALTER TABLE abilities ADD COLUMN aliases TEXT');
 }
 
-// ---- Generic immutable-response cache ------------------------------------
+// ---- Generic response cache (immutable by default, optional TTL) ---------
 const getCacheStmt = db.prepare(
-  'SELECT value, COALESCE(last_used_at, created_at) AS used_at FROM cache WHERE key = ?',
+  'SELECT value, created_at, COALESCE(last_used_at, created_at) AS used_at FROM cache WHERE key = ?',
 );
 const setCacheStmt = db.prepare(
   'INSERT OR REPLACE INTO cache (key, value, created_at, last_used_at) VALUES (?, ?, ?, ?)',
@@ -93,10 +93,27 @@ function warnCacheWrite(err: unknown): void {
   console.warn('[cache] write failed (disk full?):', err instanceof Error ? err.message : err);
 }
 
-export function getCache(key: string): string | undefined {
-  const row = getCacheStmt.get(key) as { value: string; used_at: number } | undefined;
+/**
+ * Read a cached value.
+ *
+ * `maxAgeMs` omitted (the default) = **immutable**: the value never expires, which is correct for
+ * finished-report data and is the behaviour every existing caller relies on. Pass `maxAgeMs` for
+ * responses that genuinely change upstream (M+ rankings, season discovery — see
+ * `docs/SPEC-MPLUS-COMPARE.md` §5); caching those forever would freeze a live leaderboard.
+ *
+ * Age is measured from `created_at`, i.e. when the value was last WRITTEN (`INSERT OR REPLACE`
+ * resets it), NOT from `last_used_at`. `last_used_at` is recency-of-use for eviction, so using it
+ * here would let a frequently-read value stay "fresh" forever and never refetch.
+ */
+export function getCache(key: string, maxAgeMs?: number): string | undefined {
+  const row = getCacheStmt.get(key) as
+    | { value: string; created_at: number; used_at: number }
+    | undefined;
   if (!row) return undefined;
   const now = Date.now();
+  // Expired: report a miss and let the caller refetch. The row is left alone rather than deleted;
+  // the refetch's setCache overwrites it (and resets created_at) once the data is actually in hand.
+  if (maxAgeMs != null && now - row.created_at > maxAgeMs) return undefined;
   if (now - row.used_at > TOUCH_INTERVAL_MS) {
     try {
       touchCacheStmt.run(now, key);
