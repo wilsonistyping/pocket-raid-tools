@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { CompareBoard, CompareMetric, CooldownUse, KeystoneResult, MplusSeasonInfo, SegmentMarker } from '@raid/core';
+import type { CompareBoard, CompareMetric, CooldownUse, KeystoneResult, LaneKind, MplusSeasonInfo, SegmentMarker } from '@raid/core';
 import { characterKey } from '@raid/core';
 import { api } from '../api.js';
 import { fmtAmount, type CompareRoute } from '../format.js';
 import { Timeline, type TimelineBand, type TimelineRow } from './Timeline.js';
 import { SpellIcon } from './SpellIcon.js';
+import { LANES } from '../categories.js';
 import { classColor, keystoneResultColor, keystoneResultLabel, playerIconSlug } from '../wow.js';
 
 /**
@@ -39,6 +40,9 @@ const isAbort = (e: unknown): boolean => e instanceof DOMException && e.name ===
 export function CompareView({ route, onRoute }: Props) {
   const [season, setSeason] = useState<Async<MplusSeasonInfo>>({ status: 'idle' });
   const [board, setBoard] = useState<Async<CompareBoard>>({ status: 'idle' });
+  // The isolated lane persists across board reloads (a metric/spec change), so "everyone's
+  // defensives" survives switching dungeon. Kept here, above the board's mount/unmount.
+  const [activeLane, setActiveLane] = useState<LaneKind | null>(null);
   // Retry nonces: bumping one re-runs its effect without touching the selection.
   const [seasonNonce, setSeasonNonce] = useState(0);
   const [boardNonce, setBoardNonce] = useState(0);
@@ -199,7 +203,9 @@ export function CompareView({ route, onRoute }: Props) {
         </div>
       )}
 
-      {board.status === 'ready' && <CompareBoardRows board={board.data} />}
+      {board.status === 'ready' && (
+        <CompareBoardRows board={board.data} activeLane={activeLane} onLane={setActiveLane} />
+      )}
     </div>
   );
 }
@@ -293,13 +299,44 @@ export function compareRowModels(board: CompareBoard): CompareRowModel[] {
     .sort((a, b) => rankSort(a.rank, a.pinned) - rankSort(b.rank, b.pinned));
 }
 
+/** The lanes actually present across every row's casts, in the canonical LANES order. The filter
+ *  only offers lanes the board can show, so it never presents an empty isolate. */
+export function presentLanes(models: Pick<CompareRowModel, 'uses'>[]): LaneKind[] {
+  const present = new Set<LaneKind>();
+  for (const m of models) for (const u of m.uses) present.add(u.lane);
+  return LANES.filter((l) => present.has(l.kind)).map((l) => l.kind);
+}
+
+/** Keep only casts in the active lane; `null` (All) keeps everything. Deaths and bands are never
+ *  lane-filtered. A lane no longer present on the board reads as All (never a blank isolate). */
+export function filterUsesByLane(uses: CooldownUse[], lane: LaneKind | null, present: LaneKind[]): CooldownUse[] {
+  if (lane == null || !present.includes(lane)) return uses;
+  return uses.filter((u) => u.lane === lane);
+}
+
+const LANE_LABEL: Record<LaneKind, string> = Object.fromEntries(LANES.map((l) => [l.kind, l.label])) as Record<LaneKind, string>;
+
 /**
  * The board: rows = players, one per run, ALIGNED AT RUN START (startMs 0), each with its own
  * per-pull segment bands, that player's casts, and death markers. Reuses the Timeline substrate.
+ * A single-select lane filter isolates one category across ALL rows ("everyone's defensives").
  * Exported for a direct render test.
  */
-export function CompareBoardRows({ board }: { board: CompareBoard }) {
+export function CompareBoardRows({
+  board,
+  activeLane = null,
+  onLane,
+}: {
+  board: CompareBoard;
+  /** Isolated lane, owned by CompareView so it survives a board reload (a metric/spec change). */
+  activeLane?: LaneKind | null;
+  onLane?: (lane: LaneKind | null) => void;
+}) {
   const models = useMemo(() => compareRowModels(board), [board]);
+  const lanes = useMemo(() => presentLanes(models), [models]);
+  // A previously-isolated lane that this board doesn't contain reads as All (never a blank isolate).
+  const effectiveLane = activeLane != null && lanes.includes(activeLane) ? activeLane : null;
+
   const rows: TimelineRow[] = models.map((m) => ({
     id: m.rowId,
     labelMain: (
@@ -320,7 +357,7 @@ export function CompareBoardRows({ board }: { board: CompareBoard }) {
     ),
     durationMs: m.durationMs,
     startMs: 0, // run-start aligned
-    uses: m.uses,
+    uses: filterUsesByLane(m.uses, effectiveLane, lanes),
     deaths: m.deaths,
     bands: m.segments.map((s) => ({ key: s.id, name: s.name, startMs: s.startMs, endMs: s.endMs, trash: !s.boss } satisfies TimelineBand)),
     accent: m.pinned ? 'var(--accent)' : undefined,
@@ -335,6 +372,18 @@ export function CompareBoardRows({ board }: { board: CompareBoard }) {
         WCL ranking order (key level, then {board.metric.toUpperCase()}). x = elapsed from each run's
         start, so equal positions are NOT the same pull.
       </p>
+      {lanes.length > 0 && (
+        <div className="compare-lanes" role="group" aria-label="Isolate a cooldown lane">
+          <button type="button" className={effectiveLane == null ? 'is-active' : ''} aria-pressed={effectiveLane == null} onClick={() => onLane?.(null)}>
+            All
+          </button>
+          {lanes.map((lane) => (
+            <button key={lane} type="button" className={effectiveLane === lane ? 'is-active' : ''} aria-pressed={effectiveLane === lane} onClick={() => onLane?.(lane)}>
+              {LANE_LABEL[lane]}
+            </button>
+          ))}
+        </div>
+      )}
       <Timeline rows={rows} maxMs={maxMs} emptyLabel="no tracked casts" />
       <p className="compare-scan">{scanSummary(board)}</p>
     </div>

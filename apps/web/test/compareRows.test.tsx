@@ -20,7 +20,9 @@ vi.mock('../src/components/Timeline.js', () => ({
   },
 }));
 
-import { compareRowModels, CompareBoardRows } from '../src/components/CompareView.js';
+import { fireEvent } from '@testing-library/react';
+import { compareRowModels, CompareBoardRows, presentLanes, filterUsesByLane } from '../src/components/CompareView.js';
+import type { CooldownUse, LaneKind } from '@raid/core';
 
 /**
  * The board's row MAPPING (SPEC-MPLUS-COMPARE §6). The CompareView state-machine tests use empty
@@ -28,8 +30,8 @@ import { compareRowModels, CompareBoardRows } from '../src/components/CompareVie
  * casts/deaths/segments and assert the pure model directly.
  */
 
-const cast = (offsetMs: number): CompareEntry['player']['uses'][number] => ({
-  pullId: 14, actorId: 4, abilityId: 100, abilityName: 'Metamorphosis', category: 'major_dps', lane: 'offensive', offsetMs, icon: 'x',
+const cast = (offsetMs: number, lane: LaneKind = 'offensive'): CooldownUse => ({
+  pullId: 14, actorId: 4, abilityId: 100, abilityName: 'Metamorphosis', category: 'major_dps', lane, offsetMs, icon: 'x',
 });
 const segment = (id: number, boss: boolean, startMs: number, endMs: number) => ({ id, name: boss ? 'Ick' : 'Dread pack', boss, encounterID: boss ? 999 : 0, kill: boss, startMs, endMs, enemyActorIds: [] });
 
@@ -185,5 +187,55 @@ describe('the rendered board (real component, non-empty fixture)', () => {
     const chip = screen.getByText('Depleted');
     // keystoneResultColor('depleted') is the gray progress token.
     expect(chip.getAttribute('style')).toContain('var(--pct-gray)');
+  });
+});
+
+describe('the lane filter (isolate a category across all rows)', () => {
+  const mixed = (code: string, rank: number) => {
+    const e = entry({ code, rank });
+    e.player.uses = [cast(1000, 'offensive'), cast(2000, 'defensive'), cast(3000, 'defensive'), cast(4000, 'interrupt')];
+    return e;
+  };
+
+  it('presentLanes returns only the lanes actually cast, in canonical order', () => {
+    const lanes = presentLanes([{ uses: [cast(1, 'interrupt'), cast(2, 'defensive'), cast(3, 'offensive')] }]);
+    // LANES order is defensive, external, raid_dr, healer, offensive, ..., interrupt, ...
+    expect(lanes).toEqual(['defensive', 'offensive', 'interrupt']);
+  });
+
+  it('filterUsesByLane keeps only the active lane; All (null) keeps everything', () => {
+    const uses = [cast(1, 'offensive'), cast(2, 'defensive'), cast(3, 'defensive')];
+    expect(filterUsesByLane(uses, null, ['offensive', 'defensive'])).toHaveLength(3);
+    expect(filterUsesByLane(uses, 'defensive', ['offensive', 'defensive'])).toHaveLength(2);
+    // A lane not present on this board reads as All, never a blank isolate.
+    expect(filterUsesByLane(uses, 'healer', ['offensive', 'defensive'])).toHaveLength(3);
+  });
+
+  it('clicking a lane isolates it across the board rows handed to Timeline', () => {
+    let active: LaneKind | null = null;
+    const { rerender } = render(
+      <CompareBoardRows
+        board={board([mixed('A', 1), mixed('B', 2)])}
+        activeLane={active}
+        onLane={(l) => (active = l)}
+      />,
+    );
+    // Both rows start with all 4 casts.
+    expect(capturedRows.every((r) => r.uses.length === 4)).toBe(true);
+
+    // Isolate Defensive. The bar is single-select; clicking calls onLane, which the parent applies.
+    fireEvent.click(screen.getByRole('button', { name: 'Defensive' }));
+    expect(active).toBe('defensive');
+    rerender(
+      <CompareBoardRows board={board([mixed('A', 1), mixed('B', 2)])} activeLane={active} onLane={(l) => (active = l)} />,
+    );
+    // Every row now shows ONLY its two defensive casts — the isolate is board-wide.
+    expect(capturedRows.every((r) => r.uses.length === 2)).toBe(true);
+    expect(capturedRows.every((r) => (r.uses as CooldownUse[]).every((u) => u.lane === 'defensive'))).toBe(true);
+  });
+
+  it('offers no lane bar when there are no casts to filter', () => {
+    render(<CompareBoardRows board={board([entry({ code: 'A', rank: 1 })])} />); // no uses
+    expect(screen.queryByRole('button', { name: 'All' })).toBeNull();
   });
 });
