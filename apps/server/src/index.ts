@@ -18,6 +18,8 @@ import { getDamageMechanics, getDamageTimeline } from './services/damageTaken.js
 import { getEncounterKicks } from './services/kicks.js';
 import { getPlayerSummary } from './services/summary.js';
 import { getGuildReports, resolveGuild } from './services/guild.js';
+import { getSeason } from './services/mplusSeason.js';
+import { buildCompareBoard, candidateCap, MAX_N } from './services/mplusCompare.js';
 import { lookupSpell, lookupSpellTooltip, lookupItemTooltip } from './services/spelldb.js';
 
 const app = new Hono();
@@ -113,6 +115,64 @@ app.get('/api/health/wcl', async (c) => {
   try {
     const info = await verifyAuth();
     return c.json({ ok: true, authenticated: true, tokenExpiresInSec: info.expiresInSec });
+  } catch (err) {
+    return fail(c, err);
+  }
+});
+
+/**
+ * `n` is parsed and clamped HERE because cost() runs BEFORE any handler validation, so it must
+ * never trust input: Number.parseInt is not strict ("1junk" -> 1, "1.5" -> 1), which would silently
+ * undercharge. Anything malformed, missing or out of range is charged as the MOST expensive request.
+ */
+const clampN = (raw: string | undefined): number => {
+  if (raw == null || !/^[0-9]+$/.test(raw)) return MAX_N;
+  const n = Number(raw);
+  return n >= 1 && n <= MAX_N ? n : MAX_N;
+};
+
+// A board's cost scales with the work `n` PERMITS, not with n itself: backfill amplifies, so even
+// n=1 may resolve many inaccessible candidates. Its own bucket, so a heavy board cannot starve
+// normal report browsing (wclLimit's bucket is shared across the paths it is mounted on).
+const compareLimit = rateLimit({ limit: 60, cost: (c) => candidateCap(clampN(c.req.query('n'))) });
+app.use('/api/mplus/compare', compareLimit);
+// The other M+ endpoints still spend upstream quota, so they get an ordinary WCL-facing bucket.
+app.use('/api/mplus/*', wclLimit);
+
+// The current M+ pool + the class/spec picker source. Discovered at runtime, never hardcoded.
+app.get('/api/mplus/season', async (c) => {
+  try {
+    return c.json(await getSeason());
+  } catch (err) {
+    return fail(c, err);
+  }
+});
+
+// The compare board. Takes NO client-supplied run list: the server owns the scan, so a caller
+// cannot name arbitrary reports (docs/SPEC-MPLUS-COMPARE.md §5).
+app.get('/api/mplus/compare', async (c) => {
+  try {
+    const dungeon = Number(c.req.query('dungeon'));
+    const className = (c.req.query('class') ?? '').trim();
+    const specName = (c.req.query('spec') ?? '').trim();
+    const metricRaw = (c.req.query('metric') ?? 'dps').trim();
+    if (!Number.isInteger(dungeon) || !className || !specName) {
+      return c.json({ error: 'dungeon, class and spec are required' }, 400);
+    }
+    if (metricRaw !== 'dps' && metricRaw !== 'hps') {
+      return c.json({ error: 'metric must be dps or hps' }, 400);
+    }
+    const board = await buildCompareBoard({
+      dungeon,
+      className,
+      specName,
+      metric: metricRaw,
+      n: clampN(c.req.query('n')),
+      // Stops SCHEDULING when the client disconnects. Never reaches a flight or a socket: WCL bills
+      // on execution, so aborting refunds nothing and would only discard work already paid for.
+      signal: c.req.raw.signal,
+    });
+    return c.json(board);
   } catch (err) {
     return fail(c, err);
   }
