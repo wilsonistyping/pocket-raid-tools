@@ -126,10 +126,27 @@ Two players of the selected spec in one group share `(code, fightID)` and **must
 
 **This is close to, but not the same as, `rowId`** (v6 wrongly said "exactly"). Dedupe runs on
 **ranking rows, pre-resolution**, so it keys on **character identity**; `rowId` is built
-**post-resolution** and uses the **resolved numeric `actorId`**. They agree in practice (one
-character resolves to one actor in a fight) but they are different keys computed at different
-stages, and conflating them would imply dedupe can wait for resolution, which would spend quota on
-rows it then discards.
+**post-resolution** and uses the **resolved numeric `actorId`**. They are different keys computed at
+different stages, and conflating them would imply dedupe can wait for resolution, which would spend
+quota on rows it then discards.
+
+### Two dedupe boundaries, not one `[REVISED step 5/6]`
+
+v6 implied the pre-resolution pass alone prevents every `rowId` collision. **It does not, and by
+design.** The unknown-identity policy above deliberately **preserves** rows it cannot identify, so
+two preserved candidates can later resolve to the **same `(code, fightID, actorId)`** and mint the
+same `rowId`, i.e. a duplicate UI key.
+
+That is not a flaw in the policy; it is the policy working. The two boundaries answer different
+questions:
+
+| Boundary | Stage | Key | On uncertainty |
+|---|---|---|---|
+| **1. Candidate dedupe** (`dedupeRankings`) | pre-resolution | `(code, fightID, character)` | **Preserve.** We cannot prove two unidentified namesakes are one person, and deleting a real row is worse than showing a duplicate. |
+| **2. Entry dedupe** (`dedupeEntries`) | post-resolution | `rowId` = `(code, fightID, actorId)` | **Collapse.** Resolution *removed* the uncertainty: the same actor in the same fight is the same row, now proven rather than guessed. Keep the earlier WCL-ranked entry. |
+
+So boundary 1 never deletes on a guess, and boundary 2 collapses only on proof. A duplicate `rowId`
+must never reach the client.
 
 Phase 0 evidence (300 rows, 3 pages, Pit of Saron / Havoc; 234 unique named characters, 56 repeats):
 

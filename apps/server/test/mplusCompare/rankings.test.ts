@@ -7,8 +7,10 @@ import {
   dedupeKey,
   characterKey,
   displayName,
+  rowId,
+  dedupeEntries,
 } from '@raid/core';
-import type { RankingMeta, CharacterRef } from '@raid/core';
+import type { RankingMeta, CharacterRef, CompareEntry } from '@raid/core';
 
 /**
  * Ranking parsing and identity (docs/SPEC-MPLUS-COMPARE.md §3).
@@ -351,6 +353,72 @@ describe('dedupeRankings: what IS collapsed', () => {
       row({ rank: 3, keyLevel: 22, amount: 267289, code: 'C' }),
     ]);
     expect(out.rows.map((r) => r.rank)).toEqual([1, 2, 3]);
+  });
+});
+
+describe('the two dedupe boundaries', () => {
+  /** A resolved entry, as the compare service will mint one after actor resolution. */
+  const entry = (r: RankingMeta, actorId: number): CompareEntry => ({
+    rowId: rowId(r.code, r.fightID, actorId),
+    source: { kind: 'ranked', ranking: r },
+    run: {
+      code: r.code,
+      fightID: r.fightID,
+      dungeon: { encounterID: 10658, name: 'Pit of Saron' },
+      keystone: { level: r.keyLevel, affixes: [], result: 'timed' },
+      segments: [],
+      durationMs: 1_700_000,
+    },
+    player: { actorId, name: r.character.name, uses: [] },
+  });
+
+  it('preserves unidentifiable candidates, then collapses them once resolution proves ONE actor', () => {
+    // Boundary 1 (pre-resolution): two same-name rows in one run with no realm. We cannot prove
+    // they are one person, so both survive: uncertainty must show a duplicate, not delete a row.
+    const a = row({ rank: 1, character: char({ server: undefined, region: undefined }) });
+    const b = row({ rank: 2, character: char({ server: undefined, region: undefined }) });
+    const candidates = dedupeRankings([a, b]);
+    expect(candidates.rows).toHaveLength(2);
+
+    // Resolution answers the question boundary 1 could not: both are actor 4 of the same fight.
+    const entries = candidates.rows.map((r) => entry(r, 4));
+    expect(entries[0].rowId).toBe(entries[1].rowId); // the rowId collision the policy allows through
+
+    // Boundary 2 (post-resolution): collapse on PROOF, keeping the better WCL-ranked entry.
+    const final = dedupeEntries(entries);
+    expect(final.entries).toHaveLength(1);
+    expect(final.dropped).toHaveLength(1);
+    expect((final.entries[0].source as { kind: 'ranked'; ranking: RankingMeta }).ranking.rank).toBe(1);
+
+    // The contract that matters to the client: no duplicate UI key ever reaches it.
+    const keys = final.entries.map((e) => e.rowId);
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  it('does NOT collapse two different actors sharing one run', () => {
+    // Two same-spec players in one group: different actors, different rowIds, two real rows.
+    const entries = [
+      entry(row({ rank: 1, character: char({ name: 'Aeliniel' }) }), 4),
+      entry(row({ rank: 2, character: char({ name: 'Bramblewick' }) }), 5),
+    ];
+    const final = dedupeEntries(entries);
+    expect(final.entries).toHaveLength(2);
+    expect(final.dropped).toHaveLength(0);
+  });
+
+  it('does NOT collapse one actor across different runs', () => {
+    const entries = [
+      entry(row({ rank: 1, code: 'A', fightID: 4 }), 4),
+      entry(row({ rank: 2, code: 'B', fightID: 4 }), 4), // same actor id, different report
+      entry(row({ rank: 3, code: 'A', fightID: 9 }), 4), // same report, different fight
+    ];
+    expect(dedupeEntries(entries).entries).toHaveLength(3);
+  });
+
+  it('ROW identity is not the DEDUPE key: different stages, different inputs', () => {
+    const r = row();
+    expect(rowId(r.code, r.fightID, 4)).toBe('CODE1:4:4');
+    expect(dedupeKey(r)).not.toBe(rowId(r.code, r.fightID, 4)); // character-based vs actor-based
   });
 });
 

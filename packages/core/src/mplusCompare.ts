@@ -1,4 +1,4 @@
-import type { CharacterRef, CompareMetric, RankingMeta, SkippedRow } from './types.js';
+import type { CharacterRef, CompareEntry, CompareMetric, RankingMeta, SkippedRow } from './types.js';
 
 /**
  * Parsing and identity for the M+ Compare board (docs/SPEC-MPLUS-COMPARE.md §3).
@@ -262,4 +262,46 @@ export function dedupeRankings(rows: readonly RankingMeta[]): DedupedRankings {
   }
 
   return { rows: kept, dropped, sameBracket };
+}
+
+/**
+ * ROW identity: post-resolution, actor-based. The UI key.
+ *
+ * Distinct from `dedupeKey`, which is pre-resolution and character-based (§3). Same intent, two
+ * stages, two keys.
+ */
+export function rowId(code: string, fightID: number, actorId: number): string {
+  return `${code}:${fightID}:${actorId}`;
+}
+
+/**
+ * The SECOND dedupe boundary: collapse resolved entries that turned out to be the same row.
+ *
+ * `dedupeRankings` deliberately PRESERVES candidates whose character it cannot identify, because
+ * deleting a real row on a guess is worse than showing a duplicate. That policy is correct, and it
+ * has a consequence: two preserved candidates can resolve to the same (code, fightID, actorId) and
+ * mint the same `rowId`, i.e. a duplicate UI key.
+ *
+ * Resolution is exactly what removes the uncertainty. Two rows on the same actor in the same fight
+ * ARE the same row, now proven rather than guessed, so here we collapse — keeping the earlier
+ * (better WCL-ranked) entry, since callers pass entries in WCL order.
+ *
+ * Boundary 1 never deletes on a guess; boundary 2 collapses only on proof.
+ */
+export function dedupeEntries(entries: readonly CompareEntry[]): {
+  entries: CompareEntry[];
+  dropped: CompareEntry[];
+} {
+  const seen = new Set<string>();
+  const kept: CompareEntry[] = [];
+  const dropped: CompareEntry[] = [];
+  for (const entry of entries) {
+    if (seen.has(entry.rowId)) {
+      dropped.push(entry);
+      continue;
+    }
+    seen.add(entry.rowId);
+    kept.push(entry);
+  }
+  return { entries: kept, dropped };
 }
