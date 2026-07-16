@@ -11,6 +11,7 @@
     "dev": "pnpm -r --parallel dev",
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
     "dev:server": "pnpm --filter @raid/server dev",
     "dev:web": "pnpm --filter @raid/web dev",
     "gen:taxonomy": "pnpm --filter @raid/server gen:taxonomy"
