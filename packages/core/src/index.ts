@@ -9,3 +9,4 @@ export * from './terminationKicks.js';
 export * from './heroTalents.js';
 export * from './summary.js';
 export * from './talents.js';
+export * from './mplusCompare.js';

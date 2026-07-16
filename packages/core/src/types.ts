@@ -933,3 +933,113 @@ export interface PlayerGearItem {
   bonusIds?: number[];
   setId?: number;
 }
+
+// ---- M+ Keystone Compare (docs/SPEC-MPLUS-COMPARE.md §4) --------------------
+
+/** A character as WCL's rankings identify them. */
+export interface CharacterRef {
+  name: string;
+  server?: string;
+  region?: string;
+  class: string;
+  spec: string;
+  // No heroSpec: it is unavailable in production (docs/BUG-HERO-SPEC-DETECTION.md), so Compare
+  // does not pretend to scope by hero tree.
+}
+
+/** One row of WCL's leaderboard, before its fight is resolved. */
+export interface RankingMeta {
+  code: string;
+  fightID: number;
+  /**
+   * WCL's own position, computed POSITIONALLY (page offset + index). Named rows carry no `rank`
+   * field; only hidden ones do. Display only: the board never re-sorts.
+   */
+  rank: number;
+  /** `bracketData`. WCL orders by this FIRST, then throughput, so this is not a DPS leaderboard. */
+  keyLevel: number;
+  character: CharacterRef;
+  amount: number;
+  metric: CompareMetric;
+  /**
+   * Absolute epoch ms / duration. Display only: they disambiguate a character's repeated attempts
+   * in the UI. Deliberately NOT identity, and optional because the payload is opaque and mutable
+   * and these are not worth dropping a row over.
+   */
+  startTime?: number;
+  durationMs?: number;
+}
+
+export type CompareMetric = 'dps' | 'hps';
+
+/** Why a candidate never became a row. */
+export type SkippedReason =
+  | 'hidden'
+  | 'unparsable'
+  | 'private'
+  | 'archived'
+  | 'no_actor'
+  | 'fetch_failed'
+  | 'timeout';
+
+export interface SkippedRow {
+  rank: number;
+  code?: string;
+  fightID?: number;
+  reason: SkippedReason;
+  detail?: string;
+}
+
+/**
+ * A row's provenance. A union because a pinned own-run is frequently unranked (and may be
+ * depleted), so it cannot honestly carry a rank or an amount.
+ */
+export type CompareSource = { kind: 'ranked'; ranking: RankingMeta } | { kind: 'pinned' };
+
+/** Run identity/structure for one board row, without the other four players. */
+export interface CompareRunMeta {
+  code: string;
+  fightID: number;
+  dungeon: { encounterID: number; name: string };
+  keystone: KeystoneInfo;
+  segments: SegmentMarker[];
+  durationMs: number;
+}
+
+/** One board row: one player in one run. */
+export interface CompareEntry {
+  /** UI identity: `${code}:${fightID}:${actorId}`. Built AFTER actor resolution. */
+  rowId: string;
+  source: CompareSource;
+  run: CompareRunMeta;
+  /** The one player. Not TimelinePull, which carries all five plus bossUses. */
+  player: PlayerPullTimeline;
+}
+
+/** Why the scan stopped, so the UI can be honest about a partial board. */
+export type ScanStop =
+  | 'satisfied'
+  | 'row_cap'
+  | 'candidate_cap'
+  | 'cost_cap'
+  | 'deadline'
+  | 'exhausted';
+
+export interface CompareBoard {
+  dungeon: { encounterID: number; name: string };
+  class: string;
+  spec: string;
+  metric: CompareMetric;
+  season: { zoneId: number; name: string; difficultyId: number };
+  entries: CompareEntry[];
+  /** Honest accounting: WCL exposes no leaderboard total, so a scan window replaces "N of M". */
+  scan: {
+    loaded: number;
+    skipped: SkippedRow[];
+    rowsScanned: number;
+    candidatesResolved: number;
+    predictedPointsSpent: number;
+    hasMorePages: boolean;
+    stoppedBy: ScanStop;
+  };
+}
