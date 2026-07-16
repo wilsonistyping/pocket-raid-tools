@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { CompareBoard, CompareEntry, CompareMetric, MplusSeasonInfo } from '@raid/core';
+import type { CompareBoard, CompareMetric, CooldownUse, KeystoneResult, MplusSeasonInfo, SegmentMarker } from '@raid/core';
 import { api } from '../api.js';
 import { fmtAmount, type CompareRoute } from '../format.js';
 import { Timeline, type TimelineBand, type TimelineRow } from './Timeline.js';
 import { SpellIcon } from './SpellIcon.js';
-import { classColor, playerIconSlug } from '../wow.js';
+import { classColor, keystoneResultColor, keystoneResultLabel, playerIconSlug } from '../wow.js';
 
 /**
  * Keystone Compare (docs/SPEC-MPLUS-COMPARE.md §6). Step 7: the structure — pickers, discovery,
@@ -203,64 +203,124 @@ export function CompareView({ route, onRoute }: Props) {
   );
 }
 
-/** Boss segment = the phase-green data wash; a trash pack = neutral grayscale. Each run keeps its
- *  OWN bands (different pull times), since rows align at run start with no cross-run snapping (§6). */
-function runBands(entry: CompareEntry): TimelineBand[] {
-  return entry.run.segments.map((s) => ({ key: s.id, name: s.name, startMs: s.startMs, endMs: s.endMs, trash: !s.boss }));
+/**
+ * The pure row model behind the board (SPEC-MPLUS-COMPARE §6). Extracted from the JSX so the
+ * MAPPING is directly testable: order, the result/metric labels, repeat-character disambiguation,
+ * and that each row carries the player's own casts/deaths and the run's own segments. Empty-fixture
+ * render tests could not protect any of this.
+ */
+export interface CompareRowModel {
+  rowId: string;
+  pinned: boolean;
+  /** WCL position (display + fallback identity). Absent for a pinned own-run. */
+  rank?: number;
+  keyLevel: number;
+  result: KeystoneResult;
+  resultLabel: string;
+  resultColor: string;
+  metric?: CompareMetric;
+  amount?: number;
+  name: string;
+  cls?: string;
+  spec?: string;
+  /**
+   * Run-start disambiguator for a REPEATED character, when the ranking supplies a start time. Rank
+   * is the fallback when timing is unavailable (§6) — so this is undefined for unique characters and
+   * for repeats with no startTime, and the row still carries its rank.
+   */
+  disambig?: string;
+  durationMs: number;
+  uses: CooldownUse[];
+  deaths?: number[];
+  segments: SegmentMarker[];
+}
+
+/** A compact, locale-independent run-start stamp for disambiguating a character's repeat attempts. */
+function runStamp(epochMs: number): string {
+  return new Date(epochMs).toISOString().replace('T', ' ').slice(0, 16); // "2026-07-14 12:30" (UTC)
+}
+
+export function compareRowModels(board: CompareBoard): CompareRowModel[] {
+  // Pinned own-runs sort above ranked rows; within each group WCL's order (rank) holds.
+  const rankSort = (rank: number | undefined, pinned: boolean) => (pinned ? -1 : rank ?? Number.MAX_SAFE_INTEGER);
+  // Which character names appear more than once? Those rows get a run-start disambiguator.
+  const nameCount = new Map<string, number>();
+  for (const e of board.entries) nameCount.set(e.player.name, (nameCount.get(e.player.name) ?? 0) + 1);
+
+  return [...board.entries]
+    .map((e) => {
+      const r = e.source.kind === 'ranked' ? e.source.ranking : undefined;
+      const k = e.run.keystone;
+      const repeated = (nameCount.get(e.player.name) ?? 0) > 1;
+      return {
+        rowId: e.rowId,
+        pinned: e.source.kind === 'pinned',
+        rank: r?.rank,
+        keyLevel: k.level,
+        result: k.result,
+        resultLabel: keystoneResultLabel(k.result, k.bonus),
+        resultColor: keystoneResultColor(k.result),
+        metric: r?.metric,
+        amount: r?.amount,
+        name: e.player.name,
+        cls: e.player.class,
+        spec: e.player.spec,
+        disambig: repeated && r?.startTime != null ? runStamp(r.startTime) : undefined,
+        durationMs: e.run.durationMs,
+        uses: e.player.uses,
+        deaths: e.player.deaths,
+        segments: e.run.segments,
+      } satisfies CompareRowModel;
+    })
+    .sort((a, b) => rankSort(a.rank, a.pinned) - rankSort(b.rank, b.pinned));
 }
 
 /**
- * The board (SPEC-MPLUS-COMPARE §6): rows = ranked players, one per run, ALIGNED AT RUN START
- * (startMs 0), each with its own per-pull segment bands, that player's tracked casts, and death
- * markers. Reuses the shared Timeline substrate. The pinned own-run (step 9) sorts to the top with
- * an accent; the lane/category filter is the next sub-step.
+ * The board: rows = players, one per run, ALIGNED AT RUN START (startMs 0), each with its own
+ * per-pull segment bands, that player's casts, and death markers. Reuses the Timeline substrate.
+ * Exported for a direct render test.
  */
-function CompareBoardRows({ board }: { board: CompareBoard }) {
-  const rows: TimelineRow[] = useMemo(() => {
-    const ordered = [...board.entries].sort(
-      (a, b) => rankSort(a) - rankSort(b), // pinned first, then WCL rank order (server already sorts)
-    );
-    return ordered.map((e) => {
-      const p = e.player;
-      const r = e.source.kind === 'ranked' ? e.source.ranking : null;
-      return {
-        id: e.rowId,
-        labelMain: (
-          <span className="row-player">
-            <SpellIcon slug={playerIconSlug(p.class, p.spec)} size={16} title={p.class} fallbackColor={classColor(p.class)} />
-            <span style={{ color: classColor(p.class) }}>{p.name}</span>
-          </span>
-        ),
-        labelSub: (
-          <span className="compare-row-meta">
-            {r ? `#${r.rank}` : 'pin'} · +{e.run.keystone.level}
-            {r ? ` · ${fmtAmount(r.amount)}` : ''}
-          </span>
-        ),
-        durationMs: e.run.durationMs,
-        startMs: 0, // run-start aligned
-        uses: p.uses,
-        deaths: p.deaths,
-        bands: runBands(e),
-        accent: e.source.kind === 'pinned' ? 'var(--accent)' : undefined,
-      };
-    });
-  }, [board]);
+export function CompareBoardRows({ board }: { board: CompareBoard }) {
+  const models = useMemo(() => compareRowModels(board), [board]);
+  const rows: TimelineRow[] = models.map((m) => ({
+    id: m.rowId,
+    labelMain: (
+      <span className="row-player">
+        <SpellIcon slug={playerIconSlug(m.cls, m.spec)} size={16} title={m.cls} fallbackColor={classColor(m.cls)} />
+        <span style={{ color: classColor(m.cls) }}>{m.name}</span>
+        <span className="compare-result" style={{ color: m.resultColor }} title={m.resultLabel}>
+          {m.resultLabel}
+        </span>
+      </span>
+    ),
+    labelSub: (
+      <span className="compare-row-meta">
+        {m.pinned ? 'pinned' : `#${m.rank}`} · +{m.keyLevel}
+        {m.amount != null && m.metric ? ` · ${fmtAmount(m.amount)} ${m.metric.toUpperCase()}` : ''}
+        {m.disambig ? ` · ${m.disambig}` : ''}
+      </span>
+    ),
+    durationMs: m.durationMs,
+    startMs: 0, // run-start aligned
+    uses: m.uses,
+    deaths: m.deaths,
+    bands: m.segments.map((s) => ({ key: s.id, name: s.name, startMs: s.startMs, endMs: s.endMs, trash: !s.boss } satisfies TimelineBand)),
+    accent: m.pinned ? 'var(--accent)' : undefined,
+  }));
 
   if (rows.length === 0) return <div className="compare-empty">No usable rows. {scanSummary(board)}</div>;
 
   const maxMs = Math.max(1, ...board.entries.map((e) => e.run.durationMs));
   return (
     <div className="compare-board">
+      <p className="compare-caption">
+        WCL ranking order (key level, then {board.metric.toUpperCase()}). x = elapsed from each run's
+        start, so equal positions are NOT the same pull.
+      </p>
       <Timeline rows={rows} maxMs={maxMs} emptyLabel="no tracked casts" />
       <p className="compare-scan">{scanSummary(board)}</p>
     </div>
   );
-}
-
-/** Pinned own-runs sort above ranked rows; within each group the server order (WCL rank) holds. */
-function rankSort(e: CompareEntry): number {
-  return e.source.kind === 'pinned' ? -1 : e.source.ranking.rank;
 }
 
 function scanSummary(board: CompareBoard): string {

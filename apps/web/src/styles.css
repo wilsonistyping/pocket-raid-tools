@@ -1787,12 +1787,15 @@ button:disabled {
   top: 0;
   bottom: 0;
   background: rgba(72, 209, 122, 0.07);
-  border-left: 1px solid rgba(72, 209, 122, 0.35);
-  border-right: 1px solid rgba(72, 209, 122, 0.35);
+  /* Strengthen the BOUNDARY, not the wash: the span edges must read at full-run density (the
+     compare board packs a 30-min run), while casts/deaths stay legible over a low fill. */
+  border-left: 2px solid rgba(72, 209, 122, 0.55);
+  border-right: 1px solid rgba(72, 209, 122, 0.28);
   pointer-events: none;
 }
 .tl-band.is-active {
-  background: rgba(72, 209, 122, 0.12);
+  background: rgba(72, 209, 122, 0.14);
+  border-left-color: rgba(72, 209, 122, 0.85);
 }
 /* The labeled axis copy of a band: boss name on the ruler; clicking toggles segment focus. */
 .tl-band-axis {
@@ -1827,11 +1830,12 @@ button:disabled {
    bands read as downtime. */
 .tl-band--trash {
   background: rgba(255, 255, 255, 0.03);
-  border-left: 1px solid rgba(255, 255, 255, 0.1);
-  border-right: 1px solid rgba(255, 255, 255, 0.1);
+  border-left: 2px solid rgba(255, 255, 255, 0.28);
+  border-right: 1px solid rgba(255, 255, 255, 0.12);
 }
 .tl-band--trash.is-active {
   background: rgba(255, 255, 255, 0.06);
+  border-left-color: rgba(255, 255, 255, 0.5);
 }
 .tl-band-axis--trash {
   background: rgba(255, 255, 255, 0.04);
@@ -4914,6 +4918,19 @@ button.ph-identity {
 }
 .compare-scan {
   margin: 0;
+  color: var(--muted-dim);
+  font-size: 12px;
+}
+
+/* Compare board: result chip in the row label, ranking-order caption. */
+.compare-result {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+.compare-caption {
+  margin: 0 0 6px;
   color: var(--muted-dim);
   font-size: 12px;
 }

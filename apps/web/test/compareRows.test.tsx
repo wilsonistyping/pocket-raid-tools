@@ -1,0 +1,113 @@
+import { describe, it, expect } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import type { CompareBoard, CompareEntry } from '@raid/core';
+import { compareRowModels, CompareBoardRows } from '../src/components/CompareView.js';
+
+/**
+ * The board's row MAPPING (SPEC-MPLUS-COMPARE §6). The CompareView state-machine tests use empty
+ * fixtures, so they would stay green if this mapping were deleted or reordered. These use NON-empty
+ * casts/deaths/segments and assert the pure model directly.
+ */
+
+const cast = (offsetMs: number): CompareEntry['player']['uses'][number] => ({
+  pullId: 14, actorId: 4, abilityId: 100, abilityName: 'Metamorphosis', category: 'major_dps', lane: 'offensive', offsetMs, icon: 'x',
+});
+const segment = (id: number, boss: boolean, startMs: number, endMs: number) => ({ id, name: boss ? 'Ick' : 'Dread pack', boss, encounterID: boss ? 999 : 0, kill: boss, startMs, endMs, enemyActorIds: [] });
+
+function entry(o: {
+  code: string; rank?: number; name?: string; level?: number; result?: 'timed' | 'over' | 'depleted'; bonus?: number;
+  amount?: number; metric?: 'dps' | 'hps'; startTime?: number; pinned?: boolean; uses?: number[]; deaths?: number[]; segs?: number;
+}): CompareEntry {
+  const uses = (o.uses ?? []).map(cast);
+  const segments = Array.from({ length: o.segs ?? 0 }, (_, i) => segment(i + 1, i % 2 === 0, i * 1000, i * 1000 + 500));
+  const run = {
+    code: o.code, fightID: 14, dungeon: { encounterID: 10658, name: 'Pit of Saron' },
+    keystone: { level: o.level ?? 23, affixes: [], result: o.result ?? 'timed', bonus: o.bonus }, segments, durationMs: 1_700_000,
+  };
+  const player = { actorId: 4, name: o.name ?? 'Tyz', class: 'DemonHunter', spec: 'Havoc', uses, deaths: o.deaths };
+  return o.pinned
+    ? { rowId: `${o.code}:14:4`, source: { kind: 'pinned' }, run, player }
+    : { rowId: `${o.code}:14:4`, source: { kind: 'ranked', ranking: { code: o.code, fightID: 14, rank: o.rank ?? 1, keyLevel: o.level ?? 23, character: { name: o.name ?? 'Tyz', class: 'DemonHunter', spec: 'Havoc' }, amount: o.amount ?? 250000, metric: o.metric ?? 'dps', startTime: o.startTime } }, run, player };
+}
+
+const board = (entries: CompareEntry[], metric: 'dps' | 'hps' = 'dps'): CompareBoard => ({
+  dungeon: { encounterID: 10658, name: 'Pit of Saron' }, class: 'DemonHunter', spec: 'Havoc', metric,
+  season: { zoneId: 47, name: 'Mythic+ Season 1', difficultyId: 10 }, entries,
+  scan: { loaded: entries.length, skipped: [], rowsScanned: 100, candidatesResolved: entries.length, predictedPointsSpent: 25, hasMorePages: true, stoppedBy: 'satisfied' },
+});
+
+describe('compareRowModels mapping', () => {
+  it('carries each row\'s OWN casts, deaths, and segments (not a shared or empty set)', () => {
+    const m = compareRowModels(board([entry({ code: 'A', uses: [1000, 2000], deaths: [500], segs: 3 })]));
+    expect(m[0].uses.map((u) => u.offsetMs)).toEqual([1000, 2000]);
+    expect(m[0].deaths).toEqual([500]);
+    expect(m[0].segments).toHaveLength(3);
+    expect(m[0].segments[0].boss).toBe(true); // boss/trash flag preserved for the band treatment
+  });
+
+  it('surfaces the keystone RESULT and the NAMED metric value', () => {
+    const [timed, depleted] = compareRowModels(
+      board([entry({ code: 'A', rank: 1, result: 'timed', bonus: 2, amount: 268000 }), entry({ code: 'B', rank: 2, result: 'depleted', name: 'X' })]),
+    );
+    expect(timed.resultLabel).toBe('Timed +2');
+    expect(timed.metric).toBe('dps');
+    expect(timed.amount).toBe(268000);
+    expect(depleted.resultLabel).toBe('Depleted');
+  });
+
+  it('preserves WCL rank order and sorts a pinned run to the top', () => {
+    const m = compareRowModels(board([
+      entry({ code: 'B', rank: 2, name: 'B' }),
+      entry({ code: 'A', rank: 1, name: 'A' }),
+      entry({ code: 'P', pinned: true, name: 'Me' }),
+    ]));
+    expect(m.map((x) => x.name)).toEqual(['Me', 'A', 'B']); // pinned, then rank 1, then rank 2
+    expect(m[0].pinned).toBe(true);
+    expect(m[0].rank).toBeUndefined(); // a pinned run carries no rank/amount
+    expect(m[0].amount).toBeUndefined();
+  });
+
+  it('disambiguates a REPEATED character by run start time, unique characters by rank alone', () => {
+    const m = compareRowModels(board([
+      entry({ code: 'A', rank: 1, name: 'Tyz', startTime: 1_783_500_000_000 }),
+      entry({ code: 'B', rank: 2, name: 'Tyz', startTime: 1_783_400_000_000 }), // same character, other run
+      entry({ code: 'C', rank: 3, name: 'Solo', startTime: 1_783_500_000_000 }),
+    ]));
+    const byName = (n: string) => m.filter((x) => x.name === n);
+    const tyz = byName('Tyz');
+    expect(tyz.every((x) => x.disambig != null)).toBe(true); // both repeats get a stamp
+    expect(tyz[0].disambig).not.toBe(tyz[1].disambig); // and the stamps differ
+    expect(byName('Solo')[0].disambig).toBeUndefined(); // unique -> rank carries identity
+  });
+
+  it('falls back to rank (no disambig) when a repeat has no start time', () => {
+    const m = compareRowModels(board([
+      entry({ code: 'A', rank: 1, name: 'Tyz' }), // no startTime
+      entry({ code: 'B', rank: 2, name: 'Tyz' }),
+    ]));
+    expect(m.every((x) => x.disambig === undefined)).toBe(true);
+    expect(m.map((x) => x.rank)).toEqual([1, 2]); // rank still distinguishes them
+  });
+});
+
+describe('the rendered board (real component, non-empty fixture)', () => {
+  it('shows the ranking-order caption naming the metric, and each row\'s result chip + named value', () => {
+    render(
+      <CompareBoardRows
+        board={board([entry({ code: 'A', rank: 1, result: 'timed', bonus: 1, amount: 268000, metric: 'hps', segs: 2, uses: [1000] })], 'hps')}
+      />,
+    );
+    expect(screen.getByText(/WCL ranking order \(key level, then HPS\)/)).toBeTruthy();
+    expect(screen.getByText(/elapsed from each run's start/i)).toBeTruthy();
+    expect(screen.getByText('Timed')).toBeTruthy(); // the result chip is in the real row label
+    expect(screen.getByText(/268k HPS/)).toBeTruthy(); // named metric value, not a bare number
+  });
+
+  it('renders one row per entry with the class-colored player name', () => {
+    render(
+      <CompareBoardRows board={board([entry({ code: 'A', rank: 1, name: 'Alpha' }), entry({ code: 'B', rank: 2, name: 'Beta' })])} />,
+    );
+    expect(screen.getByText('Alpha')).toBeTruthy();
+    expect(screen.getByText('Beta')).toBeTruthy();
+  });
+});
