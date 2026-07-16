@@ -16,7 +16,12 @@ import type {
   DeathRecord,
 } from '@raid/core';
 import { wclRequest } from '../wcl/client.js';
-import { EVENTS_QUERY, ENEMY_CASTS_QUERY, PLAYER_DETAILS_QUERY } from '../wcl/queries.js';
+import {
+  EVENTS_QUERY,
+  EVENTS_BY_ACTOR_QUERY,
+  ENEMY_CASTS_QUERY,
+  PLAYER_DETAILS_QUERY,
+} from '../wcl/queries.js';
 import { loadAbilityMap } from '../cache/db.js';
 import { getReportMeta } from './report.js';
 
@@ -44,12 +49,20 @@ export async function fetchEvents(
   dataType: 'Casts' | 'Deaths' | 'DamageTaken' | 'Interrupts' | 'CombatantInfo',
   filter: string | null,
   fresh: boolean,
+  /**
+   * Scope to one actor server-side (M+ Compare rows). Omitted = every friendly, which is the
+   * existing behaviour: the query and variables stay byte-identical, so cached responses for every
+   * report keep hitting. Passing it switches to EVENTS_BY_ACTOR_QUERY (a separate cache family) so
+   * scoping cannot orphan the unscoped cache. For Deaths this scopes to the DYING actor; see
+   * EVENTS_BY_ACTOR_QUERY.
+   */
+  sourceID?: number,
 ): Promise<WclEvent[]> {
   const all: WclEvent[] = [];
   let cursor = start;
   for (let page = 0; page < 200; page++) {
     const data = await wclRequest<EventsQueryResult>(
-      EVENTS_QUERY,
+      sourceID == null ? EVENTS_QUERY : EVENTS_BY_ACTOR_QUERY,
       {
         code,
         start: cursor,
@@ -57,6 +70,7 @@ export async function fetchEvents(
         fightIDs,
         dataType,
         filter,
+        ...(sourceID == null ? {} : { sourceID }),
       },
       { refresh: fresh },
     );
@@ -236,23 +250,61 @@ function groupByFight(events: WclEvent[]): Map<number, WclEvent[]> {
   return byFight;
 }
 
+export interface BuildCooldownsOptions {
+  /**
+   * Exactly which fights to build. The encounter path passes every pull of the encounter (its
+   * existing behaviour); an M+ Compare row passes a single fight. These ids are part of the events
+   * cache key, so their ORDER matters: pass them chronologically, as `encounter.pulls` already is.
+   */
+  fightIDs: number[];
+  /**
+   * Scope casts and deaths to one player (Compare rows). Omitted = every player, which keeps the
+   * query and variables byte-identical to today so cached responses keep hitting.
+   */
+  sourceActorId?: number;
+  /** Fetch the boss/lieutenant reference row. Default true (today's behaviour). */
+  includeEnemies?: boolean;
+  /** Fetch death markers. Default true. */
+  includeDeaths?: boolean;
+  /** Resolve roles via playerDetails. Default true. Compare rows don't need it (single spec). */
+  includeRoles?: boolean;
+  fresh?: boolean;
+}
+
 /**
- * Build the M1 payload: every tracked cooldown use, per player, across every pull of an
- * encounter, plus roles, phases, and deaths. Casts and deaths are each fetched in a single
- * batched query across all fights (cheap on rate-limit points; cached thereafter).
+ * Build a cooldown timeline for a set of fights within one encounter.
+ *
+ * Every option defaults to what `getEncounterCooldowns` did before this was extracted, so the built
+ * raid and single-run keystone views are unchanged (see
+ * `test/mplusCompare/cooldowns-characterization.test.ts`, which pins the exact upstream queries and
+ * output). Compare narrows it to one fight, one actor, no enemies and no roles
+ * (`docs/SPEC-MPLUS-COMPARE.md` §5).
+ *
+ * The caller supplies `meta` so it can choose whether to hydrate player scope: a Compare row does
+ * not need it and skipping it avoids a playerDetails fetch over every fight in the report.
  */
-export async function getEncounterCooldowns(
+export async function buildCooldowns(
   code: string,
-  encounterID: number,
-  opts: { fresh?: boolean } = {},
+  meta: ReportMeta,
+  encounter: EncounterGroup,
+  opts: BuildCooldownsOptions,
 ): Promise<EncounterCooldownTimeline> {
-  // For an in-progress (live) report, `fresh` bypasses cached reads so newly-uploaded pulls show.
+  const { fightIDs, sourceActorId } = opts;
   const fresh = opts.fresh ?? false;
-  const meta = await getReportMeta(code, { fresh });
-  const encounter = meta.encounters.find((e) => e.encounterID === encounterID);
-  if (!encounter) {
-    throw new Error(`Encounter ${encounterID} not found in report ${code}`);
+  const includeEnemies = opts.includeEnemies ?? true;
+  const includeDeaths = opts.includeDeaths ?? true;
+  const includeRoles = opts.includeRoles ?? true;
+  const encounterID = encounter.encounterID;
+
+  // Narrow the encounter to the requested fights. When they are all of them (the encounter path)
+  // this is the identical object, so the built views see no change at all.
+  const wanted = new Set(fightIDs);
+  const pulls = encounter.pulls.filter((f) => wanted.has(f.id));
+  if (!pulls.length) {
+    throw new Error(`No matching fights ${fightIDs.join(',')} in encounter ${encounterID} of ${code}`);
   }
+  const scoped: EncounterGroup =
+    pulls.length === encounter.pulls.length ? encounter : { ...encounter, pulls };
 
   const abilityMap = loadAbilityMap();
   // Include alias ids (folded consumable variants) so WCL returns their casts; the resolver maps each
@@ -267,9 +319,10 @@ export async function getEncounterCooldowns(
   // ability id (comments.md #11). Dungeon: no whitelist; filter by the segments' namesake
   // boss/lieutenant NPCs instead (gameID space; SPEC-MPLUS §3) and let masterData name any
   // ability they cast. Either way, no filter -> no extra query.
-  const isDungeon = encounter.kind === 'dungeon';
-  const bossAbilities = isDungeon ? [] : bossAbilitiesFor(encounterID);
-  const enemyGameIds = isDungeon ? collectSegmentEnemyGameIds(encounter, meta.actors) : [];
+  const isDungeon = scoped.kind === 'dungeon';
+  const bossAbilities = isDungeon || !includeEnemies ? [] : bossAbilitiesFor(encounterID);
+  const enemyGameIds =
+    isDungeon && includeEnemies ? collectSegmentEnemyGameIds(scoped, meta.actors) : [];
   const bossResolve = isDungeon
     ? enemyGameIds.length
       ? makeDungeonEnemyResolver(meta)
@@ -285,14 +338,15 @@ export async function getEncounterCooldowns(
       ? `ability.id in (${bossAbilities.map((b) => b.spellId).join(', ')})`
       : null;
 
-  const fightIDs = encounter.pulls.map((f) => f.id);
-  const start = Math.min(...encounter.pulls.map((f) => f.startTime));
-  const end = Math.max(...encounter.pulls.map((f) => f.endTime));
+  const start = Math.min(...pulls.map((f) => f.startTime));
+  const end = Math.max(...pulls.map((f) => f.endTime));
 
   const [castEvents, deathsByPull, roleMap, bossCastEvents] = await Promise.all([
-    fetchEvents(code, fightIDs, start, end, 'Casts', filter, fresh),
-    getDeathsByPull(code, encounter, fresh),
-    getRoleMap(code, fightIDs, fresh),
+    fetchEvents(code, fightIDs, start, end, 'Casts', filter, fresh, sourceActorId),
+    includeDeaths
+      ? getDeathsByPull(code, scoped, fresh, { sourceActorId })
+      : Promise.resolve(new Map<number, DeathRecord[]>()),
+    includeRoles ? getRoleMap(code, fightIDs, fresh) : Promise.resolve(new Map<number, Role>()),
     bossFilter ? fetchEnemyCasts(code, fightIDs, start, end, bossFilter, fresh) : Promise.resolve([]),
   ]);
 
@@ -301,7 +355,7 @@ export async function getEncounterCooldowns(
 
   const affixMap = new Map((meta.affixes ?? []).map((a) => [a.id, a]));
   return buildEncounterCooldownTimeline(
-    encounter,
+    scoped,
     meta.actors,
     eventsByPull,
     resolve,
@@ -314,6 +368,33 @@ export async function getEncounterCooldowns(
       enemyDedupeMs: ENEMY_DEDUPE_MS,
     },
   );
+}
+
+/**
+ * Build the M1 payload: every tracked cooldown use, per player, across every pull of an
+ * encounter, plus roles, phases, and deaths. Casts and deaths are each fetched in a single
+ * batched query across all fights (cheap on rate-limit points; cached thereafter).
+ *
+ * A thin wrapper over {@link buildCooldowns} that passes the encounter's full, chronologically
+ * ordered fight list and takes every default, so its upstream queries, cache keys and output are
+ * exactly as before the builder was extracted.
+ */
+export async function getEncounterCooldowns(
+  code: string,
+  encounterID: number,
+  opts: { fresh?: boolean } = {},
+): Promise<EncounterCooldownTimeline> {
+  // For an in-progress (live) report, `fresh` bypasses cached reads so newly-uploaded pulls show.
+  const fresh = opts.fresh ?? false;
+  const meta = await getReportMeta(code, { fresh });
+  const encounter = meta.encounters.find((e) => e.encounterID === encounterID);
+  if (!encounter) {
+    throw new Error(`Encounter ${encounterID} not found in report ${code}`);
+  }
+  return buildCooldowns(code, meta, encounter, {
+    fightIDs: encounter.pulls.map((f) => f.id),
+    fresh,
+  });
 }
 
 /**
@@ -360,11 +441,26 @@ export async function getDeathsByPull(
   code: string,
   encounter: EncounterGroup,
   fresh: boolean,
+  /**
+   * `sourceActorId` scopes the fetch to one player. For Deaths, WCL's `sourceID` argument selects
+   * the DYING actor even though the event's own `sourceID` is -1 and the victim is in `targetID`
+   * (verified: scripts/phase0b-deaths-and-spec.ts). Omitted = every death, as before.
+   */
+  opts: { sourceActorId?: number } = {},
 ): Promise<Map<number, DeathRecord[]>> {
   const fightIDs = encounter.pulls.map((f) => f.id);
   const start = Math.min(...encounter.pulls.map((f) => f.startTime));
   const end = Math.max(...encounter.pulls.map((f) => f.endTime));
-  const deathEvents = await fetchEvents(code, fightIDs, start, end, 'Deaths', null, fresh);
+  const deathEvents = await fetchEvents(
+    code,
+    fightIDs,
+    start,
+    end,
+    'Deaths',
+    null,
+    fresh,
+    opts.sourceActorId,
+  );
   const fightStart = new Map(encounter.pulls.map((f) => [f.id, f.startTime]));
   const deathsByPull = new Map<number, DeathRecord[]>();
   for (const e of deathEvents) {

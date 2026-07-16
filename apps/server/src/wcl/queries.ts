@@ -123,6 +123,53 @@ export const EVENTS_QUERY = /* GraphQL */ `
 `;
 
 /**
+ * Events for ONE player across a set of fights, scoped server-side by numeric `sourceID`.
+ *
+ * Kept separate from EVENTS_QUERY, exactly as ENEMY_CASTS_QUERY is: adding `$sourceID` to
+ * EVENTS_QUERY would change its query text, and the cache is keyed by (query, variables), so every
+ * cast and death response already cached for every report would be orphaned and re-fetched.
+ *
+ * Used by the M+ Compare board, where a row is one player of one run (SPEC-MPLUS-COMPARE §5), so
+ * fetching all five players' events and discarding four would be wasted quota.
+ *
+ * `sourceID` semantics differ per dataType, and are verified rather than assumed
+ * (`scripts/phase0b-deaths-and-spec.ts`):
+ *  - Casts:  the caster.
+ *  - Deaths: the DYING actor — even though the death event's own `sourceID` field is -1 and the
+ *    victim is carried in `targetID`. The argument and the payload field are not the same thing.
+ *    (The `targetID` argument is silently IGNORED for Deaths: it returns every row.)
+ */
+export const EVENTS_BY_ACTOR_QUERY = /* GraphQL */ `
+  query EventsByActor(
+    $code: String!
+    $start: Float!
+    $end: Float!
+    $fightIDs: [Int]!
+    $dataType: EventDataType!
+    $filter: String
+    $sourceID: Int!
+  ) {
+    reportData {
+      report(code: $code) {
+        events(
+          dataType: $dataType
+          hostilityType: Friendlies
+          startTime: $start
+          endTime: $end
+          fightIDs: $fightIDs
+          filterExpression: $filter
+          sourceID: $sourceID
+          limit: 10000
+        ) {
+          data
+          nextPageTimestamp
+        }
+      }
+    }
+  }
+`;
+
+/**
  * Enemy (boss/add) cast events for a set of fights — the data behind the "Boss" timeline row
  * (comments.md #11). Same paginated shape as EVENTS_QUERY but `hostilityType: Enemies`, scoped
  * to the tracked boss-ability ids via `filterExpression` so it's cheap on rate-limit points.

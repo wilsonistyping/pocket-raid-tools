@@ -158,9 +158,28 @@ const LIVE_WINDOW_MS = 3 * 60 * 60 * 1000;
 const REFRESH_THROTTLE_MS = 2 * 60 * 1000;
 const lastMetaRefresh = new Map<string, number>();
 
+export interface ReportMetaOptions {
+  fresh?: boolean;
+  /**
+   * Resolve each player's spec/heroSpec via `playerDetails` (default true).
+   *
+   * Set false for callers that need only the report's structure (fights, `friendlyPlayers`,
+   * `masterData`, keystone fields, `dungeonPulls`) and already know who they are looking for. That
+   * skips a `playerDetails` fetch over EVERY fight in the report, which is not free: ~2 rate-limit
+   * points per cold report, and the M+ Compare board would otherwise pay it once per ranked run for
+   * data it never reads (the ranking already supplies class and spec). See
+   * `docs/SPEC-MPLUS-COMPARE.md` §5.
+   *
+   * Actors then carry only what `masterData` gives (class via `subType`), with `spec`/`heroSpec`
+   * left as-is rather than resolved. Default true so every existing caller is unchanged.
+   */
+  hydratePlayerScope?: boolean;
+}
+
 /** Fetch and normalize a report's metadata: actors + fights grouped into encounters. */
-export async function getReportMeta(code: string, opts: { fresh?: boolean } = {}): Promise<ReportMeta> {
+export async function getReportMeta(code: string, opts: ReportMetaOptions = {}): Promise<ReportMeta> {
   let refresh = opts.fresh ?? false;
+  const hydratePlayerScope = opts.hydratePlayerScope ?? true;
   const hadCache = !refresh && isCached(REPORT_QUERY, { code });
   let data = await wclRequest<ReportQueryResult>(REPORT_QUERY, { code }, { refresh });
   let report = data.reportData.report;
@@ -182,8 +201,11 @@ export async function getReportMeta(code: string, opts: { fresh?: boolean } = {}
   const fights = (report.fights ?? []).map(normalizeFight);
 
   // Spec is keyed off the whole report (raid night) so a spec-swapper resolves to multi -> class;
-  // hero spec rides along from the same playerDetails fetch.
-  const scopeMap = await getPlayerScopeMap(code, fights.map((f) => f.id), refresh);
+  // hero spec rides along from the same playerDetails fetch. Skipped entirely when the caller does
+  // not need it, which avoids a playerDetails fetch over every fight (see ReportMetaOptions).
+  const scopeMap = hydratePlayerScope
+    ? await getPlayerScopeMap(code, fights.map((f) => f.id), refresh)
+    : new Map<number, PlayerScope>();
   const actors = (report.masterData.actors ?? []).map((a) => {
     const scope = scopeMap.get(a.id);
     return scope ? { ...a, spec: scope.spec ?? a.spec, heroSpec: scope.heroSpec } : a;
