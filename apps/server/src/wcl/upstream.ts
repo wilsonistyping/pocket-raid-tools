@@ -121,7 +121,9 @@ export interface UpstreamConfig {
 }
 
 const DEFAULTS: UpstreamConfig = {
-  maxConcurrent: 6,
+  // 4, the reviewed value in docs/SPEC-MPLUS-COMPARE.md §5. A protective bound must not drift
+  // upward without evidence; raising it is a decision to record there first, not a default to nudge.
+  maxConcurrent: 4,
   capacity: 3600,
   refillPerMs: 3600 / (60 * 60 * 1000),
   permitTimeoutMs: 30_000,
@@ -192,9 +194,14 @@ export async function coalesce<T>(
   })();
   flights.set(key, flight);
 
-  // Delete on SETTLE, not when the owner's await returns: the owner may walk away (its caller
-  // raced the wait), and the flight must still clean up after itself. Attaching handlers here also
-  // means an orphaned rejection is never unhandled.
+  // Delete on SETTLE, not in a `finally` on the owner's await: if the owner's caller races its own
+  // wait and walks away, that `finally` never runs and the flight would be stranded in the table
+  // forever, with every later request joining a dead promise.
+  //
+  // These handlers keep the INTERNAL `flight` promise from rejecting unhandled. They do not cover
+  // the promise `coalesce` itself returns: that is a separate promise per caller, so a caller that
+  // abandons it outright still owes it a handler. The supported cancellation path
+  // (`Promise.race([call, ...])`) is safe because the race keeps a handler attached.
   void flight.then(
     () => {
       if (flights.get(key) === flight) flights.delete(key);
@@ -212,11 +219,25 @@ export async function coalesce<T>(
  * (`scripts/phase0-mplus-compare.ts`). Rounded UP so we never undercharge a measured cost: the
  * failure mode must be throttling ourselves early, never overspending the shared quota silently.
  */
+const FAMILY_WEIGHTS: ReadonlyArray<readonly [RegExp, number]> = [
+  [/query Report\b/, 2], // measured 1.01
+  [/query PlayerDetails\b/, 3], // measured 2.01
+  [/query Affixes\b/, 2], // patch-static; variables {} = one global cache key
+  [/characterRankings/, 1], // measured 1 per 100-row page
+  [/query Events\b|query EventsByActor\b|query EnemyCasts\b/, 1], // measured 1 per page
+];
+
+/**
+ * An unknown family must cost AT LEAST as much as the priciest known one, so a query added without
+ * a measurement can never be cheaper than something we have actually measured. Derived, not a
+ * literal: hard-coding it silently became wrong the moment a known family exceeded it.
+ */
+export const UNKNOWN_FAMILY_WEIGHT = Math.max(...FAMILY_WEIGHTS.map(([, w]) => w));
+
 export function weightOf(query: string): number {
-  if (/query Report\b/.test(query)) return 2; // measured 1.01
-  if (/query PlayerDetails\b/.test(query)) return 3; // measured 2.01
-  if (/query Affixes\b/.test(query)) return 2; // patch-static, one global key
-  if (/characterRankings/.test(query)) return 1; // measured 1 per 100-row page
-  if (/query Events\b|query EventsByActor\b|query EnemyCasts\b/.test(query)) return 1; // measured 1/page
-  return 2; // unknown family: assume the more expensive side
+  for (const [pattern, weight] of FAMILY_WEIGHTS) if (pattern.test(query)) return weight;
+  return UNKNOWN_FAMILY_WEIGHT;
 }
+
+/** Exposed so tests can assert the fallback invariant against the real table. */
+export const knownFamilyWeights = (): number[] => FAMILY_WEIGHTS.map(([, w]) => w);

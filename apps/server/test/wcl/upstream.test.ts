@@ -1,5 +1,12 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { coalesce, configureUpstream, upstreamStats, weightOf } from '../../src/wcl/upstream.js';
+import {
+  coalesce,
+  configureUpstream,
+  upstreamStats,
+  weightOf,
+  knownFamilyWeights,
+  UNKNOWN_FAMILY_WEIGHT,
+} from '../../src/wcl/upstream.js';
 
 /**
  * The process-global upstream guard (docs/SPEC-MPLUS-COMPARE.md §5).
@@ -234,7 +241,13 @@ describe('weightOf', () => {
     expect(weightOf(EVENTS_BY_ACTOR_QUERY)).toBe(1);
   });
 
-  it('assumes the expensive side for an unknown family', () => {
-    expect(weightOf('query SomethingNew { worldData { zones { id } } }')).toBe(2);
+  it('charges an unknown family at least as much as the priciest KNOWN family', () => {
+    // Derived from the real table, not asserted against a literal: a hard-coded expectation would
+    // have kept passing while the claim went false, which is exactly how the fallback ended up at 2
+    // while a measured family already cost 3.
+    const unknown = weightOf('query SomethingBrandNew { worldData { zones { id } } }');
+    expect(unknown).toBe(UNKNOWN_FAMILY_WEIGHT);
+    expect(unknown).toBe(Math.max(...knownFamilyWeights()));
+    for (const known of knownFamilyWeights()) expect(unknown).toBeGreaterThanOrEqual(known);
   });
 });
