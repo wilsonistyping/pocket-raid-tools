@@ -41,6 +41,15 @@ describe('compare route round-trip', () => {
     expect(r.dungeon).toBe(10658);
   });
 
+  it('rejects an out-of-range or fractional n at the boundary', () => {
+    const nOf = (v: string) => parseCompareRoute(`?n=${v}`).n;
+    expect(nOf('0')).toBeUndefined(); // below min
+    expect(nOf('1')).toBe(1); // min ok
+    expect(nOf('25')).toBe(25); // max ok
+    expect(nOf('26')).toBeUndefined(); // above max
+    expect(nOf('2.5')).toBeUndefined(); // fractional (the `\d+` guard already rejects the dot)
+  });
+
   it('isComparePath matches only the compare namespace', () => {
     expect(isComparePath('/compare')).toBe(true);
     expect(isComparePath('/compare/')).toBe(true);

@@ -123,16 +123,24 @@ export function isComparePath(pathname: string): boolean {
   return pathname === '/compare' || pathname === '/compare/';
 }
 
+/** Board size bounds, mirrored from the server's MAX_N so the URL cannot claim an unbuildable board. */
+export const COMPARE_MIN_N = 1;
+export const COMPARE_MAX_N = 25;
+
 export function parseCompareRoute(search: string): CompareRoute {
   const p = new URLSearchParams(search);
   const num = (v: string | null) => (v != null && /^\d+$/.test(v) ? Number(v) : undefined);
   const metric = p.get('metric');
+  // Reject an out-of-range or non-integer n HERE rather than silently clamping downstream, so the
+  // address never claims a board size the app will not honor.
+  const rawN = num(p.get('n'));
+  const n = rawN != null && rawN >= COMPARE_MIN_N && rawN <= COMPARE_MAX_N ? rawN : undefined;
   return {
     dungeon: num(p.get('dungeon')),
     className: p.get('class') ?? undefined,
     specName: p.get('spec') ?? undefined,
     metric: metric === 'dps' || metric === 'hps' ? metric : undefined,
-    n: num(p.get('n')),
+    n,
     pin: p.get('pin') ?? undefined,
   };
 }
