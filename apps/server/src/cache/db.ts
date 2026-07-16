@@ -124,6 +124,11 @@ export function getCache(key: string, maxAgeMs?: number): string | undefined {
   return row.value;
 }
 
+/** Empty the response cache. Test-only: lets a suite start each case genuinely cold. */
+export function clearCache(): void {
+  db.prepare('DELETE FROM cache').run();
+}
+
 export function setCache(key: string, value: string): void {
   const now = Date.now();
   try {

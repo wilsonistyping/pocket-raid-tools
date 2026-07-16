@@ -1023,6 +1023,7 @@ export type ScanStop =
   | 'candidate_cap'
   | 'cost_cap'
   | 'deadline'
+  | 'aborted'
   | 'exhausted';
 
 export interface CompareBoard {

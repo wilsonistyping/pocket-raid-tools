@@ -21,7 +21,8 @@ vi.mock('../../src/wcl/client.js', () => ({
 const { wclRequest } = await import('../../src/wcl/client.js');
 const { getSeason, resolveSelection } = await import('../../src/services/mplusSeason.js');
 const { scanRankings, fetchRankingPage } = await import('../../src/services/mplusRankings.js');
-const { MPLUS_SEASON_QUERY, MPLUS_CLASSES_QUERY, DUNGEON_RANKINGS_QUERY } = await import(
+const { getRankings } = await import('../../src/services/mplusCompare.js');
+const { MPLUS_SEASON_QUERY, MPLUS_CLASSES_QUERY, DUNGEON_RANKINGS_QUERY, REPORT_QUERY, PLAYER_DETAILS_QUERY } = await import(
   '../../src/wcl/queries.js'
 );
 
@@ -88,6 +89,20 @@ describe('getSeason', () => {
     const zones = seasonZones.zones as Array<{ difficulties?: Array<{ id: number }> }>;
     expect(zones.some((z) => !(z.difficulties ?? []).some((d) => d.id === 10))).toBe(true);
     await expect(getSeason()).resolves.toMatchObject({ zoneId: 47 }); // still unambiguous
+  });
+
+  it('reads the KEYSTONE difficulty, not difficulties[0], when another is listed first', async () => {
+    // A zone with a non-keystone difficulty prepended would discover correctly but then query and
+    // validate against the wrong id. The season must pick the entry that MATCHED the constant.
+    const zones = seasonZones.zones as Array<{ frozen: boolean; difficulties?: Array<{ id: number; name: string }> }>;
+    const withExtra = zones.map((z) =>
+      !z.frozen && (z.difficulties ?? []).some((d) => d.id === 10)
+        ? { ...z, difficulties: [{ id: 3, name: 'Mythic' }, ...(z.difficulties ?? [])] }
+        : z,
+    );
+    stub(withExtra);
+    const s = await getSeason();
+    expect(s.difficultyId).toBe(10); // the keystone entry, not the prepended 3
   });
 
   it('caches season data with a TTL, because a season rolls over', async () => {
@@ -202,18 +217,27 @@ describe('scanRankings', () => {
     expect(callsTo(DUNGEON_RANKINGS_QUERY)).toHaveLength(1);
   });
 
-  it('RESERVES before fetching: a page it cannot afford is never requested', async () => {
-    // The whole point of reserve-before-spend: the budget is checked BEFORE the points are spent,
-    // not after, so an exhausted board stops rather than overspending.
-    const out = await scanRankings(Q, { want: 10, maxRowsScanned: 300, reserve: () => false });
-    expect(callsTo(DUNGEON_RANKINGS_QUERY)).toHaveLength(0);
-    expect(out.rows).toHaveLength(0);
+  it('reports row_cap when the walk hits maxRowsScanned without satisfying want', async () => {
+    // Reserve-before-spend now lives in the board gate (wclRequest), tested at the graphql layer in
+    // board-gate.test.ts. Here we pin the OTHER honest-reporting contract: a walk stopped by the
+    // row ceiling says row_cap, not exhausted.
+    const rows = rankings.rankings as unknown[];
+    mock.mockImplementation(async () => ({
+      worldData: { encounter: { id: 1, name: 'd', characterRankings: page(rows.slice(0, 1), true) } },
+    }));
+    const out = await scanRankings(Q, { want: 999, maxRowsScanned: 3 });
+    expect(out.stopReason).toBe('row_cap');
   });
 
-  it('charges the reserve once per page', async () => {
-    const charges: number[] = [];
-    await scanRankings(Q, { want: 2, maxRowsScanned: 300, reserve: (p) => (charges.push(p), true) });
-    expect(charges).toEqual([1]);
+  it('reports satisfied when it has enough, and exhausted when the leaderboard ends', async () => {
+    const satisfied = await scanRankings(Q, { want: 1, maxRowsScanned: 300 });
+    expect(satisfied.stopReason).toBe('satisfied');
+
+    mock.mockImplementation(async () => ({
+      worldData: { encounter: { id: 1, name: 'd', characterRankings: page([], false) } },
+    }));
+    const exhausted = await scanRankings(Q, { want: 10, maxRowsScanned: 300 });
+    expect(exhausted.stopReason).toBe('exhausted');
   });
 
   it('skips hidden rows and reports them', async () => {
@@ -226,6 +250,16 @@ describe('scanRankings', () => {
     const out = await scanRankings(Q, { want: 99, maxRowsScanned: 300 });
     expect(out.rows.map((r) => r.rank)).toEqual([...out.rows.map((r) => r.rank)].sort((a, b) => a - b));
     expect(out.sameBracket).toHaveLength(0); // the fixture's repeats are all at different brackets
+  });
+
+  it('getRankings returns parsed, deduped rows without resolving any report', async () => {
+    const out = await getRankings({ dungeon: 10658, className: 'DemonHunter', specName: 'Havoc', metric: 'dps' });
+    expect(out.rows.length).toBeGreaterThan(0);
+    expect(out.season.zoneId).toBe(47);
+    expect(out).toHaveProperty('hasMorePages');
+    // Resolution-only queries must NOT be issued by the lightweight rankings endpoint.
+    expect(callsTo(REPORT_QUERY)).toHaveLength(0);
+    expect(mock.mock.calls.filter(([q]) => q === PLAYER_DETAILS_QUERY)).toHaveLength(0);
   });
 
   it('dedupes across the whole scan, not per page, so a repeat cannot straddle pages', async () => {

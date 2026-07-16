@@ -81,8 +81,11 @@ export async function getSeason(opts: { fresh?: boolean } = {}): Promise<MplusSe
   }
 
   const zone = live[0]!; // length checked above
-  const difficultyId = (zone.difficulties ?? [])[0]?.id;
-  if (difficultyId == null) throw new Error(`M+ season zone ${zone.id} has no difficulty`);
+  // The difficulty that MATCHED the discovery constant, not difficulties[0]. A zone with another
+  // difficulty prepended would otherwise discover correctly here but query and validate against the
+  // wrong value downstream.
+  const difficultyId = (zone.difficulties ?? []).find((d) => d.id === KEYSTONE_DIFFICULTY_ID)?.id;
+  if (difficultyId == null) throw new Error(`M+ season zone ${zone.id} has no keystone difficulty`);
 
   const classesRes = await wclRequest<ClassesResult>(
     MPLUS_CLASSES_QUERY,

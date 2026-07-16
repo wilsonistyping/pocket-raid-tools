@@ -4,6 +4,7 @@ import { env } from '../env.js';
 import { getAccessToken } from './auth.js';
 import { deleteCache, getCache, setCache } from '../cache/db.js';
 import { coalesce, weightOf } from './upstream.js';
+import { currentGate } from './boardContext.js';
 
 // The separator is a NUL, written as the escape '\0' rather than a literal NUL byte: NUL cannot
 // occur in a GraphQL query, so it is an unambiguous delimiter and two different (query, variables)
@@ -97,10 +98,19 @@ export async function wclRequest<T>(
     }
   }
 
-  // 2-5. `cache: false` opts OUT of coalescing (null key): such an owner never writes the cache, so
-  // a cache-enabled follower would receive the value while its own cache stayed empty. Those
-  // callers asked for an isolated uncached read; they still take a permit and a slot, since they
-  // still spend WCL points.
+  // Board gate: a cache MISS about to become a real fetch is the one true reservation boundary
+  // (docs/SPEC-MPLUS-COMPARE.md §5). Inside a compare board this reserves points, and stops the
+  // board on abort/deadline/cost-cap BEFORE any permit, flight or socket is touched, so an aborted
+  // board issues zero calls. Identity is the cache key, so a report shared by two candidates
+  // charges once. Outside a board this is a no-op. A cache HIT returned above never reaches here,
+  // so cached pages are free, exactly as the upstream guard debits them.
+  const gate = currentGate();
+  if (gate) gate.charge(key, weightOf(query));
+
+  // `cache: false` opts OUT of coalescing (null key): such an owner never writes the cache, so a
+  // cache-enabled follower would receive the value while its own cache stayed empty. Those callers
+  // asked for an isolated uncached read; they still take a permit and a slot, since they still
+  // spend WCL points.
   return await coalesce<T>(
     useCache ? key : null,
     weightOf(query),

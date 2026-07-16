@@ -25,6 +25,7 @@ import {
   candidateCap,
   getOwnRunPlayers,
   getOwnRuns,
+  getRankings,
   MAX_N,
 } from './services/mplusCompare.js';
 import { lookupSpell, lookupSpellTooltip, lookupItemTooltip } from './services/spelldb.js';
@@ -138,13 +139,55 @@ const clampN = (raw: string | undefined): number => {
   return n >= 1 && n <= MAX_N ? n : MAX_N;
 };
 
+/** Strict parse for the compare handler: rejects rather than silently running an n=25 board. The
+ *  limiter's clampN charges malformed input the MOST; the handler refuses it. Separate concerns. */
+const parseN = (raw: string | undefined): number | null => {
+  if (raw == null) return 10; // default board size
+  if (!/^[0-9]+$/.test(raw)) return null;
+  const n = Number(raw);
+  return n >= 1 && n <= MAX_N ? n : null;
+};
+
 // A board's cost scales with the work `n` PERMITS, not with n itself: backfill amplifies, so even
-// n=1 may resolve many inaccessible candidates. Its own bucket, so a heavy board cannot starve
-// normal report browsing (wclLimit's bucket is shared across the paths it is mounted on).
+// n=1 may resolve many inaccessible candidates. compareLimit has its OWN bucket, so a heavy board
+// cannot starve normal report browsing.
 const compareLimit = rateLimit({ limit: 60, cost: (c) => candidateCap(clampN(c.req.query('n'))) });
+// The weighted limiter is mounted on /compare ONLY. The other M+ endpoints get the ordinary
+// WCL-facing bucket, mounted per-path rather than as a wildcard: a wildcard over /api/mplus/* would
+// ALSO match /compare, so a board would consume both buckets and could still starve report browsing
+// (the exact isolation v7 requires). Hono runs every matching middleware.
 app.use('/api/mplus/compare', compareLimit);
-// The other M+ endpoints still spend upstream quota, so they get an ordinary WCL-facing bucket.
-app.use('/api/mplus/*', wclLimit);
+app.use('/api/mplus/season', wclLimit);
+app.use('/api/mplus/rankings', wclLimit);
+app.use('/api/mplus/own-run', wclLimit);
+app.use('/api/mplus/own-run/players', wclLimit);
+app.use('/api/mplus/pinned-run', wclLimit);
+
+// Parsed, deduped leaderboard rows for a dungeon+spec, WITHOUT resolving any report. Lightweight;
+// the board endpoint is what does the expensive fan-out.
+app.get('/api/mplus/rankings', async (c) => {
+  try {
+    const dungeon = Number(c.req.query('dungeon'));
+    const className = (c.req.query('class') ?? '').trim();
+    const specName = (c.req.query('spec') ?? '').trim();
+    const metricRaw = (c.req.query('metric') ?? 'dps').trim();
+    const pageRaw = c.req.query('page');
+    if (!Number.isInteger(dungeon) || !className || !specName) {
+      return c.json({ error: 'dungeon, class and spec are required' }, 400);
+    }
+    if (metricRaw !== 'dps' && metricRaw !== 'hps') {
+      return c.json({ error: 'metric must be dps or hps' }, 400);
+    }
+    if (pageRaw != null && !/^[1-9][0-9]*$/.test(pageRaw)) {
+      return c.json({ error: 'page must be a positive integer' }, 400);
+    }
+    return c.json(
+      await getRankings({ dungeon, className, specName, metric: metricRaw, page: pageRaw ? Number(pageRaw) : undefined }),
+    );
+  } catch (err) {
+    return fail(c, err);
+  }
+});
 
 // The current M+ pool + the class/spec picker source. Discovered at runtime, never hardcoded.
 app.get('/api/mplus/season', async (c) => {
@@ -169,12 +212,16 @@ app.get('/api/mplus/compare', async (c) => {
     if (metricRaw !== 'dps' && metricRaw !== 'hps') {
       return c.json({ error: 'metric must be dps or hps' }, 400);
     }
+    // Charged as n=25 at the limiter, but REJECTED here: the handler must not run an n=25 board on
+    // malformed input just because the limiter priced it defensively.
+    const n = parseN(c.req.query('n'));
+    if (n == null) return c.json({ error: `n must be an integer 1..${MAX_N}` }, 400);
     const board = await buildCompareBoard({
       dungeon,
       className,
       specName,
       metric: metricRaw,
-      n: clampN(c.req.query('n')),
+      n,
       // Stops SCHEDULING when the client disconnects. Never reaches a flight or a socket: WCL bills
       // on execution, so aborting refunds nothing and would only discard work already paid for.
       signal: c.req.raw.signal,

@@ -1,6 +1,7 @@
 import { parseRankingPage, dedupeRankings } from '@raid/core';
 import type { CompareMetric, RankingMeta, SkippedRow, SameBracketObservation } from '@raid/core';
 import { wclRequest } from '../wcl/client.js';
+import { BoardStopError } from '../wcl/boardContext.js';
 import { DUNGEON_RANKINGS_QUERY } from '../wcl/queries.js';
 
 /**
@@ -24,6 +25,9 @@ export interface RankingQuery {
   difficultyId: number;
 }
 
+/** Why the leaderboard walk ended, so the board can report `row_cap` vs `exhausted` honestly. */
+export type RankingStopReason = 'satisfied' | 'exhausted' | 'row_cap' | 'board_stop';
+
 export interface RankingScan {
   rows: RankingMeta[];
   skipped: SkippedRow[];
@@ -33,6 +37,7 @@ export interface RankingScan {
   hasMorePages: boolean;
   /** Unexpected same-character/same-bracket pairs. Both rows are KEPT; this is telemetry. */
   sameBracket: SameBracketObservation[];
+  stopReason: RankingStopReason;
 }
 
 interface RankingsResult {
@@ -79,8 +84,6 @@ export async function scanRankings(
     /** Hard ceiling on ranking rows walked, so a spec with few public logs cannot page forever. */
     maxRowsScanned: number;
     fresh?: boolean;
-    /** Charge each page against the board's budget BEFORE fetching it. Returns false to stop. */
-    reserve?: (predictedPoints: number) => boolean;
   },
 ): Promise<RankingScan> {
   const rows: RankingMeta[] = [];
@@ -88,22 +91,38 @@ export async function scanRankings(
   let rowsScanned = 0;
   let pagesFetched = 0;
   let hasMorePages = false;
+  let stopReason: RankingStopReason = 'exhausted';
 
-  for (let page = 1; ; page++) {
-    // Reserve before spending: a page we cannot afford is never fetched (spec §5).
-    if (opts.reserve && !opts.reserve(1)) break;
+  try {
+    for (let page = 1; ; page++) {
+      // Each page fetch is reserved and cancellation-checked by the board gate inside wclRequest
+      // (docs/SPEC-MPLUS-COMPARE.md §5). A page the board cannot afford throws BoardStopError, which
+      // we catch below WITHOUT losing the pages already collected.
+      const parsed = await fetchRankingPage(q, page, { fresh: opts.fresh });
+      pagesFetched++;
+      rowsScanned += parsed.scanned;
+      rows.push(...parsed.rows);
+      skipped.push(...parsed.skipped);
+      hasMorePages = parsed.hasMorePages;
 
-    const parsed = await fetchRankingPage(q, page, { fresh: opts.fresh });
-    pagesFetched++;
-    rowsScanned += parsed.scanned;
-    rows.push(...parsed.rows);
-    skipped.push(...parsed.skipped);
-    hasMorePages = parsed.hasMorePages;
-
-    if (parsed.scanned === 0) break; // an empty page means the leaderboard is exhausted
-    if (!parsed.hasMorePages) break;
-    if (rows.length >= opts.want) break;
-    if (rowsScanned >= opts.maxRowsScanned) break;
+      if (parsed.scanned === 0 || !parsed.hasMorePages) {
+        stopReason = 'exhausted';
+        break;
+      }
+      if (rows.length >= opts.want) {
+        stopReason = 'satisfied';
+        break;
+      }
+      if (rowsScanned >= opts.maxRowsScanned) {
+        stopReason = 'row_cap';
+        break;
+      }
+    }
+  } catch (err) {
+    // The board gate stopped us (abort/deadline/cost cap). Keep the pages we already have; the board
+    // reads the precise cause from the gate. Any other error propagates.
+    if (err instanceof BoardStopError) stopReason = 'board_stop';
+    else throw err;
   }
 
   // Dedupe across the WHOLE scan, not per page: an exact repeat can straddle a page boundary.
@@ -116,5 +135,6 @@ export async function scanRankings(
     pagesFetched,
     hasMorePages,
     sameBracket: deduped.sameBracket,
+    stopReason,
   };
 }

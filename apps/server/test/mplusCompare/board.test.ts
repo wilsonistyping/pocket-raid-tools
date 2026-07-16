@@ -152,6 +152,34 @@ describe('buildCompareBoard', () => {
     expect(mock.mock.calls.filter(([q]) => q === PLAYER_DETAILS_QUERY)).toHaveLength(0);
   });
 
+  it('falls back to playerDetails on a ZERO fast-path match, not only on ambiguity', async () => {
+    // masterData names the character differently than the ranking (name+class finds nobody), but
+    // fight-scoped playerDetails resolves them by name + server/region. The spec requires the
+    // fallback whenever the fast-path count is not exactly one, which includes zero.
+    mock.mockImplementation(async (query: string, variables: Record<string, unknown>) => {
+      if (query === MPLUS_SEASON_QUERY) return { worldData: { zones: seasonZones.zones } };
+      if (query === MPLUS_CLASSES_QUERY) return { gameData: { classes: classes.classes } };
+      if (query === DUNGEON_RANKINGS_QUERY) {
+        return { worldData: { encounter: { id: DUNGEON, name: 'd', characterRankings: page([rankRow({ name: 'RenamedInLog' })]) } } };
+      }
+      if (query === REPORT_QUERY) return { reportData: { report } }; // no actor named "RenamedInLog"
+      if (query === AFFIXES_QUERY) return { gameData: { affixes: [{ id: 9, name: 'Tyrannical', icon: 'a.jpg' }] } };
+      if (query === PLAYER_DETAILS_QUERY) {
+        // But playerDetails knows actor 4 by that name, on the ranking's server/region.
+        return { reportData: { report: { playerDetails: { data: { playerDetails: { dps: [{ id: 4, name: 'RenamedInLog', server: 'Ravenhold', region: 'EU', icon: 'DemonHunter-Havoc', specs: [{ spec: 'Havoc', count: 1 }] }] } } } } } };
+      }
+      if (query === EVENTS_BY_ACTOR_QUERY) {
+        return { reportData: { report: { events: { data: variables.dataType === 'Deaths' ? [] : casts.map((e) => ({ ...e, sourceID: variables.sourceID })), nextPageTimestamp: null } } } };
+      }
+      throw new Error(`unstubbed: ${query.slice(0, 40)}`);
+    });
+
+    const board = await buildCompareBoard({ ...request, n: 1 });
+    expect(board.entries).toHaveLength(1);
+    expect(board.entries[0].player.actorId).toBe(4);
+    expect(mock.mock.calls.filter(([q]) => q === PLAYER_DETAILS_QUERY).length).toBe(1);
+  });
+
   it('scopes events to one fight and one actor', async () => {
     await buildCompareBoard(request);
     const events = mock.mock.calls.filter(([q]) => q === EVENTS_BY_ACTOR_QUERY);
@@ -201,6 +229,25 @@ describe('buildCompareBoard', () => {
     expect(board.scan.skipped[0].reason).toBe('fetch_failed');
     expect(board.scan.skipped[0].detail).toMatch(/not a run/i);
   });
+
+  it('classifies an archived report as archived, distinct from private', async () => {
+    stub({ rows: [rankRow({ code: 'OLD' })], failCodes: { OLD: 'This report has been archived' } });
+    const board = await buildCompareBoard({ ...request, n: 1 });
+    expect(board.scan.skipped.some((s) => s.reason === 'archived')).toBe(true);
+    expect(board.scan.skipped.some((s) => s.reason === 'private')).toBe(false);
+  });
+
+  it('emits same-bracket observations as telemetry, keeping both rows', async () => {
+    // One character, one bracket, two different reports: dedupeRankings preserves both and flags the
+    // pair; the board must surface it (a real occurrence would otherwise vanish silently).
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    stub({
+      rows: [rankRow({ name: 'Aeliniel', code: 'R1' }), rankRow({ name: 'Aeliniel', code: 'R2' })],
+    });
+    await buildCompareBoard({ ...request, n: 2 });
+    expect(warn.mock.calls.some(([m]) => /same-bracket/.test(String(m)))).toBe(true);
+    warn.mockRestore();
+  });
 });
 
 describe('the two dedupe boundaries, on a real board', () => {
@@ -215,6 +262,24 @@ describe('the two dedupe boundaries, on a real board', () => {
     const keys = board.entries.map((e) => e.rowId);
     expect(new Set(keys).size).toBe(keys.length);
     expect(keys[0]).toBe('FIXTURECODE00:4:4');
+  });
+
+  it('a collapsed duplicate does NOT count toward n: the board backfills past it', async () => {
+    // The step-6 bug: dedupe ran AFTER slicing to n, so [dupA, dupA, distinctB] with n=2 took the
+    // first two, collapsed them to one, and returned a SHORT board of one. Dedupe now participates
+    // in collection, so a duplicate rowId keeps the loop backfilling to a real n rows.
+    stub({
+      rows: [
+        rankRow({ server: undefined, code: 'FIXTURECODE00' }), // resolves to actor 4
+        rankRow({ server: undefined, code: 'FIXTURECODE00', amount: 100 }), // SAME actor 4 -> dup
+        rankRow({ name: 'Emberlyn', code: 'FIXTURECODE00' }), // the OTHER DH (actor 5) -> backfill
+      ],
+      reportDoc: twoDhReport,
+    });
+    const board = await buildCompareBoard({ ...request, n: 2 });
+
+    expect(board.entries).toHaveLength(2); // NOT 1: it backfilled past the collapsed duplicate
+    expect(new Set(board.entries.map((e) => e.rowId)).size).toBe(2);
   });
 
   it('two DIFFERENT same-spec players in one run stay two rows', async () => {
@@ -236,31 +301,13 @@ describe('bounds are enforced and reported honestly', () => {
     expect(candidateCap(1)).toBeLessThan(candidateCap(25)); // the property that matters
   });
 
-  it('STOPS SCHEDULING at the cost cap rather than working past it', async () => {
-    // Make the cost cap the binding constraint: every candidate is a distinct uncached report AND
-    // every one fails, so they consume budget without ever satisfying n. Otherwise the board hits
-    // `satisfied` first and the cap is never exercised.
-    //
-    // Asserting `spent <= 150` alone is NOT a test of this: reserve() refuses to add when it does
-    // not fit, so spend stays under the cap even if the guard is removed entirely and the loop
-    // simply keeps scheduling. What must be asserted is that the work STOPPED.
-    const rows = Array.from({ length: 40 }, (_, i) => rankRow({ code: `C${i}` }));
-    const failCodes = Object.fromEntries(rows.map((_, i) => [`C${i}`, 'kaboom']));
-    stub({ rows, failCodes });
+  // The COST cap (reserve-before-spend) is a property of the board gate inside wclRequest, so it is
+  // tested through the real request path in board-gate.test.ts, not here where wclRequest is mocked
+  // and the gate never charges.
 
-    const board = await buildCompareBoard({ ...request, n: MAX_N });
-
-    expect(board.scan.stoppedBy).toBe('cost_cap');
-    expect(board.scan.predictedPointsSpent).toBeLessThanOrEqual(150);
-    // It gave up BEFORE walking every candidate; with the guard gone it would resolve all 40.
-    expect(board.scan.candidatesResolved).toBeLessThan(rows.length);
-    expect(mock.mock.calls.filter(([q]) => q === REPORT_QUERY).length).toBeLessThan(rows.length);
-  });
-
-  it('stops at the candidate cap when cost is not the binding constraint', async () => {
-    // Same shape, but the reports are cached so each candidate is cheap: now the candidate cap is
-    // what stops the scan, and it must say so rather than blaming cost.
-    cachedMock.mockImplementation((q: string) => q === REPORT_QUERY || q === AFFIXES_QUERY);
+  it('stops at the candidate cap when every candidate is unusable', async () => {
+    // 60 candidates that all fail resolution: the board resolves up to the candidate cap and then
+    // stops, saying candidate_cap rather than exhausted (there were more rows) or satisfied.
     const rows = Array.from({ length: 60 }, (_, i) => rankRow({ code: `C${i}` }));
     const failCodes = Object.fromEntries(rows.map((_, i) => [`C${i}`, 'kaboom']));
     stub({ rows, failCodes });
@@ -280,21 +327,17 @@ describe('bounds are enforced and reported honestly', () => {
     expect(board.entries.length).toBeLessThan(10); // partial, and it says why
   });
 
-  it('a disconnected client stops SCHEDULING', async () => {
+  it('a disconnected client schedules no candidate work', async () => {
+    // Candidate scheduling stops. The stronger contract (a pre-aborted board issues ZERO WCL calls,
+    // including season and rankings) needs the real gate and lives in board-gate.test.ts.
     const rows = Array.from({ length: 10 }, (_, i) => rankRow({ code: `C${i}` }));
     stub({ rows });
     const ac = new AbortController();
     ac.abort();
     const board = await buildCompareBoard({ ...request, n: 10, signal: ac.signal });
     expect(board.entries).toHaveLength(0);
-    expect(mock.mock.calls.filter(([q]) => q === REPORT_QUERY)).toHaveLength(0); // nothing scheduled
-  });
-
-  it('does not debit a cached report', async () => {
-    cachedMock.mockImplementation((q: string) => q === REPORT_QUERY || q === AFFIXES_QUERY);
-    const board = await buildCompareBoard({ ...request, n: 1 });
-    // Only the rankings page is charged: the report metadata and affixes were already cached.
-    expect(board.scan.predictedPointsSpent).toBe(1 + 2); // 1 rankings page + casts + deaths
+    expect(board.scan.stoppedBy).toBe('aborted');
+    expect(mock.mock.calls.filter(([q]) => q === REPORT_QUERY)).toHaveLength(0);
   });
 
   it('reports the scan window instead of a leaderboard total, which does not exist', async () => {

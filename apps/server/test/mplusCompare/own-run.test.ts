@@ -157,6 +157,31 @@ describe('buildPinnedRow', () => {
     await expect(buildPinnedRow({ ...pinned, dungeon: 1 })).rejects.toThrow(/not in the current season/i);
   });
 
+  it('pins a MULTIWORD spec known only via its icon, end-to-end', async () => {
+    // The composition trap: playerMatchesSpec handles a raw "Hunter-BeastMastery" icon, but if
+    // buildPinnedRow first reduced it to spec "BeastMastery" and reconstructed a specs[] value, the
+    // exact compare against "Beast Mastery" would reject it. This drives the WHOLE path with a
+    // player that has NO specs[] and only the icon.
+    const iconOnly = {
+      data: {
+        playerDetails: {
+          dps: [{ id: 4, name: 'Aeliniel', server: 'Ravenhold', region: 'EU', icon: 'Hunter-BeastMastery' }],
+        },
+      },
+    };
+    stub(iconOnly);
+    const entry = await buildPinnedRow({
+      code: CODE,
+      fightID: FIGHT,
+      actorId: 4,
+      dungeon: DUNGEON,
+      className: 'Hunter',
+      specName: 'Beast Mastery',
+    });
+    expect(entry.rowId).toBe('FIXTURECODE00:4:4');
+    expect(entry.source.kind).toBe('pinned');
+  });
+
   it('validates spec from the FIGHT, so a spec-swapper still pins', async () => {
     // ReportMeta would resolve this player to "multi" and drop their spec entirely (report.ts:118),
     // which is precisely why validation reads fight-scoped playerDetails instead.

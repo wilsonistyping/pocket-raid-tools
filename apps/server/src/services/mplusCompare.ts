@@ -1,4 +1,4 @@
-import { dedupeEntries, rowId, MYTHIC_PLUS_DIFFICULTY } from '@raid/core';
+import { rowId, MYTHIC_PLUS_DIFFICULTY } from '@raid/core';
 import type {
   CompareBoard,
   CompareEntry,
@@ -6,6 +6,7 @@ import type {
   CompareRunMeta,
   CharacterRef,
   RankingMeta,
+  SameBracketObservation,
   ScanStop,
   SkippedReason,
   SkippedRow,
@@ -13,13 +14,15 @@ import type {
   Actor,
   Fight,
 } from '@raid/core';
-import { isCached } from '../wcl/client.js';
-import { REPORT_QUERY, AFFIXES_QUERY, PLAYER_DETAILS_QUERY } from '../wcl/queries.js';
+import { PLAYER_DETAILS_QUERY } from '../wcl/queries.js';
 import { wclRequest } from '../wcl/client.js';
+import { BoardGate, BoardStopError, runInBoard } from '../wcl/boardContext.js';
 import { getReportMeta } from './report.js';
 import { buildCooldowns } from './cooldowns.js';
 import { getSeason, resolveSelection } from './mplusSeason.js';
-import { scanRankings } from './mplusRankings.js';
+import type { MplusSeason } from './mplusSeason.js';
+import { scanRankings, fetchRankingPage } from './mplusRankings.js';
+import { dedupeRankings } from '@raid/core';
 
 /**
  * The M+ Compare board (docs/SPEC-MPLUS-COMPARE.md §5).
@@ -53,24 +56,10 @@ const CONCURRENCY = 4;
  */
 export const candidateCap = (n: number) => Math.min(40, 2 * n + 5);
 
-/** Predicted, rounded-up point costs (Phase 0 measured). Never undercharge. */
-const W_RANKINGS_PAGE = 1;
-const W_REPORT = 2; // measured 1.01
-const W_AFFIXES = 2; // one global cache key
-const W_EVENTS_PAGE = 1; // measured 1 per page
-const W_PLAYER_DETAILS = 3; // measured 2.01
-
-/** Reserve-before-spend. The cap BOUNDS the worst case; it is not an arithmetic claim. */
-class Budget {
-  spent = 0;
-  constructor(private readonly cap: number) {}
-  /** Take `points` if they fit. False means "do not schedule this work at all". */
-  reserve(points: number): boolean {
-    if (this.spent + points > this.cap) return false;
-    this.spent += points;
-    return true;
-  }
-}
+// Cost is no longer accounted here candidate-by-candidate. Every real fetch — season, classes,
+// ranking pages, report metadata, event pages, the ambiguity fallback — passes through the board
+// gate inside wclRequest (wcl/boardContext.ts), which reserves points at the true boundary and
+// charges a shared report exactly once. See docs/SPEC-MPLUS-COMPARE.md §5.
 
 export interface CompareRequest {
   dungeon: number;
@@ -166,8 +155,9 @@ async function resolveActorViaPlayerDetails(
 
 function classify(err: unknown): { reason: SkippedReason; detail: string } {
   const msg = err instanceof Error ? err.message : String(err);
+  if (/archiv/i.test(msg)) return { reason: 'archived', detail: msg };
   if (/not found or not accessible/i.test(msg)) return { reason: 'private', detail: msg };
-  if (/timed out|aborted|timeout/i.test(msg)) return { reason: 'timeout', detail: msg };
+  if (/timed out|timeout/i.test(msg)) return { reason: 'timeout', detail: msg };
   return { reason: 'fetch_failed', detail: msg };
 }
 
@@ -200,7 +190,8 @@ function runMetaOf(meta: ReportMeta, fight: Fight, dungeon: { encounterID: numbe
 export async function buildRankedRow(
   ranked: RankingMeta,
   dungeon: { encounterID: number; name: string },
-  opts: { fresh?: boolean; budget: Budget } = { budget: new Budget(Infinity) },
+  difficultyId: number,
+  opts: { fresh?: boolean } = {},
 ): Promise<{ ok: true; entry: CompareEntry } | { ok: false; reason: SkippedReason; detail: string }> {
   const { code, fightID } = ranked;
   const meta = await getReportMeta(code, { hydratePlayerScope: false, fresh: opts.fresh });
@@ -210,17 +201,20 @@ export async function buildRankedRow(
   if (!encounter || !fight) {
     return { ok: false, reason: 'fetch_failed', detail: `fight ${fightID} is not a run of ${dungeon.name} in ${code}` };
   }
-  if (fight.difficulty !== MYTHIC_PLUS_DIFFICULTY) {
+  // Validate against the SELECTED SEASON's difficulty, not the global constant: a zone with a
+  // different difficulty would otherwise validate against the wrong value (spec §3).
+  if (fight.difficulty !== difficultyId) {
     return { ok: false, reason: 'fetch_failed', detail: `fight ${fightID} in ${code} is not a keystone run` };
   }
 
   let resolution = resolveActorFast(meta.actors, fight, ranked.character);
-  if (resolution.kind === 'ambiguous') {
-    // Only now do we pay for playerDetails.
-    if (!opts.budget.reserve(W_PLAYER_DETAILS)) {
-      return { ok: false, reason: 'fetch_failed', detail: 'cost cap reached before actor disambiguation' };
-    }
-    resolution = await resolveActorViaPlayerDetails(code, fightID, ranked.character, resolution.ids, opts.fresh ?? false);
+  // Fall back whenever the fast path is not a UNIQUE match, i.e. ambiguous OR none: masterData may
+  // name a character differently than the ranking, so a zero-match can still resolve via fight-scoped
+  // playerDetails on name + server/region (spec §3). Ambiguity narrows to its candidates; a
+  // zero-match considers the whole fight roster.
+  if (resolution.kind !== 'ok') {
+    const candidates = resolution.kind === 'ambiguous' ? resolution.ids : (fight.friendlyPlayers ?? []);
+    resolution = await resolveActorViaPlayerDetails(code, fightID, ranked.character, candidates, opts.fresh ?? false);
   }
   if (resolution.kind !== 'ok') {
     return { ok: false, reason: 'no_actor', detail: `cannot resolve ${ranked.character.name} in ${code}:${fightID}` };
@@ -257,118 +251,166 @@ export async function buildRankedRow(
   };
 }
 
+/**
+ * The rankings endpoint (spec §5): parsed, deduped leaderboard rows for a dungeon+spec, WITHOUT
+ * resolving any report. Lightweight — one page unless `page` is given — and does not spend the
+ * board budget, so it is not run inside a board gate.
+ */
+export async function getRankings(
+  req: { dungeon: number; className: string; specName: string; metric: CompareMetric; page?: number },
+): Promise<{ rows: RankingMeta[]; skipped: SkippedRow[]; hasMorePages: boolean; season: { zoneId: number; name: string; difficultyId: number } }> {
+  const season = await getSeason();
+  const sel = resolveSelection(season, req);
+  const parsed = await fetchRankingPage(
+    { encounterID: sel.dungeon.encounterID, className: sel.className, specName: sel.specName, metric: req.metric, difficultyId: season.difficultyId },
+    req.page && req.page > 0 ? req.page : 1,
+  );
+  const deduped = dedupeRankings(parsed.rows);
+  return {
+    rows: deduped.rows,
+    skipped: parsed.skipped,
+    hasMorePages: parsed.hasMorePages,
+    season: { zoneId: season.zoneId, name: season.name, difficultyId: season.difficultyId },
+  };
+}
+
 // ---- The board --------------------------------------------------------------
+
+/** Same-character/same-bracket pairs are unexpected; emit them so a real occurrence is visible. */
+function emitSameBracketTelemetry(sel: { className: string; specName: string }, obs: SameBracketObservation[]): void {
+  for (const o of obs) {
+    console.warn(
+      `[mplus-compare] same-bracket observation (${sel.className}/${sel.specName}): ` +
+        `${o.character} at +${o.keyLevel} appears in ${o.refs.length} refs ` +
+        `[${o.refs.map((r) => `${r.code}:${r.fightID}#${r.rank}`).join(', ')}]. ` +
+        `Both rows are KEPT; this is inductive-limit telemetry (spec §3).`,
+    );
+  }
+}
 
 export async function buildCompareBoard(req: CompareRequest): Promise<CompareBoard> {
   const now = req.now ?? (() => Date.now());
-  const n = Math.min(Math.max(req.n, 1), MAX_N);
-  const deadline = now() + BOARD_DEADLINE_MS;
-  const budget = new Budget(MAX_BOARD_POINTS);
-
-  const season = await getSeason({ fresh: req.fresh });
-  const sel = resolveSelection(season, req);
-
-  // AFFIXES is one global cache key, so it is reserved once per board and only when cold.
-  if (!isCached(AFFIXES_QUERY, {})) budget.reserve(W_AFFIXES);
-
+  const n = Math.min(Math.max(Math.trunc(req.n), 1), MAX_N);
   const cap = candidateCap(n);
-  const scan = await scanRankings(
-    {
-      encounterID: sel.dungeon.encounterID,
-      className: sel.className,
-      specName: sel.specName,
-      metric: req.metric,
-      difficultyId: season.difficultyId,
-    },
-    {
-      want: cap,
-      maxRowsScanned: MAX_ROWS_SCANNED,
-      fresh: req.fresh,
-      reserve: (p) => budget.reserve(p * W_RANKINGS_PAGE),
-    },
-  );
+  const gate = new BoardGate(MAX_BOARD_POINTS, now() + BOARD_DEADLINE_MS, req.signal, now);
 
-  const skipped: SkippedRow[] = [...scan.skipped];
-  const collected: Array<{ rank: number; entry: CompareEntry }> = [];
-  let stoppedBy: ScanStop = 'exhausted';
-  let candidatesResolved = 0;
-  let cursor = 0;
+  // Everything runs inside the board context, so every fetch (season, classes, ranking pages,
+  // report metadata, event pages, the ambiguity fallback) is reserved and cancellation-checked at
+  // wclRequest. A hard stop anywhere throws BoardStopError; we catch it and finalise with whatever
+  // was collected, which is why a pre-aborted board issues zero calls yet still returns.
+  return runInBoard(gate, async () => {
+    let season: MplusSeason | undefined;
+    let sel: ReturnType<typeof resolveSelection> | undefined;
+    let scan: Awaited<ReturnType<typeof scanRankings>> | undefined;
+    const skipped: SkippedRow[] = [];
+    // Keyed by rowId, so a duplicate resolution does NOT count toward n and the loop keeps
+    // backfilling. This is the second dedupe boundary, participating IN collection rather than
+    // slicing after it (spec §3).
+    const byRow = new Map<string, { rank: number; entry: CompareEntry }>();
+    let candidatesResolved = 0;
+    let hitCandidateCap = false;
 
-  const done = () => collected.length >= n;
+    try {
+      season = await getSeason({ fresh: req.fresh });
+      sel = resolveSelection(season, req);
 
-  /** Predicted cost of resolving this candidate. A cached report debits 0 for its metadata. */
-  const predict = (code: string) =>
-    (isCached(REPORT_QUERY, { code }) ? 0 : W_REPORT) + W_EVENTS_PAGE * 2; // casts + deaths
+      scan = await scanRankings(
+        {
+          encounterID: sel.dungeon.encounterID,
+          className: sel.className,
+          specName: sel.specName,
+          metric: req.metric,
+          difficultyId: season.difficultyId,
+        },
+        { want: cap, maxRowsScanned: MAX_ROWS_SCANNED, fresh: req.fresh },
+      );
+      skipped.push(...scan.skipped);
+      if (scan.sameBracket.length) emitSameBracketTelemetry(sel, scan.sameBracket);
 
-  async function worker(): Promise<void> {
-    for (;;) {
-      if (done()) {
-        stoppedBy = 'satisfied';
-        return;
-      }
-      // A caller that walked away stops SCHEDULING. In-flight work is never cancelled: WCL bills on
-      // execution, so aborting a socket refunds nothing (spec §5).
-      if (req.signal?.aborted) return;
-      if (now() > deadline) {
-        stoppedBy = 'deadline';
-        return;
-      }
-      if (candidatesResolved >= cap) {
-        stoppedBy = 'candidate_cap';
-        return;
-      }
-      const ranked = scan.rows[cursor++];
-      if (!ranked) return; // leaderboard exhausted; backfill has nothing left
+      const rows = scan.rows;
+      const dungeon = sel.dungeon;
+      const difficultyId = season.difficultyId;
+      let cursor = 0;
 
-      if (!budget.reserve(predict(ranked.code))) {
-        stoppedBy = 'cost_cap';
-        return;
-      }
-      candidatesResolved++;
+      const worker = async (): Promise<void> => {
+        for (;;) {
+          if (byRow.size >= n) return; // satisfied
+          if (gate.aborted()) return; // abort/deadline: stop scheduling (cause latched on the gate)
+          if (candidatesResolved >= cap) {
+            hitCandidateCap = true;
+            return;
+          }
+          const ranked = rows[cursor++];
+          if (!ranked) return; // leaderboard exhausted; nothing left to backfill with
+          candidatesResolved++;
 
-      try {
-        const built = await withTimeout(
-          buildRankedRow(ranked, sel.dungeon, { fresh: req.fresh, budget }),
-          CANDIDATE_TIMEOUT_MS,
-          `${ranked.code}:${ranked.fightID}`,
-        );
-        if (built.ok) collected.push({ rank: ranked.rank, entry: built.entry });
-        else skipped.push({ rank: ranked.rank, code: ranked.code, fightID: ranked.fightID, reason: built.reason, detail: built.detail });
-      } catch (err) {
-        // One dead report never fails the board: it is a skip, and the loop BACKFILLS.
-        const { reason, detail } = classify(err);
-        skipped.push({ rank: ranked.rank, code: ranked.code, fightID: ranked.fightID, reason, detail });
-      }
+          try {
+            const built = await withTimeout(
+              buildRankedRow(ranked, dungeon, difficultyId, { fresh: req.fresh }),
+              CANDIDATE_TIMEOUT_MS,
+              `${ranked.code}:${ranked.fightID}`,
+            );
+            if (built.ok) {
+              // First writer for a rowId wins (WCL's better-ranked entry, since cursor is in rank
+              // order). A duplicate is dropped WITHOUT counting, so backfill continues.
+              if (!byRow.has(built.entry.rowId)) byRow.set(built.entry.rowId, { rank: ranked.rank, entry: built.entry });
+            } else {
+              skipped.push({ rank: ranked.rank, code: ranked.code, fightID: ranked.fightID, reason: built.reason, detail: built.detail });
+            }
+          } catch (err) {
+            // A board stop unwinds all workers; the gate holds the cause. Everything else is a skip,
+            // and the loop backfills past it: one dead report never fails the board.
+            if (err instanceof BoardStopError) return;
+            const { reason, detail } = classify(err);
+            skipped.push({ rank: ranked.rank, code: ranked.code, fightID: ranked.fightID, reason, detail });
+          }
+        }
+      };
+
+      await Promise.all(Array.from({ length: Math.min(CONCURRENCY, cap) }, () => worker()));
+    } catch (err) {
+      // getSeason / resolveSelection / scanRankings hit a hard stop; finalise with partial state.
+      // Any non-board error is a real failure and propagates.
+      if (!(err instanceof BoardStopError)) throw err;
     }
-  }
 
-  await Promise.allSettled(Array.from({ length: Math.min(CONCURRENCY, cap) }, () => worker()));
+    // Sort by rank (WCL's order; workers finish out of order) and cap at n — two workers can both
+    // pass the size check and add an (n+1)th before either sees the other.
+    const entries = [...byRow.values()].sort((a, b) => a.rank - b.rank).slice(0, n).map((c) => c.entry);
 
-  // WCL's order, restored: workers finish out of order, and rank IS WCL's order.
-  collected.sort((a, b) => a.rank - b.rank);
+    // Terminal state, computed ONCE with a fixed precedence rather than raced across workers:
+    // success first, then any hard stop, then the scan-shape limits.
+    const stoppedBy: ScanStop =
+      entries.length >= n
+        ? 'satisfied'
+        : gate.hardStop != null
+          ? gate.hardStop
+          : hitCandidateCap
+            ? 'candidate_cap'
+            : scan?.stopReason === 'row_cap'
+              ? 'row_cap'
+              : 'exhausted';
 
-  // The SECOND dedupe boundary. Boundary 1 preserved candidates it could not identify; resolution
-  // has now PROVEN which are the same actor, so a duplicate rowId collapses here rather than
-  // reaching the client (spec §3).
-  const final = dedupeEntries(collected.slice(0, n).map((c) => c.entry));
-
-  return {
-    dungeon: sel.dungeon,
-    class: sel.className,
-    spec: sel.specName,
-    metric: req.metric,
-    season: { zoneId: season.zoneId, name: season.name, difficultyId: season.difficultyId },
-    entries: final.entries,
-    scan: {
-      loaded: final.entries.length,
-      skipped,
-      rowsScanned: scan.rowsScanned,
-      candidatesResolved,
-      predictedPointsSpent: budget.spent,
-      hasMorePages: scan.hasMorePages,
-      stoppedBy: done() ? 'satisfied' : stoppedBy,
-    },
-  };
+    return {
+      dungeon: sel?.dungeon ?? { encounterID: req.dungeon, name: '' },
+      class: sel?.className ?? req.className,
+      spec: sel?.specName ?? req.specName,
+      metric: req.metric,
+      season: season
+        ? { zoneId: season.zoneId, name: season.name, difficultyId: season.difficultyId }
+        : { zoneId: 0, name: '', difficultyId: 0 },
+      entries,
+      scan: {
+        loaded: entries.length,
+        skipped,
+        rowsScanned: scan?.rowsScanned ?? 0,
+        candidatesResolved,
+        predictedPointsSpent: gate.spent,
+        hasMorePages: scan?.hasMorePages ?? false,
+        stoppedBy,
+      },
+    };
+  });
 }
 
 // ---- Own run: the pinned row (spec §3, §6) ----------------------------------
@@ -457,31 +499,35 @@ export interface OwnRunPlayer {
  * Returns them ALL and filters nothing: the endpoint is given no spec to filter by, and showing the
  * whole group lets the client highlight matches and say "no Havoc in this log" honestly.
  */
+/** Raw fight-scoped player details, preserving BOTH specs[] and icon so spec matching can pick the
+ *  right normalisation path. Reducing to a single spec token here would destroy that (a "Beast
+ *  Mastery" from specs[] and a "BeastMastery" from the icon look identical afterwards). */
+type RawFightPlayer = { id: number; name: string; server?: string; region?: string; icon?: string; specs?: Array<{ spec?: string }> };
+
+async function fetchFightPlayers(code: string, fightID: number, fresh?: boolean): Promise<RawFightPlayer[]> {
+  const res = await wclRequest<PlayerDetailsResult>(PLAYER_DETAILS_QUERY, { code, fightIDs: [fightID] }, { refresh: fresh });
+  const buckets = res.reportData.report?.playerDetails?.data?.playerDetails ?? {};
+  return Object.values(buckets).flat() as RawFightPlayer[];
+}
+
 export async function getOwnRunPlayers(
   code: string,
   fightID: number,
   opts: { fresh?: boolean } = {},
 ): Promise<OwnRunPlayer[]> {
-  const res = await wclRequest<PlayerDetailsResult>(
-    PLAYER_DETAILS_QUERY,
-    { code, fightIDs: [fightID] },
-    { refresh: opts.fresh },
-  );
-  const buckets = res.reportData.report?.playerDetails?.data?.playerDetails ?? {};
-  return Object.values(buckets)
-    .flat()
-    .map((p) => {
-      const withSpecs = p as typeof p & { specs?: Array<{ spec?: string }> };
-      const icon = fromIcon(p.icon);
-      return {
-        actorId: p.id,
-        name: p.name,
-        class: icon.class,
-        spec: withSpecs.specs?.[0]?.spec ?? icon.spec,
-        server: p.server,
-        region: p.region,
-      };
-    });
+  return (await fetchFightPlayers(code, fightID, opts.fresh)).map((p) => {
+    const icon = fromIcon(p.icon);
+    return {
+      actorId: p.id,
+      name: p.name,
+      class: icon.class,
+      // Display value for the picker. Matching uses the RAW record (fetchFightPlayers), never this
+      // reduced field, so the icon-vs-name normalisation distinction survives.
+      spec: p.specs?.[0]?.spec ?? icon.spec,
+      server: p.server,
+      region: p.region,
+    };
+  });
 }
 
 /**
@@ -519,12 +565,17 @@ export async function buildPinnedRow(
     throw new Error(`Actor ${req.actorId} did not take part in fight ${req.fightID} of ${req.code}`);
   }
 
-  const players = await getOwnRunPlayers(req.code, req.fightID, { fresh: req.fresh });
-  const me = players.find((p) => p.actorId === req.actorId);
+  // Match on the RAW detail record (both specs[] and icon), not the reduced OwnRunPlayer: for a
+  // multiword spec seen only via its icon ("Hunter-BeastMastery"), reconstructing a specs[] value
+  // would compare "BeastMastery" against "Beast Mastery" and wrongly reject it.
+  const players = await fetchFightPlayers(req.code, req.fightID, req.fresh);
+  const me = players.find((p) => p.id === req.actorId);
   if (!me) throw new Error(`Actor ${req.actorId} has no details in fight ${req.fightID} of ${req.code}`);
-  if (!playerMatchesSpec({ specs: me.spec ? [{ spec: me.spec }] : [], icon: `${me.class}-${me.spec}` }, sel)) {
+  if (!playerMatchesSpec(me, sel)) {
+    const icon = fromIcon(me.icon);
     throw new Error(
-      `Actor ${req.actorId} played ${me.class}/${me.spec} in fight ${req.fightID}, not ${sel.className}/${sel.specName}`,
+      `Actor ${req.actorId} played ${icon.class ?? '?'}/${me.specs?.[0]?.spec ?? icon.spec ?? '?'} in ` +
+        `fight ${req.fightID}, not ${sel.className}/${sel.specName}`,
     );
   }
 
