@@ -47,12 +47,8 @@ const search = () => window.location.search;
 const pressed = (name: string) => (screen.getByRole('button', { name }) as HTMLButtonElement).getAttribute('aria-pressed');
 
 beforeEach(() => {
-  // jsdom has no matchMedia; the widest fallback (all queries false) resolves to the desktop tier,
-  // where the Compare nav link is shown.
-  window.matchMedia = vi.fn().mockImplementation((query: string) => ({
-    matches: false, media: query, onchange: null,
-    addEventListener: vi.fn(), removeEventListener: vi.fn(), addListener: vi.fn(), removeListener: vi.fn(), dispatchEvent: vi.fn(),
-  }));
+  // matchMedia/ResizeObserver come from test/setup.ts. The widest fallback (all queries false)
+  // resolves to the desktop tier, where the Compare nav link is shown.
   mockApi.mplusSeason.mockReset().mockResolvedValue(SEASON);
   mockApi.mplusCompare.mockReset().mockResolvedValue(BOARD);
   nav(COMPLETE);

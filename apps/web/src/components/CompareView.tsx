@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { CompareBoard, CompareMetric, MplusSeasonInfo } from '@raid/core';
+import type { CompareBoard, CompareEntry, CompareMetric, MplusSeasonInfo } from '@raid/core';
 import { api } from '../api.js';
-import type { CompareRoute } from '../format.js';
+import { fmtAmount, type CompareRoute } from '../format.js';
+import { Timeline, type TimelineBand, type TimelineRow } from './Timeline.js';
+import { SpellIcon } from './SpellIcon.js';
+import { classColor, playerIconSlug } from '../wow.js';
 
 /**
  * Keystone Compare (docs/SPEC-MPLUS-COMPARE.md §6). Step 7: the structure — pickers, discovery,
@@ -195,37 +198,69 @@ export function CompareView({ route, onRoute }: Props) {
         </div>
       )}
 
-      {board.status === 'ready' && <CompareBoardPlaceholder board={board.data} />}
+      {board.status === 'ready' && <CompareBoardRows board={board.data} />}
     </div>
   );
 }
 
+/** Boss segment = the phase-green data wash; a trash pack = neutral grayscale. Each run keeps its
+ *  OWN bands (different pull times), since rows align at run start with no cross-run snapping (§6). */
+function runBands(entry: CompareEntry): TimelineBand[] {
+  return entry.run.segments.map((s) => ({ key: s.id, name: s.name, startMs: s.startMs, endMs: s.endMs, trash: !s.boss }));
+}
+
 /**
- * Step 7 placeholder: proves the board loaded and the scan accounting is honest. The per-run
- * timeline rows (rows = ranked players, aligned at run start, segment bands) are step 8.
+ * The board (SPEC-MPLUS-COMPARE §6): rows = ranked players, one per run, ALIGNED AT RUN START
+ * (startMs 0), each with its own per-pull segment bands, that player's tracked casts, and death
+ * markers. Reuses the shared Timeline substrate. The pinned own-run (step 9) sorts to the top with
+ * an accent; the lane/category filter is the next sub-step.
  */
-function CompareBoardPlaceholder({ board }: { board: CompareBoard }) {
-  if (board.entries.length === 0) {
-    return <div className="compare-empty">No usable rows. {scanSummary(board)}</div>;
-  }
+function CompareBoardRows({ board }: { board: CompareBoard }) {
+  const rows: TimelineRow[] = useMemo(() => {
+    const ordered = [...board.entries].sort(
+      (a, b) => rankSort(a) - rankSort(b), // pinned first, then WCL rank order (server already sorts)
+    );
+    return ordered.map((e) => {
+      const p = e.player;
+      const r = e.source.kind === 'ranked' ? e.source.ranking : null;
+      return {
+        id: e.rowId,
+        labelMain: (
+          <span className="row-player">
+            <SpellIcon slug={playerIconSlug(p.class, p.spec)} size={16} title={p.class} fallbackColor={classColor(p.class)} />
+            <span style={{ color: classColor(p.class) }}>{p.name}</span>
+          </span>
+        ),
+        labelSub: (
+          <span className="compare-row-meta">
+            {r ? `#${r.rank}` : 'pin'} · +{e.run.keystone.level}
+            {r ? ` · ${fmtAmount(r.amount)}` : ''}
+          </span>
+        ),
+        durationMs: e.run.durationMs,
+        startMs: 0, // run-start aligned
+        uses: p.uses,
+        deaths: p.deaths,
+        bands: runBands(e),
+        accent: e.source.kind === 'pinned' ? 'var(--accent)' : undefined,
+      };
+    });
+  }, [board]);
+
+  if (rows.length === 0) return <div className="compare-empty">No usable rows. {scanSummary(board)}</div>;
+
+  const maxMs = Math.max(1, ...board.entries.map((e) => e.run.durationMs));
   return (
     <div className="compare-board">
-      <ol className="compare-rows">
-        {board.entries.map((e) => {
-          const r = e.source.kind === 'ranked' ? e.source.ranking : null;
-          return (
-            <li key={e.rowId} className="compare-row">
-              <span className="compare-row-rank">{r ? `#${r.rank}` : 'pin'}</span>
-              <span className="compare-row-name">{e.player.name}</span>
-              <span className="compare-row-key">+{e.run.keystone.level}</span>
-              {r && <span className="compare-row-amount">{Math.round(r.amount).toLocaleString()} {r.metric}</span>}
-            </li>
-          );
-        })}
-      </ol>
+      <Timeline rows={rows} maxMs={maxMs} emptyLabel="no tracked casts" />
       <p className="compare-scan">{scanSummary(board)}</p>
     </div>
   );
+}
+
+/** Pinned own-runs sort above ranked rows; within each group the server order (WCL rank) holds. */
+function rankSort(e: CompareEntry): number {
+  return e.source.kind === 'pinned' ? -1 : e.source.ranking.rank;
 }
 
 function scanSummary(board: CompareBoard): string {
