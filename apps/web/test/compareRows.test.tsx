@@ -1,6 +1,25 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import type { CompareBoard, CompareEntry } from '@raid/core';
+
+// Capture the rows CompareBoardRows hands to Timeline: the JSX mapping seam (uses/deaths/bands/
+// startMs) is otherwise unprotected — replacing any with [] would leave the text assertions green.
+const capturedRows: Array<{ id: string | number; uses: unknown[]; deaths?: number[]; bands?: unknown[]; startMs?: number; labelMain: ReactNode; labelSub: ReactNode }> = [];
+vi.mock('../src/components/Timeline.js', () => ({
+  Timeline: (props: { rows: typeof capturedRows }) => {
+    capturedRows.length = 0;
+    capturedRows.push(...props.rows);
+    return (
+      <div data-testid="timeline">
+        {props.rows.map((r) => (
+          <div key={r.id} data-testid={`tl-row-${r.id}`}>{r.labelMain}{r.labelSub}</div>
+        ))}
+      </div>
+    );
+  },
+}));
+
 import { compareRowModels, CompareBoardRows } from '../src/components/CompareView.js';
 
 /**
@@ -15,8 +34,9 @@ const cast = (offsetMs: number): CompareEntry['player']['uses'][number] => ({
 const segment = (id: number, boss: boolean, startMs: number, endMs: number) => ({ id, name: boss ? 'Ick' : 'Dread pack', boss, encounterID: boss ? 999 : 0, kill: boss, startMs, endMs, enemyActorIds: [] });
 
 function entry(o: {
-  code: string; rank?: number; name?: string; level?: number; result?: 'timed' | 'over' | 'depleted'; bonus?: number;
-  amount?: number; metric?: 'dps' | 'hps'; startTime?: number; pinned?: boolean; uses?: number[]; deaths?: number[]; segs?: number;
+  code: string; rank?: number; name?: string; server?: string | null; region?: string; level?: number;
+  result?: 'timed' | 'over' | 'depleted'; bonus?: number; amount?: number; metric?: 'dps' | 'hps';
+  startTime?: number; pinned?: boolean; uses?: number[]; deaths?: number[]; segs?: number;
 }): CompareEntry {
   const uses = (o.uses ?? []).map(cast);
   const segments = Array.from({ length: o.segs ?? 0 }, (_, i) => segment(i + 1, i % 2 === 0, i * 1000, i * 1000 + 500));
@@ -25,9 +45,12 @@ function entry(o: {
     keystone: { level: o.level ?? 23, affixes: [], result: o.result ?? 'timed', bonus: o.bonus }, segments, durationMs: 1_700_000,
   };
   const player = { actorId: 4, name: o.name ?? 'Tyz', class: 'DemonHunter', spec: 'Havoc', uses, deaths: o.deaths };
+  // `server: null` models a missing realm (incomplete identity); default is a full realm so ordinary
+  // repeats group.
+  const server = o.server === null ? undefined : (o.server ?? 'Silvermoon');
   return o.pinned
     ? { rowId: `${o.code}:14:4`, source: { kind: 'pinned' }, run, player }
-    : { rowId: `${o.code}:14:4`, source: { kind: 'ranked', ranking: { code: o.code, fightID: 14, rank: o.rank ?? 1, keyLevel: o.level ?? 23, character: { name: o.name ?? 'Tyz', class: 'DemonHunter', spec: 'Havoc' }, amount: o.amount ?? 250000, metric: o.metric ?? 'dps', startTime: o.startTime } }, run, player };
+    : { rowId: `${o.code}:14:4`, source: { kind: 'ranked', ranking: { code: o.code, fightID: 14, rank: o.rank ?? 1, keyLevel: o.level ?? 23, character: { name: o.name ?? 'Tyz', server, region: o.region ?? 'EU', class: 'DemonHunter', spec: 'Havoc' }, amount: o.amount ?? 250000, metric: o.metric ?? 'dps', startTime: o.startTime } }, run, player };
 }
 
 const board = (entries: CompareEntry[], metric: 'dps' | 'hps' = 'dps'): CompareBoard => ({
@@ -88,6 +111,38 @@ describe('compareRowModels mapping', () => {
     expect(m.every((x) => x.disambig === undefined)).toBe(true);
     expect(m.map((x) => x.rank)).toEqual([1, 2]); // rank still distinguishes them
   });
+
+  it('does NOT treat cross-realm namesakes as repeats (name alone is not identity)', () => {
+    const m = compareRowModels(board([
+      entry({ code: 'A', rank: 1, name: 'Tyz', server: 'Silvermoon', startTime: 1_783_500_000_000 }),
+      entry({ code: 'B', rank: 2, name: 'Tyz', server: 'Draenor', startTime: 1_783_400_000_000 }), // different person
+    ]));
+    expect(m.every((x) => x.disambig === undefined)).toBe(true); // different characters, no disambiguation
+  });
+
+  it('does not group a repeat whose identity is incomplete (missing realm) — falls back to rank', () => {
+    const m = compareRowModels(board([
+      entry({ code: 'A', rank: 1, name: 'Tyz', server: null, startTime: 1_783_500_000_000 }),
+      entry({ code: 'B', rank: 2, name: 'Tyz', server: null, startTime: 1_783_400_000_000 }),
+    ]));
+    expect(m.every((x) => x.disambig === undefined)).toBe(true);
+  });
+
+  it('degrades to rank (no throw) when a repeated character has an out-of-range start time', () => {
+    // The parser only checks startTime > 0, so a corrupt value must not crash the whole board.
+    const huge = 1e16; // beyond JS's ±8.64e15 ms date range -> Invalid Date
+    expect(() =>
+      compareRowModels(board([
+        entry({ code: 'A', rank: 1, name: 'Tyz', startTime: huge }),
+        entry({ code: 'B', rank: 2, name: 'Tyz', startTime: huge }),
+      ])),
+    ).not.toThrow();
+    const m = compareRowModels(board([
+      entry({ code: 'A', rank: 1, name: 'Tyz', startTime: huge }),
+      entry({ code: 'B', rank: 2, name: 'Tyz', startTime: huge }),
+    ]));
+    expect(m.every((x) => x.disambig === undefined)).toBe(true); // fell back to rank
+  });
 });
 
 describe('the rendered board (real component, non-empty fixture)', () => {
@@ -109,5 +164,26 @@ describe('the rendered board (real component, non-empty fixture)', () => {
     );
     expect(screen.getByText('Alpha')).toBeTruthy();
     expect(screen.getByText('Beta')).toBeTruthy();
+  });
+
+  it('hands Timeline the row\'s OWN casts, deaths and bands, run-start aligned', () => {
+    // The second mapping seam: replacing uses/deaths/bands with [] here would pass every text
+    // assertion above. This inspects the actual props CompareBoardRows gives Timeline.
+    render(
+      <CompareBoardRows board={board([entry({ code: 'A', rank: 1, result: 'timed', uses: [1000, 2000, 3000], deaths: [500], segs: 3 })])} />,
+    );
+    expect(capturedRows).toHaveLength(1);
+    const row = capturedRows[0];
+    expect(row.uses).toHaveLength(3); // the player's casts, not an empty set
+    expect(row.deaths).toEqual([500]);
+    expect(row.bands).toHaveLength(3); // one band per segment
+    expect(row.startMs).toBe(0); // run-start aligned
+  });
+
+  it('renders the result chip in the result COLOR', () => {
+    render(<CompareBoardRows board={board([entry({ code: 'A', rank: 1, result: 'depleted' })])} />);
+    const chip = screen.getByText('Depleted');
+    // keystoneResultColor('depleted') is the gray progress token.
+    expect(chip.getAttribute('style')).toContain('var(--pct-gray)');
   });
 });

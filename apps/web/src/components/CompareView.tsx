@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CompareBoard, CompareMetric, CooldownUse, KeystoneResult, MplusSeasonInfo, SegmentMarker } from '@raid/core';
+import { characterKey } from '@raid/core';
 import { api } from '../api.js';
 import { fmtAmount, type CompareRoute } from '../format.js';
 import { Timeline, type TimelineBand, type TimelineRow } from './Timeline.js';
@@ -235,23 +236,40 @@ export interface CompareRowModel {
   segments: SegmentMarker[];
 }
 
-/** A compact, locale-independent run-start stamp for disambiguating a character's repeat attempts. */
-function runStamp(epochMs: number): string {
-  return new Date(epochMs).toISOString().replace('T', ' ').slice(0, 16); // "2026-07-14 12:30" (UTC)
+/**
+ * A local-time run-start stamp for disambiguating a character's repeat attempts. Returns undefined
+ * for a value outside JS's date range (the parser only checks `> 0`, so a corrupt WCL field must
+ * degrade to rank, not throw a RangeError and destroy a paid board). Rendered in the viewer's local
+ * time — no unlabeled UTC.
+ */
+function runStamp(epochMs: number): string | undefined {
+  if (!Number.isFinite(epochMs)) return undefined;
+  const d = new Date(epochMs);
+  if (Number.isNaN(d.getTime())) return undefined; // out of range -> Invalid Date
+  return d.toLocaleString([], { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
 export function compareRowModels(board: CompareBoard): CompareRowModel[] {
   // Pinned own-runs sort above ranked rows; within each group WCL's order (rank) holds.
   const rankSort = (rank: number | undefined, pinned: boolean) => (pinned ? -1 : rank ?? Number.MAX_SAFE_INTEGER);
-  // Which character names appear more than once? Those rows get a run-start disambiguator.
-  const nameCount = new Map<string, number>();
-  for (const e of board.entries) nameCount.set(e.player.name, (nameCount.get(e.player.name) ?? 0) + 1);
+  // Which CHARACTERS appear more than once? Keyed on the realm-aware identity (name alone cannot
+  // identify a character — cross-realm namesakes exist), and an incomplete identity (missing realm)
+  // is not grouped at all, so it falls back to rank. `player.name` carries no realm; the ranking's
+  // character does, so repeat detection uses that.
+  const keyCount = new Map<string, number>();
+  for (const e of board.entries) {
+    if (e.source.kind !== 'ranked') continue;
+    const key = characterKey(e.source.ranking.character);
+    if (key == null) continue; // incomplete identity: cannot be proven a repeat
+    keyCount.set(key, (keyCount.get(key) ?? 0) + 1);
+  }
 
   return [...board.entries]
     .map((e) => {
       const r = e.source.kind === 'ranked' ? e.source.ranking : undefined;
       const k = e.run.keystone;
-      const repeated = (nameCount.get(e.player.name) ?? 0) > 1;
+      const key = r ? characterKey(r.character) : null;
+      const repeated = key != null && (keyCount.get(key) ?? 0) > 1;
       return {
         rowId: e.rowId,
         pinned: e.source.kind === 'pinned',
