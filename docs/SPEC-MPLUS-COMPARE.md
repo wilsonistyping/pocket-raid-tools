@@ -158,6 +158,20 @@ deleted data.
 *Inductive limit:* one dungeon, one spec, 300 rows. `startTime`/`duration` stay on `RankingMeta` for
 labeling and disambiguating repeat characters, not identity.
 
+**Incomplete identity never dedupes `[step 5]`.** The parser tolerates a missing realm, and a name
+alone does not identify a person (cross-realm namesakes are real). So `characterKey` is **null**
+when server or region is absent, and a null key means **do not dedupe this row**. Substituting a
+placeholder realm would collide two unknown-realm namesakes in one run onto a single key and
+silently delete one, inverting the governing rule: **uncertainty must produce a visible duplicate,
+never deleted data.** Identity keys are serialised with `JSON.stringify` over a tuple rather than a
+delimiter, since names are opaque input and a hand-rolled separator invites collisions.
+
+**Field domains are validated, not merely typechecked `[step 5]`.** "Finite number" is not
+validation: a fractional/zero/negative `fightID`, a key level of `-3`, or negative throughput are
+all finite and all impossible, and accepting one turns a malformed row into a real, **paid** report
+resolution that can only fail. `fightID` and `keyLevel` must be positive integers, `amount`
+non-negative (0 dps is legitimate), and timing strictly positive or omitted.
+
 ### Actor resolution: fast path verified
 
 - **`[VERIFIED]`** `REPORT_QUERY` already returns `fights { friendlyPlayers }` and `masterData {
@@ -300,8 +314,19 @@ export interface RankingMeta {
   character: CharacterRef;
   amount: number;
   metric: 'dps' | 'hps';
-  startTime: number;         // absolute epoch ms — labeling/disambiguation, NOT identity
-  durationMs: number;
+  /**
+   * Absolute epoch ms / duration. Display only: they disambiguate one character's repeated
+   * attempts in the UI. NOT identity (§3).
+   *
+   * `[OPTIONAL, revised at step 5]` v6 declared these required. They are optional because the
+   * payload is opaque and mutable, nothing downstream depends on them (resolution keys on
+   * code+fightID), and dropping an otherwise-valid row over a cosmetic field is the wrong trade.
+   * Live data has them 100/100, so this only bites if the shape shifts. A nonsensical value
+   * (<= 0) is omitted rather than shown. **UI fallback (§6):** a row with no timing disambiguates
+   * by rank, which is always present.
+   */
+  startTime?: number;
+  durationMs?: number;
 }
 
 export interface CharacterRef {
@@ -567,7 +592,9 @@ queries).
   key level, result chip, `amount` with the metric named; `pinned` → character, key level, result
   chip, **no rank or amount** (an own run is usually unranked; inventing either is fabricated data).
   Copy reads **"WCL ranking order (key level, then DPS)"**, never "top DPS". Repeat characters render
-  normally, disambiguated by run start time.
+  normally, disambiguated by run start time; when a row has **no timing** (`startTime`/`durationMs`
+  are optional, §4) it disambiguates by **rank**, which is always present, and simply shows no run
+  time rather than a fabricated one.
 - **Pinned own run** sorts to top with the accent channel.
 - **Kit filter: the taxonomy-eligible class/spec set** (not union-of-observed, which hides an
   eligible cooldown nobody pressed and erases the non-use signal that is often the point). An

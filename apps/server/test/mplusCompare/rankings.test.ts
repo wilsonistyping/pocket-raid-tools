@@ -158,6 +158,44 @@ describe('parseRankingPage: hostile and mutable payloads', () => {
     expect(out.rows[0].keyLevel).toBe(21);
   });
 
+  it('rejects impossible values, not merely non-numbers', () => {
+    // "Finite number" is not validation. Each of these is finite and impossible, and accepting one
+    // turns a malformed row into a real, PAID report resolution that can only fail.
+    const base = raw.rankings.find((r: { hidden?: boolean }) => !r.hidden);
+    const bad = [
+      ['fightID 0', { report: { ...base.report, fightID: 0 } }],
+      ['fightID negative', { report: { ...base.report, fightID: -3 } }],
+      ['fightID fractional', { report: { ...base.report, fightID: 2.5 } }],
+      ['fightID NaN', { report: { ...base.report, fightID: NaN } }],
+      ['keyLevel 0', { bracketData: 0, hardModeLevel: 0 }],
+      ['keyLevel negative', { bracketData: -3, hardModeLevel: -3 }],
+      ['keyLevel fractional', { bracketData: 22.5, hardModeLevel: 22.5 }],
+      ['amount negative', { amount: -1 }],
+      ['amount Infinity', { amount: Infinity }],
+    ] as const;
+
+    for (const [label, patch] of bad) {
+      const out = parse({ rankings: [{ ...base, ...patch }] });
+      expect(out.rows, label).toHaveLength(0);
+      expect(out.skipped[0].reason, label).toBe('unparsable');
+    }
+  });
+
+  it('accepts 0 throughput, which is legitimate', () => {
+    const base = raw.rankings.find((r: { hidden?: boolean }) => !r.hidden);
+    expect(parse({ rankings: [{ ...base, amount: 0 }] }).rows).toHaveLength(1);
+  });
+
+  it('drops nonsensical timing rather than displaying it, but keeps the row', () => {
+    // A run cannot start at 0 or last -5 minutes. These are display-only, so a bad value is
+    // omitted while the row survives.
+    const base = raw.rankings.find((r: { hidden?: boolean }) => !r.hidden);
+    const out = parse({ rankings: [{ ...base, startTime: 0, duration: -1 }] });
+    expect(out.rows).toHaveLength(1);
+    expect(out.rows[0].startTime).toBeUndefined();
+    expect(out.rows[0].durationMs).toBeUndefined();
+  });
+
   it('keeps a row whose display-only fields are missing', () => {
     // startTime/duration are for disambiguating attempts in the UI. Dropping a good row over a
     // cosmetic field would be the wrong trade against an opaque, mutable payload.
@@ -187,6 +225,12 @@ describe('identity: five distinct contracts', () => {
     expect(characterKey(char())).not.toBe(characterKey(char({ region: 'US' })));
   });
 
+  it('CHARACTER identity is null when realm data is missing: a name alone is not a person', () => {
+    expect(characterKey(char({ server: undefined }))).toBeNull();
+    expect(characterKey(char({ region: undefined }))).toBeNull();
+    expect(characterKey(char({ server: undefined, region: undefined }))).toBeNull();
+  });
+
   it('DEDUPE identity is the ROW: it includes the character, not just the run', () => {
     const a = row();
     const sameRunOtherPlayer = row({ character: char({ name: 'Bramblewick' }) });
@@ -194,6 +238,19 @@ describe('identity: five distinct contracts', () => {
     expect(dedupeKey(a)).not.toBe(dedupeKey(sameRunOtherPlayer)); // a run ref is not a row identity
     expect(dedupeKey(a)).not.toBe(dedupeKey(sameCharOtherRun));
     expect(dedupeKey(a)).toBe(dedupeKey(row({ rank: 99, amount: 1 }))); // rank/amount are not identity
+  });
+
+  it('DEDUPE identity is null when the character cannot be identified', () => {
+    expect(dedupeKey(row({ character: char({ server: undefined, region: undefined }) }))).toBeNull();
+  });
+
+  it('serialises identity structurally, so a delimiter in a name cannot forge a collision', () => {
+    // Names are opaque input. A hand-rolled "a|b" or "a::b" key lets a crafted or unlucky name
+    // collide with a different character; JSON.stringify needs no escaping rules of our invention.
+    const sneaky = characterKey(char({ name: 'Ael', server: 'Ravenhold", "EU' }));
+    const plain = characterKey(char({ name: 'Ael', server: 'Ravenhold' }));
+    expect(sneaky).not.toBe(plain);
+    expect(characterKey(char({ name: 'a"b|c::d' }))).toBe(JSON.stringify(['a"b|c::d', 'Ravenhold', 'EU']));
   });
 });
 
@@ -230,6 +287,34 @@ describe('dedupeRankings: what must NOT be collapsed', () => {
       row({ rank: 2, character: char({ server: 'Stormmere' }) }),
     ]);
     expect(out.rows).toHaveLength(2);
+  });
+
+  it('keeps same-name players in one run when realm data is MISSING', () => {
+    // The destructive path. The parser tolerates absent realm data, so two same-name rows in the
+    // same run can arrive with no realm at all. They may be two different people (cross-realm
+    // namesakes are real), and we cannot prove otherwise, so a placeholder realm would collide them
+    // onto one key and silently delete one.
+    //
+    // Governing rule: uncertainty produces a VISIBLE DUPLICATE, never deleted data.
+    const a = row({ character: char({ server: undefined, region: undefined }) });
+    const b = row({ rank: 2, character: char({ server: undefined, region: undefined }) });
+
+    const out = dedupeRankings([a, b]);
+    expect(out.rows).toHaveLength(2);
+    expect(out.dropped).toHaveLength(0);
+    // Nor are they grouped as telemetry: two unidentifiable namesakes evidence nothing.
+    expect(out.sameBracket).toHaveLength(0);
+  });
+
+  it('still dedupes rows whose identity IS complete, alongside ones that are not', () => {
+    const known = row({ rank: 1 });
+    const knownRepeat = row({ rank: 4 });
+    const unknown1 = row({ rank: 2, character: char({ server: undefined, region: undefined }) });
+    const unknown2 = row({ rank: 3, character: char({ server: undefined, region: undefined }) });
+
+    const out = dedupeRankings([known, unknown1, unknown2, knownRepeat]);
+    expect(out.rows.map((r) => r.rank)).toEqual([1, 2, 3]); // the exact repeat (4) went
+    expect(out.dropped.map((r) => r.rank)).toEqual([4]);
   });
 
   it('PRESERVES a same-character/same-bracket pair and reports it as telemetry', () => {

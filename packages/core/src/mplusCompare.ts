@@ -21,10 +21,22 @@ import type { CharacterRef, CompareMetric, RankingMeta, SkippedRow } from './typ
  */
 
 const str = (v: unknown): string | undefined => (typeof v === 'string' && v.length ? v : undefined);
-const num = (v: unknown): number | undefined =>
-  typeof v === 'number' && Number.isFinite(v) ? v : undefined;
 const obj = (v: unknown): Record<string, unknown> | undefined =>
   typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined;
+
+// "Finite number" is not validation. A fractional, zero or negative fightID, a key level of -3, or
+// negative throughput are all finite, and all impossible: accepting them turns a malformed row into
+// a real (paid) report resolution that can only fail. Each field gets the domain it actually has.
+
+/** Identifiers and levels: 1, 2, 3... Rejects 0, negatives, fractions, NaN, Infinity. */
+const posInt = (v: unknown): number | undefined =>
+  typeof v === 'number' && Number.isInteger(v) && v > 0 ? v : undefined;
+/** Throughput: 0 is legitimate (a tank can do no damage); negative is not. */
+const nonNegNum = (v: unknown): number | undefined =>
+  typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : undefined;
+/** Timestamps and durations: strictly positive, or absent. */
+const posNum = (v: unknown): number | undefined =>
+  typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : undefined;
 
 /** DISPLAY identity: for humans. Never used to decide whether two rows are the same. */
 export function displayName(c: CharacterRef): string {
@@ -34,11 +46,20 @@ export function displayName(c: CharacterRef): string {
 /**
  * CHARACTER identity: one person, across all their attempts. Grouping only (telemetry, UI hints).
  *
+ * `null` when the identity is INCOMPLETE (no realm/region). A name alone does not identify a
+ * person: cross-realm namesakes are real, so two same-name rows without realms may be two people.
+ * Substituting a placeholder would silently merge them.
+ *
  * NOT a dedupe key. Deduping on this would delete a character's genuinely separate attempts, which
  * the product decision explicitly keeps.
+ *
+ * Serialised with JSON.stringify rather than a delimiter: names come from opaque input and can
+ * contain any character, so a hand-rolled separator invites collisions and would need escaping
+ * rules we have no reason to invent.
  */
-export function characterKey(c: CharacterRef): string {
-  return [c.name, c.server ?? '?', c.region ?? '?'].join('|');
+export function characterKey(c: CharacterRef): string | null {
+  if (!c.server || !c.region) return null;
+  return JSON.stringify([c.name, c.server, c.region]);
 }
 
 /**
@@ -47,12 +68,19 @@ export function characterKey(c: CharacterRef): string {
  * Includes the character because two players of the SELECTED SPEC can be in the same group: they
  * share (code, fightID) and are two legitimate rows. Keying on the run alone would delete one.
  *
+ * `null` when the character's identity is incomplete, meaning "do not dedupe this row". The
+ * governing rule is that uncertainty must produce a visible duplicate, never deleted data, and a
+ * placeholder realm would do the opposite: two unknown-realm namesakes in one run would collide on
+ * one key and one would be dropped.
+ *
  * Computed pre-resolution, so it is character-based; `rowId` is the post-resolution, actor-based
  * analogue. They agree in practice but are different keys at different stages, and treating them as
  * one implies dedupe can wait for resolution, which would spend quota on rows it then discards.
  */
-export function dedupeKey(r: Pick<RankingMeta, 'code' | 'fightID' | 'character'>): string {
-  return [r.code, r.fightID, characterKey(r.character)].join('::');
+export function dedupeKey(r: Pick<RankingMeta, 'code' | 'fightID' | 'character'>): string | null {
+  const character = characterKey(r.character);
+  if (character == null) return null;
+  return JSON.stringify([r.code, r.fightID, character]);
 }
 
 export interface ParsedRankingPage {
@@ -95,12 +123,12 @@ export function parseRankingPage(
 
     const report = obj(row.report);
     const code = str(report?.code);
-    const fightID = num(report?.fightID);
+    const fightID = posInt(report?.fightID); // a fight id is 1, 2, 3...; 0/-1/2.5 cannot resolve
     const name = str(row.name);
     const cls = str(row.class);
     const spec = str(row.spec);
-    const keyLevel = num(row.bracketData) ?? num(row.hardModeLevel);
-    const amount = num(row.amount);
+    const keyLevel = posInt(row.bracketData) ?? posInt(row.hardModeLevel); // +2 and up
+    const amount = nonNegNum(row.amount); // 0 dps is possible; negative is not
 
     const missing = [
       !code && 'report.code',
@@ -144,9 +172,10 @@ export function parseRankingPage(
         class: cls!,
         spec: spec!,
       },
-      // Display only, so absence is tolerated rather than fatal.
-      startTime: num(row.startTime),
-      durationMs: num(row.duration),
+      // Display only, so absence is tolerated rather than fatal — but a nonsensical value is
+      // dropped rather than shown: a run cannot start at 0 or last -5 minutes.
+      startTime: posNum(row.startTime),
+      durationMs: posNum(row.duration),
     });
   });
 
@@ -196,6 +225,13 @@ export function dedupeRankings(rows: readonly RankingMeta[]): DedupedRankings {
 
   for (const row of rows) {
     const key = dedupeKey(row);
+    // Incomplete identity: keep it. We cannot prove it is the same person as anything else, and
+    // guessing would delete a real row. A visible duplicate is the acceptable failure; deletion is
+    // not.
+    if (key == null) {
+      kept.push(row);
+      continue;
+    }
     if (seen.has(key)) {
       dropped.push(row); // exact repeat; the earlier (better-ranked) one is already kept
       continue;
@@ -205,10 +241,13 @@ export function dedupeRankings(rows: readonly RankingMeta[]): DedupedRankings {
   }
 
   // Telemetry pass, over what we KEPT. Grouping is by (character, bracket), which is emphatically
-  // not the dedupe key: these rows all stay.
+  // not the dedupe key: these rows all stay. Rows we cannot identify are not grouped either, since
+  // "two unknown namesakes" is not evidence of anything worth reporting.
   const byCharBracket = new Map<string, RankingMeta[]>();
   for (const row of kept) {
-    const k = `${characterKey(row.character)}@${row.keyLevel}`;
+    const character = characterKey(row.character);
+    if (character == null) continue;
+    const k = JSON.stringify([character, row.keyLevel]);
     byCharBracket.set(k, [...(byCharBracket.get(k) ?? []), row]);
   }
   const sameBracket: SameBracketObservation[] = [];
