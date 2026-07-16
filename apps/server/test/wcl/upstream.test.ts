@@ -118,8 +118,10 @@ describe('cancellation does not break coalescing (the critical case)', () => {
     const d = deferred<string>();
     let cached: string | undefined;
 
-    const shared = coalesce('k', 1, () => d.promise, (v) => {
-      cached = v; // the owner's cache write
+    const shared = coalesce('k', 1, () => d.promise, {
+      onOwnerResult: (v) => {
+        cached = v; // the owner's cache write
+      },
     });
     const follower = coalesce('k', 1, () => d.promise);
     await tick();

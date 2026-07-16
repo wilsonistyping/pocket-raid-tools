@@ -98,27 +98,24 @@ export async function wclRequest<T>(
     }
   }
 
-  // Board gate: a cache MISS about to become a real fetch is the one true reservation boundary
-  // (docs/SPEC-MPLUS-COMPARE.md §5). Inside a compare board this reserves points, and stops the
-  // board on abort/deadline/cost-cap BEFORE any permit, flight or socket is touched, so an aborted
-  // board issues zero calls. Identity is the cache key, so a report shared by two candidates
-  // charges once. Outside a board this is a no-op. A cache HIT returned above never reaches here,
-  // so cached pages are free, exactly as the upstream guard debits them.
+  // Board gate (docs/SPEC-MPLUS-COMPARE.md §5). A cache HIT returned above never reaches here, so
+  // cached pages are free. The four contracts are kept separate:
+  //   D. throwIfStopped()   — do not even START a fetch once the board has hard-stopped.
+  //   A. charge (owner)     — reserve points in the coalesce OWNER path, so a follower is free and a
+  //                           retry pays; passed as beforeOwnerExec.
+  //   C. raceAwait()        — stop AWAITING promptly on abort/deadline; the flight itself completes
+  //                           and still caches (it is owned by nobody once started).
+  // Outside a board `gate` is undefined and none of this runs.
   const gate = currentGate();
-  if (gate) gate.charge(key, weightOf(query));
+  gate?.throwIfStopped();
 
-  // `cache: false` opts OUT of coalescing (null key): such an owner never writes the cache, so a
-  // cache-enabled follower would receive the value while its own cache stayed empty. Those callers
-  // asked for an isolated uncached read; they still take a permit and a slot, since they still
-  // spend WCL points.
-  return await coalesce<T>(
-    useCache ? key : null,
-    weightOf(query),
-    () => execute<T>(query, variables),
-    // Owner-only, success-only: the write happens exactly once and every follower of this flight
-    // resolves against a populated cache.
-    (data) => {
+  const weight = weightOf(query);
+  const flight = coalesce<T>(useCache ? key : null, weight, () => execute<T>(query, variables), {
+    onOwnerResult: (data) => {
       if (useCache) setCache(key, JSON.stringify(data));
     },
-  );
+    beforeOwnerExec: gate ? () => gate.charge(weight) : undefined,
+  });
+
+  return gate ? await gate.raceAwait(flight) : await flight;
 }

@@ -375,7 +375,7 @@ export interface CompareBoard {
     candidatesResolved: number;
     predictedPointsSpent: number;
     hasMorePages: boolean;
-    stoppedBy: 'satisfied' | 'row_cap' | 'candidate_cap' | 'cost_cap' | 'deadline' | 'exhausted';
+    stoppedBy: 'satisfied' | 'row_cap' | 'candidate_cap' | 'cost_cap' | 'deadline' | 'aborted' | 'exhausted';
   };
 }
 
@@ -511,7 +511,11 @@ weight       = (n: number) => candidateCap(n);           // limiter units, not W
 
 const compareLimit = rateLimit({ limit: 60, windowMs: 60_000, cost: (c) => weight(clampN(c.req.query('n'))) });
 app.use('/api/mplus/compare', compareLimit);
-app.use('/api/mplus/*', wclFacingLimit);   // ordinary bucket for season/rankings/own-run/pinned-run
+// The ordinary WCL-facing bucket is mounted PER-PATH, not as `/api/mplus/*`: a wildcard would ALSO
+// match /compare (Hono runs every matching middleware), so a board would consume both buckets and
+// could still starve report browsing — the exact isolation this requires.
+for (const p of ['season', 'rankings', 'own-run', 'own-run/players', 'pinned-run'])
+  app.use(`/api/mplus/${p}`, wclFacingLimit);
 ```
 
 n=1 → 7 units (8 boards/min) · n=10 → 25 (2/min) · n=25 → 40 (1/min).
@@ -546,7 +550,11 @@ So the worst case is bounded **by the cap (150) by construction**, not by arithm
 
 - **Normal ceiling** (25 rows, unique reports, one page each, no ambiguity): `3 rankings pages +
   AFFIXES_QUERY 2 + 25 × (REPORT_QUERY 2 + casts 1 + deaths 1) = 105` predicted (**~78 actual
-  measured**, 2.2% of hourly). This is the *normal* ceiling, **not** the worst case.
+  measured**, 2.2% of hourly). This is the *normal* ceiling, **not** the worst case, **and it
+  assumes season + class discovery are already cached** (they carry a 24h TTL, so they are cached
+  for all but the first board after a rollover). A **fully cold** board also reserves
+  `MPLUS_SEASON (2) + MPLUS_CLASSES (2) = ~4` for discovery (plus the base-metadata AFFIXES already
+  counted), i.e. roughly **+4 to +6** over 105. Still well under 150.
 - Rows sharing a report cost less (the tested report held 11 keystone runs).
 - **Without the base metadata path** (§5), the same board predicts `105 + 25 × 3 = 180` > 150 and
   would be **truncated by its own cap**. The base path is what makes a 25-row board viable.
@@ -574,20 +582,32 @@ at its cap, never one that overspends silently.
 before each uncached upstream request, a **global concurrency semaphore** (not per-request: v2's
 "concurrency 4" multiplied under concurrent boards), and **in-flight coalescing by WCL cache key**.
 
-**Cancellation semantics:**
+**Four separate contracts, not one `[REWORKED, review 7]`.** A gate at the fetch boundary covered
+which query FAMILIES are authorised but conflated four distinct lifecycle guarantees; they are now
+separate (`wcl/boardContext.ts`):
 
-> **A caller's signal never touches the upstream socket.** It stops *scheduling* and stops
-> *awaiting*. **The shared flight is owned by nobody**: it completes under `wclRequest`'s existing
+| Contract | Mechanism |
+|---|---|
+| **A. Authorize a fetch** (reserve points) | `charge()`, called in the coalesce **owner** path, so a follower is free and a **retry pays again** (permanent per-identity memory undercharged retries). |
+| **B. Own a shared flight** (coalesce) | the upstream guard, unchanged. |
+| **C. Cancel a caller's AWAIT** | `raceAwait()` races the flight against abort/deadline, so a caller stops awaiting **promptly** rather than pinning the board until the 30s socket timeout. |
+| **D. Prevent later SCHEDULING** | `throwIfStopped()` / `stopped()`, which trip on **any** hard stop (abort, deadline **or** a cost cap another worker hit). |
+
+> **A caller's signal never touches the upstream socket.** It stops *scheduling* (D) and stops
+> *awaiting* (C). **The shared flight is owned by nobody**: it completes under `wclRequest`'s existing
 > `AbortSignal.timeout(30_000)` ([`client.ts:65`](../apps/server/src/wcl/client.ts#L65)) and
 > populates the cache regardless of who still listens.
 
 WCL charges when the **query executes upstream**, so aborting the socket refunds nothing and only
 discards a result already paid for; letting an orphaned flight finish and cache is strictly cheaper
-than refcounted "abort when the last consumer leaves". **Real cancellation lives in scheduling**: on
-disconnect the scan loop stops starting new candidates. Propagate `c.req.raw.signal` into the scan
-loop and awaits, **not** the upstream request. Client-side, `api.ts` overwrites a caller signal with
-its timeout ([`api.ts:41`](../apps/web/src/api.ts#L41)) → needs
+than refcounted "abort when the last consumer leaves". A **candidate timeout** likewise stops that
+candidate from scheduling NEW fetches (a per-candidate signal, checked before each step); the one
+already in flight completes. Client-side, `api.ts` overwrites a caller signal with its timeout
+([`api.ts:41`](../apps/web/src/api.ts#L41)) → needs
 `AbortSignal.any([init?.signal, AbortSignal.timeout(60_000)])`.
+
+**A board that stops before discovery completes reports `season: null`** (and the requested dungeon
+id with an empty name), never a fabricated zeroed season.
 
 `Promise.allSettled` throughout; one dead report never fails a board.
 
@@ -786,6 +806,19 @@ Atomic commits per step.
 - **2026-07-14 (Phase 0 → v5):** multi-upload machinery deleted on evidence; hero scoping dropped;
   `playerDetails` demoted; season rule verified; anonymity via `hidden`; rank positional; costs
   measured.
+- **2026-07-16 (review 7, step-6 rework 2).** The centralized gate covered fetch-family coverage but
+  conflated four lifecycle contracts; corrected: (1) **cancellation/deadline now stop AWAITING**
+  (`raceAwait`), not just scheduling, so a pending request cannot pin the board to the 30s socket
+  timeout; (2) a **candidate timeout** stops that candidate scheduling new fetches; (3) charging
+  moved to the **coalesce owner path**, so a retry pays again instead of being undercharged by
+  permanent per-identity memory; (4) a **cost cap now halts every worker** (any hard stop trips
+  `stopped()`); (5) **ranking pagination judges the DEDUPED count** against `want`; (6) a duplicate
+  keeps the **better-ranked** entry regardless of completion order; (7) the actor fallback and
+  `playerMatchesSpec` **validate class and fail closed** when class is unverifiable; (8) an early
+  stop reports **`season: null`**, not a zeroed season. Plus: the route-level malformed-`n` 400 is
+  now tested (via `app.request`); `ScanStop` gains `aborted`; the per-path limiter mounting replaces
+  the `/api/mplus/*` wildcard; the 105-point ceiling is documented as assuming cached discovery
+  (cold adds ~4-6).
 - **2026-07-15 (review 6): SIGNED OFF — proceed with implementation.** No v8 or further Phase 0.
   Four localized corrections folded into v7:
   1. **The base path does not issue "`REPORT_QUERY` only".** `getReportMeta` also calls

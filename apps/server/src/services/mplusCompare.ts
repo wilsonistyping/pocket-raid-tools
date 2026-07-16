@@ -71,6 +71,8 @@ export interface CompareRequest {
   signal?: AbortSignal;
   fresh?: boolean;
   now?: () => number;
+  /** Per-candidate deadline; injectable so a test can drive the orphan-scheduling contract fast. */
+  candidateTimeoutMs?: number;
 }
 
 // ---- Actor resolution -------------------------------------------------------
@@ -139,12 +141,16 @@ async function resolveActorViaPlayerDetails(
     { refresh: fresh },
   );
   const buckets = res.reportData.report?.playerDetails?.data?.playerDetails ?? {};
-  const all = Object.values(buckets).flat();
+  const all = Object.values(buckets).flat() as Array<{ id: number; name: string; server?: string; region?: string; icon?: string }>;
   const ids = new Set(candidateIds);
   const matches = all.filter(
     (p) =>
       ids.has(p.id) &&
       p.name === character.name &&
+      // CLASS must match too, and it must be VERIFIABLE. A zero fast-path match searches the whole
+      // roster, so name+realm alone could bind a same-named player of another class. The icon's
+      // class part is the check; fail closed if it is absent.
+      fromIcon(p.icon).class === character.class &&
       (character.server == null || p.server === character.server) &&
       (character.region == null || p.region === character.region),
   );
@@ -191,9 +197,16 @@ export async function buildRankedRow(
   ranked: RankingMeta,
   dungeon: { encounterID: number; name: string },
   difficultyId: number,
-  opts: { fresh?: boolean } = {},
+  opts: { fresh?: boolean; signal?: AbortSignal } = {},
 ): Promise<{ ok: true; entry: CompareEntry } | { ok: false; reason: SkippedReason; detail: string }> {
   const { code, fightID } = ranked;
+  // Checked before EACH fetch: after a candidate timeout, no NEW upstream call starts (the one in
+  // flight completes and caches). Throws so the worker classifies it as a timeout skip.
+  const checkpoint = () => {
+    if (opts.signal?.aborted) throw new Error(`candidate ${code}:${fightID} timed out`);
+  };
+
+  checkpoint();
   const meta = await getReportMeta(code, { hydratePlayerScope: false, fresh: opts.fresh });
 
   const encounter = meta.encounters.find((e) => e.encounterID === dungeon.encounterID);
@@ -210,9 +223,10 @@ export async function buildRankedRow(
   let resolution = resolveActorFast(meta.actors, fight, ranked.character);
   // Fall back whenever the fast path is not a UNIQUE match, i.e. ambiguous OR none: masterData may
   // name a character differently than the ranking, so a zero-match can still resolve via fight-scoped
-  // playerDetails on name + server/region (spec §3). Ambiguity narrows to its candidates; a
-  // zero-match considers the whole fight roster.
+  // playerDetails on name + CLASS + server/region (spec §3). Ambiguity narrows to its candidates; a
+  // zero-match considers the whole fight roster, so the class check matters most there.
   if (resolution.kind !== 'ok') {
+    checkpoint();
     const candidates = resolution.kind === 'ambiguous' ? resolution.ids : (fight.friendlyPlayers ?? []);
     resolution = await resolveActorViaPlayerDetails(code, fightID, ranked.character, candidates, opts.fresh ?? false);
   }
@@ -220,6 +234,7 @@ export async function buildRankedRow(
     return { ok: false, reason: 'no_actor', detail: `cannot resolve ${ranked.character.name} in ${code}:${fightID}` };
   }
 
+  checkpoint();
   const timeline = await buildCooldowns(code, meta, encounter, {
     fightIDs: [fightID],
     sourceActorId: resolution.actorId,
@@ -292,7 +307,8 @@ export async function buildCompareBoard(req: CompareRequest): Promise<CompareBoa
   const now = req.now ?? (() => Date.now());
   const n = Math.min(Math.max(Math.trunc(req.n), 1), MAX_N);
   const cap = candidateCap(n);
-  const gate = new BoardGate(MAX_BOARD_POINTS, now() + BOARD_DEADLINE_MS, req.signal, now);
+  const candidateTimeoutMs = req.candidateTimeoutMs ?? CANDIDATE_TIMEOUT_MS;
+  const gate = new BoardGate(MAX_BOARD_POINTS, now() + BOARD_DEADLINE_MS, req.signal, now, BOARD_DEADLINE_MS);
 
   // Everything runs inside the board context, so every fetch (season, classes, ranking pages,
   // report metadata, event pages, the ambiguity fallback) is reserved and cancellation-checked at
@@ -335,7 +351,8 @@ export async function buildCompareBoard(req: CompareRequest): Promise<CompareBoa
       const worker = async (): Promise<void> => {
         for (;;) {
           if (byRow.size >= n) return; // satisfied
-          if (gate.aborted()) return; // abort/deadline: stop scheduling (cause latched on the gate)
+          // ANY hard stop (abort, deadline OR a cost cap another worker hit) halts new scheduling.
+          if (gate.stopped()) return;
           if (candidatesResolved >= cap) {
             hitCandidateCap = true;
             return;
@@ -344,16 +361,26 @@ export async function buildCompareBoard(req: CompareRequest): Promise<CompareBoa
           if (!ranked) return; // leaderboard exhausted; nothing left to backfill with
           candidatesResolved++;
 
+          // A per-candidate deadline. On timeout its signal aborts, so buildRankedRow stops
+          // scheduling NEW fetches for this candidate (the one already in flight completes and
+          // caches). Without this, a timed-out orphan could resume and spend points after the board
+          // had already reported.
+          const ac = new AbortController();
+          const timer = setTimeout(() => ac.abort(), candidateTimeoutMs);
           try {
             const built = await withTimeout(
-              buildRankedRow(ranked, dungeon, difficultyId, { fresh: req.fresh }),
-              CANDIDATE_TIMEOUT_MS,
+              buildRankedRow(ranked, dungeon, difficultyId, { fresh: req.fresh, signal: ac.signal }),
+              candidateTimeoutMs,
               `${ranked.code}:${ranked.fightID}`,
             );
             if (built.ok) {
-              // First writer for a rowId wins (WCL's better-ranked entry, since cursor is in rank
-              // order). A duplicate is dropped WITHOUT counting, so backfill continues.
-              if (!byRow.has(built.entry.rowId)) byRow.set(built.entry.rowId, { rank: ranked.rank, entry: built.entry });
+              // Keep the BETTER-ranked entry for a rowId: workers finish out of order, so the first
+              // to COMPLETE is not necessarily rank-lower. A duplicate does not grow the count, so
+              // backfill continues.
+              const existing = byRow.get(built.entry.rowId);
+              if (!existing || ranked.rank < existing.rank) {
+                byRow.set(built.entry.rowId, { rank: ranked.rank, entry: built.entry });
+              }
             } else {
               skipped.push({ rank: ranked.rank, code: ranked.code, fightID: ranked.fightID, reason: built.reason, detail: built.detail });
             }
@@ -363,6 +390,8 @@ export async function buildCompareBoard(req: CompareRequest): Promise<CompareBoa
             if (err instanceof BoardStopError) return;
             const { reason, detail } = classify(err);
             skipped.push({ rank: ranked.rank, code: ranked.code, fightID: ranked.fightID, reason, detail });
+          } finally {
+            clearTimeout(timer);
           }
         }
       };
@@ -396,9 +425,8 @@ export async function buildCompareBoard(req: CompareRequest): Promise<CompareBoa
       class: sel?.className ?? req.className,
       spec: sel?.specName ?? req.specName,
       metric: req.metric,
-      season: season
-        ? { zoneId: season.zoneId, name: season.name, difficultyId: season.difficultyId }
-        : { zoneId: 0, name: '', difficultyId: 0 },
+      // Explicitly null when discovery did not complete, rather than a fabricated zeroed season.
+      season: season ? { zoneId: season.zoneId, name: season.name, difficultyId: season.difficultyId } : null,
       entries,
       scan: {
         loaded: entries.length,
@@ -444,10 +472,12 @@ export function playerMatchesSpec(
   want: { className: string; specName: string },
 ): boolean {
   const icon = fromIcon(p.icon);
-  if (icon.class && icon.class !== want.className) return false;
+  // Class must be VERIFIABLE and must match. Fail closed when the icon supplies no class: otherwise
+  // a bare specs[] of "Frost" would validate against DeathKnight/Frost with no class evidence.
+  if (icon.class !== want.className) return false;
   const direct = p.specs?.[0]?.spec;
-  if (direct) return direct === want.specName;
-  return icon.spec != null && icon.spec === stripSpaces(want.specName);
+  if (direct) return direct === want.specName; // display name: compare as-is ("Beast Mastery")
+  return icon.spec != null && icon.spec === stripSpaces(want.specName); // icon token: strip spaces
 }
 
 export interface OwnRun {

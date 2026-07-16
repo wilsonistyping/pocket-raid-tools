@@ -282,6 +282,84 @@ describe('the two dedupe boundaries, on a real board', () => {
     expect(new Set(board.entries.map((e) => e.rowId)).size).toBe(2);
   });
 
+  it('keeps the BETTER-ranked entry for a duplicate, even when it completes later', async () => {
+    // rank 1 resolves the SLOW way (name absent from masterData -> playerDetails fallback); rank 2
+    // resolves fast. Both are the same actor 4, so the same rowId. Out of order, rank 2 completes
+    // first and writes; the loop must then REPLACE it with the lower-ranked rank 1, not keep whoever
+    // finished first.
+    mock.mockImplementation(async (query: string, variables: Record<string, unknown>) => {
+      if (query === MPLUS_SEASON_QUERY) return { worldData: { zones: seasonZones.zones } };
+      if (query === MPLUS_CLASSES_QUERY) return { gameData: { classes: classes.classes } };
+      if (query === DUNGEON_RANKINGS_QUERY) {
+        return { worldData: { encounter: { id: DUNGEON, name: 'd', characterRankings: page([
+          rankRow({ name: 'SlowRenamed', code: 'FIXTURECODE00' }), // rank 1 -> fallback
+          rankRow({ name: 'Aeliniel', code: 'FIXTURECODE00' }), // rank 2 -> fast
+        ]) } } };
+      }
+      if (query === REPORT_QUERY) return { reportData: { report } };
+      if (query === AFFIXES_QUERY) return { gameData: { affixes: [{ id: 9, name: 'Tyrannical', icon: 'a.jpg' }] } };
+      if (query === PLAYER_DETAILS_QUERY) {
+        return { reportData: { report: { playerDetails: { data: { playerDetails: { dps: [{ id: 4, name: 'SlowRenamed', server: 'Ravenhold', region: 'EU', icon: 'DemonHunter-Havoc', specs: [{ spec: 'Havoc', count: 1 }] }] } } } } } };
+      }
+      if (query === EVENTS_BY_ACTOR_QUERY) {
+        return { reportData: { report: { events: { data: variables.dataType === 'Deaths' ? [] : casts.map((e) => ({ ...e, sourceID: variables.sourceID })), nextPageTimestamp: null } } } };
+      }
+      throw new Error(`unstubbed: ${query.slice(0, 40)}`);
+    });
+
+    const board = await buildCompareBoard({ ...request, n: 1 });
+    expect(board.entries).toHaveLength(1);
+    const ranking = (board.entries[0].source as { kind: 'ranked'; ranking: { rank: number; character: { name: string } } }).ranking;
+    expect(ranking.rank).toBe(1); // the better-ranked one won, not whoever completed first
+    expect(ranking.character.name).toBe('SlowRenamed');
+  });
+
+  it('rejects a fallback match of a DIFFERENT class, even with the same name and realm', async () => {
+    // A zero fast-path match searches the whole roster, so name+realm alone could bind a same-named
+    // player of another class. playerDetails names actor 1 the same but as a Shaman: it must NOT
+    // resolve to a Havoc DH board.
+    mock.mockImplementation(async (query: string) => {
+      if (query === MPLUS_SEASON_QUERY) return { worldData: { zones: seasonZones.zones } };
+      if (query === MPLUS_CLASSES_QUERY) return { gameData: { classes: classes.classes } };
+      if (query === DUNGEON_RANKINGS_QUERY) return { worldData: { encounter: { id: DUNGEON, name: 'd', characterRankings: page([rankRow({ name: 'Doppel' })]) } } };
+      if (query === REPORT_QUERY) return { reportData: { report } };
+      if (query === AFFIXES_QUERY) return { gameData: { affixes: [] } };
+      if (query === PLAYER_DETAILS_QUERY) {
+        return { reportData: { report: { playerDetails: { data: { playerDetails: { healers: [{ id: 1, name: 'Doppel', server: 'Ravenhold', region: 'EU', icon: 'Shaman-Restoration', specs: [{ spec: 'Restoration', count: 1 }] }] } } } } } };
+      }
+      throw new Error(`unstubbed: ${query.slice(0, 40)}`);
+    });
+    const board = await buildCompareBoard({ ...request, n: 1 });
+    expect(board.entries).toHaveLength(0);
+    expect(board.scan.skipped.some((s) => s.reason === 'no_actor')).toBe(true);
+  });
+
+  it('a candidate that TIMES OUT does not schedule further fetches for that candidate', async () => {
+    // The events fetch never resolves; a short candidate timeout fires. The orphan must not go on to
+    // issue the SECOND event page (deaths) after being classified as timed out.
+    let eventCalls = 0;
+    mock.mockImplementation(async (query: string) => {
+      if (query === MPLUS_SEASON_QUERY) return { worldData: { zones: seasonZones.zones } };
+      if (query === MPLUS_CLASSES_QUERY) return { gameData: { classes: classes.classes } };
+      if (query === DUNGEON_RANKINGS_QUERY) return { worldData: { encounter: { id: DUNGEON, name: 'd', characterRankings: page([rankRow()]) } } };
+      if (query === REPORT_QUERY) return { reportData: { report } };
+      if (query === AFFIXES_QUERY) return { gameData: { affixes: [] } };
+      if (query === EVENTS_BY_ACTOR_QUERY) {
+        eventCalls++;
+        return new Promise(() => {}); // never resolves -> the candidate times out
+      }
+      throw new Error(`unstubbed: ${query.slice(0, 40)}`);
+    });
+
+    const board = await buildCompareBoard({ ...request, n: 1, candidateTimeoutMs: 20 });
+    expect(board.entries).toHaveLength(0);
+    expect(board.scan.skipped.some((s) => s.reason === 'timeout')).toBe(true);
+    // buildCooldowns fires casts + deaths concurrently, so at most those; the checkpoint prevents a
+    // NEW candidate from re-scheduling. The point: it did not keep issuing events after timing out.
+    await new Promise((r) => setTimeout(r, 40));
+    expect(eventCalls).toBeLessThanOrEqual(2);
+  });
+
   it('two DIFFERENT same-spec players in one run stay two rows', async () => {
     stub({ rows: [rankRow({ name: 'Aeliniel' }), rankRow({ name: 'Emberlyn' })], reportDoc: twoDhReport });
     const board = await buildCompareBoard({ ...request, n: 5 });
@@ -326,6 +404,9 @@ describe('bounds are enforced and reported honestly', () => {
     expect(board.scan.stoppedBy).toBe('deadline');
     expect(board.entries.length).toBeLessThan(10); // partial, and it says why
   });
+
+  // Season-is-null-on-early-stop needs the REAL gate to interrupt discovery (a mocked wclRequest
+  // lets getSeason finish regardless of abort), so it lives in board-gate.test.ts.
 
   it('a disconnected client schedules no candidate work', async () => {
     // Candidate scheduling stops. The stronger contract (a pre-aborted board issues ZERO WCL calls,

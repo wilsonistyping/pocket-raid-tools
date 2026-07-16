@@ -1031,7 +1031,12 @@ export interface CompareBoard {
   class: string;
   spec: string;
   metric: CompareMetric;
-  season: { zoneId: number; name: string; difficultyId: number };
+  /**
+   * Null when the board stopped (abort/deadline) BEFORE season discovery completed: there is no
+   * honest season to report, so it is explicitly absent rather than fabricated as zeros. `dungeon`
+   * likewise carries the requested id with an empty name until discovery names it.
+   */
+  season: { zoneId: number; name: string; difficultyId: number } | null;
   entries: CompareEntry[];
   /** Honest accounting: WCL exposes no leaderboard total, so a scan window replaces "N of M". */
   scan: {

@@ -30,7 +30,7 @@ import {
 } from './services/mplusCompare.js';
 import { lookupSpell, lookupSpellTooltip, lookupItemTooltip } from './services/spelldb.js';
 
-const app = new Hono();
+export const app = new Hono();
 
 // CORS exists only for dev, where Vite (:5173) calls the API (:8787) cross-origin. Production
 // serves the built web app same-origin, so no legitimate cross-origin browser caller exists —
@@ -521,6 +521,8 @@ if (existsSync(join(webDist, 'index.html'))) {
   console.log(`[prt] serving web app from ${webDist}`);
 }
 
+// Under vitest we import `app` for route tests via app.request(); don't bind a socket then.
+if (!process.env.VITEST)
 serve({ fetch: app.fetch, port: env.PORT }, (info) => {
   console.log(`[prt] server listening on http://localhost:${info.port}`);
   if (!hasWclCredentials) {

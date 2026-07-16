@@ -92,6 +92,13 @@ describe('playerMatchesSpec: two paths, two normalisations', () => {
   it('rejects a different class even when the spec name matches', () => {
     expect(playerMatchesSpec({ specs: [{ spec: 'Frost' }], icon: 'Mage-Frost' }, { className: 'DeathKnight', specName: 'Frost' })).toBe(false);
   });
+
+  it('FAILS CLOSED when class is unverifiable: a bare spec name is not enough', () => {
+    // "Frost" with no icon must not validate as DeathKnight/Frost (it could be a Mage). Without a
+    // verifiable class, matching on spec alone would bind the wrong player.
+    expect(playerMatchesSpec({ specs: [{ spec: 'Frost' }] }, { className: 'DeathKnight', specName: 'Frost' })).toBe(false);
+    expect(playerMatchesSpec({ specs: [{ spec: 'Havoc' }], icon: 'Havoc' }, { className: 'DemonHunter', specName: 'Havoc' })).toBe(false); // icon has no class part
+  });
 });
 
 describe('getOwnRuns (stage 1)', () => {

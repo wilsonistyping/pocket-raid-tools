@@ -109,7 +109,10 @@ export async function scanRankings(
         stopReason = 'exhausted';
         break;
       }
-      if (rows.length >= opts.want) {
+      // Test the DEDUPED count against want, not the raw one: a first page full of exact duplicates
+      // collapses below want, and another page IS available, so satisfaction must be judged after
+      // deduping or the board comes back short.
+      if (dedupeRankings(rows).rows.length >= opts.want) {
         stopReason = 'satisfied';
         break;
       }

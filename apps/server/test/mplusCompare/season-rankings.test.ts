@@ -252,6 +252,24 @@ describe('scanRankings', () => {
     expect(out.sameBracket).toHaveLength(0); // the fixture's repeats are all at different brackets
   });
 
+  it('judges `want` against the DEDUPED count, so a page of duplicates does not stop early', async () => {
+    // A first page that is mostly exact duplicates collapses BELOW want after deduping, and a second
+    // page IS available. Testing raw length against want would report satisfied and return short.
+    const named = (rankings.rankings as Array<{ hidden?: boolean }>).filter((r) => !r.hidden);
+    const dupPage = [named[0], named[0], named[0]]; // three copies of one run -> dedupes to 1
+    let n = 0;
+    mock.mockImplementation(async (query: string) => {
+      if (query === DUNGEON_RANKINGS_QUERY) {
+        n++;
+        return { worldData: { encounter: { id: 1, name: 'd', characterRankings: n === 1 ? page(dupPage, true) : page(named.slice(1, 4), false) } } };
+      }
+      throw new Error('unstubbed');
+    });
+    const out = await scanRankings(Q, { want: 2, maxRowsScanned: 300 });
+    expect(n).toBe(2); // it fetched page 2 rather than stopping on the raw count of page 1
+    expect(out.rows.length).toBeGreaterThanOrEqual(2);
+  });
+
   it('getRankings returns parsed, deduped rows without resolving any report', async () => {
     const out = await getRankings({ dungeon: 10658, className: 'DemonHunter', specName: 'Havoc', metric: 'dps' });
     expect(out.rows.length).toBeGreaterThan(0);

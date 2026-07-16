@@ -20,6 +20,8 @@ vi.mock('graphql-request', () => ({ GraphQLClient: class { request = requestMock
 vi.mock('../../src/wcl/auth.js', () => ({ getAccessToken: vi.fn(async () => 'test-token') }));
 
 const { buildCompareBoard } = await import('../../src/services/mplusCompare.js');
+const { wclRequest } = await import('../../src/wcl/client.js');
+const { BoardGate, runInBoard } = await import('../../src/wcl/boardContext.js');
 const { configureUpstream } = await import('../../src/wcl/upstream.js');
 const { clearCache } = await import('../../src/cache/db.js');
 const { MPLUS_SEASON_QUERY, MPLUS_CLASSES_QUERY, DUNGEON_RANKINGS_QUERY, REPORT_QUERY, AFFIXES_QUERY, PLAYER_DETAILS_QUERY, EVENTS_BY_ACTOR_QUERY } =
@@ -135,6 +137,38 @@ describe('cancellation reaches the true boundary', () => {
     expect(board.entries).toHaveLength(0);
   });
 
+  it('stops AWAITING promptly on abort, then the in-flight request still completes and caches', async () => {
+    // The contract the step-6 gate missed: it checked before starting a fetch, then awaited without
+    // racing the abort, so a pending request could pin the board until the 30s socket timeout.
+    let releaseSeason!: (v: unknown) => void;
+    const seasonPending = new Promise((r) => (releaseSeason = r));
+    let seasonCalls = 0;
+    requestMock.mockImplementation(async (query: string) => {
+      if (familyOf(query) === 'season') {
+        seasonCalls++;
+        return seasonPending; // never resolves until we release it
+      }
+      throw new Error('should not get past the pending season');
+    });
+
+    const ac = new AbortController();
+    const boardP = buildCompareBoard({ ...request, signal: ac.signal });
+    await new Promise((r) => setTimeout(r, 0)); // board is now awaiting the season request
+    ac.abort();
+
+    // The board resolves NOW, while the season request is still pending. If the await were not
+    // raced, this line would hang until the request resolved (it never does here).
+    const board = await boardP;
+    expect(board.scan.stoppedBy).toBe('aborted');
+    expect(board.season).toBeNull(); // discovery never completed: honestly absent, not zeroed
+
+    // The in-flight request was NOT cancelled: releasing it completes the flight and caches it, so a
+    // later caller is served without a second upstream call.
+    releaseSeason({ worldData: { zones: seasonZones.zones } });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(seasonCalls).toBe(1);
+  });
+
   it('an already-started fetch still completes and populates the cache', async () => {
     // A board runs to completion; a second identical board is fully served from cache: the fetches
     // the first board started ran to completion (WCL was billed) and cached, per the gate rule that
@@ -164,6 +198,23 @@ describe('cost is reserved before it is spent', () => {
     expect(board.scan.predictedPointsSpent).toBeLessThanOrEqual(150);
     expect(board.scan.candidatesResolved).toBeLessThan(40); // it gave up before the candidate cap
     expect(calls('report').length).toBeLessThan(40);
+  });
+
+  it('charges a RETRY: two real executions of the same query pay twice, not once', async () => {
+    // The step-6 gate remembered a cache key for the board's whole lifetime, so a failed fetch and
+    // its retry (or two sequential refresh:true calls) did two upstream requests but charged one.
+    // Charging in the coalesce owner path fixes it: a follower is free, a later execution pays.
+    requestMock.mockResolvedValue({ worldData: { zones: seasonZones.zones } });
+    const gate = new BoardGate(1000, Number.MAX_SAFE_INTEGER, undefined, () => 0, 25_000);
+
+    await runInBoard(gate, async () => {
+      await wclRequest(MPLUS_SEASON_QUERY, {}, { refresh: true });
+      const afterFirst = gate.spent;
+      expect(afterFirst).toBeGreaterThan(0); // the first execution actually charged
+      await wclRequest(MPLUS_SEASON_QUERY, {}, { refresh: true }); // a second real execution
+      expect(gate.spent).toBe(afterFirst * 2); // charged AGAIN, not deduped as "already reserved"
+    });
+    expect(requestMock).toHaveBeenCalledTimes(2); // two real upstream requests
   });
 
   it('charges a shared report ONCE even when several candidates need it', async () => {

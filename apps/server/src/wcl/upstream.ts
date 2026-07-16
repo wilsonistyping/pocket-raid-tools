@@ -174,7 +174,16 @@ export async function coalesce<T>(
   key: string | null,
   weight: number,
   exec: () => Promise<T>,
-  onOwnerResult?: (value: T) => void,
+  opts: {
+    onOwnerResult?: (value: T) => void;
+    /**
+     * Runs in the OWNER path only, before the real execution, and may throw to abort ownership.
+     * This is where the board gate charges points: a follower never reaches it, a retry of a
+     * settled flight does, so each genuine upstream execution pays exactly once (spec §5, contract
+     * A). Followers join an already-authorised flight for free.
+     */
+    beforeOwnerExec?: () => void;
+  } = {},
 ): Promise<T> {
   // 1. Existing flight? Follow it. Followers take NO permit and NO semaphore slot: the work is
   //    already paid for and already counted against concurrency by the owner.
@@ -183,13 +192,18 @@ export async function coalesce<T>(
     if (existing) return await existing;
   }
 
-  // 2. No coalescing requested: run guarded, standalone.
-  if (key == null) return await runGuarded(weight, exec);
+  // 2. No coalescing requested: run guarded, standalone. Still authorises (a cache:false board read
+  //    is a real execution).
+  if (key == null) {
+    opts.beforeOwnerExec?.();
+    return await runGuarded(weight, exec);
+  }
 
   // 3. Own the flight.
   const flight = (async () => {
+    opts.beforeOwnerExec?.(); // authorise before spending; may throw to stop the board
     const value = await runGuarded(weight, exec);
-    onOwnerResult?.(value);
+    opts.onOwnerResult?.(value);
     return value;
   })();
   flights.set(key, flight);
