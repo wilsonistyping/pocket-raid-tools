@@ -41,9 +41,10 @@ export function CompareView({ route, onRoute }: Props) {
   const [season, setSeason] = useState<Async<MplusSeasonInfo>>({ status: 'idle' });
   const [board, setBoard] = useState<Async<CompareBoard>>({ status: 'idle' });
   // The curated taxonomy: the eligible-kit filter is derived from THIS, not from observed casts, so
-  // an unpressed eligible cooldown is still offered (§6). Best-effort — a load failure just drops
-  // the lane filter, never the board.
-  const [taxonomy, setTaxonomy] = useState<AbilityDef[]>([]);
+  // an unpressed eligible cooldown is still offered (§6). A load FAILURE is surfaced (not swallowed
+  // as an empty kit) so it is distinguishable from a legitimately empty kit; the board stays usable.
+  const [taxonomy, setTaxonomy] = useState<Async<AbilityDef[]>>({ status: 'idle' });
+  const [taxonomyNonce, setTaxonomyNonce] = useState(0);
   // The isolated lane persists across board reloads (a metric/spec change), so "everyone's
   // defensives" survives switching dungeon. Kept here, above the board's mount/unmount.
   const [activeLane, setActiveLane] = useState<LaneKind | null>(null);
@@ -59,12 +60,17 @@ export function CompareView({ route, onRoute }: Props) {
   const n = clampN(route.n);
   const complete = dungeon != null && !!className && !!specName;
 
-  // The taxonomy is patch-static; load it once. Not retried — its absence only removes the filter.
+  // The taxonomy is patch-static; load it once (retryable). A failure shows a nonfatal "filters
+  // unavailable" note, so an upstream error is not silently indistinguishable from an empty kit.
   useEffect(() => {
     let live = true;
-    api.abilities().then((t) => { if (live) setTaxonomy(t); }).catch(() => {});
+    setTaxonomy({ status: 'loading' });
+    api
+      .abilities()
+      .then((t) => { if (live) setTaxonomy({ status: 'ready', data: t }); })
+      .catch((e) => { if (live) setTaxonomy({ status: 'error', error: errMsg(e) }); });
     return () => { live = false; };
-  }, []);
+  }, [taxonomyNonce]);
 
   // Discover the season (retryable).
   useEffect(() => {
@@ -215,7 +221,14 @@ export function CompareView({ route, onRoute }: Props) {
       )}
 
       {board.status === 'ready' && (
-        <CompareBoardRows board={board.data} taxonomy={taxonomy} activeLane={activeLane} onLane={setActiveLane} />
+        <CompareBoardRows
+          board={board.data}
+          taxonomy={taxonomy.status === 'ready' ? taxonomy.data : []}
+          taxonomyFailed={taxonomy.status === 'error'}
+          onRetryTaxonomy={() => setTaxonomyNonce((v) => v + 1)}
+          activeLane={activeLane}
+          onLane={setActiveLane}
+        />
       )}
     </div>
   );
@@ -310,11 +323,19 @@ export function compareRowModels(board: CompareBoard): CompareRowModel[] {
     .sort((a, b) => rankSort(a.rank, a.pinned) - rankSort(b.rank, b.pinned));
 }
 
-/** Keep only casts in the active lane; `null` (All) keeps everything. Deaths and bands are never
- *  lane-filtered. Selecting an eligible lane with zero casts yields an EMPTY row — the non-use
- *  finding (§6), which is exactly why the lane set is the KIT, not the observed casts. */
-export function filterUsesByLane(uses: CooldownUse[], lane: LaneKind | null): CooldownUse[] {
-  return lane == null ? uses : uses.filter((u) => u.lane === lane);
+/**
+ * Keep only casts in the active lane; `null` (All) keeps everything. Deaths and bands are never
+ * lane-filtered. Selecting an eligible lane with zero casts yields an EMPTY row — the non-use
+ * finding (§6), which is why the lane set is the KIT, not the observed casts.
+ *
+ * A cast is matched by its EFFECTIVE (kit) lane, not its raw `CooldownUse.lane`: the raw lane comes
+ * from the BASE category with no spec/class override (normalize.ts), so e.g. Holy Divine Toll casts
+ * carry `offensive` while the kit places the ability in `healer`. `laneByAbility` (canonical
+ * abilityId -> kit lane) reconciles them; a cast not in the kit falls back to its raw lane.
+ */
+export function filterUsesByLane(uses: CooldownUse[], lane: LaneKind | null, laneByAbility: Map<number, LaneKind>): CooldownUse[] {
+  if (lane == null) return uses;
+  return uses.filter((u) => (laneByAbility.get(u.abilityId) ?? u.lane) === lane);
 }
 
 const LANE_LABEL: Record<LaneKind, string> = Object.fromEntries(LANES.map((l) => [l.kind, l.label])) as Record<LaneKind, string>;
@@ -328,12 +349,17 @@ const LANE_LABEL: Record<LaneKind, string> = Object.fromEntries(LANES.map((l) =>
 export function CompareBoardRows({
   board,
   taxonomy = [],
+  taxonomyFailed = false,
+  onRetryTaxonomy,
   activeLane = null,
   onLane,
 }: {
   board: CompareBoard;
   /** The curated taxonomy; the eligible kit (hence the lane options) is derived from it, not casts. */
   taxonomy?: AbilityDef[];
+  /** True when the taxonomy load failed (distinct from a legitimately empty kit): show a retry note. */
+  taxonomyFailed?: boolean;
+  onRetryTaxonomy?: () => void;
   /** Isolated lane, owned by CompareView so it survives a board reload (a metric/spec change). */
   activeLane?: LaneKind | null;
   onLane?: (lane: LaneKind | null) => void;
@@ -344,6 +370,9 @@ export function CompareBoardRows({
   // spec is unavailable, so hero-tree abilities are included unscoped (heroTree flag -> disclosure).
   const kit = useMemo(() => (taxonomy.length ? eligibleKit(taxonomy, { className: board.class, specName: board.spec }) : []), [taxonomy, board.class, board.spec]);
   const lanes = useMemo(() => kitLanes(kit), [kit]);
+  // Canonical abilityId -> EFFECTIVE (override-applied) lane, so a cast is filtered by where the kit
+  // places its ability, not by its raw base-category lane.
+  const laneByAbility = useMemo(() => new Map(kit.map((k) => [k.abilityId, k.lane])), [kit]);
   const hasHeroTree = kit.some((k) => k.heroTree);
   // A previously-isolated lane not in this kit reads as All (e.g. after switching to another spec).
   const effectiveLane = activeLane != null && lanes.includes(activeLane) ? activeLane : null;
@@ -369,7 +398,7 @@ export function CompareBoardRows({
     ),
     durationMs: m.durationMs,
     startMs: 0, // run-start aligned
-    uses: filterUsesByLane(m.uses, effectiveLane),
+    uses: filterUsesByLane(m.uses, effectiveLane, laneByAbility),
     deaths: m.deaths,
     bands: m.segments.map((s) => ({ key: s.id, name: s.name, startMs: s.startMs, endMs: s.endMs, trash: !s.boss } satisfies TimelineBand)),
     accent: m.pinned ? 'var(--accent)' : undefined,
@@ -384,6 +413,12 @@ export function CompareBoardRows({
         WCL ranking order (key level, then {board.metric.toUpperCase()}). x = elapsed from each run's
         start, so equal positions are NOT the same pull.
       </p>
+      {taxonomyFailed && (
+        <p className="compare-filter-note">
+          Cooldown filters unavailable.{' '}
+          <button type="button" className="compare-link" onClick={() => onRetryTaxonomy?.()}>Retry</button>
+        </p>
+      )}
       {lanes.length > 0 && (
         <div className="compare-lanes" role="group" aria-label="Isolate a cooldown lane">
           <button type="button" className={effectiveLane == null ? 'is-active' : ''} aria-pressed={effectiveLane == null} onClick={() => onLane?.(null)}>

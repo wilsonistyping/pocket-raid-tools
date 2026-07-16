@@ -43,8 +43,8 @@ const TAX: AbilityDef[] = [
  * casts/deaths/segments and assert the pure model directly.
  */
 
-const cast = (offsetMs: number, lane: LaneKind = 'offensive'): CooldownUse => ({
-  pullId: 14, actorId: 4, abilityId: 100, abilityName: 'Metamorphosis', category: 'major_dps', lane, offsetMs, icon: 'x',
+const cast = (offsetMs: number, lane: LaneKind = 'offensive', abilityId = 100): CooldownUse => ({
+  pullId: 14, actorId: 4, abilityId, abilityName: 'Metamorphosis', category: 'major_dps', lane, offsetMs, icon: 'x',
 });
 const segment = (id: number, boss: boolean, startMs: number, endMs: number) => ({ id, name: boss ? 'Ick' : 'Dread pack', boss, encounterID: boss ? 999 : 0, kill: boss, startMs, endMs, enemyActorIds: [] });
 
@@ -235,10 +235,57 @@ describe('eligibleKit (the taxonomy-eligible kit, not observed casts)', () => {
 
 describe('the lane filter (kit-derived, surfaces non-use)', () => {
   it('filterUsesByLane keeps only the active lane; All (null) keeps everything', () => {
-    const uses = [cast(1, 'offensive'), cast(2, 'defensive'), cast(3, 'defensive')];
-    expect(filterUsesByLane(uses, null)).toHaveLength(3);
-    expect(filterUsesByLane(uses, 'defensive')).toHaveLength(2);
-    expect(filterUsesByLane(uses, 'healer')).toHaveLength(0); // eligible-but-unused -> EMPTY, the finding
+    const uses = [cast(1, 'offensive'), cast(2, 'defensive', 2), cast(3, 'defensive', 3)];
+    const laneBy = new Map<number, LaneKind>([[2, 'defensive'], [3, 'defensive']]);
+    expect(filterUsesByLane(uses, null, laneBy)).toHaveLength(3);
+    expect(filterUsesByLane(uses, 'defensive', laneBy)).toHaveLength(2);
+    expect(filterUsesByLane(uses, 'healer', laneBy)).toHaveLength(0); // eligible-but-unused -> EMPTY, the finding
+  });
+
+  it('matches a cast by its EFFECTIVE (kit) lane, not its raw lane — the override cases', () => {
+    // Holy Divine Toll: base major_dps (raw lane offensive) but a Holy healer CD in the kit.
+    // Warlock Healthstone: base consumable (raw lane consumable) but a Warlock defensive in the kit.
+    const uses = [
+      cast(1, 'offensive', 375576), // Divine Toll cast, raw lane offensive
+      cast(2, 'consumable', 6262), // Healthstone cast, raw lane consumable
+      cast(3, 'offensive', 100), // an ordinary offensive not overridden
+    ];
+    const laneBy = new Map<number, LaneKind>([[375576, 'healer'], [6262, 'defensive'], [100, 'offensive']]);
+    expect(filterUsesByLane(uses, 'healer', laneBy).map((u) => u.abilityId)).toEqual([375576]);
+    expect(filterUsesByLane(uses, 'defensive', laneBy).map((u) => u.abilityId)).toEqual([6262]);
+    expect(filterUsesByLane(uses, 'offensive', laneBy).map((u) => u.abilityId)).toEqual([100]);
+  });
+
+  it('eligibleKit applies the per-spec and per-class category overrides', () => {
+    const tax: AbilityDef[] = [
+      // Base major_dps, but a Holy healer CD via specCategory.
+      { id: 375576, name: 'Divine Toll', category: 'major_dps', class: 'Paladin', specCategory: { Holy: 'healer_cd' }, icon: 'dt' },
+      // Classless consumable, but a Warlock defensive via classCategory.
+      { id: 6262, name: 'Healthstone', category: 'consumable', classCategory: { Warlock: 'defensive_personal' }, icon: 'h' },
+    ];
+    const holy = eligibleKit(tax, { className: 'Paladin', specName: 'Holy' });
+    expect(holy.find((k) => k.abilityId === 375576)?.lane).toBe('healer'); // specCategory override
+    const lock = eligibleKit(tax, { className: 'Warlock', specName: 'Destruction' });
+    expect(lock.find((k) => k.abilityId === 6262)?.lane).toBe('defensive'); // classCategory override
+  });
+
+  it('isolates an OVERRIDDEN-lane ability end-to-end (Holy Divine Toll into Healer)', () => {
+    // A Holy board: kit is derived from board.class/spec + this taxonomy (identity of the rows is
+    // irrelevant to lane filtering).
+    const holyTax: AbilityDef[] = [
+      { id: 375576, name: 'Divine Toll', category: 'major_dps', class: 'Paladin', specCategory: { Holy: 'healer_cd' }, icon: 'dt' },
+    ];
+    const e = entry({ code: 'A', rank: 1, uses: [] });
+    e.player.uses = [cast(1000, 'offensive', 375576)]; // Divine Toll cast, RAW lane offensive
+    const b: CompareBoard = { ...board([e]), class: 'Paladin', spec: 'Holy' };
+
+    let active: LaneKind | null = null;
+    const props = () => ({ board: b, taxonomy: holyTax, activeLane: active, onLane: (l: LaneKind | null) => (active = l) });
+    const { rerender } = render(<CompareBoardRows {...props()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Healer CDs' })); // the lane the override places it in
+    rerender(<CompareBoardRows {...props()} />);
+    // The Divine Toll cast (raw lane offensive) is KEPT under Healer via the effective mapping.
+    expect(capturedRows[0].uses).toHaveLength(1);
   });
 
   it('offers an eligible lane nobody pressed, and isolating it yields EMPTY rows (the finding)', () => {
@@ -279,5 +326,23 @@ describe('the lane filter (kit-derived, surfaces non-use)', () => {
   it('drops the lane filter (never the board) when the taxonomy is unavailable', () => {
     render(<CompareBoardRows board={board([entry({ code: 'A', rank: 1 })])} taxonomy={[]} />);
     expect(screen.queryByRole('button', { name: 'All' })).toBeNull();
+  });
+
+  it('shows a nonfatal "cooldown filters unavailable" note with retry when the taxonomy FAILED', () => {
+    // A load FAILURE is distinct from an empty kit: the board stays usable (rows still render) and a
+    // retry is offered, rather than silently presenting "no kit".
+    const onRetryTaxonomy = vi.fn();
+    render(
+      <CompareBoardRows
+        board={board([entry({ code: 'A', rank: 1, name: 'Alpha' })])}
+        taxonomy={[]}
+        taxonomyFailed
+        onRetryTaxonomy={onRetryTaxonomy}
+      />,
+    );
+    expect(screen.getByText(/cooldown filters unavailable/i)).toBeTruthy();
+    expect(screen.getByText('Alpha')).toBeTruthy(); // board still rendered, not blanked
+    fireEvent.click(screen.getByRole('button', { name: /retry/i }));
+    expect(onRetryTaxonomy).toHaveBeenCalledTimes(1);
   });
 });

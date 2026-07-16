@@ -4985,3 +4985,23 @@ button.ph-identity {
   font-size: 11px;
   font-style: italic;
 }
+
+/* Compare: cooldown-filter-unavailable note (taxonomy load failed; board stays usable). */
+.compare-filter-note {
+  margin: 0 0 8px;
+  color: var(--muted-dim);
+  font-size: 12px;
+}
+.compare-link {
+  appearance: none;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--muted);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.compare-link:hover {
+  color: var(--text);
+}
