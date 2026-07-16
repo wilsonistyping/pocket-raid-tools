@@ -152,6 +152,19 @@ describe('a Compare board row', () => {
     expect(deaths.variables.filter).toBeNull();
   });
 
+  it('returns ONLY the selected player, never the rest of the group', async () => {
+    // The contract is "one player per row". Scoping the fetch is NOT enough to scope the result:
+    // buildEncounterCooldownTimeline builds a row per friendlyPlayer (normalize.ts:365), so without
+    // an output filter this returns five rows, one populated and four empty. Asserting only that
+    // the selected player is *present* passes straight through that bug, so assert cardinality.
+    const out = await buildRow();
+    expect(out.pulls[0].players).toHaveLength(1);
+    expect(out.pulls[0].players[0].actorId).toBe(ACTOR);
+    // The fixture's fight really does have a five-player roster, so the assertion above is not
+    // vacuous: it is filtering four rows away.
+    expect(report.fights.find((f) => f.id === FIGHT)!.friendlyPlayers).toHaveLength(5);
+  });
+
   it('returns exactly the one run, with that player\'s casts and deaths', async () => {
     const out = await buildRow();
     expect(out.pulls).toHaveLength(1);
@@ -163,6 +176,19 @@ describe('a Compare board row', () => {
     expect(mine.deaths?.length).toBe(deathEvents.filter((e) => e.fight === FIGHT && e.targetID === ACTOR).length);
     // Roles were not requested, so none are resolved: the board is single-spec and does not need them.
     expect(mine.role).toBeUndefined();
+  });
+
+  it('rejects fights that do not belong to the encounter, rather than silently building a subset', async () => {
+    // [4, 999] previously built fight 4 while still sending BOTH ids upstream, so the response was
+    // cached under a key that misdescribed it and the caller got fewer fights than it asked for.
+    const meta = await getReportMeta(CODE, { hydratePlayerScope: false });
+    const encounter = meta.encounters.find((e) => e.encounterID === DUNGEON)!;
+    await expect(
+      buildCooldowns(CODE, meta, encounter, { fightIDs: [FIGHT, 999], sourceActorId: ACTOR }),
+    ).rejects.toThrow(/999/);
+    await expect(
+      buildCooldowns(CODE, meta, encounter, { fightIDs: [], sourceActorId: ACTOR }),
+    ).rejects.toThrow();
   });
 
   it('keeps the run\'s keystone identity and segments, which the board renders as bands', async () => {

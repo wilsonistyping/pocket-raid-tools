@@ -296,13 +296,21 @@ export async function buildCooldowns(
   const includeRoles = opts.includeRoles ?? true;
   const encounterID = encounter.encounterID;
 
+  // Every requested fight must belong to this encounter. Silently ignoring a stray id would build
+  // a different set of fights than the caller asked for while still sending the id upstream, so the
+  // response would be cached under a key that misdescribes it.
+  const known = new Set(encounter.pulls.map((f) => f.id));
+  const unknown = fightIDs.filter((id) => !known.has(id));
+  if (!fightIDs.length || unknown.length) {
+    throw new Error(
+      `Fights [${unknown.join(', ')}] are not in encounter ${encounterID} of report ${code}`,
+    );
+  }
+
   // Narrow the encounter to the requested fights. When they are all of them (the encounter path)
   // this is the identical object, so the built views see no change at all.
   const wanted = new Set(fightIDs);
   const pulls = encounter.pulls.filter((f) => wanted.has(f.id));
-  if (!pulls.length) {
-    throw new Error(`No matching fights ${fightIDs.join(',')} in encounter ${encounterID} of ${code}`);
-  }
   const scoped: EncounterGroup =
     pulls.length === encounter.pulls.length ? encounter : { ...encounter, pulls };
 
@@ -354,7 +362,7 @@ export async function buildCooldowns(
   const bossEventsByPull = groupByFight(bossCastEvents);
 
   const affixMap = new Map((meta.affixes ?? []).map((a) => [a.id, a]));
-  return buildEncounterCooldownTimeline(
+  const timeline = buildEncounterCooldownTimeline(
     scoped,
     meta.actors,
     eventsByPull,
@@ -368,6 +376,23 @@ export async function buildCooldowns(
       enemyDedupeMs: ENEMY_DEDUPE_MS,
     },
   );
+  if (sourceActorId == null) return timeline;
+
+  // Scoping the FETCH is not enough to scope the RESULT. buildEncounterCooldownTimeline builds a
+  // row for every player in the fight's `friendlyPlayers` (normalize.ts:365), so a Compare row
+  // would come back as five players: one populated and four empty, breaking the board's "one
+  // player per row" contract while every "the selected player is present" assertion still passed.
+  //
+  // Filtered here at the boundary rather than by narrowing `friendlyPlayers` upstream: this holds
+  // even if an unexpected event or death for another actor slips through and would otherwise
+  // recreate a row.
+  return {
+    ...timeline,
+    pulls: timeline.pulls.map((pull) => ({
+      ...pull,
+      players: pull.players.filter((p) => p.actorId === sourceActorId),
+    })),
+  };
 }
 
 /**
