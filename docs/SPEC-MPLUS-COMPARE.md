@@ -601,8 +601,18 @@ separate (`wcl/boardContext.ts`):
 WCL charges when the **query executes upstream**, so aborting the socket refunds nothing and only
 discards a result already paid for; letting an orphaned flight finish and cache is strictly cheaper
 than refcounted "abort when the last consumer leaves". A **candidate timeout** likewise stops that
-candidate from scheduling NEW fetches (a per-candidate signal, checked before each step); the one
-already in flight completes. Client-side, `api.ts` overwrites a caller signal with its timeout
+candidate from scheduling NEW fetches. That check lives in `wclRequest` itself, keyed on a
+per-candidate ALS scope (`runInCandidate`), **not** on stage checkpoints in the row builder: nested
+fetches — the report's affix join, the next event page — schedule below those stages and a
+checkpoint could not see them. The one fetch already in flight completes.
+
+**A denied authorization is never published as a joinable flight `[review 7]`.** `beforeOwnerExec`
+(where the gate charges) runs **synchronously, before** the flight is inserted into the
+process-global table. If it throws (cost cap / abort), nothing is published, so a concurrent but
+**eligible** caller for the same key cannot join the rejected promise and inherit one board's denial.
+Board-local cost/abort state must never leak across boards through the shared flight map.
+
+Client-side, `api.ts` overwrites a caller signal with its timeout
 ([`api.ts:41`](../apps/web/src/api.ts#L41)) → needs
 `AbortSignal.any([init?.signal, AbortSignal.timeout(60_000)])`.
 
@@ -806,6 +816,15 @@ Atomic commits per step.
 - **2026-07-14 (Phase 0 → v5):** multi-upload machinery deleted on evidence; hero scoping dropped;
   `playerDetails` demoted; season rule verified; anonymity via `hidden`; rank positional; costs
   measured.
+- **2026-07-16 (review 7b, step-6 rework 3).** Two composition seams the four-contract split left
+  open: (1) the candidate timeout guarded only stage boundaries in the row builder, so a nested
+  fetch (the report's affix join, the next event page) could still schedule after timeout — moved to
+  a per-candidate ALS scope checked inside `wclRequest`; (2) `beforeOwnerExec` ran INSIDE the flight
+  promise, which was published even when authorization threw, so an eligible concurrent caller joined
+  a denied flight — authorization now runs synchronously before the flight is published. Both
+  proved through the real request path (release page 1 after timeout → page 2 never requested; A
+  denied, B eligible → B owns and runs once). Also: the abort/cache test now performs the later
+  cached read, and the deadline (not just abort) exercises `raceAwait`.
 - **2026-07-16 (review 7, step-6 rework 2).** The centralized gate covered fetch-family coverage but
   conflated four lifecycle contracts; corrected: (1) **cancellation/deadline now stop AWAITING**
   (`raceAwait`), not just scheduling, so a pending request cannot pin the board to the 30s socket

@@ -199,9 +199,13 @@ export async function coalesce<T>(
     return await runGuarded(weight, exec);
   }
 
-  // 3. Own the flight.
+  // 3. Own the flight. Authorise SYNCHRONOUSLY, BEFORE publishing: a denied authorization must not
+  //    become a joinable flight. Otherwise a concurrent, ELIGIBLE caller for the same key would join
+  //    this rejected promise and inherit the first board's cost/abort denial — board-local state
+  //    leaking through the process-global flight table. If it throws, nothing is published; the next
+  //    caller checks an empty table and authorises on its own terms.
+  opts.beforeOwnerExec?.();
   const flight = (async () => {
-    opts.beforeOwnerExec?.(); // authorise before spending; may throw to stop the board
     const value = await runGuarded(weight, exec);
     opts.onOwnerResult?.(value);
     return value;

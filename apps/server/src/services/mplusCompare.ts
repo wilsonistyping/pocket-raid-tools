@@ -16,7 +16,7 @@ import type {
 } from '@raid/core';
 import { PLAYER_DETAILS_QUERY } from '../wcl/queries.js';
 import { wclRequest } from '../wcl/client.js';
-import { BoardGate, BoardStopError, runInBoard } from '../wcl/boardContext.js';
+import { BoardGate, BoardStopError, runInBoard, runInCandidate } from '../wcl/boardContext.js';
 import { getReportMeta } from './report.js';
 import { buildCooldowns } from './cooldowns.js';
 import { getSeason, resolveSelection } from './mplusSeason.js';
@@ -73,6 +73,8 @@ export interface CompareRequest {
   now?: () => number;
   /** Per-candidate deadline; injectable so a test can drive the orphan-scheduling contract fast. */
   candidateTimeoutMs?: number;
+  /** Whole-board deadline; injectable so a test can drive the deadline await-race fast. */
+  deadlineMs?: number;
 }
 
 // ---- Actor resolution -------------------------------------------------------
@@ -197,16 +199,12 @@ export async function buildRankedRow(
   ranked: RankingMeta,
   dungeon: { encounterID: number; name: string },
   difficultyId: number,
-  opts: { fresh?: boolean; signal?: AbortSignal } = {},
+  opts: { fresh?: boolean } = {},
 ): Promise<{ ok: true; entry: CompareEntry } | { ok: false; reason: SkippedReason; detail: string }> {
   const { code, fightID } = ranked;
-  // Checked before EACH fetch: after a candidate timeout, no NEW upstream call starts (the one in
-  // flight completes and caches). Throws so the worker classifies it as a timeout skip.
-  const checkpoint = () => {
-    if (opts.signal?.aborted) throw new Error(`candidate ${code}:${fightID} timed out`);
-  };
-
-  checkpoint();
+  // Candidate-timeout enforcement lives in wclRequest (via runInCandidate's ALS scope), so it
+  // catches EVERY nested fetch — the report's affix join, each event page — not just the stage
+  // boundaries a checkpoint here could see.
   const meta = await getReportMeta(code, { hydratePlayerScope: false, fresh: opts.fresh });
 
   const encounter = meta.encounters.find((e) => e.encounterID === dungeon.encounterID);
@@ -226,7 +224,6 @@ export async function buildRankedRow(
   // playerDetails on name + CLASS + server/region (spec §3). Ambiguity narrows to its candidates; a
   // zero-match considers the whole fight roster, so the class check matters most there.
   if (resolution.kind !== 'ok') {
-    checkpoint();
     const candidates = resolution.kind === 'ambiguous' ? resolution.ids : (fight.friendlyPlayers ?? []);
     resolution = await resolveActorViaPlayerDetails(code, fightID, ranked.character, candidates, opts.fresh ?? false);
   }
@@ -234,7 +231,6 @@ export async function buildRankedRow(
     return { ok: false, reason: 'no_actor', detail: `cannot resolve ${ranked.character.name} in ${code}:${fightID}` };
   }
 
-  checkpoint();
   const timeline = await buildCooldowns(code, meta, encounter, {
     fightIDs: [fightID],
     sourceActorId: resolution.actorId,
@@ -308,7 +304,8 @@ export async function buildCompareBoard(req: CompareRequest): Promise<CompareBoa
   const n = Math.min(Math.max(Math.trunc(req.n), 1), MAX_N);
   const cap = candidateCap(n);
   const candidateTimeoutMs = req.candidateTimeoutMs ?? CANDIDATE_TIMEOUT_MS;
-  const gate = new BoardGate(MAX_BOARD_POINTS, now() + BOARD_DEADLINE_MS, req.signal, now, BOARD_DEADLINE_MS);
+  const deadlineMs = req.deadlineMs ?? BOARD_DEADLINE_MS;
+  const gate = new BoardGate(MAX_BOARD_POINTS, now() + deadlineMs, req.signal, now, deadlineMs);
 
   // Everything runs inside the board context, so every fetch (season, classes, ranking pages,
   // report metadata, event pages, the ambiguity fallback) is reserved and cancellation-checked at
@@ -368,8 +365,10 @@ export async function buildCompareBoard(req: CompareRequest): Promise<CompareBoa
           const ac = new AbortController();
           const timer = setTimeout(() => ac.abort(), candidateTimeoutMs);
           try {
+            // runInCandidate scopes ac.signal so wclRequest sees it at every nested fetch. withTimeout
+            // still rejects the caller promptly; the orphan then schedules no further fetches.
             const built = await withTimeout(
-              buildRankedRow(ranked, dungeon, difficultyId, { fresh: req.fresh, signal: ac.signal }),
+              runInCandidate(ac.signal, () => buildRankedRow(ranked, dungeon, difficultyId, { fresh: req.fresh })),
               candidateTimeoutMs,
               `${ranked.code}:${ranked.fightID}`,
             );

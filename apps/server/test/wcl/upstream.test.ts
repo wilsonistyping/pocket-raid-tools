@@ -148,6 +148,43 @@ describe('cancellation does not break coalescing (the critical case)', () => {
   });
 });
 
+describe('a denied authorization is never published as a joinable flight', () => {
+  it('an eligible caller for the same key does NOT inherit a denied owner and still runs once', async () => {
+    // beforeOwnerExec (where the board gate charges) must run SYNCHRONOUSLY before the flight is
+    // published. Otherwise a rejected authorization promise lands in the flight table and a
+    // concurrent, ELIGIBLE caller for the same key joins it — board-local cost/abort state leaking
+    // through the process-global flight map.
+    let execs = 0;
+    const exec = async () => {
+      execs++;
+      return 'ok';
+    };
+    const denied = coalesce('shared', 1, exec, {
+      beforeOwnerExec: () => {
+        throw new Error('owner denied');
+      },
+    });
+    const eligible = coalesce('shared', 1, exec, { beforeOwnerExec: () => {} });
+
+    await expect(denied).rejects.toThrow('owner denied');
+    await expect(eligible).resolves.toBe('ok'); // authorised on its OWN terms, not the denial
+    expect(execs).toBe(1); // the eligible caller owned and executed exactly once
+    expect(upstreamStats().flights).toBe(0);
+  });
+
+  it('does not leave a denied flight stranded in the table', async () => {
+    await expect(
+      coalesce('k', 1, async () => 'x', {
+        beforeOwnerExec: () => {
+          throw new Error('nope');
+        },
+      }),
+    ).rejects.toThrow('nope');
+    // A later caller starts fresh rather than joining a dead rejected promise.
+    await expect(coalesce('k', 1, async () => 'y')).resolves.toBe('y');
+  });
+});
+
 describe('cache:false opts out of coalescing', () => {
   it('never joins or owns a flight, so it cannot deny a follower its cache write', async () => {
     // A cache-disabled owner never writes the cache. If a cache-enabled follower joined it, the

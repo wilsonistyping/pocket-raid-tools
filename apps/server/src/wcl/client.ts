@@ -4,7 +4,7 @@ import { env } from '../env.js';
 import { getAccessToken } from './auth.js';
 import { deleteCache, getCache, setCache } from '../cache/db.js';
 import { coalesce, weightOf } from './upstream.js';
-import { currentGate } from './boardContext.js';
+import { currentGate, throwIfCandidateTimedOut } from './boardContext.js';
 
 // The separator is a NUL, written as the escape '\0' rather than a literal NUL byte: NUL cannot
 // occur in a GraphQL query, so it is an unambiguous delimiter and two different (query, variables)
@@ -108,6 +108,10 @@ export async function wclRequest<T>(
   // Outside a board `gate` is undefined and none of this runs.
   const gate = currentGate();
   gate?.throwIfStopped();
+  // A timed-out candidate must not start a NEW fetch (its in-flight one completes). Checked HERE,
+  // the real boundary, so nested fetches inside getReportMeta/buildCooldowns are covered too. This
+  // is a per-candidate SKIP (plain error -> classified 'timeout'), not a board stop.
+  throwIfCandidateTimedOut();
 
   const weight = weightOf(query);
   const flight = coalesce<T>(useCache ? key : null, weight, () => execute<T>(query, variables), {

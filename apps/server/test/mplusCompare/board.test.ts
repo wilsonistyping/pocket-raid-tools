@@ -334,9 +334,10 @@ describe('the two dedupe boundaries, on a real board', () => {
     expect(board.scan.skipped.some((s) => s.reason === 'no_actor')).toBe(true);
   });
 
-  it('a candidate that TIMES OUT does not schedule further fetches for that candidate', async () => {
-    // The events fetch never resolves; a short candidate timeout fires. The orphan must not go on to
-    // issue the SECOND event page (deaths) after being classified as timed out.
+  it('a candidate that TIMES OUT is skipped as a timeout', async () => {
+    // Basic behaviour only. The load-bearing "no NESTED fetch after timeout" proof (event page 2,
+    // the affix join) needs the real wclRequest path and lives in board-gate.test.ts: with a mocked
+    // wclRequest here, the never-resolving first fetch gives the orphan no chance to schedule more.
     let eventCalls = 0;
     mock.mockImplementation(async (query: string) => {
       if (query === MPLUS_SEASON_QUERY) return { worldData: { zones: seasonZones.zones } };

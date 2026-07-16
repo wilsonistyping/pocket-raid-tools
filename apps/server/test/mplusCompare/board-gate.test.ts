@@ -20,10 +20,19 @@ vi.mock('graphql-request', () => ({ GraphQLClient: class { request = requestMock
 vi.mock('../../src/wcl/auth.js', () => ({ getAccessToken: vi.fn(async () => 'test-token') }));
 
 const { buildCompareBoard } = await import('../../src/services/mplusCompare.js');
+const { getSeason } = await import('../../src/services/mplusSeason.js');
 const { wclRequest } = await import('../../src/wcl/client.js');
 const { BoardGate, runInBoard } = await import('../../src/wcl/boardContext.js');
 const { configureUpstream } = await import('../../src/wcl/upstream.js');
 const { clearCache } = await import('../../src/cache/db.js');
+
+function deferred<T>() {
+  let resolve!: (v: T) => void;
+  const promise = new Promise<T>((r) => (resolve = r));
+  return { promise, resolve };
+}
+const tick = () => new Promise((r) => setTimeout(r, 0));
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const { MPLUS_SEASON_QUERY, MPLUS_CLASSES_QUERY, DUNGEON_RANKINGS_QUERY, REPORT_QUERY, AFFIXES_QUERY, PLAYER_DETAILS_QUERY, EVENTS_BY_ACTOR_QUERY } =
   await import('../../src/wcl/queries.js');
 
@@ -148,6 +157,7 @@ describe('cancellation reaches the true boundary', () => {
         seasonCalls++;
         return seasonPending; // never resolves until we release it
       }
+      if (familyOf(query) === 'classes') return { gameData: { classes: classes.classes } };
       throw new Error('should not get past the pending season');
     });
 
@@ -162,11 +172,27 @@ describe('cancellation reaches the true boundary', () => {
     expect(board.scan.stoppedBy).toBe('aborted');
     expect(board.season).toBeNull(); // discovery never completed: honestly absent, not zeroed
 
-    // The in-flight request was NOT cancelled: releasing it completes the flight and caches it, so a
-    // later caller is served without a second upstream call.
+    // The in-flight request was NOT cancelled: releasing it completes the flight and caches it.
     releaseSeason({ worldData: { zones: seasonZones.zones } });
-    await new Promise((r) => setTimeout(r, 0));
+    await tick();
     expect(seasonCalls).toBe(1);
+
+    // Prove the claim: a LATER caller is served from that cache, with no second upstream call.
+    const season = await getSeason();
+    expect(season.zoneId).toBe(47);
+    expect(seasonCalls).toBe(1); // still one: the orphan's result populated the cache
+  });
+
+  it('stops AWAITING on the DEADLINE too, not only on abort', async () => {
+    // The abort path exercised raceAwait via a caller signal; the deadline is the other trigger.
+    // A short board deadline with a season request that never resolves must stop the board promptly.
+    requestMock.mockImplementation(async (query: string) => {
+      if (familyOf(query) === 'season') return new Promise(() => {}); // never resolves
+      throw new Error('should not get past the pending season');
+    });
+    const board = await buildCompareBoard({ ...request, deadlineMs: 20 });
+    expect(board.scan.stoppedBy).toBe('deadline'); // raceAwait fired on the deadline, not a hang
+    expect(board.season).toBeNull();
   });
 
   it('an already-started fetch still completes and populates the cache', async () => {
@@ -182,6 +208,70 @@ describe('cancellation reaches the true boundary', () => {
     const second = await buildCompareBoard({ ...request, n: 1 });
     expect(requestMock).not.toHaveBeenCalled(); // everything hit cache
     expect(second.scan.predictedPointsSpent).toBe(0); // a fully-cached board is free
+  });
+});
+
+describe('a timed-out candidate schedules no further NESTED fetches', () => {
+  it('does not request event page 2 after timing out on page 1', async () => {
+    // Release page 1 (with a nextPageTimestamp) only AFTER the candidate has timed out. The orphan
+    // fetchEvents loop would then try page 2; the candidate signal must block it at wclRequest.
+    const castsPage1 = deferred<unknown>();
+    const castStarts: number[] = [];
+    requestMock.mockImplementation(async (query: string, variables: Record<string, unknown>) => {
+      switch (familyOf(query)) {
+        case 'season': return { worldData: { zones: seasonZones.zones } };
+        case 'classes': return { gameData: { classes: classes.classes } };
+        case 'rankings': return { worldData: { encounter: { id: DUNGEON, name: 'd', characterRankings: rankingsPage([rankRow()]) } } };
+        case 'report': return { reportData: { report } };
+        case 'affixes': return { gameData: { affixes: [] } };
+        case 'events': {
+          if (variables.dataType === 'Deaths') return { reportData: { report: { events: { data: [], nextPageTimestamp: null } } } };
+          castStarts.push(variables.start as number);
+          // Page 1 (initial start) is a deferred, released after the timeout; page 2 would carry a
+          // different start and must never be requested.
+          if (castStarts.length === 1) return castsPage1.promise;
+          return { reportData: { report: { events: { data: [], nextPageTimestamp: null } } } };
+        }
+        default: throw new Error(`unstubbed: ${query.slice(0, 40)}`);
+      }
+    });
+
+    const boardP = buildCompareBoard({ ...request, n: 1, candidateTimeoutMs: 15 });
+    await sleep(40); // let the candidate time out while casts page 1 is pending
+    castsPage1.resolve({ reportData: { report: { events: { data: [], nextPageTimestamp: 999 } } } }); // page 2 available
+    const board = await boardP;
+    await sleep(10); // give any orphan a chance to (wrongly) schedule page 2
+
+    expect(castStarts).toHaveLength(1); // page 2 (start=999) was never requested
+    expect(board.scan.skipped.some((s) => s.reason === 'timeout')).toBe(true);
+  });
+
+  it('does not fetch affixes after timing out on the report inside getReportMeta', async () => {
+    // getReportMeta fetches the report, then joins affixes. If the report resolves only AFTER the
+    // candidate timed out, the affix fetch (a NESTED schedule the stage checkpoints could not see)
+    // must be blocked.
+    const reportPending = deferred<unknown>();
+    let reportCalls = 0;
+    let affixCalls = 0;
+    requestMock.mockImplementation(async (query: string) => {
+      switch (familyOf(query)) {
+        case 'season': return { worldData: { zones: seasonZones.zones } };
+        case 'classes': return { gameData: { classes: classes.classes } };
+        case 'rankings': return { worldData: { encounter: { id: DUNGEON, name: 'd', characterRankings: rankingsPage([rankRow()]) } } };
+        case 'report': { reportCalls++; return reportPending.promise; }
+        case 'affixes': { affixCalls++; return { gameData: { affixes: [] } }; }
+        default: throw new Error(`unstubbed: ${query.slice(0, 40)}`);
+      }
+    });
+
+    const boardP = buildCompareBoard({ ...request, n: 1, candidateTimeoutMs: 15 });
+    await sleep(40); // candidate times out while the report is pending
+    reportPending.resolve({ reportData: { report } }); // report has keystoneAffixes -> would join affixes
+    await boardP;
+    await sleep(10);
+
+    expect(reportCalls).toBe(1);
+    expect(affixCalls).toBe(0); // the nested affix fetch never started after the timeout
   });
 });
 

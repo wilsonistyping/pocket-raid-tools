@@ -121,3 +121,25 @@ export function runInBoard<T>(gate: BoardGate, fn: () => Promise<T>): Promise<T>
 export function currentGate(): BoardGate | undefined {
   return store.getStore();
 }
+
+/**
+ * A per-CANDIDATE abort scope, nested inside the board (contract: a candidate timeout must stop THAT
+ * candidate scheduling new fetches). It is a separate ALS from the board gate because candidates run
+ * concurrently under one board, so the signal cannot live on the shared gate.
+ *
+ * wclRequest reads it at the true fetch boundary, so nested fetches getReportMeta/buildCooldowns
+ * schedule (the affix join, the next event page) are covered without threading a parameter through
+ * them. A timed-out candidate is a plain error classified as a `timeout` SKIP, not a board stop:
+ * one slow candidate is backfilled past, the board continues.
+ */
+const candidateStore = new AsyncLocalStorage<AbortSignal>();
+
+export function runInCandidate<T>(signal: AbortSignal, fn: () => Promise<T>): Promise<T> {
+  return candidateStore.run(signal, fn);
+}
+
+/** Throws (a plain `timeout` error) if the current candidate has been aborted. Call before a fetch. */
+export function throwIfCandidateTimedOut(): void {
+  const signal = candidateStore.getStore();
+  if (signal?.aborted) throw new Error('candidate timed out before this fetch');
+}
