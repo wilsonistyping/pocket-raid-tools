@@ -1,0 +1,310 @@
+{
+  "zones": [
+    {
+      "id": 47,
+      "name": "Mythic+ Season 1",
+      "frozen": false,
+      "expansion": {
+        "id": 7,
+        "name": "Midnight"
+      },
+      "difficulties": [
+        {
+          "id": 10,
+          "name": "Dungeon"
+        }
+      ],
+      "encounters": [
+        {
+          "id": 112526,
+          "name": "Algeth'ar Academy"
+        },
+        {
+          "id": 12811,
+          "name": "Magisters' Terrace"
+        },
+        {
+          "id": 12874,
+          "name": "Maisara Caverns"
+        },
+        {
+          "id": 12915,
+          "name": "Nexus-Point Xenas"
+        },
+        {
+          "id": 10658,
+          "name": "Pit of Saron"
+        },
+        {
+          "id": 361753,
+          "name": "Seat of the Triumvirate"
+        },
+        {
+          "id": 61209,
+          "name": "Skyreach"
+        },
+        {
+          "id": 12805,
+          "name": "Windrunner Spire"
+        }
+      ]
+    },
+    {
+      "id": 45,
+      "name": "Mythic+ Season 3",
+      "frozen": true,
+      "expansion": {
+        "id": 6,
+        "name": "The War Within"
+      },
+      "difficulties": [
+        {
+          "id": 10,
+          "name": "Dungeon"
+        }
+      ],
+      "encounters": [
+        {
+          "id": 62660,
+          "name": "Ara-Kara, City of Echoes"
+        },
+        {
+          "id": 12830,
+          "name": "Eco-Dome Al'dani"
+        },
+        {
+          "id": 62287,
+          "name": "Halls of Atonement"
+        },
+        {
+          "id": 62773,
+          "name": "Operation: Floodgate"
+        },
+        {
+          "id": 62649,
+          "name": "Priory of the Sacred Flame"
+        },
+        {
+          "id": 112442,
+          "name": "Tazavesh: So'leah's Gambit"
+        },
+        {
+          "id": 112441,
+          "name": "Tazavesh: Streets of Wonder"
+        },
+        {
+          "id": 62662,
+          "name": "The Dawnbreaker"
+        }
+      ]
+    },
+    {
+      "id": 43,
+      "name": "Mythic+ Season 2",
+      "frozen": true,
+      "expansion": {
+        "id": 6,
+        "name": "The War Within"
+      },
+      "difficulties": [
+        {
+          "id": 10,
+          "name": "Dungeon"
+        }
+      ],
+      "encounters": [
+        {
+          "id": 12661,
+          "name": "Cinderbrew Meadery"
+        },
+        {
+          "id": 12651,
+          "name": "Darkflame Cleft"
+        },
+        {
+          "id": 12773,
+          "name": "Operation: Floodgate"
+        },
+        {
+          "id": 112098,
+          "name": "Operation: Mechagon - Workshop"
+        },
+        {
+          "id": 12649,
+          "name": "Priory of the Sacred Flame"
+        },
+        {
+          "id": 61594,
+          "name": "The MOTHERLODE!!"
+        },
+        {
+          "id": 12648,
+          "name": "The Rookery"
+        },
+        {
+          "id": 62293,
+          "name": "Theater of Pain"
+        }
+      ]
+    },
+    {
+      "id": 39,
+      "name": "Mythic+ Season 1",
+      "frozen": true,
+      "expansion": {
+        "id": 6,
+        "name": "The War Within"
+      },
+      "difficulties": [
+        {
+          "id": 10,
+          "name": "Dungeon"
+        }
+      ],
+      "encounters": [
+        {
+          "id": 12660,
+          "name": "Ara-Kara, City of Echoes"
+        },
+        {
+          "id": 12669,
+          "name": "City of Threads"
+        },
+        {
+          "id": 60670,
+          "name": "Grim Batol"
+        },
+        {
+          "id": 62290,
+          "name": "Mists of Tirna Scithe"
+        },
+        {
+          "id": 61822,
+          "name": "Siege of Boralus"
+        },
+        {
+          "id": 12662,
+          "name": "The Dawnbreaker"
+        },
+        {
+          "id": 62286,
+          "name": "The Necrotic Wake"
+        },
+        {
+          "id": 12652,
+          "name": "The Stonevault"
+        }
+      ]
+    },
+    {
+      "id": 41,
+      "name": "Delves",
+      "frozen": true,
+      "expansion": {
+        "id": 6,
+        "name": "The War Within"
+      },
+      "difficulties": [
+        {
+          "id": 108,
+          "name": ""
+        },
+        {
+          "id": 109,
+          "name": ""
+        }
+      ],
+      "encounters": [
+        {
+          "id": 3326,
+          "name": "Nexus-Princess Ky'veza ?"
+        },
+        {
+          "id": 3325,
+          "name": "Nexus-Princess Ky'veza ??"
+        },
+        {
+          "id": 3126,
+          "name": "The Underpin ?"
+        },
+        {
+          "id": 3138,
+          "name": "The Underpin ??"
+        },
+        {
+          "id": 2985,
+          "name": "Zek'vir ?"
+        },
+        {
+          "id": 2987,
+          "name": "Zek'vir ??"
+        }
+      ]
+    },
+    {
+      "id": 35,
+      "name": "Amirdrassil, the Dream's Hope",
+      "frozen": true,
+      "expansion": {
+        "id": 5,
+        "name": "Dragonflight"
+      },
+      "difficulties": [
+        {
+          "id": 5,
+          "name": "Mythic"
+        },
+        {
+          "id": 4,
+          "name": "Heroic"
+        },
+        {
+          "id": 3,
+          "name": "Normal"
+        },
+        {
+          "id": 1,
+          "name": "LFR"
+        }
+      ],
+      "encounters": [
+        {
+          "id": 2820,
+          "name": "Gnarlroot"
+        },
+        {
+          "id": 2709,
+          "name": "Igira the Cruel"
+        },
+        {
+          "id": 2737,
+          "name": "Volcoross"
+        },
+        {
+          "id": 2728,
+          "name": "Council of Dreams"
+        },
+        {
+          "id": 2731,
+          "name": "Larodar, Keeper of the Flame"
+        },
+        {
+          "id": 2708,
+          "name": "Nymue, Weaver of the Cycle"
+        },
+        {
+          "id": 2824,
+          "name": "Smolderon"
+        },
+        {
+          "id": 2786,
+          "name": "Tindral Sageswift, Seer of the Flame"
+        },
+        {
+          "id": 2677,
+          "name": "Fyrakk the Blazing"
+        }
+      ]
+    }
+  ]
+}

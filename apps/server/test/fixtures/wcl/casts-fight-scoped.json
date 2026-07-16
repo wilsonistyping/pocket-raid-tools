@@ -1,0 +1,202 @@
+[
+  {
+    "timestamp": 592639,
+    "type": "cast",
+    "sourceID": 1,
+    "targetID": -1,
+    "abilityGameID": 444995,
+    "fight": 4
+  },
+  {
+    "timestamp": 593011,
+    "type": "cast",
+    "sourceID": 1,
+    "targetID": -1,
+    "abilityGameID": 32182,
+    "fight": 4
+  },
+  {
+    "timestamp": 593012,
+    "type": "cast",
+    "sourceID": 1,
+    "targetID": -1,
+    "abilityGameID": 1236994,
+    "fight": 4
+  },
+  {
+    "timestamp": 597859,
+    "type": "cast",
+    "sourceID": 1,
+    "targetID": 4,
+    "abilityGameID": 77130,
+    "fight": 4
+  },
+  {
+    "timestamp": 617654,
+    "type": "cast",
+    "sourceID": 1,
+    "targetID": -1,
+    "abilityGameID": 444995,
+    "fight": 4
+  },
+  {
+    "timestamp": 621562,
+    "type": "cast",
+    "sourceID": 1,
+    "targetID": 2,
+    "abilityGameID": 77130,
+    "fight": 4
+  },
+  {
+    "timestamp": 645231,
+    "type": "cast",
+    "sourceID": 1,
+    "targetID": 4,
+    "abilityGameID": 77130,
+    "fight": 4
+  },
+  {
+    "timestamp": 647763,
+    "type": "cast",
+    "sourceID": 1,
+    "targetID": -1,
+    "abilityGameID": 444995,
+    "fight": 4
+  },
+  {
+    "timestamp": 651613,
+    "type": "cast",
+    "sourceID": 1,
+    "targetID": -1,
+    "abilityGameID": 98008,
+    "fight": 4
+  },
+  {
+    "timestamp": 690106,
+    "type": "cast",
+    "sourceID": 1,
+    "targetID": -1,
+    "abilityGameID": 444995,
+    "fight": 4
+  },
+  {
+    "timestamp": 694951,
+    "type": "cast",
+    "sourceID": 1,
+    "targetID": 4,
+    "abilityGameID": 77130,
+    "fight": 4
+  },
+  {
+    "timestamp": 718939,
+    "type": "cast",
+    "sourceID": 1,
+    "targetID": 2,
+    "abilityGameID": 77130,
+    "fight": 4
+  },
+  {
+    "timestamp": 720268,
+    "type": "cast",
+    "sourceID": 1,
+    "targetID": -1,
+    "abilityGameID": 444995,
+    "fight": 4
+  },
+  {
+    "timestamp": 743148,
+    "type": "cast",
+    "sourceID": 1,
+    "targetID": 2,
+    "abilityGameID": 77130,
+    "fight": 4
+  },
+  {
+    "timestamp": 748816,
+    "type": "cast",
+    "sourceID": 1,
+    "targetID": -1,
+    "abilityGameID": 444995,
+    "fight": 4
+  },
+  {
+    "timestamp": 775733,
+    "type": "cast",
+    "sourceID": 1,
+    "targetID": -1,
+    "abilityGameID": 444995,
+    "fight": 4
+  },
+  {
+    "timestamp": 800741,
+    "type": "cast",
+    "sourceID": 1,
+    "targetID": -1,
+    "abilityGameID": 444995,
+    "fight": 4
+  },
+  {
+    "timestamp": 809877,
+    "type": "cast",
+    "sourceID": 1,
+    "targetID": 4,
+    "abilityGameID": 77130,
+    "fight": 4
+  },
+  {
+    "timestamp": 827701,
+    "type": "cast",
+    "sourceID": 1,
+    "targetID": -1,
+    "abilityGameID": 444995,
+    "fight": 4
+  },
+  {
+    "timestamp": 833711,
+    "type": "cast",
+    "sourceID": 1,
+    "targetID": 5,
+    "abilityGameID": 77130,
+    "fight": 4
+  },
+  {
+    "timestamp": 853427,
+    "type": "cast",
+    "sourceID": 1,
+    "targetID": -1,
+    "abilityGameID": 444995,
+    "fight": 4
+  },
+  {
+    "timestamp": 890153,
+    "type": "cast",
+    "sourceID": 1,
+    "targetID": -1,
+    "abilityGameID": 444995,
+    "fight": 4
+  },
+  {
+    "timestamp": 895050,
+    "type": "cast",
+    "sourceID": 1,
+    "targetID": 5,
+    "abilityGameID": 77130,
+    "fight": 4
+  },
+  {
+    "timestamp": 904001,
+    "type": "cast",
+    "sourceID": 1,
+    "targetID": -1,
+    "abilityGameID": 1236994,
+    "fight": 4
+  },
+  {
+    "timestamp": 917494,
+    "type": "cast",
+    "sourceID": 1,
+    "targetID": -1,
+    "abilityGameID": 444995,
+    "fight": 4
+  }
+]

@@ -1,0 +1,11 @@
+{
+  "_note": "Provenance for the event fixtures below. Ids are report-local and numeric.",
+  "code": "FIXTURECODE00",
+  "fight": 4,
+  "victimActorId": 1,
+  "victimName": "Aeliniel8",
+  "deathsInFight": 9,
+  "victimDeaths": 3,
+  "sourceIdScopingEffective": true,
+  "targetIdScopingIgnored": true
+}

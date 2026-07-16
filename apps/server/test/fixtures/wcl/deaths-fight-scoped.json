@@ -1,0 +1,34 @@
+[
+  {
+    "timestamp": 876811,
+    "type": "death",
+    "sourceID": -1,
+    "targetID": 1,
+    "abilityGameID": 0,
+    "fight": 4,
+    "killerID": 12,
+    "killerInstance": 2,
+    "killingAbilityGameID": 1278967
+  },
+  {
+    "timestamp": 1685216,
+    "type": "death",
+    "sourceID": -1,
+    "targetID": 1,
+    "abilityGameID": 0,
+    "fight": 4,
+    "killerID": 41,
+    "killingAbilityGameID": 1264299
+  },
+  {
+    "timestamp": 1741185,
+    "type": "death",
+    "sourceID": -1,
+    "targetID": 1,
+    "abilityGameID": 0,
+    "fight": 4,
+    "killerID": 9,
+    "killerInstance": 5,
+    "killingAbilityGameID": 1258431
+  }
+]

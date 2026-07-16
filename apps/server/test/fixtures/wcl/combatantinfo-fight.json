@@ -1,0 +1,187 @@
+[
+  {
+    "sourceID": 5,
+    "fight": 4,
+    "specID": 261,
+    "talentTree": [
+      {
+        "id": 112521,
+        "rank": 1,
+        "nodeID": 90636
+      },
+      {
+        "id": 112522,
+        "rank": 1,
+        "nodeID": 90637
+      },
+      {
+        "id": 112523,
+        "rank": 1,
+        "nodeID": 90638
+      },
+      {
+        "id": 112525,
+        "rank": 2,
+        "nodeID": 90639
+      },
+      {
+        "id": 112526,
+        "rank": 1,
+        "nodeID": 90640
+      },
+      {
+        "id": 112572,
+        "rank": 1,
+        "nodeID": 90684
+      }
+    ]
+  },
+  {
+    "sourceID": 2,
+    "fight": 4,
+    "specID": 72,
+    "talentTree": [
+      {
+        "id": 112183,
+        "rank": 1,
+        "nodeID": 90326
+      },
+      {
+        "id": 112185,
+        "rank": 1,
+        "nodeID": 90328
+      },
+      {
+        "id": 112188,
+        "rank": 1,
+        "nodeID": 90331
+      },
+      {
+        "id": 112198,
+        "rank": 1,
+        "nodeID": 90337
+      },
+      {
+        "id": 112205,
+        "rank": 1,
+        "nodeID": 90343
+      },
+      {
+        "id": 112208,
+        "rank": 1,
+        "nodeID": 90346
+      }
+    ]
+  },
+  {
+    "sourceID": 1,
+    "fight": 4,
+    "specID": 264,
+    "talentTree": [
+      {
+        "id": 101895,
+        "rank": 1,
+        "nodeID": 81018
+      },
+      {
+        "id": 101899,
+        "rank": 1,
+        "nodeID": 81021
+      },
+      {
+        "id": 101900,
+        "rank": 1,
+        "nodeID": 81022
+      },
+      {
+        "id": 101902,
+        "rank": 1,
+        "nodeID": 81024
+      },
+      {
+        "id": 101905,
+        "rank": 1,
+        "nodeID": 81027
+      },
+      {
+        "id": 101911,
+        "rank": 1,
+        "nodeID": 81031
+      }
+    ]
+  },
+  {
+    "sourceID": 4,
+    "fight": 4,
+    "specID": 577,
+    "talentTree": [
+      {
+        "id": 112823,
+        "rank": 1,
+        "nodeID": 90914
+      },
+      {
+        "id": 112824,
+        "rank": 1,
+        "nodeID": 90915
+      },
+      {
+        "id": 112825,
+        "rank": 1,
+        "nodeID": 90916
+      },
+      {
+        "id": 112826,
+        "rank": 1,
+        "nodeID": 90917
+      },
+      {
+        "id": 112827,
+        "rank": 1,
+        "nodeID": 90918
+      },
+      {
+        "id": 112828,
+        "rank": 1,
+        "nodeID": 90919
+      }
+    ]
+  },
+  {
+    "sourceID": 3,
+    "fight": 4,
+    "specID": 268,
+    "talentTree": [
+      {
+        "id": 124838,
+        "rank": 1,
+        "nodeID": 101064
+      },
+      {
+        "id": 124843,
+        "rank": 1,
+        "nodeID": 101069
+      },
+      {
+        "id": 124845,
+        "rank": 1,
+        "nodeID": 101071
+      },
+      {
+        "id": 124846,
+        "rank": 1,
+        "nodeID": 101072
+      },
+      {
+        "id": 124849,
+        "rank": 1,
+        "nodeID": 101075
+      },
+      {
+        "id": 124851,
+        "rank": 1,
+        "nodeID": 101077
+      }
+    ]
+  }
+]

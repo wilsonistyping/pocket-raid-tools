@@ -1,0 +1,384 @@
+{
+  "page": 1,
+  "hasMorePages": true,
+  "count": 12,
+  "rankings": [
+    {
+      "name": "Aeliniel",
+      "class": "DemonHunter",
+      "spec": "Havoc",
+      "amount": 268089.7563800216,
+      "hardModeLevel": 24,
+      "duration": 1789265,
+      "startTime": 1783541752306,
+      "report": {
+        "code": "FIXTURECODE00",
+        "fightID": 14,
+        "startTime": 1783531447987
+      },
+      "guild": {
+        "id": 1,
+        "name": "Fixture Guild",
+        "faction": 1
+      },
+      "server": {
+        "id": 329,
+        "name": "Ashvale",
+        "region": "EU"
+      },
+      "bracketData": 24,
+      "faction": 0,
+      "affixes": [
+        9,
+        10,
+        147
+      ],
+      "medal": "bronze",
+      "score": 545.22364583333,
+      "leaderboard": 0
+    },
+    {
+      "name": "Aeliniel",
+      "class": "DemonHunter",
+      "spec": "Havoc",
+      "amount": 272198.14889997244,
+      "hardModeLevel": 23,
+      "duration": 1708713,
+      "startTime": 1783457510516,
+      "report": {
+        "code": "FIXTURECODE01",
+        "fightID": 14,
+        "startTime": 1783417851693
+      },
+      "guild": {
+        "id": 1,
+        "name": "Fixture Guild",
+        "faction": 1
+      },
+      "server": {
+        "id": 329,
+        "name": "Ashvale",
+        "region": "EU"
+      },
+      "bracketData": 23,
+      "faction": 0,
+      "affixes": [
+        9,
+        10,
+        147
+      ],
+      "medal": "bronze",
+      "score": 531.9018125,
+      "leaderboard": 0
+    },
+    {
+      "name": "Aeliniel",
+      "class": "DemonHunter",
+      "spec": "Havoc",
+      "amount": 267289.1714000106,
+      "hardModeLevel": 22,
+      "duration": 1680835,
+      "startTime": 1783087227673,
+      "report": {
+        "code": "FIXTURECODE02",
+        "fightID": 30,
+        "startTime": 1783073017373
+      },
+      "guild": {
+        "id": 1,
+        "name": "Fixture Guild",
+        "faction": 1
+      },
+      "server": {
+        "id": 329,
+        "name": "Ashvale",
+        "region": "EU"
+      },
+      "bracketData": 22,
+      "faction": 0,
+      "affixes": [
+        9,
+        10,
+        147
+      ],
+      "medal": "bronze",
+      "score": 517.48260416667,
+      "leaderboard": 0
+    },
+    {
+      "name": "Anonymous",
+      "class": "DemonHunter",
+      "spec": "Havoc",
+      "amount": 193992.64199000597,
+      "hardModeLevel": 21,
+      "duration": 1604370,
+      "startTime": 1783182414319,
+      "report": {
+        "code": "a:FIXTURECODE03",
+        "fightID": 1,
+        "startTime": 1783182313092
+      },
+      "hidden": true,
+      "bracketData": 21,
+      "faction": 0,
+      "affixes": [
+        9,
+        10,
+        147
+      ],
+      "medal": "bronze",
+      "score": 504.075625,
+      "leaderboard": 0,
+      "rank": 142
+    },
+    {
+      "name": "Anonymous",
+      "class": "DemonHunter",
+      "spec": "Havoc",
+      "amount": 183700.58759999275,
+      "hardModeLevel": 21,
+      "duration": 1567421,
+      "startTime": 1783621081910,
+      "report": {
+        "code": "a:FIXTURECODE04",
+        "fightID": 4,
+        "startTime": 1783614669705
+      },
+      "hidden": true,
+      "bracketData": 21,
+      "faction": 0,
+      "affixes": [
+        9,
+        10,
+        147
+      ],
+      "medal": "bronze",
+      "score": 504.84539583333,
+      "leaderboard": 0,
+      "rank": 158
+    },
+    {
+      "name": "Bramblewick",
+      "class": "DemonHunter",
+      "spec": "Havoc",
+      "amount": 187950.40754002333,
+      "hardModeLevel": 23,
+      "duration": 1778481,
+      "startTime": 1783960851139,
+      "report": {
+        "code": "FIXTURECODE05",
+        "fightID": 12,
+        "startTime": 1783942697955
+      },
+      "server": {
+        "id": 583,
+        "name": "Stormmere",
+        "region": "CN"
+      },
+      "bracketData": 23,
+      "faction": 0,
+      "affixes": [
+        9,
+        10,
+        147
+      ],
+      "medal": "bronze",
+      "score": 530.4483125,
+      "leaderboard": 0
+    },
+    {
+      "name": "Cindershard",
+      "class": "DemonHunter",
+      "spec": "Havoc",
+      "amount": 233373.44383001328,
+      "hardModeLevel": 23,
+      "duration": 1743293,
+      "startTime": 1784049267382,
+      "report": {
+        "code": "FIXTURECODE06",
+        "fightID": 15,
+        "startTime": 1783948730444
+      },
+      "guild": {
+        "id": 1,
+        "name": "Fixture Guild",
+        "faction": 1
+      },
+      "server": {
+        "id": 270,
+        "name": "Ravenhold",
+        "region": "EU"
+      },
+      "bracketData": 23,
+      "faction": 0,
+      "affixes": [
+        9,
+        10,
+        147
+      ],
+      "medal": "bronze",
+      "score": 531.18139583333,
+      "leaderboard": 0
+    },
+    {
+      "name": "보오롱",
+      "class": "DemonHunter",
+      "spec": "Havoc",
+      "amount": 262906.6669999957,
+      "hardModeLevel": 22,
+      "duration": 1762042,
+      "startTime": 1783664099536,
+      "report": {
+        "code": "FIXTURECODE07",
+        "fightID": 14,
+        "startTime": 1783644238226
+      },
+      "server": {
+        "id": 123,
+        "name": "Ravenhold",
+        "region": "US"
+      },
+      "bracketData": 22,
+      "faction": 0,
+      "affixes": [
+        9,
+        10,
+        147
+      ],
+      "medal": "bronze",
+      "score": 515.79079166667,
+      "leaderboard": 0
+    },
+    {
+      "name": "Drifthollow",
+      "class": "DemonHunter",
+      "spec": "Havoc",
+      "amount": 260461.35215997696,
+      "hardModeLevel": 22,
+      "duration": 1634499,
+      "startTime": 1783409758233,
+      "report": {
+        "code": "FIXTURECODE08",
+        "fightID": 1,
+        "startTime": 1783409688197
+      },
+      "guild": {
+        "id": 1,
+        "name": "Fixture Guild",
+        "faction": 1
+      },
+      "server": {
+        "id": 350,
+        "name": "Ashvale",
+        "region": "EU"
+      },
+      "bracketData": 22,
+      "faction": 0,
+      "affixes": [
+        9,
+        10,
+        147
+      ],
+      "medal": "bronze",
+      "score": 518.4479375,
+      "leaderboard": 0
+    },
+    {
+      "name": "Emberlyn",
+      "class": "DemonHunter",
+      "spec": "Havoc",
+      "amount": 243446.3128899932,
+      "hardModeLevel": 22,
+      "duration": 1784786,
+      "startTime": 1779326729172,
+      "report": {
+        "code": "FIXTURECODE09",
+        "fightID": 15,
+        "startTime": 1779317270229
+      },
+      "guild": {
+        "id": 1,
+        "name": "Fixture Guild",
+        "faction": 1
+      },
+      "server": {
+        "id": 38,
+        "name": "Ashvale",
+        "region": "US"
+      },
+      "bracketData": 22,
+      "faction": 0,
+      "affixes": [
+        9,
+        10,
+        147
+      ],
+      "medal": "bronze",
+      "score": 515.31695833333,
+      "leaderboard": 0
+    },
+    {
+      "name": "Fernwhistle",
+      "class": "DemonHunter",
+      "spec": "Havoc",
+      "amount": 240180.16389000416,
+      "hardModeLevel": 22,
+      "duration": 1743800,
+      "startTime": 1783982257395,
+      "report": {
+        "code": "FIXTURECODE10",
+        "fightID": 14,
+        "startTime": 1783962985569
+      },
+      "server": {
+        "id": 406,
+        "name": "Stormmere",
+        "region": "EU"
+      },
+      "bracketData": 22,
+      "faction": 1,
+      "affixes": [
+        9,
+        10,
+        147
+      ],
+      "medal": "bronze",
+      "score": 516.17083333333,
+      "leaderboard": 0
+    },
+    {
+      "name": "Grimsayer",
+      "class": "DemonHunter",
+      "spec": "Havoc",
+      "amount": 238872.08020997047,
+      "hardModeLevel": 22,
+      "duration": 1750460,
+      "startTime": 1783729507258,
+      "report": {
+        "code": "FIXTURECODE11",
+        "fightID": 7,
+        "startTime": 1783718832686
+      },
+      "guild": {
+        "id": 1,
+        "name": "Fixture Guild",
+        "faction": 1
+      },
+      "server": {
+        "id": 206,
+        "name": "Ashvale",
+        "region": "US"
+      },
+      "bracketData": 22,
+      "faction": 0,
+      "affixes": [
+        9,
+        10,
+        147
+      ],
+      "medal": "bronze",
+      "score": 516.03208333333,
+      "leaderboard": 0
+    }
+  ]
+}

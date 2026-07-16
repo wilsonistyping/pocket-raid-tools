@@ -1,0 +1,97 @@
+[
+  {
+    "timestamp": 876811,
+    "type": "death",
+    "sourceID": -1,
+    "targetID": 1,
+    "abilityGameID": 0,
+    "fight": 4,
+    "killerID": 12,
+    "killerInstance": 2,
+    "killingAbilityGameID": 1278967
+  },
+  {
+    "timestamp": 974690,
+    "type": "death",
+    "sourceID": -1,
+    "targetID": 5,
+    "abilityGameID": 0,
+    "fight": 4,
+    "killerID": 13,
+    "killerInstance": 9,
+    "killingAbilityGameID": 1258464
+  },
+  {
+    "timestamp": 1603702,
+    "type": "death",
+    "sourceID": -1,
+    "targetID": 4,
+    "abilityGameID": 0,
+    "fight": 4,
+    "killerID": 42,
+    "killingAbilityGameID": 1278893
+  },
+  {
+    "timestamp": 1685216,
+    "type": "death",
+    "sourceID": -1,
+    "targetID": 1,
+    "abilityGameID": 0,
+    "fight": 4,
+    "killerID": 41,
+    "killingAbilityGameID": 1264299
+  },
+  {
+    "timestamp": 1687852,
+    "type": "death",
+    "sourceID": -1,
+    "targetID": 2,
+    "abilityGameID": 0,
+    "fight": 4,
+    "killerID": 43,
+    "killerInstance": 4,
+    "killingAbilityGameID": 1264186
+  },
+  {
+    "timestamp": 1692034,
+    "type": "death",
+    "sourceID": -1,
+    "targetID": 5,
+    "abilityGameID": 0,
+    "fight": 4,
+    "killerID": 41,
+    "killingAbilityGameID": 1264336
+  },
+  {
+    "timestamp": 1694568,
+    "type": "death",
+    "sourceID": -1,
+    "targetID": 4,
+    "abilityGameID": 0,
+    "fight": 4,
+    "killerID": 43,
+    "killerInstance": 4,
+    "killingAbilityGameID": 1264186
+  },
+  {
+    "timestamp": 1697775,
+    "type": "death",
+    "sourceID": -1,
+    "targetID": 3,
+    "abilityGameID": 0,
+    "fight": 4,
+    "killerID": 41,
+    "killingAbilityGameID": 1264299
+  },
+  {
+    "timestamp": 1741185,
+    "type": "death",
+    "sourceID": -1,
+    "targetID": 1,
+    "abilityGameID": 0,
+    "fight": 4,
+    "killerID": 9,
+    "killerInstance": 5,
+    "killingAbilityGameID": 1258431
+  }
+]

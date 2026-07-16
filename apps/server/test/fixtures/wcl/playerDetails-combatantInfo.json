@@ -1,0 +1,247 @@
+{
+  "data": {
+    "playerDetails": {
+      "tanks": [
+        {
+          "name": "Drifthollow12",
+          "id": 91,
+          "type": "Monk",
+          "server": "Ravenhold",
+          "region": "EU",
+          "icon": "Monk-Brewmaster",
+          "specs": [
+            {
+              "spec": "Brewmaster",
+              "count": 1
+            }
+          ],
+          "combatantInfo": {
+            "talents": [],
+            "talentTree": [
+              {
+                "id": 124838,
+                "rank": 1,
+                "nodeID": 101064
+              },
+              {
+                "id": 124843,
+                "rank": 1,
+                "nodeID": 101069
+              },
+              {
+                "id": 124845,
+                "rank": 1,
+                "nodeID": 101071
+              },
+              {
+                "id": 124846,
+                "rank": 1,
+                "nodeID": 101072
+              },
+              {
+                "id": 124849,
+                "rank": 1,
+                "nodeID": 101075
+              }
+            ],
+            "specIDs": [
+              268
+            ]
+          }
+        }
+      ],
+      "healers": [
+        {
+          "name": "Aeliniel8",
+          "id": 1,
+          "type": "Shaman",
+          "server": "Ravenhold",
+          "region": "EU",
+          "icon": "Shaman-Restoration",
+          "specs": [
+            {
+              "spec": "Restoration",
+              "count": 1
+            }
+          ],
+          "combatantInfo": {
+            "talents": [],
+            "talentTree": [
+              {
+                "id": 101895,
+                "rank": 1,
+                "nodeID": 81018
+              },
+              {
+                "id": 101899,
+                "rank": 1,
+                "nodeID": 81021
+              },
+              {
+                "id": 101900,
+                "rank": 1,
+                "nodeID": 81022
+              },
+              {
+                "id": 101902,
+                "rank": 1,
+                "nodeID": 81024
+              },
+              {
+                "id": 101905,
+                "rank": 1,
+                "nodeID": 81027
+              }
+            ],
+            "specIDs": [
+              264
+            ]
+          }
+        }
+      ],
+      "dps": [
+        {
+          "name": "보오롱11",
+          "id": 5,
+          "type": "Rogue",
+          "server": "Ravenhold",
+          "region": "EU",
+          "icon": "Rogue-Subtlety",
+          "specs": [
+            {
+              "spec": "Subtlety",
+              "count": 1
+            }
+          ],
+          "combatantInfo": {
+            "talents": [],
+            "talentTree": [
+              {
+                "id": 112521,
+                "rank": 1,
+                "nodeID": 90636
+              },
+              {
+                "id": 112523,
+                "rank": 1,
+                "nodeID": 90638
+              },
+              {
+                "id": 112525,
+                "rank": 2,
+                "nodeID": 90639
+              },
+              {
+                "id": 112526,
+                "rank": 1,
+                "nodeID": 90640
+              },
+              {
+                "id": 112572,
+                "rank": 1,
+                "nodeID": 90684
+              }
+            ],
+            "specIDs": [
+              261
+            ]
+          }
+        },
+        {
+          "name": "Bramblewick9",
+          "id": 2,
+          "type": "Warrior",
+          "server": "Ravenhold",
+          "region": "EU",
+          "icon": "Warrior-Arms",
+          "specs": [
+            {
+              "spec": "Arms",
+              "count": 1
+            }
+          ],
+          "combatantInfo": {
+            "talents": [],
+            "talentTree": [
+              {
+                "id": 112121,
+                "rank": 1,
+                "nodeID": 90269
+              },
+              {
+                "id": 112122,
+                "rank": 1,
+                "nodeID": 90270
+              },
+              {
+                "id": 112123,
+                "rank": 1,
+                "nodeID": 90271
+              },
+              {
+                "id": 112126,
+                "rank": 1,
+                "nodeID": 90274
+              },
+              {
+                "id": 112128,
+                "rank": 1,
+                "nodeID": 90276
+              }
+            ],
+            "specIDs": [
+              71
+            ]
+          }
+        },
+        {
+          "name": "Aeliniel",
+          "id": 4,
+          "type": "DemonHunter",
+          "server": "Stormmere",
+          "region": "EU",
+          "icon": "DemonHunter-Havoc",
+          "specs": [
+            {
+              "spec": "Havoc",
+              "count": 1
+            }
+          ],
+          "combatantInfo": {
+            "talents": [],
+            "talentTree": [
+              {
+                "id": 112823,
+                "rank": 1,
+                "nodeID": 90914
+              },
+              {
+                "id": 112824,
+                "rank": 1,
+                "nodeID": 90915
+              },
+              {
+                "id": 112825,
+                "rank": 1,
+                "nodeID": 90916
+              },
+              {
+                "id": 112826,
+                "rank": 1,
+                "nodeID": 90917
+              },
+              {
+                "id": 112827,
+                "rank": 1,
+                "nodeID": 90918
+              }
+            ],
+            "specIDs": [
+              577
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,339 @@
+{
+  "code": "FIXTURECODE00",
+  "title": "Fixture Keystone Session",
+  "startTime": 1783531447987,
+  "endTime": 1783543520696,
+  "zone": {
+    "id": 47,
+    "name": "Mythic+ Season 1"
+  },
+  "guild": null,
+  "masterData": {
+    "actors": [
+      {
+        "id": -1,
+        "name": "Environment",
+        "type": "NPC",
+        "subType": "Boss",
+        "petOwner": null,
+        "gameID": 0
+      },
+      {
+        "id": 1,
+        "name": "Aeliniel8",
+        "type": "Player",
+        "subType": "Shaman",
+        "petOwner": null,
+        "gameID": 219892717
+      },
+      {
+        "id": 2,
+        "name": "Bramblewick9",
+        "type": "Player",
+        "subType": "Warrior",
+        "petOwner": null,
+        "gameID": 191523937
+      },
+      {
+        "id": 3,
+        "name": "Cindershard10",
+        "type": "Player",
+        "subType": "Monk",
+        "petOwner": null,
+        "gameID": 189351547
+      },
+      {
+        "id": 4,
+        "name": "Aeliniel",
+        "type": "Player",
+        "subType": "DemonHunter",
+        "petOwner": null,
+        "gameID": 221095514
+      },
+      {
+        "id": 5,
+        "name": "보오롱11",
+        "type": "Player",
+        "subType": "Rogue",
+        "petOwner": null,
+        "gameID": 195631034
+      },
+      {
+        "id": 6,
+        "name": "Hearty Harandar Celebration",
+        "type": "Pet",
+        "subType": "Pet",
+        "petOwner": 1,
+        "gameID": 627495
+      },
+      {
+        "id": 7,
+        "name": "Rotting Ghoul",
+        "type": "NPC",
+        "subType": "NPC",
+        "petOwner": null,
+        "gameID": 252558
+      },
+      {
+        "id": 8,
+        "name": "Akaari's Soul",
+        "type": "Pet",
+        "subType": "Pet",
+        "petOwner": 5,
+        "gameID": 144961
+      },
+      {
+        "id": 9,
+        "name": "Gloombound Shadebringer",
+        "type": "NPC",
+        "subType": "NPC",
+        "petOwner": null,
+        "gameID": 252567
+      },
+      {
+        "id": 10,
+        "name": "Quarry Tormentor",
+        "type": "NPC",
+        "subType": "NPC",
+        "petOwner": null,
+        "gameID": 252561
+      },
+      {
+        "id": 11,
+        "name": "Wrathbone Enforcer",
+        "type": "NPC",
+        "subType": "NPC",
+        "petOwner": null,
+        "gameID": 252565
+      }
+    ],
+    "abilities": [
+      {
+        "gameID": 0,
+        "name": "Unknown Ability",
+        "icon": "inv_axe_02.jpg"
+      },
+      {
+        "gameID": 260881,
+        "name": "Spirit Wolf",
+        "icon": "spell_hunter_lonewolf.jpg"
+      },
+      {
+        "gameID": 382021,
+        "name": "Earthliving Weapon",
+        "icon": "spell_shaman_giftearthmother.jpg"
+      },
+      {
+        "gameID": 457481,
+        "name": "Tidecaller's Guard",
+        "icon": "inv_shield_1h_artifactstormfist_d_04.jpg"
+      },
+      {
+        "gameID": 383648,
+        "name": "Earth Shield",
+        "icon": "spell_nature_skinofearth.jpg"
+      },
+      {
+        "gameID": 462854,
+        "name": "Skyfury",
+        "icon": "achievement_raidprimalist_windelemental.jpg"
+      },
+      {
+        "gameID": 198103,
+        "name": "Earth Elemental",
+        "icon": "spell_nature_earthelemental_totem.jpg"
+      },
+      {
+        "gameID": 2645,
+        "name": "Ghost Wolf",
+        "icon": "spell_nature_spiritwolf.jpg"
+      },
+      {
+        "gameID": 471521,
+        "name": "Sign of the Explorer",
+        "icon": "ui_delves.jpg"
+      },
+      {
+        "gameID": 1223878,
+        "name": "Sign of Azeroth",
+        "icon": "inv_zuldazar.jpg"
+      }
+    ]
+  },
+  "fights": [
+    {
+      "id": 4,
+      "encounterID": 10658,
+      "name": "Pit of Saron",
+      "kill": false,
+      "fightPercentage": 23.95,
+      "startTime": 575778,
+      "endTime": 1940282,
+      "difficulty": 10,
+      "friendlyPlayers": [
+        3,
+        5,
+        1,
+        4,
+        2
+      ],
+      "phaseTransitions": null,
+      "keystoneLevel": 23,
+      "keystoneAffixes": [
+        9,
+        10,
+        147
+      ],
+      "keystoneBonus": null,
+      "keystoneTime": null,
+      "gameZone": {
+        "name": "Pit of Saron"
+      },
+      "dungeonPulls": [
+        {
+          "id": 1,
+          "encounterID": 0,
+          "name": "Ymirjar Graveblade",
+          "kill": false,
+          "startTime": 587576,
+          "endTime": 678488
+        },
+        {
+          "id": 2,
+          "encounterID": 0,
+          "name": "Quarry Tormentor",
+          "kill": false,
+          "startTime": 682737,
+          "endTime": 759606
+        },
+        {
+          "id": 3,
+          "encounterID": 0,
+          "name": "Ymirjar Graveblade",
+          "kill": false,
+          "startTime": 773124,
+          "endTime": 878428
+        },
+        {
+          "id": 4,
+          "encounterID": 0,
+          "name": "Ymirjar Graveblade",
+          "kill": false,
+          "startTime": 883695,
+          "endTime": 1047298
+        },
+        {
+          "id": 5,
+          "encounterID": 0,
+          "name": "Ymirjar Graveblade",
+          "kill": false,
+          "startTime": 1053156,
+          "endTime": 1162643
+        },
+        {
+          "id": 6,
+          "encounterID": 1999,
+          "name": "Forgemaster Garfrost",
+          "kill": true,
+          "startTime": 1163146,
+          "endTime": 1390327
+        },
+        {
+          "id": 7,
+          "encounterID": 0,
+          "name": "Dreadpulse Lich",
+          "kill": false,
+          "startTime": 1404768,
+          "endTime": 1465079
+        },
+        {
+          "id": 8,
+          "encounterID": 0,
+          "name": "Ymirjar Graveblade",
+          "kill": false,
+          "startTime": 1470302,
+          "endTime": 1567497
+        },
+        {
+          "id": 9,
+          "encounterID": 0,
+          "name": "Lumbering Plaguehorror",
+          "kill": false,
+          "startTime": 1582014,
+          "endTime": 1582947
+        },
+        {
+          "id": 10,
+          "encounterID": 2001,
+          "name": "Ick and Krick",
+          "kill": false,
+          "startTime": 1585700,
+          "endTime": 1697802
+        },
+        {
+          "id": 11,
+          "encounterID": 0,
+          "name": "Unknown",
+          "kill": false,
+          "startTime": 1736937,
+          "endTime": 1741185
+        },
+        {
+          "id": 12,
+          "encounterID": 0,
+          "name": "Rotting Ghoul",
+          "kill": false,
+          "startTime": 1885787,
+          "endTime": 1887647
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "encounterID": 10658,
+      "name": "Pit of Saron",
+      "kill": false,
+      "fightPercentage": 100,
+      "startTime": 128542,
+      "endTime": 295336,
+      "difficulty": 10,
+      "friendlyPlayers": [
+        3,
+        5,
+        1,
+        4,
+        2
+      ],
+      "phaseTransitions": null,
+      "keystoneLevel": 23,
+      "keystoneAffixes": [
+        9,
+        10,
+        147
+      ],
+      "keystoneBonus": null,
+      "keystoneTime": null,
+      "gameZone": {
+        "name": "Pit of Saron"
+      },
+      "dungeonPulls": [
+        {
+          "id": 1,
+          "encounterID": 0,
+          "name": "Ymirjar Graveblade",
+          "kill": false,
+          "startTime": 139306,
+          "endTime": 170619
+        },
+        {
+          "id": 2,
+          "encounterID": 0,
+          "name": "Rotting Ghoul",
+          "kill": false,
+          "startTime": 212324,
+          "endTime": 214357
+        }
+      ]
+    }
+  ]
+}
