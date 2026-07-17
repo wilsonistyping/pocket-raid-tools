@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { AbilityDef, CompareBoard, CompareMetric, CooldownUse, KeystoneResult, KitAbility, LaneKind, MplusSeasonInfo, SegmentMarker } from '@raid/core';
+import type { AbilityDef, CompareBoard, CompareEntry, CompareMetric, CooldownUse, KeystoneResult, KitAbility, LaneKind, MplusSeasonInfo, SegmentMarker } from '@raid/core';
 import { characterKey, eligibleKit, kitLanes } from '@raid/core';
 import { api } from '../api.js';
-import { fmtAmount, mmss, type CompareRoute } from '../format.js';
+import { fmtAmount, mmss, parsePin, type CompareRoute } from '../format.js';
 import { Timeline, type TimelineBand, type TimelineRow } from './Timeline.js';
 import { SpellIcon } from './SpellIcon.js';
 import { LANES } from '../categories.js';
@@ -48,6 +48,10 @@ export function CompareView({ route, onRoute }: Props) {
   // The isolated lane persists across board reloads (a metric/spec change), so "everyone's
   // defensives" survives switching dungeon. Kept here, above the board's mount/unmount.
   const [activeLane, setActiveLane] = useState<LaneKind | null>(null);
+  // The pinned own-run row (§6), fetched separately from the server-owned ranked scan and merged in.
+  // A FAILURE (the pinned fight no longer matches the dungeon/spec) is surfaced nonfatally so the
+  // ranked board still shows and the bad pin can be removed.
+  const [pinned, setPinned] = useState<Async<CompareEntry>>({ status: 'idle' });
   // Retry nonces: bumping one re-runs its effect without touching the selection.
   const [seasonNonce, setSeasonNonce] = useState(0);
   const [boardNonce, setBoardNonce] = useState(0);
@@ -126,6 +130,38 @@ export function CompareView({ route, onRoute }: Props) {
       acRef.current?.abort();
     };
   }, [dungeon, className, specName, metric, n, boardNonce]);
+
+  // The pinned own-run (§6): fetched separately and merged into the ranked board. It re-validates on
+  // a dungeon/class/spec change (the server rejects a pin whose fight is not that dungeon, or whose
+  // actor did not play that spec) but NOT on metric (a pinned row carries no rank/amount/metric).
+  // Its own monotonic guard, so a stale pin cannot merge into a newer board.
+  const pinSeqRef = useRef(0);
+  const pinAcRef = useRef<AbortController | null>(null);
+  useEffect(() => {
+    const seq = ++pinSeqRef.current;
+    pinAcRef.current?.abort();
+    pinAcRef.current = null;
+
+    const ref = route.pin ? parsePin(route.pin) : null;
+    // A pin only resolves against a complete selection — the server validates dungeon + spec.
+    if (!ref || !complete) {
+      setPinned({ status: 'idle' });
+      return;
+    }
+
+    setPinned({ status: 'loading' });
+    const ac = new AbortController();
+    pinAcRef.current = ac;
+    api
+      .mplusPinnedRun(
+        { code: ref.code, fightID: ref.fightID, actorId: ref.actorId, dungeon: dungeon!, className: className!, specName: specName! },
+        ac.signal,
+      )
+      .then((data) => { if (seq === pinSeqRef.current) setPinned({ status: 'ready', data }); })
+      .catch((e) => { if (seq === pinSeqRef.current && !isAbort(e)) setPinned({ status: 'error', error: errMsg(e) }); });
+
+    return () => { pinAcRef.current?.abort(); };
+  }, [route.pin, dungeon, className, specName, complete]);
 
   /** Echo a selection change into the route (App updates its state + history). */
   const set = (patch: Partial<CompareRoute>) => onRoute({ ...route, ...patch }, 'replace');
@@ -220,9 +256,22 @@ export function CompareView({ route, onRoute }: Props) {
         </div>
       )}
 
+      {/* Pinned own-run status (nonfatal): the ranked board is unaffected either way. */}
+      {pinned.status === 'loading' && board.status === 'ready' && (
+        <div className="compare-note">Adding your pinned run…</div>
+      )}
+      {pinned.status === 'error' && (
+        <div className="banner error">
+          <span>Pinned run unavailable: {pinned.error}</span>
+          <button type="button" className="banner-action" onClick={() => set({ pin: undefined })}>
+            Remove
+          </button>
+        </div>
+      )}
+
       {board.status === 'ready' && (
         <CompareBoardRows
-          board={board.data}
+          board={pinned.status === 'ready' ? mergePinnedEntry(board.data, pinned.data) : board.data}
           taxonomy={taxonomy.status === 'ready' ? taxonomy.data : []}
           taxonomyLoading={taxonomy.status === 'idle' || taxonomy.status === 'loading'}
           taxonomyFailed={taxonomy.status === 'error'}
@@ -278,6 +327,16 @@ function runStamp(epochMs: number): string | undefined {
   const d = new Date(epochMs);
   if (Number.isNaN(d.getTime())) return undefined; // out of range -> Invalid Date
   return d.toLocaleString([], { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
+/**
+ * Merge a pinned own-run into the ranked board. The pin sorts to the top (compareRowModels handles
+ * that via `pinned`); dedupe is on rowId so a run that is BOTH pinned and ranked shows once, as the
+ * pinned row — the user's explicit choice, which also carries the top-of-board accent.
+ */
+export function mergePinnedEntry(board: CompareBoard, entry: CompareEntry): CompareBoard {
+  const rest = board.entries.filter((e) => e.rowId !== entry.rowId);
+  return { ...board, entries: [entry, ...rest] };
 }
 
 export function compareRowModels(board: CompareBoard): CompareRowModel[] {

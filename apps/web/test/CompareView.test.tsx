@@ -1,10 +1,10 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, act, cleanup, fireEvent } from '@testing-library/react';
-import type { CompareBoard, MplusSeasonInfo } from '@raid/core';
+import type { CompareBoard, CompareEntry, MplusSeasonInfo } from '@raid/core';
 
 // Mock the api module CompareView imports; both resolve to src/api.ts, so the component gets these.
 vi.mock('../src/api.js', () => ({
-  api: { mplusSeason: vi.fn(), mplusCompare: vi.fn(), abilities: vi.fn() },
+  api: { mplusSeason: vi.fn(), mplusCompare: vi.fn(), mplusPinnedRun: vi.fn(), abilities: vi.fn() },
 }));
 
 // A DemonHunter kit so the lane filter appears (it is kit-derived, not observed).
@@ -20,8 +20,17 @@ import type { CompareRoute } from '../src/format.js';
 const mockApi = api as unknown as {
   mplusSeason: ReturnType<typeof vi.fn>;
   mplusCompare: ReturnType<typeof vi.fn>;
+  mplusPinnedRun: ReturnType<typeof vi.fn>;
   abilities: ReturnType<typeof vi.fn>;
 };
+
+/** A valid pinned own-run CompareEntry (source.kind 'pinned' — no rank/amount). */
+const pinnedEntry = (name: string): CompareEntry => ({
+  rowId: 'RPT:14:4',
+  source: { kind: 'pinned' },
+  run: { code: 'RPT', fightID: 14, dungeon: { encounterID: 10658, name: 'Pit of Saron' }, keystone: { level: 20, affixes: [], result: 'timed' }, segments: [], durationMs: 1 },
+  player: { actorId: 4, name, uses: [] },
+});
 
 const SEASON: MplusSeasonInfo = {
   zoneId: 47,
@@ -54,6 +63,7 @@ beforeEach(() => {
   vi.useRealTimers();
   mockApi.mplusSeason.mockReset().mockResolvedValue(SEASON);
   mockApi.mplusCompare.mockReset().mockResolvedValue(board(10));
+  mockApi.mplusPinnedRun.mockReset().mockResolvedValue(pinnedEntry('Me'));
   mockApi.abilities.mockReset().mockResolvedValue(TAX);
 });
 
@@ -188,6 +198,69 @@ describe('the taxonomy lifecycle is owned by CompareView (loading / failure / re
     expect(screen.queryByText(/cooldown filters unavailable/i)).toBeNull();
     expect(screen.getByRole('button', { name: 'All' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Defensive' })).toBeTruthy();
+    vi.useRealTimers();
+    cleanup();
+  });
+});
+
+describe('the pinned own-run merges into the ranked board (§6)', () => {
+  it('fetches the pin for the current selection and shows it at the top of the board', async () => {
+    vi.useFakeTimers();
+    render(<CompareView route={{ ...COMPLETE, pin: 'RPT:14:4' }} onRoute={() => {}} />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(400); });
+
+    // Called with the PARSED pin plus the current selection (the server validates dungeon + spec).
+    expect(mockApi.mplusPinnedRun).toHaveBeenCalledWith(
+      expect.objectContaining({ code: 'RPT', fightID: 14, actorId: 4, dungeon: 10658, className: 'DemonHunter', specName: 'Havoc' }),
+      expect.anything(),
+    );
+    // The pinned player renders, merged into the ranked board.
+    expect(screen.getByText('Me')).toBeTruthy();
+    vi.useRealTimers();
+    cleanup();
+  });
+
+  it('does not fetch a pin while the selection is incomplete (server could not validate it)', async () => {
+    vi.useFakeTimers();
+    render(<CompareView route={{ dungeon: 10658, pin: 'RPT:14:4' }} onRoute={() => {}} />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(400); });
+    expect(mockApi.mplusPinnedRun).not.toHaveBeenCalled();
+    vi.useRealTimers();
+    cleanup();
+  });
+
+  it('surfaces a pin failure nonfatally (ranked board still shows) and Remove clears the pin', async () => {
+    vi.useFakeTimers();
+    const onRoute = vi.fn();
+    mockApi.mplusPinnedRun.mockRejectedValue(new Error('played Vengeance, not Havoc'));
+    render(<CompareView route={{ ...COMPLETE, pin: 'RPT:14:4' }} onRoute={onRoute} />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(400); });
+
+    expect(screen.getByText(/pinned run unavailable/i)).toBeTruthy();
+    expect(screen.getByText('P0')).toBeTruthy(); // the ranked board is unaffected
+
+    fireEvent.click(screen.getByRole('button', { name: /remove/i }));
+    expect(onRoute).toHaveBeenCalledWith(expect.objectContaining({ pin: undefined }), 'replace');
+    vi.useRealTimers();
+    cleanup();
+  });
+
+  it('ignores a stale pin response after the spec changed (monotonic guard)', async () => {
+    vi.useFakeTimers();
+    let release!: (e: CompareEntry) => void;
+    mockApi.mplusPinnedRun.mockReturnValueOnce(new Promise<CompareEntry>((r) => (release = r)));
+
+    const { rerender } = render(<CompareView route={{ ...COMPLETE, pin: 'RPT:14:4' }} onRoute={() => {}} />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(400); }); // pin fetch in flight
+
+    // Change the spec: the pin must re-validate; the in-flight response is now stale.
+    mockApi.mplusPinnedRun.mockResolvedValue(pinnedEntry('Me'));
+    rerender(<CompareView route={{ ...COMPLETE, specName: 'Vengeance', pin: 'RPT:14:4' }} onRoute={() => {}} />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(400); });
+
+    // The stale response resolves now with a DIFFERENT name; it must not overwrite the fresh one.
+    await act(async () => { release(pinnedEntry('Stale')); await Promise.resolve(); });
+    expect(screen.queryByText('Stale')).toBeNull();
     vi.useRealTimers();
     cleanup();
   });

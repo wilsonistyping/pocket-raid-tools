@@ -30,7 +30,7 @@ vi.mock('../src/components/Timeline.js', () => ({
 }));
 
 import { fireEvent } from '@testing-library/react';
-import { compareRowModels, CompareBoardRows, filterUsesByLane, focusWindowOf, elapsedRangeLabel } from '../src/components/CompareView.js';
+import { compareRowModels, CompareBoardRows, filterUsesByLane, focusWindowOf, elapsedRangeLabel, mergePinnedEntry } from '../src/components/CompareView.js';
 import { eligibleKit, kitLanes } from '@raid/core';
 import type { AbilityDef, CooldownUse, LaneKind } from '@raid/core';
 
@@ -100,6 +100,21 @@ describe('compareRowModels mapping', () => {
     expect(timed.metric).toBe('dps');
     expect(timed.amount).toBe(268000);
     expect(depleted.resultLabel).toBe('Depleted');
+  });
+
+  it('mergePinnedEntry puts the pin first and dedupes a run that is both pinned and ranked', () => {
+    const ranked = board([entry({ code: 'A', rank: 1 }), entry({ code: 'B', rank: 2 })]);
+    const pin = entry({ code: 'C', pinned: true });
+    const merged = mergePinnedEntry(ranked, pin);
+    expect(merged.entries[0]).toBe(pin); // the pin leads
+    expect(merged.entries).toHaveLength(3);
+
+    // A pin whose rowId collides with a ranked row (same code:fight:actor) shows ONCE, as the pin.
+    const dup = entry({ code: 'A', pinned: true }); // rowId 'A:14:4' matches the ranked A
+    const merged2 = mergePinnedEntry(ranked, dup);
+    expect(merged2.entries).toHaveLength(2);
+    expect(merged2.entries[0]).toBe(dup);
+    expect(merged2.entries.filter((e) => e.rowId === 'A:14:4')).toHaveLength(1);
   });
 
   it('preserves WCL rank order and sorts a pinned run to the top', () => {
