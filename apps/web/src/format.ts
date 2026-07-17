@@ -66,8 +66,12 @@ export function parseReportCode(input: string): string {
  */
 export function parseReportRef(input: string): { code: string; fightID?: number } {
   const code = parseReportCode(input);
-  const fightID = Number(input.match(/[#?&]fight=(\d+)/)?.[1]);
-  return Number.isInteger(fightID) && fightID > 0 ? { code, fightID } : { code };
+  // The fight value must be ALL digits and DELIMITED (a `&` or the end): "#fight=3junk" and
+  // "?fight=3.5" must NOT preselect fight 3, and "#fight=last" must not preselect at all. The tail
+  // anchor is what stops `\d+` from greedily accepting a numeric prefix of a junk value.
+  const m = input.match(/[#?&]fight=([0-9]+)(?:&|$)/);
+  const fightID = m ? Number(m[1]) : NaN;
+  return Number.isSafeInteger(fightID) && fightID > 0 ? { code, fightID } : { code };
 }
 
 /**
@@ -149,18 +153,27 @@ export function makePin(p: PinRef): string {
   return `${p.code}:${p.fightID}:${p.actorId}`;
 }
 
+/** A report code is alphanumeric (WCL's own alphabet); no `:`, `.`, whitespace or punctuation. */
+const PIN_CODE_RE = /^[A-Za-z0-9]+$/;
+/** A pin's fight/actor id is a full-string run of digits — NOT `Number`, which would accept "14.0",
+ *  "1e2", " 14", and overflow. Range/positivity is then checked with Number.isSafeInteger. */
+const PIN_INT_RE = /^[0-9]+$/;
+
 /**
  * Parse a `pin=` token, or null when malformed. A hand-edited or stale URL must degrade to "no pin"
- * (the ranked board still loads), never crash: the fight/actor must be positive integers and the
- * code non-empty, else the whole token is rejected.
+ * (the ranked board still loads) and never trigger a paid pin validation on junk. STRICT: exactly
+ * three parts, an alphanumeric code, and fight/actor that are full-string decimal, safe, positive
+ * integers. Rejects decimals ("14.0"), exponents ("1e2"), whitespace (" :14:4", "BAD CODE:14:4"),
+ * punctuation, and overflow.
  */
 export function parsePin(pin: string): PinRef | null {
   const parts = pin.split(':');
   if (parts.length !== 3) return null;
-  const [code, f, a] = parts;
+  const [code, f, a] = parts as [string, string, string];
+  if (!PIN_CODE_RE.test(code) || !PIN_INT_RE.test(f) || !PIN_INT_RE.test(a)) return null;
   const fightID = Number(f);
   const actorId = Number(a);
-  if (!code || !Number.isInteger(fightID) || fightID <= 0 || !Number.isInteger(actorId) || actorId <= 0) {
+  if (!Number.isSafeInteger(fightID) || fightID <= 0 || !Number.isSafeInteger(actorId) || actorId <= 0) {
     return null;
   }
   return { code, fightID, actorId };

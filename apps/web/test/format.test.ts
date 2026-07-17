@@ -87,18 +87,41 @@ describe('own-run reference + pin codec', () => {
     expect(parseReportRef('https://www.warcraftlogs.com/reports/ZZ9#fight=5').code).toBe('ZZ9');
   });
 
+  it('rejects a non-integer / hostile #fight value rather than preselecting a numeric prefix', () => {
+    const f = (frag: string) => parseReportRef(`https://www.warcraftlogs.com/reports/ABCdef1234${frag}`).fightID;
+    expect(f('#fight=3junk')).toBeUndefined(); // trailing junk -> NOT fight 3
+    expect(f('?fight=3.5')).toBeUndefined(); // decimal -> NOT fight 3
+    expect(f('#fight=1e2')).toBeUndefined(); // exponent
+    expect(f('#fight=last')).toBeUndefined(); // WCL's "last" keyword
+    expect(f('#fight=-3')).toBeUndefined(); // negative (the `-` is not [#?&]fight=digit)
+    expect(f('#fight=99999999999999999999')).toBeUndefined(); // overflow -> not a safe integer
+    expect(f('#fight=3&type=damage-done')).toBe(3); // delimited by & -> still preselects 3
+    expect(f('#fight=14')).toBe(14); // clean
+  });
+
   it('makePin / parsePin round-trip a valid selection', () => {
     const ref = { code: 'AbC12', fightID: 14, actorId: 4 };
     expect(makePin(ref)).toBe('AbC12:14:4');
     expect(parsePin('AbC12:14:4')).toEqual(ref);
   });
 
-  it('parsePin returns null for a malformed token (stale/hand-edited URL must not crash)', () => {
+  it('parsePin returns null for a malformed token (stale/hand-edited URL must not crash OR pay)', () => {
     expect(parsePin('AbC12:14')).toBeNull(); // too few parts
     expect(parsePin('AbC12:14:4:extra')).toBeNull(); // too many
     expect(parsePin('AbC12:0:4')).toBeNull(); // non-positive fight
-    expect(parsePin('AbC12:14:-1')).toBeNull(); // non-positive actor
+    expect(parsePin('AbC12:14:-1')).toBeNull(); // negative actor (the `-` fails the digit test)
     expect(parsePin('AbC12:x:4')).toBeNull(); // non-numeric
     expect(parsePin(':14:4')).toBeNull(); // empty code
+    // Number()-would-accept-these hostile forms must ALL be rejected (else they pay for validation):
+    expect(parsePin('ABC:14.0:4')).toBeNull(); // decimal fight
+    expect(parsePin('ABC:1e2:4')).toBeNull(); // exponent fight
+    expect(parsePin('ABC:14: 4')).toBeNull(); // whitespace in actor
+    expect(parsePin('BAD CODE:14:4')).toBeNull(); // whitespace in code
+    expect(parsePin(' :14:4')).toBeNull(); // whitespace-only code
+    expect(parsePin('AB.C:14:4')).toBeNull(); // punctuation in code
+    expect(parsePin('ABC:0x14:4')).toBeNull(); // hex fight
+    expect(parsePin('ABC:99999999999999999999:4')).toBeNull(); // overflow fight (not a safe integer)
+    // The clean form still round-trips.
+    expect(parsePin('AbC12:14:4')).toEqual({ code: 'AbC12', fightID: 14, actorId: 4 });
   });
 });
