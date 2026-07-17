@@ -328,6 +328,14 @@ describe('the lane filter (kit-derived, surfaces non-use)', () => {
     expect(screen.queryByRole('button', { name: 'All' })).toBeNull();
   });
 
+  it('shows a nonfatal "loading cooldown filters" note while the taxonomy is pending', () => {
+    // Pending is distinct from an empty kit: the board renders, no lane buttons yet, a loading note.
+    render(<CompareBoardRows board={board([entry({ code: 'A', rank: 1, name: 'Alpha' })])} taxonomy={[]} taxonomyLoading />);
+    expect(screen.getByText(/loading cooldown filters/i)).toBeTruthy();
+    expect(screen.getByText('Alpha')).toBeTruthy(); // board still rendered
+    expect(screen.queryByRole('button', { name: 'All' })).toBeNull(); // no lanes until the kit loads
+  });
+
   it('shows a nonfatal "cooldown filters unavailable" note with retry when the taxonomy FAILED', () => {
     // A load FAILURE is distinct from an empty kit: the board stays usable (rows still render) and a
     // retry is offered, rather than silently presenting "no kit".

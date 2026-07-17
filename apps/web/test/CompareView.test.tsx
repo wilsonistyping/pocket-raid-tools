@@ -148,6 +148,51 @@ describe('the isolated lane persists across an async board reload (owned by Comp
   });
 });
 
+describe('the taxonomy lifecycle is owned by CompareView (loading / failure / retry)', () => {
+  it('shows loading, surfaces a failure, and retry re-requests then restores the lane controls', async () => {
+    // The compareRows unit test only proves the child fires onRetryTaxonomy. This drives the real
+    // owner: a rejected first request must show the failure note (board still usable), Retry must
+    // make a SECOND api.abilities() call (the nonce dependency), and resolving it must restore the
+    // lane buttons. Removing the nonce dep or the retry wiring fails HERE.
+    vi.useFakeTimers();
+    let rejectFirst!: (e: unknown) => void;
+    let resolveSecond!: (t: unknown) => void;
+    mockApi.abilities
+      .mockReset()
+      .mockReturnValueOnce(new Promise((_res, rej) => { rejectFirst = rej; }))
+      .mockReturnValueOnce(new Promise((res) => { resolveSecond = res; }));
+
+    render(<CompareView route={COMPLETE} onRoute={() => {}} />);
+    // Board loads (debounce) while the first taxonomy request is still pending -> a loading note,
+    // NOT an empty kit (no lane buttons yet).
+    await act(async () => { await vi.advanceTimersByTimeAsync(400); });
+    expect(screen.getByText(/loading cooldown filters/i)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'All' })).toBeNull();
+
+    // First request FAILS: the note becomes the retry state, but the board stays visible.
+    await act(async () => { rejectFirst(new Error('boom')); await Promise.resolve(); });
+    expect(screen.getByText(/cooldown filters unavailable/i)).toBeTruthy();
+    expect(screen.queryByText(/loading cooldown filters/i)).toBeNull();
+    expect(screen.getByText(/WCL ranking order/)).toBeTruthy(); // board not blanked
+    expect(mockApi.abilities).toHaveBeenCalledTimes(1);
+
+    // Retry: the owner increments the nonce, driving a SECOND request and returning to loading.
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /retry/i })); });
+    expect(mockApi.abilities).toHaveBeenCalledTimes(2);
+    expect(screen.getByText(/loading cooldown filters/i)).toBeTruthy();
+    expect(screen.queryByText(/cooldown filters unavailable/i)).toBeNull();
+
+    // Resolve the second request with a kit: notes clear and the lane controls appear.
+    await act(async () => { resolveSecond(TAX); await Promise.resolve(); });
+    expect(screen.queryByText(/loading cooldown filters/i)).toBeNull();
+    expect(screen.queryByText(/cooldown filters unavailable/i)).toBeNull();
+    expect(screen.getByRole('button', { name: 'All' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Defensive' })).toBeTruthy();
+    vi.useRealTimers();
+    cleanup();
+  });
+});
+
 describe('the picker debounce', () => {
   it('collapses rapid selection changes into a single board load', async () => {
     vi.useFakeTimers();

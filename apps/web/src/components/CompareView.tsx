@@ -224,6 +224,7 @@ export function CompareView({ route, onRoute }: Props) {
         <CompareBoardRows
           board={board.data}
           taxonomy={taxonomy.status === 'ready' ? taxonomy.data : []}
+          taxonomyLoading={taxonomy.status === 'idle' || taxonomy.status === 'loading'}
           taxonomyFailed={taxonomy.status === 'error'}
           onRetryTaxonomy={() => setTaxonomyNonce((v) => v + 1)}
           activeLane={activeLane}
@@ -349,6 +350,7 @@ const LANE_LABEL: Record<LaneKind, string> = Object.fromEntries(LANES.map((l) =>
 export function CompareBoardRows({
   board,
   taxonomy = [],
+  taxonomyLoading = false,
   taxonomyFailed = false,
   onRetryTaxonomy,
   activeLane = null,
@@ -357,6 +359,8 @@ export function CompareBoardRows({
   board: CompareBoard;
   /** The curated taxonomy; the eligible kit (hence the lane options) is derived from it, not casts. */
   taxonomy?: AbilityDef[];
+  /** True while the taxonomy is still loading (distinct from an empty kit): show a pending note. */
+  taxonomyLoading?: boolean;
   /** True when the taxonomy load failed (distinct from a legitimately empty kit): show a retry note. */
   taxonomyFailed?: boolean;
   onRetryTaxonomy?: () => void;
@@ -413,6 +417,7 @@ export function CompareBoardRows({
         WCL ranking order (key level, then {board.metric.toUpperCase()}). x = elapsed from each run's
         start, so equal positions are NOT the same pull.
       </p>
+      {taxonomyLoading && <p className="compare-filter-note">Loading cooldown filters…</p>}
       {taxonomyFailed && (
         <p className="compare-filter-note">
           Cooldown filters unavailable.{' '}
