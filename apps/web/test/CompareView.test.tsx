@@ -297,13 +297,13 @@ describe('own-run entry: the two-stage pin selection (§9c)', () => {
     });
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: /find runs/i })); await Promise.resolve(); });
 
-    expect(mockApi.mplusOwnRuns).toHaveBeenCalledWith('RPTcode1234');
+    expect(mockApi.mplusOwnRuns).toHaveBeenCalledWith('RPTcode1234', expect.anything());
     // Only the selected dungeon's run is offered; the other dungeon is filtered out.
     expect(screen.getByRole('button', { name: /Pit of Saron/ })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Other Dungeon/ })).toBeNull();
 
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Pit of Saron/ })); await Promise.resolve(); });
-    expect(mockApi.mplusOwnRunPlayers).toHaveBeenCalledWith('RPTcode1234', 14);
+    expect(mockApi.mplusOwnRunPlayers).toHaveBeenCalledWith('RPTcode1234', 14, expect.anything());
 
     // The off-spec candidate is shown but not pinnable; the matching one pins with a parsed ref.
     expect((screen.getByRole('button', { name: /Healer/ }) as HTMLButtonElement).disabled).toBe(true);
@@ -325,8 +325,46 @@ describe('own-run entry: the two-stage pin selection (§9c)', () => {
       await Promise.resolve();
     });
     // Players fetched for fight 14 without a manual run click.
-    expect(mockApi.mplusOwnRunPlayers).toHaveBeenCalledWith('RPTcode1234', 14);
+    expect(mockApi.mplusOwnRunPlayers).toHaveBeenCalledWith('RPTcode1234', 14, expect.anything());
     expect(screen.getByRole('button', { name: /Meself/ })).toBeTruthy();
+  });
+
+  it('a stage-2 failure offers Retry, which re-fetches the SAME run (nonce, not reselection)', async () => {
+    mockApi.mplusOwnRuns.mockResolvedValue(OWN_RUNS);
+    mockApi.mplusOwnRunPlayers.mockRejectedValueOnce(new Error('boom')).mockResolvedValueOnce(PLAYERS);
+    render(<OwnRunEntry {...base} pinned={false} onPin={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: /add your own run/i }));
+    fireEvent.change(screen.getByLabelText(/report url or code/i), { target: { value: 'RPTcode1234' } });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /find runs/i })); await Promise.resolve(); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Pit of Saron/ })); await Promise.resolve(); });
+
+    // First attempt failed; the list is not shown, but a retry is offered.
+    expect(screen.getByText(/could not load players/i)).toBeTruthy();
+    expect(mockApi.mplusOwnRunPlayers).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button', { name: /Meself/ })).toBeNull();
+
+    // Retry re-fetches the SAME run without reselecting it, and the list recovers.
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /try again/i })); await Promise.resolve(); });
+    expect(mockApi.mplusOwnRunPlayers).toHaveBeenCalledTimes(2);
+    expect(mockApi.mplusOwnRunPlayers).toHaveBeenLastCalledWith('RPTcode1234', 14, expect.anything());
+    expect(screen.getByRole('button', { name: /Meself/ })).toBeTruthy();
+  });
+
+  it('passes an abort signal that fires on unmount (so the server stops its work)', async () => {
+    let release!: (r: OwnRun[]) => void;
+    mockApi.mplusOwnRuns.mockReturnValueOnce(new Promise<OwnRun[]>((r) => (release = r)));
+    const { unmount } = render(<OwnRunEntry {...base} pinned={false} onPin={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: /add your own run/i }));
+    fireEvent.change(screen.getByLabelText(/report url or code/i), { target: { value: 'RPTcode1234' } });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /find runs/i })); await Promise.resolve(); });
+
+    const signal = mockApi.mplusOwnRuns.mock.calls[0]![1] as AbortSignal;
+    expect(signal).toBeInstanceOf(AbortSignal);
+    expect(signal.aborted).toBe(false); // in flight
+
+    unmount();
+    expect(signal.aborted).toBe(true); // unmount aborts the client call -> server request gate stops
+    release([]); // releasing the orphan must not throw
   });
 
   it('says "no <dungeon> runs" when the report has none of the selected dungeon', async () => {

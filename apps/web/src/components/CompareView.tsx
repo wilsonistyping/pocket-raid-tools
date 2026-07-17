@@ -691,16 +691,22 @@ export function OwnRunEntry({
   const [runs, setRuns] = useState<Async<OwnRun[]>>({ status: 'idle' });
   const [fightID, setFightID] = useState<number | null>(null);
   const [players, setPlayers] = useState<Async<OwnRunPlayer[]>>({ status: 'idle' });
+  // Retry nonce for stage 2: re-selecting the SAME run does not re-run the effect (setFightID with an
+  // unchanged value is a no-op), so a failed player fetch needs its own re-trigger.
+  const [playersNonce, setPlayersNonce] = useState(0);
 
-  // Stage 1: the report's runs of the selected dungeon. Re-filters if the dungeon changes.
+  // Stage 1: the report's runs of the selected dungeon. Re-filters if the dungeon changes. The abort
+  // signal reaches the server (§9 rework), so superseding/unmounting stops its metadata fetch, not
+  // just the render; the `live` flag additionally guards against a resolved-but-stale setState.
   useEffect(() => {
     if (!ref) { setRuns({ status: 'idle' }); return; }
     let live = true;
+    const ac = new AbortController();
     setRuns({ status: 'loading' });
     setFightID(null);
     setPlayers({ status: 'idle' });
     api
-      .mplusOwnRuns(ref.code)
+      .mplusOwnRuns(ref.code, ac.signal)
       .then((all) => {
         if (!live) return;
         const forDungeon = runsForDungeon(all, dungeon);
@@ -708,21 +714,23 @@ export function OwnRunEntry({
         // #fight= preselection: auto-advance only if that fight is a run of THIS dungeon.
         if (ref.fightID != null && forDungeon.some((r) => r.fightID === ref.fightID)) setFightID(ref.fightID);
       })
-      .catch((e) => { if (live) setRuns({ status: 'error', error: errMsg(e) }); });
-    return () => { live = false; };
+      .catch((e) => { if (live && !isAbort(e)) setRuns({ status: 'error', error: errMsg(e) }); });
+    return () => { live = false; ac.abort(); };
   }, [ref, dungeon]);
 
-  // Stage 2: the chosen fight's players (fight-scoped class/spec).
+  // Stage 2: the chosen fight's players (fight-scoped class/spec). Same abort propagation; the nonce
+  // lets Retry re-fetch the SAME fight.
   useEffect(() => {
     if (!ref || fightID == null) { setPlayers({ status: 'idle' }); return; }
     let live = true;
+    const ac = new AbortController();
     setPlayers({ status: 'loading' });
     api
-      .mplusOwnRunPlayers(ref.code, fightID)
+      .mplusOwnRunPlayers(ref.code, fightID, ac.signal)
       .then((data) => { if (live) setPlayers({ status: 'ready', data }); })
-      .catch((e) => { if (live) setPlayers({ status: 'error', error: errMsg(e) }); });
-    return () => { live = false; };
-  }, [ref, fightID]);
+      .catch((e) => { if (live && !isAbort(e)) setPlayers({ status: 'error', error: errMsg(e) }); });
+    return () => { live = false; ac.abort(); };
+  }, [ref, fightID, playersNonce]);
 
   function reset() {
     setInput('');
@@ -796,7 +804,14 @@ export function OwnRunEntry({
       )}
 
       {players.status === 'loading' && <div className="compare-note">Loading players…</div>}
-      {players.status === 'error' && <div className="banner error"><span>Could not load players: {players.error}</span></div>}
+      {players.status === 'error' && (
+        <div className="banner error">
+          <span>Could not load players: {players.error}</span>
+          <button type="button" className="banner-action" onClick={() => setPlayersNonce((v) => v + 1)}>
+            Try again
+          </button>
+        </div>
+      )}
       {players.status === 'ready' && (
         <div className="own-run-list" role="group" aria-label={`Players in the selected run — pick ${className}/${specName}`}>
           {players.data.length === 0 && <div className="compare-note">No players found for that run.</div>}
