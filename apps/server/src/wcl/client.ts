@@ -5,6 +5,7 @@ import { getAccessToken } from './auth.js';
 import { deleteCache, getCache, setCache } from '../cache/db.js';
 import { coalesce, weightOf } from './upstream.js';
 import { currentGate, throwIfCandidateTimedOut } from './boardContext.js';
+import { currentRequestGate } from './requestContext.js';
 
 // The separator is a NUL, written as the escape '\0' rather than a literal NUL byte: NUL cannot
 // occur in a GraphQL query, so it is an unambiguous delimiter and two different (query, variables)
@@ -112,6 +113,11 @@ export async function wclRequest<T>(
   // the real boundary, so nested fetches inside getReportMeta/buildCooldowns are covered too. This
   // is a per-candidate SKIP (plain error -> classified 'timeout'), not a board stop.
   throwIfCandidateTimedOut();
+  // The single-shot own-run / pinned-run endpoints run under a request gate instead of a board gate
+  // (never both — separate ALS scopes). Same D contract: a superseded/abandoned caller starts no new
+  // fetch. Its C (raceAwait) is applied below.
+  const reqGate = currentRequestGate();
+  reqGate?.throwIfStopped();
 
   const weight = weightOf(query);
   const flight = coalesce<T>(useCache ? key : null, weight, () => execute<T>(query, variables), {
@@ -121,5 +127,10 @@ export async function wclRequest<T>(
     beforeOwnerExec: gate ? () => gate.charge(weight) : undefined,
   });
 
-  return gate ? await gate.raceAwait(flight) : await flight;
+  // Race the caller's await against its lifecycle: a board via the board gate, a single request via
+  // the request gate. In both the flight itself is untouched and still caches. They are mutually
+  // exclusive, so this ordering never drops one in favour of the other.
+  if (gate) return await gate.raceAwait(flight);
+  if (reqGate) return await reqGate.raceAwait(flight);
+  return await flight;
 }

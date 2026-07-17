@@ -2,6 +2,7 @@ import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono } from 'hono';
 import type { Context } from 'hono';
+import type { StatusCode } from 'hono/utils/http-status';
 import { ClientError } from 'graphql-request';
 import { cors } from 'hono/cors';
 import { timingSafeEqual } from 'node:crypto';
@@ -11,6 +12,7 @@ import { env, hasWclCredentials, repoRoot } from './env.js';
 import { rateLimit } from './rateLimit.js';
 import { allAbilities, pruneCache } from './cache/db.js';
 import { verifyAuth } from './wcl/auth.js';
+import { runInRequest, RequestAbortedError } from './wcl/requestContext.js';
 import { getReportMeta } from './services/report.js';
 import { getEncounterCooldowns } from './services/cooldowns.js';
 import { getEncounterDeaths, getDeathDetail } from './services/deaths.js';
@@ -112,6 +114,18 @@ function fail(c: Context, err: unknown) {
   console.error('[prt] request failed:', err);
   const message = err instanceof Error ? err.message : String(err);
   return c.json({ error: message }, 502);
+}
+
+/**
+ * A request-gated handler stops mid-flight when the caller aborts (RequestAbortedError). The socket
+ * is already gone, so the body is moot; return a terminal 499 (client-closed) rather than logging it
+ * as a 502 failure. Any other error routes through the normal mapper.
+ */
+function abortOr(c: Context, err: unknown) {
+  // 499 (client closed request) is not in Hono's status union but is the correct semantic; the socket
+  // is already gone, so the body is discarded regardless.
+  if (err instanceof RequestAbortedError) return c.body(null, 499 as StatusCode);
+  return fail(c, err);
 }
 
 app.get('/health', (c) =>
@@ -239,9 +253,10 @@ app.get('/api/mplus/own-run', async (c) => {
   try {
     const code = (c.req.query('code') ?? '').trim();
     if (!code) return c.json({ error: 'code is required' }, 400);
-    return c.json(await getOwnRuns(code));
+    // Under a request gate: superseding/leaving stops scheduling the metadata fetch (§9 rework).
+    return c.json(await runInRequest(c.req.raw.signal, () => getOwnRuns(code)));
   } catch (err) {
-    return fail(c, err);
+    return abortOr(c, err);
   }
 });
 
@@ -254,9 +269,9 @@ app.get('/api/mplus/own-run/players', async (c) => {
     if (!code || !Number.isInteger(fightID) || fightID <= 0) {
       return c.json({ error: 'code and a positive integer fightID are required' }, 400);
     }
-    return c.json(await getOwnRunPlayers(code, fightID));
+    return c.json(await runInRequest(c.req.raw.signal, () => getOwnRunPlayers(code, fightID)));
   } catch (err) {
-    return fail(c, err);
+    return abortOr(c, err);
   }
 });
 
@@ -273,9 +288,13 @@ app.get('/api/mplus/pinned-run', async (c) => {
     if (!code || !Number.isInteger(fightID) || !Number.isInteger(actorId) || !Number.isInteger(dungeon) || !className || !specName) {
       return c.json({ error: 'code, fightID, actorId, dungeon, class and spec are required' }, 400);
     }
-    return c.json(await buildPinnedRow({ code, fightID, actorId, dungeon, className, specName }));
+    // Under a request gate: a superseded/abandoned pin stops before season, metadata, playerDetails,
+    // casts and deaths keep spending (§9 rework).
+    return c.json(
+      await runInRequest(c.req.raw.signal, () => buildPinnedRow({ code, fightID, actorId, dungeon, className, specName })),
+    );
   } catch (err) {
-    return fail(c, err);
+    return abortOr(c, err);
   }
 });
 
