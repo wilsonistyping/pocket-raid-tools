@@ -5005,3 +5005,104 @@ button.ph-identity {
 .compare-link:hover {
   color: var(--text);
 }
+
+/* Compare segment-focus rail (§6 jump semantics): runs -> pulls. Picking a pull zooms every row to
+   that ELAPSED window; the focus label stays elapsed-only so no row reads as another run's pull. */
+.compare-focus {
+  margin-bottom: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-elev);
+}
+.compare-focus-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border-soft);
+}
+.compare-focus-title {
+  color: var(--text);
+  font-size: 12px;
+}
+.compare-focus-hint {
+  color: var(--muted-dim);
+  font-size: 11px;
+}
+.compare-focus-active {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.compare-focus-runs {
+  display: flex;
+  flex-direction: column;
+  max-height: 220px;
+  overflow-y: auto;
+}
+.compare-focus-run {
+  border-top: 1px solid var(--border-soft);
+}
+.compare-focus-run:first-child {
+  border-top: 0;
+}
+.compare-focus-run-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  appearance: none;
+  background: none;
+  border: 0;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  padding: 6px 8px;
+  min-height: var(--touch-target);
+  cursor: pointer;
+}
+.compare-focus-run-toggle:hover {
+  background: var(--bg-elev2);
+}
+.compare-focus-run-toggle[aria-expanded='true'] {
+  background: var(--surface-3);
+}
+.compare-focus-segs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px;
+  padding: 4px 8px 8px;
+  background: var(--border-soft);
+}
+.compare-focus-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  appearance: none;
+  background: var(--bg-elev2);
+  border: 0;
+  border-left: 2px solid var(--border);
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  padding: 6px 10px;
+  min-height: var(--touch-target);
+  cursor: pointer;
+}
+.compare-focus-seg.is-boss {
+  border-left-color: var(--green);
+}
+.compare-focus-seg:hover {
+  color: var(--text);
+}
+.compare-focus-seg.is-active {
+  background: var(--surface-3);
+  color: var(--text);
+}
+.compare-focus-seg-name {
+  white-space: nowrap;
+}

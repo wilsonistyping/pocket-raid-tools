@@ -5,11 +5,20 @@ import type { CompareBoard, CompareEntry } from '@raid/core';
 
 // Capture the rows CompareBoardRows hands to Timeline: the JSX mapping seam (uses/deaths/bands/
 // startMs) is otherwise unprotected — replacing any with [] would leave the text assertions green.
-const capturedRows: Array<{ id: string | number; uses: unknown[]; deaths?: number[]; bands?: unknown[]; startMs?: number; labelMain: ReactNode; labelSub: ReactNode }> = [];
+type CapRow = { id: string | number; uses: unknown[]; deaths?: number[]; bands?: Array<{ key: string | number; name: string; active?: boolean }>; startMs?: number; labelMain: ReactNode; labelSub: ReactNode };
+const capturedRows: CapRow[] = [];
+// The focus window CompareBoardRows hands Timeline (§6 jump semantics): the segment-focus wiring is
+// otherwise invisible to a text assertion.
+let capturedFocus: { startMs: number; endMs: number } | null | undefined;
+// The shared axis bands (if any). The compare board must pass NONE: a run's pull names on the shared
+// axis would read as "everyone's Boss 2" (§6). This captures that they are never supplied.
+let capturedAxisBands: unknown;
 vi.mock('../src/components/Timeline.js', () => ({
-  Timeline: (props: { rows: typeof capturedRows }) => {
+  Timeline: (props: { rows: CapRow[]; focusWindow?: { startMs: number; endMs: number } | null; axisBands?: unknown }) => {
     capturedRows.length = 0;
     capturedRows.push(...props.rows);
+    capturedFocus = props.focusWindow;
+    capturedAxisBands = props.axisBands;
     return (
       <div data-testid="timeline">
         {props.rows.map((r) => (
@@ -21,7 +30,7 @@ vi.mock('../src/components/Timeline.js', () => ({
 }));
 
 import { fireEvent } from '@testing-library/react';
-import { compareRowModels, CompareBoardRows, filterUsesByLane } from '../src/components/CompareView.js';
+import { compareRowModels, CompareBoardRows, filterUsesByLane, focusWindowOf, elapsedRangeLabel } from '../src/components/CompareView.js';
 import { eligibleKit, kitLanes } from '@raid/core';
 import type { AbilityDef, CooldownUse, LaneKind } from '@raid/core';
 
@@ -352,5 +361,70 @@ describe('the lane filter (kit-derived, surfaces non-use)', () => {
     expect(screen.getByText('Alpha')).toBeTruthy(); // board still rendered, not blanked
     fireEvent.click(screen.getByRole('button', { name: /retry/i }));
     expect(onRetryTaxonomy).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('segment focus / jump (§6: one global elapsed window, run-start alignment)', () => {
+  const mkSeg = (id: number, name: string, boss: boolean, startMs: number, endMs: number) =>
+    ({ id, name, boss, encounterID: boss ? 999 : 0, kill: boss, startMs, endMs, enemyActorIds: [] });
+
+  it('focusWindowOf resolves a run-scoped selection to its elapsed window; null (never throws) otherwise', () => {
+    const models = compareRowModels(board([entry({ code: 'A', rank: 1, segs: 3 })]));
+    const rowId = models[0]!.rowId;
+    expect(focusWindowOf(models, null)).toBeNull();
+    expect(focusWindowOf(models, { rowId, segId: 2 })).toEqual({ startMs: 1000, endMs: 1500 });
+    expect(focusWindowOf(models, { rowId, segId: 999 })).toBeNull(); // stale segId -> null
+    expect(focusWindowOf(models, { rowId: 'gone', segId: 2 })).toBeNull(); // stale run -> null
+  });
+
+  it('elapsedRangeLabel names the window in elapsed time, never a pull name', () => {
+    expect(elapsedRangeLabel({ startMs: 250000, endMs: 362000 })).toBe('4:10 to 6:02 elapsed');
+  });
+
+  it('the rail lists runs -> pulls; picking a pull sets ONE elapsed window across all rows and toggles off', () => {
+    const a = entry({ code: 'A', rank: 1, name: 'Alpha', segs: 1 });
+    a.run.segments = [mkSeg(1, 'Ick', true, 0, 120000), mkSeg(2, 'Dread pack', false, 250000, 362000)];
+    const b = entry({ code: 'B', rank: 2, name: 'Beta', segs: 1 });
+    b.run.segments = [mkSeg(1, 'Trench', true, 0, 90000)];
+    render(<CompareBoardRows board={board([a, b])} />);
+
+    expect(capturedFocus == null).toBe(true);
+    // The shared axis is never given pull-name bands (that would read as "everyone's Boss 2").
+    expect(capturedAxisBands).toBeUndefined();
+    // Pulls are hidden until their run is expanded (accordion rail).
+    expect(screen.queryByRole('button', { name: /Dread pack/ })).toBeNull();
+
+    // Expand Alpha, pick its trash pull (250000–362000).
+    fireEvent.click(screen.getByRole('button', { name: /Alpha/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Dread pack/ }));
+    expect(capturedFocus).toEqual({ startMs: 250000, endMs: 362000 });
+    expect(screen.getByText('4:10 to 6:02 elapsed')).toBeTruthy(); // elapsed-only focus label
+    expect(capturedAxisBands).toBeUndefined(); // still no shared-axis pull names
+
+    // Only Alpha's focused band lights up; Beta's bands are never active (no cross-row mislabel).
+    expect(capturedRows[0]!.bands?.find((bd) => bd.key === 2)?.active).toBe(true);
+    expect(capturedRows[0]!.bands?.find((bd) => bd.key === 1)?.active).toBe(false);
+    expect(capturedRows[1]!.bands?.every((bd) => !bd.active)).toBe(true);
+
+    // Re-clicking the focused pull returns to the full run.
+    fireEvent.click(screen.getByRole('button', { name: /Dread pack/ }));
+    expect(capturedFocus == null).toBe(true);
+  });
+
+  it('"Full run" clears an active focus', () => {
+    const a = entry({ code: 'A', rank: 1, name: 'Alpha', segs: 1 });
+    a.run.segments = [mkSeg(1, 'Ick', true, 0, 120000)];
+    render(<CompareBoardRows board={board([a])} />);
+    fireEvent.click(screen.getByRole('button', { name: /Alpha/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Ick/ }));
+    expect(capturedFocus).toEqual({ startMs: 0, endMs: 120000 });
+    fireEvent.click(screen.getByRole('button', { name: /full run/i }));
+    expect(capturedFocus == null).toBe(true);
+  });
+
+  it('omits a run with no segments from the rail', () => {
+    const a = entry({ code: 'A', rank: 1, name: 'Alpha', segs: 0 }); // no segments
+    render(<CompareBoardRows board={board([a])} />);
+    expect(screen.queryByLabelText('Focus a segment window')).toBeNull();
   });
 });

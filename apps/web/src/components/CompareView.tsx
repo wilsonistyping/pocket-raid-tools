@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { AbilityDef, CompareBoard, CompareMetric, CooldownUse, KeystoneResult, KitAbility, LaneKind, MplusSeasonInfo, SegmentMarker } from '@raid/core';
 import { characterKey, eligibleKit, kitLanes } from '@raid/core';
 import { api } from '../api.js';
-import { fmtAmount, type CompareRoute } from '../format.js';
+import { fmtAmount, mmss, type CompareRoute } from '../format.js';
 import { Timeline, type TimelineBand, type TimelineRow } from './Timeline.js';
 import { SpellIcon } from './SpellIcon.js';
 import { LANES } from '../categories.js';
@@ -339,6 +339,40 @@ export function filterUsesByLane(uses: CooldownUse[], lane: LaneKind | null, lan
   return uses.filter((u) => (laneByAbility.get(u.abilityId) ?? u.lane) === lane);
 }
 
+/**
+ * A focus selection identifies ONE run's segment (§6 jump semantics). It is a run-scoped
+ * (rowId, segId), never a bare window: the rail expands a run to its own pulls, so the focus always
+ * traces back to the run it came from, even though the window it produces is applied to every row.
+ */
+export interface FocusSel {
+  rowId: string;
+  segId: number;
+}
+
+/**
+ * Resolve a focus selection to its elapsed window, or null. The window is that run's segment span in
+ * run-start-relative ms; the SAME elapsed window is then applied to every row (Timeline's single
+ * global focus), so each other row shows whatever it was doing then — not its own equivalent pull.
+ * Returns null when the selection no longer matches a segment (e.g. a stale focus after a reload).
+ */
+export function focusWindowOf(
+  models: CompareRowModel[],
+  focus: FocusSel | null,
+): { startMs: number; endMs: number } | null {
+  if (!focus) return null;
+  const seg = models.find((m) => m.rowId === focus.rowId)?.segments.find((s) => s.id === focus.segId);
+  return seg ? { startMs: seg.startMs, endMs: seg.endMs } : null;
+}
+
+/**
+ * Label the focused window in ELAPSED time, never by a pull name (§6): the window is one run's
+ * elapsed span shown across every row, so "Ick" would misread as "everyone's Ick". "4:10 to 6:02
+ * elapsed" cannot.
+ */
+export function elapsedRangeLabel(win: { startMs: number; endMs: number }): string {
+  return `${mmss(win.startMs)} to ${mmss(win.endMs)} elapsed`;
+}
+
 const LANE_LABEL: Record<LaneKind, string> = Object.fromEntries(LANES.map((l) => [l.kind, l.label])) as Record<LaneKind, string>;
 
 /**
@@ -382,6 +416,16 @@ export function CompareBoardRows({
   const effectiveLane = activeLane != null && lanes.includes(activeLane) ? activeLane : null;
   const laneKit = effectiveLane ? kit.filter((k) => k.lane === effectiveLane) : [];
 
+  // Segment focus (§6 jump semantics): one run's segment sets ONE global elapsed window across every
+  // row; the rail (runs -> pulls) is how you pick it without putting a run's pull names on the shared
+  // axis. Local to this component: a focus is meaningless against a different board, and a board
+  // reload remounts here and clears it. `expanded` is the single open run in the accordion rail.
+  const [focus, setFocus] = useState<FocusSel | null>(null);
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const focusWindow = focusWindowOf(models, focus);
+  // Runs that actually have segments to focus (a run with none contributes no rail entry).
+  const railRuns = useMemo(() => models.filter((m) => m.segments.length > 0), [models]);
+
   const rows: TimelineRow[] = models.map((m) => ({
     id: m.rowId,
     labelMain: (
@@ -404,7 +448,16 @@ export function CompareBoardRows({
     startMs: 0, // run-start aligned
     uses: filterUsesByLane(m.uses, effectiveLane, laneByAbility),
     deaths: m.deaths,
-    bands: m.segments.map((s) => ({ key: s.id, name: s.name, startMs: s.startMs, endMs: s.endMs, trash: !s.boss } satisfies TimelineBand)),
+    bands: m.segments.map((s) => ({
+      key: s.id,
+      name: s.name,
+      startMs: s.startMs,
+      endMs: s.endMs,
+      trash: !s.boss,
+      // Only the FOCUSED run's own segment lights up — other rows show the same elapsed window with
+      // no active band, so none is mislabeled as this run's pull.
+      active: focus?.rowId === m.rowId && focus.segId === s.id,
+    } satisfies TimelineBand)),
     accent: m.pinned ? 'var(--accent)' : undefined,
   }));
 
@@ -451,7 +504,62 @@ export function CompareBoardRows({
       {hasHeroTree && (
         <p className="compare-hero-note">Hero-tree abilities are shown unscoped (hero spec is unavailable).</p>
       )}
-      <Timeline rows={rows} maxMs={maxMs} emptyLabel="no tracked casts" />
+      {railRuns.length > 0 && (
+        <div className="compare-focus" aria-label="Focus a segment window">
+          <div className="compare-focus-head">
+            <span className="compare-focus-title">Focus a segment</span>
+            {focusWindow ? (
+              // Elapsed-only label (§6): the focused window is one run's span applied across all rows.
+              <span className="compare-focus-active">
+                {elapsedRangeLabel(focusWindow)}
+                <button type="button" className="compare-link" onClick={() => setFocus(null)}>Full run</button>
+              </span>
+            ) : (
+              <span className="compare-focus-hint">a run's pull, shown across all rows at that elapsed time</span>
+            )}
+          </div>
+          <div className="compare-focus-runs">
+            {railRuns.map((m) => {
+              const open = expanded === m.rowId;
+              return (
+                <div key={m.rowId} className="compare-focus-run">
+                  <button
+                    type="button"
+                    className="compare-focus-run-toggle"
+                    aria-expanded={open}
+                    onClick={() => setExpanded(open ? null : m.rowId)}
+                  >
+                    <span style={{ color: classColor(m.cls) }}>{m.name}</span>
+                    <span className="compare-row-meta">
+                      {m.pinned ? 'pinned' : `#${m.rank}`} · +{m.keyLevel}{m.disambig ? ` · ${m.disambig}` : ''}
+                    </span>
+                  </button>
+                  {open && (
+                    <div className="compare-focus-segs" role="group" aria-label={`${m.name} pulls`}>
+                      {m.segments.map((s) => {
+                        const active = focus?.rowId === m.rowId && focus.segId === s.id;
+                        return (
+                          <button
+                            key={s.id}
+                            type="button"
+                            className={`compare-focus-seg${s.boss ? ' is-boss' : ''}${active ? ' is-active' : ''}`}
+                            aria-pressed={active}
+                            onClick={() => setFocus(active ? null : { rowId: m.rowId, segId: s.id })}
+                          >
+                            <span className="compare-focus-seg-name">{s.name}</span>
+                            <span className="compare-row-meta">{mmss(s.startMs)}–{mmss(s.endMs)}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+      <Timeline rows={rows} maxMs={maxMs} focusWindow={focusWindow} emptyLabel="no tracked casts" />
       <p className="compare-scan">{scanSummary(board)}</p>
     </div>
   );
