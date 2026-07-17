@@ -3,6 +3,9 @@ import {
   parseCompareRoute,
   compareRoutePath,
   isComparePath,
+  parseReportRef,
+  makePin,
+  parsePin,
   type CompareRoute,
 } from '../src/format.js';
 
@@ -55,5 +58,47 @@ describe('compare route round-trip', () => {
     expect(isComparePath('/compare/')).toBe(true);
     expect(isComparePath('/AbCdEfGhIj')).toBe(false); // a report code
     expect(isComparePath('/')).toBe(false);
+  });
+});
+
+/** The own-run flow's entry parsing: a pasted URL/code (with an optional `#fight=` preselection) and
+ *  the `pin=` token codec. Both must degrade safely, never throw, on junk input. */
+describe('own-run reference + pin codec', () => {
+  it('parseReportRef keeps the code and preserves a numeric #fight preselection', () => {
+    expect(parseReportRef('https://www.warcraftlogs.com/reports/7vhndJXHDPxrqYLV#fight=3')).toEqual({
+      code: '7vhndJXHDPxrqYLV',
+      fightID: 3,
+    });
+    // Bare code, no fragment -> no preselection.
+    expect(parseReportRef('7vhndJXHDPxrqYLV')).toEqual({ code: '7vhndJXHDPxrqYLV' });
+    // #fight=last (and other junk) is not a positive integer -> code only, never a NaN fightID.
+    expect(parseReportRef('https://www.warcraftlogs.com/reports/ABCdef1234#fight=last')).toEqual({
+      code: 'ABCdef1234',
+    });
+    // A ?fight= query form on a full URL is honored too (the code is extracted from /reports/).
+    expect(parseReportRef('https://www.warcraftlogs.com/reports/ABCdef1234?fight=12')).toEqual({
+      code: 'ABCdef1234',
+      fightID: 12,
+    });
+  });
+
+  it('does NOT change parseReportCode behavior (parseReportRef is additive)', () => {
+    // parseReportRef reuses parseReportCode for the code, so the code is identical with/without a fight.
+    expect(parseReportRef('https://www.warcraftlogs.com/reports/ZZ9#fight=5').code).toBe('ZZ9');
+  });
+
+  it('makePin / parsePin round-trip a valid selection', () => {
+    const ref = { code: 'AbC12', fightID: 14, actorId: 4 };
+    expect(makePin(ref)).toBe('AbC12:14:4');
+    expect(parsePin('AbC12:14:4')).toEqual(ref);
+  });
+
+  it('parsePin returns null for a malformed token (stale/hand-edited URL must not crash)', () => {
+    expect(parsePin('AbC12:14')).toBeNull(); // too few parts
+    expect(parsePin('AbC12:14:4:extra')).toBeNull(); // too many
+    expect(parsePin('AbC12:0:4')).toBeNull(); // non-positive fight
+    expect(parsePin('AbC12:14:-1')).toBeNull(); // non-positive actor
+    expect(parsePin('AbC12:x:4')).toBeNull(); // non-numeric
+    expect(parsePin(':14:4')).toBeNull(); // empty code
   });
 });

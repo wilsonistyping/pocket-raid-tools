@@ -58,6 +58,19 @@ export function parseReportCode(input: string): string {
 }
 
 /**
+ * Own-run reference from a pasted report: the code PLUS an optional `#fight=` preselection (§6).
+ * WCL deep links carry the fight in the fragment ("…/reports/ABC#fight=3"); this preserves it so the
+ * own-run flow can preselect that run. Deliberately SEPARATE from `parseReportCode`, which ignores
+ * the fragment — report-code parsing everywhere else must stay unchanged. Only a positive integer
+ * fight preselects; `#fight=last` and junk yield just the code.
+ */
+export function parseReportRef(input: string): { code: string; fightID?: number } {
+  const code = parseReportCode(input);
+  const fightID = Number(input.match(/[#?&]fight=(\d+)/)?.[1]);
+  return Number.isInteger(fightID) && fightID > 0 ? { code, fightID } : { code };
+}
+
+/**
  * Report code from an app deep-link path (comments.md #52), e.g. "/QLY48Jq3tHmPXg1G" ->
  * "QLY48Jq3tHmPXg1G". Null for "/" and anything that doesn't look like a WCL code.
  */
@@ -121,6 +134,36 @@ export interface CompareRoute {
 
 export function isComparePath(pathname: string): boolean {
   return pathname === '/compare' || pathname === '/compare/';
+}
+
+/** A pinned own-run selection: which fight of which report, and which actor in it. */
+export interface PinRef {
+  code: string;
+  fightID: number;
+  actorId: number;
+}
+
+/** Serialize a pin selection to the `pin=` route token. Report codes are alphanumeric, so the colon
+ *  join is unambiguous. */
+export function makePin(p: PinRef): string {
+  return `${p.code}:${p.fightID}:${p.actorId}`;
+}
+
+/**
+ * Parse a `pin=` token, or null when malformed. A hand-edited or stale URL must degrade to "no pin"
+ * (the ranked board still loads), never crash: the fight/actor must be positive integers and the
+ * code non-empty, else the whole token is rejected.
+ */
+export function parsePin(pin: string): PinRef | null {
+  const parts = pin.split(':');
+  if (parts.length !== 3) return null;
+  const [code, f, a] = parts;
+  const fightID = Number(f);
+  const actorId = Number(a);
+  if (!code || !Number.isInteger(fightID) || fightID <= 0 || !Number.isInteger(actorId) || actorId <= 0) {
+    return null;
+  }
+  return { code, fightID, actorId };
 }
 
 /** Board size bounds, mirrored from the server's MAX_N so the URL cannot claim an unbuildable board. */
