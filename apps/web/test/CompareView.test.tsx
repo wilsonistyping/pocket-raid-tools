@@ -1,10 +1,14 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, act, cleanup, fireEvent } from '@testing-library/react';
 import type { CompareBoard, CompareEntry, MplusSeasonInfo } from '@raid/core';
+import type { OwnRun, OwnRunPlayer } from '../src/api.js';
 
 // Mock the api module CompareView imports; both resolve to src/api.ts, so the component gets these.
 vi.mock('../src/api.js', () => ({
-  api: { mplusSeason: vi.fn(), mplusCompare: vi.fn(), mplusPinnedRun: vi.fn(), abilities: vi.fn() },
+  api: {
+    mplusSeason: vi.fn(), mplusCompare: vi.fn(), mplusPinnedRun: vi.fn(), abilities: vi.fn(),
+    mplusOwnRuns: vi.fn(), mplusOwnRunPlayers: vi.fn(),
+  },
 }));
 
 // A DemonHunter kit so the lane filter appears (it is kit-derived, not observed).
@@ -14,7 +18,7 @@ const TAX = [
 ];
 
 import { api } from '../src/api.js';
-import { CompareView } from '../src/components/CompareView.js';
+import { CompareView, OwnRunEntry } from '../src/components/CompareView.js';
 import type { CompareRoute } from '../src/format.js';
 
 const mockApi = api as unknown as {
@@ -22,6 +26,8 @@ const mockApi = api as unknown as {
   mplusCompare: ReturnType<typeof vi.fn>;
   mplusPinnedRun: ReturnType<typeof vi.fn>;
   abilities: ReturnType<typeof vi.fn>;
+  mplusOwnRuns: ReturnType<typeof vi.fn>;
+  mplusOwnRunPlayers: ReturnType<typeof vi.fn>;
 };
 
 /** A valid pinned own-run CompareEntry (source.kind 'pinned' — no rank/amount). */
@@ -65,6 +71,8 @@ beforeEach(() => {
   mockApi.mplusCompare.mockReset().mockResolvedValue(board(10));
   mockApi.mplusPinnedRun.mockReset().mockResolvedValue(pinnedEntry('Me'));
   mockApi.abilities.mockReset().mockResolvedValue(TAX);
+  mockApi.mplusOwnRuns.mockReset();
+  mockApi.mplusOwnRunPlayers.mockReset();
 });
 
 describe('CompareView is controlled by the route prop', () => {
@@ -263,6 +271,80 @@ describe('the pinned own-run merges into the ranked board (§6)', () => {
     expect(screen.queryByText('Stale')).toBeNull();
     vi.useRealTimers();
     cleanup();
+  });
+});
+
+describe('own-run entry: the two-stage pin selection (§9c)', () => {
+  const OWN_RUNS: OwnRun[] = [
+    { fightID: 14, dungeon: { encounterID: 10658, name: 'Pit of Saron' }, keyLevel: 22, durationMs: 1_700_000, startTime: 1_783_000_000_000 },
+    { fightID: 20, dungeon: { encounterID: 99999, name: 'Other Dungeon' }, keyLevel: 20, durationMs: 1, startTime: 1 }, // different dungeon
+  ];
+  const PLAYERS: OwnRunPlayer[] = [
+    { actorId: 4, name: 'Meself', class: 'DemonHunter', spec: 'Havoc' },
+    { actorId: 5, name: 'Healer', class: 'Priest', spec: 'Discipline' },
+  ];
+  const base = { dungeon: 10658, dungeonName: 'Pit of Saron', className: 'DemonHunter', specName: 'Havoc' } as const;
+
+  it('paste → pick run (filtered to the dungeon) → pick a matching player sets the pin; off-spec disabled', async () => {
+    mockApi.mplusOwnRuns.mockResolvedValue(OWN_RUNS);
+    mockApi.mplusOwnRunPlayers.mockResolvedValue(PLAYERS);
+    const onPin = vi.fn();
+    render(<OwnRunEntry {...base} pinned={false} onPin={onPin} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /add your own run/i }));
+    fireEvent.change(screen.getByLabelText(/report url or code/i), {
+      target: { value: 'https://www.warcraftlogs.com/reports/RPTcode1234' },
+    });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /find runs/i })); await Promise.resolve(); });
+
+    expect(mockApi.mplusOwnRuns).toHaveBeenCalledWith('RPTcode1234');
+    // Only the selected dungeon's run is offered; the other dungeon is filtered out.
+    expect(screen.getByRole('button', { name: /Pit of Saron/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Other Dungeon/ })).toBeNull();
+
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Pit of Saron/ })); await Promise.resolve(); });
+    expect(mockApi.mplusOwnRunPlayers).toHaveBeenCalledWith('RPTcode1234', 14);
+
+    // The off-spec candidate is shown but not pinnable; the matching one pins with a parsed ref.
+    expect((screen.getByRole('button', { name: /Healer/ }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: /Meself/ }));
+    expect(onPin).toHaveBeenCalledWith({ code: 'RPTcode1234', fightID: 14, actorId: 4 });
+  });
+
+  it('#fight= preselects the run and auto-advances to its players', async () => {
+    mockApi.mplusOwnRuns.mockResolvedValue(OWN_RUNS);
+    mockApi.mplusOwnRunPlayers.mockResolvedValue(PLAYERS);
+    render(<OwnRunEntry {...base} pinned={false} onPin={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: /add your own run/i }));
+    fireEvent.change(screen.getByLabelText(/report url or code/i), {
+      target: { value: 'https://www.warcraftlogs.com/reports/RPTcode1234#fight=14' },
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /find runs/i }));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    // Players fetched for fight 14 without a manual run click.
+    expect(mockApi.mplusOwnRunPlayers).toHaveBeenCalledWith('RPTcode1234', 14);
+    expect(screen.getByRole('button', { name: /Meself/ })).toBeTruthy();
+  });
+
+  it('says "no <dungeon> runs" when the report has none of the selected dungeon', async () => {
+    mockApi.mplusOwnRuns.mockResolvedValue([OWN_RUNS[1]!]); // only the other dungeon
+    render(<OwnRunEntry {...base} pinned={false} onPin={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: /add your own run/i }));
+    fireEvent.change(screen.getByLabelText(/report url or code/i), { target: { value: 'RPTcode1234' } });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /find runs/i })); await Promise.resolve(); });
+    expect(screen.getByText(/No Pit of Saron runs in that log/i)).toBeTruthy();
+  });
+
+  it('shows the pinned state with Remove (not the flow) when a pin is active', () => {
+    const onPin = vi.fn();
+    render(<OwnRunEntry {...base} pinned onPin={onPin} />);
+    expect(screen.getByText(/your run is pinned/i)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /add your own run/i })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /remove/i }));
+    expect(onPin).toHaveBeenCalledWith(null);
   });
 });
 

@@ -30,9 +30,10 @@ vi.mock('../src/components/Timeline.js', () => ({
 }));
 
 import { fireEvent } from '@testing-library/react';
-import { compareRowModels, CompareBoardRows, filterUsesByLane, focusWindowOf, elapsedRangeLabel, mergePinnedEntry } from '../src/components/CompareView.js';
+import { compareRowModels, CompareBoardRows, filterUsesByLane, focusWindowOf, elapsedRangeLabel, mergePinnedEntry, runsForDungeon, ownRunPlayerMatches } from '../src/components/CompareView.js';
 import { eligibleKit, kitLanes } from '@raid/core';
 import type { AbilityDef, CooldownUse, LaneKind } from '@raid/core';
+import type { OwnRun, OwnRunPlayer } from '../src/api.js';
 
 // A small DemonHunter/Havoc kit: offensive, a personal defensive, a raid DR, an interrupt, a shared
 // (classless) consumable, a hero-tree offensive, and an off-class ability that must be excluded.
@@ -376,6 +377,26 @@ describe('the lane filter (kit-derived, surfaces non-use)', () => {
     expect(screen.getByText('Alpha')).toBeTruthy(); // board still rendered, not blanked
     fireEvent.click(screen.getByRole('button', { name: /retry/i }));
     expect(onRetryTaxonomy).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('own-run entry helpers (§9c)', () => {
+  const run = (fightID: number, enc: number): OwnRun =>
+    ({ fightID, dungeon: { encounterID: enc, name: `D${enc}` }, keyLevel: 20, durationMs: 1000, startTime: 1 });
+  const pl = (o: Partial<OwnRunPlayer>): OwnRunPlayer => ({ actorId: 4, name: 'X', class: 'DemonHunter', spec: 'Havoc', ...o });
+
+  it('runsForDungeon keeps only the selected dungeon (the board is one dungeon)', () => {
+    expect(runsForDungeon([run(1, 10658), run(2, 999), run(3, 10658)], 10658).map((r) => r.fightID)).toEqual([1, 3]);
+    expect(runsForDungeon([run(2, 999)], 10658)).toEqual([]); // none of this dungeon
+  });
+
+  it('ownRunPlayerMatches needs class AND spec; spec compares whitespace-insensitively', () => {
+    expect(ownRunPlayerMatches(pl({}), 'DemonHunter', 'Havoc')).toBe(true);
+    expect(ownRunPlayerMatches(pl({ spec: 'Vengeance' }), 'DemonHunter', 'Havoc')).toBe(false); // wrong spec
+    expect(ownRunPlayerMatches(pl({ class: 'Warrior' }), 'DemonHunter', 'Havoc')).toBe(false); // wrong class
+    // Multiword: the picker's "Beast Mastery" vs a fight-scoped "BeastMastery" token.
+    expect(ownRunPlayerMatches(pl({ class: 'Hunter', spec: 'BeastMastery' }), 'Hunter', 'Beast Mastery')).toBe(true);
+    expect(ownRunPlayerMatches(pl({ spec: undefined }), 'DemonHunter', 'Havoc')).toBe(false); // no spec -> no match
   });
 });
 

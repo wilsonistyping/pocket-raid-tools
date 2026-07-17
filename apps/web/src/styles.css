@@ -5106,3 +5106,121 @@ button.ph-identity {
 .compare-focus-seg-name {
   white-space: nowrap;
 }
+
+/* Own-run entry (§9): the two-stage flow that pins your own run onto the ranked board. */
+.own-run {
+  margin: 8px 0;
+}
+.own-run--pinned {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-left: 2px solid var(--accent);
+  background: var(--bg-elev);
+  color: var(--text);
+  font-size: 12px;
+}
+.own-run-open {
+  appearance: none;
+  background: var(--bg-elev2);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  padding: 6px 12px;
+  min-height: var(--touch-target);
+  cursor: pointer;
+}
+.own-run-open:hover {
+  color: var(--text);
+  background: var(--surface-3);
+}
+.own-run--flow {
+  border: 1px solid var(--border);
+  background: var(--bg-elev);
+  padding: 8px;
+}
+.own-run-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.own-run-form input {
+  flex: 1 1 240px;
+  appearance: none;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  padding: 6px 10px;
+  min-height: var(--touch-target);
+}
+.own-run-form button {
+  appearance: none;
+  background: var(--bg-elev2);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  padding: 6px 12px;
+  min-height: var(--touch-target);
+  cursor: pointer;
+}
+.own-run-form button:hover:not(:disabled) {
+  background: var(--surface-3);
+}
+.own-run-form button:disabled {
+  color: var(--muted-dim);
+  cursor: default;
+}
+.own-run-cancel {
+  color: var(--muted) !important;
+}
+.own-run-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  background: var(--border-soft);
+  border: 1px solid var(--border);
+  margin-bottom: 8px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+.own-run-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  appearance: none;
+  background: var(--bg-elev2);
+  border: 0;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  padding: 6px 10px;
+  min-height: var(--touch-target);
+  cursor: pointer;
+}
+.own-run-item:hover:not(:disabled) {
+  background: var(--surface-3);
+}
+.own-run-item.is-active {
+  background: var(--surface-3);
+  border-left: 2px solid var(--accent);
+}
+.own-run-item.is-disabled,
+.own-run-item:disabled {
+  color: var(--muted-dim);
+  cursor: default;
+}
+.own-run-item-main {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

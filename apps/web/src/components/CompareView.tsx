@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { AbilityDef, CompareBoard, CompareEntry, CompareMetric, CooldownUse, KeystoneResult, KitAbility, LaneKind, MplusSeasonInfo, SegmentMarker } from '@raid/core';
 import { characterKey, eligibleKit, kitLanes } from '@raid/core';
-import { api } from '../api.js';
-import { fmtAmount, mmss, parsePin, type CompareRoute } from '../format.js';
+import { api, type OwnRun, type OwnRunPlayer } from '../api.js';
+import { fmtAmount, mmss, makePin, parsePin, parseReportRef, type CompareRoute, type PinRef } from '../format.js';
 import { Timeline, type TimelineBand, type TimelineRow } from './Timeline.js';
 import { SpellIcon } from './SpellIcon.js';
 import { LANES } from '../categories.js';
@@ -246,6 +246,17 @@ export function CompareView({ route, onRoute }: Props) {
         <div className="compare-empty">Pick a dungeon, class, and spec to compare the top parses.</div>
       )}
 
+      {complete && (
+        <OwnRunEntry
+          dungeon={dungeon!}
+          dungeonName={seasonData?.dungeons.find((d) => d.encounterID === dungeon)?.name ?? 'this dungeon'}
+          className={className!}
+          specName={specName!}
+          pinned={pinned.status === 'ready'}
+          onPin={(ref) => set({ pin: ref ? makePin(ref) : undefined })}
+        />
+      )}
+
       {board.status === 'loading' && <div className="compare-note">Building the board…</div>}
       {board.status === 'error' && (
         <div className="banner error">
@@ -337,6 +348,20 @@ function runStamp(epochMs: number): string | undefined {
 export function mergePinnedEntry(board: CompareBoard, entry: CompareEntry): CompareBoard {
   const rest = board.entries.filter((e) => e.rowId !== entry.rowId);
   return { ...board, entries: [entry, ...rest] };
+}
+
+/** Stage 1 filter: only the pasted report's runs OF THE SELECTED DUNGEON are pinnable (the board is
+ *  one dungeon; the server rejects a cross-dungeon pin anyway). */
+export function runsForDungeon(runs: OwnRun[], dungeon: number): OwnRun[] {
+  return runs.filter((r) => r.dungeon.encounterID === dungeon);
+}
+
+/** Stage 2 highlight: does this fight-scoped player match the board's class + spec? Spec is compared
+ *  whitespace-insensitively (the picker's "Beast Mastery" vs a token "BeastMastery"). The server does
+ *  the authoritative check; this only decides which candidates are pinnable. */
+export function ownRunPlayerMatches(p: OwnRunPlayer, className: string, specName: string): boolean {
+  const norm = (s: string) => s.replace(/\s+/g, '');
+  return p.class === className && p.spec != null && norm(p.spec) === norm(specName);
 }
 
 export function compareRowModels(board: CompareBoard): CompareRowModel[] {
@@ -631,4 +656,168 @@ function scanSummary(board: CompareBoard): string {
   parts.push(`scanned ${rowsScanned} ranking rows`);
   if (stoppedBy !== 'satisfied') parts.push(`stopped: ${stoppedBy.replace('_', ' ')}`);
   return parts.join(' · ');
+}
+
+/**
+ * Own-run entry (§3, §6): the two-stage flow that pins YOUR run onto the board. Paste a report (a
+ * `#fight=` deep link preselects the run); stage 1 lists that report's runs OF THE SELECTED DUNGEON;
+ * stage 2 lists the chosen fight's players with their FIGHT-SCOPED spec, and only the ones matching
+ * the board's class+spec are pinnable (the whole group is shown so "no Havoc in this log" reads
+ * honestly). Picking a match sets the `pin` route token; the actual fetch/validation/merge is §9b.
+ *
+ * Exported for a direct render test. This owns only the SELECTION; the pinned row's fetch, failure,
+ * and removal live in CompareView (route is the source of truth).
+ */
+export function OwnRunEntry({
+  dungeon,
+  dungeonName,
+  className,
+  specName,
+  pinned,
+  onPin,
+}: {
+  dungeon: number;
+  dungeonName: string;
+  className: string;
+  specName: string;
+  /** A pin is already active and validated: show the pinned state, not the flow. */
+  pinned: boolean;
+  onPin: (ref: PinRef | null) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [input, setInput] = useState('');
+  // The submitted reference (code + optional #fight preselect). Set on submit; drives the fetches.
+  const [ref, setRef] = useState<{ code: string; fightID?: number } | null>(null);
+  const [runs, setRuns] = useState<Async<OwnRun[]>>({ status: 'idle' });
+  const [fightID, setFightID] = useState<number | null>(null);
+  const [players, setPlayers] = useState<Async<OwnRunPlayer[]>>({ status: 'idle' });
+
+  // Stage 1: the report's runs of the selected dungeon. Re-filters if the dungeon changes.
+  useEffect(() => {
+    if (!ref) { setRuns({ status: 'idle' }); return; }
+    let live = true;
+    setRuns({ status: 'loading' });
+    setFightID(null);
+    setPlayers({ status: 'idle' });
+    api
+      .mplusOwnRuns(ref.code)
+      .then((all) => {
+        if (!live) return;
+        const forDungeon = runsForDungeon(all, dungeon);
+        setRuns({ status: 'ready', data: forDungeon });
+        // #fight= preselection: auto-advance only if that fight is a run of THIS dungeon.
+        if (ref.fightID != null && forDungeon.some((r) => r.fightID === ref.fightID)) setFightID(ref.fightID);
+      })
+      .catch((e) => { if (live) setRuns({ status: 'error', error: errMsg(e) }); });
+    return () => { live = false; };
+  }, [ref, dungeon]);
+
+  // Stage 2: the chosen fight's players (fight-scoped class/spec).
+  useEffect(() => {
+    if (!ref || fightID == null) { setPlayers({ status: 'idle' }); return; }
+    let live = true;
+    setPlayers({ status: 'loading' });
+    api
+      .mplusOwnRunPlayers(ref.code, fightID)
+      .then((data) => { if (live) setPlayers({ status: 'ready', data }); })
+      .catch((e) => { if (live) setPlayers({ status: 'error', error: errMsg(e) }); });
+    return () => { live = false; };
+  }, [ref, fightID]);
+
+  function reset() {
+    setInput('');
+    setRef(null);
+    setFightID(null);
+    setRuns({ status: 'idle' });
+    setPlayers({ status: 'idle' });
+  }
+  function submit(e: React.FormEvent) {
+    e.preventDefault();
+    const parsed = parseReportRef(input);
+    setRef(parsed.code ? parsed : null);
+  }
+  function pick(p: OwnRunPlayer) {
+    if (ref && fightID != null) onPin({ code: ref.code, fightID, actorId: p.actorId });
+    reset();
+    setOpen(false); // the pinned row now leads the board
+  }
+
+  if (pinned) {
+    return (
+      <div className="own-run own-run--pinned">
+        <span>Your run is pinned to the top of the board.</span>
+        <button type="button" className="compare-link" onClick={() => onPin(null)}>Remove</button>
+      </div>
+    );
+  }
+
+  if (!open) {
+    return (
+      <div className="own-run">
+        <button type="button" className="own-run-open" onClick={() => setOpen(true)}>Add your own run</button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="own-run own-run--flow">
+      <form className="own-run-form" onSubmit={submit}>
+        <input
+          type="text"
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          placeholder="Your Warcraft Logs report URL or code"
+          aria-label="Report URL or code"
+        />
+        <button type="submit" disabled={!input.trim()}>Find runs</button>
+        <button type="button" className="own-run-cancel" onClick={() => { reset(); setOpen(false); }}>Cancel</button>
+      </form>
+
+      {runs.status === 'loading' && <div className="compare-note">Loading runs…</div>}
+      {runs.status === 'error' && <div className="banner error"><span>Could not load runs: {runs.error}</span></div>}
+      {runs.status === 'ready' && runs.data.length === 0 && (
+        <div className="compare-note">No {dungeonName} runs in that log.</div>
+      )}
+      {runs.status === 'ready' && runs.data.length > 0 && (
+        <div className="own-run-list" role="group" aria-label="Runs in this report">
+          {runs.data.map((r) => (
+            <button
+              key={r.fightID}
+              type="button"
+              className={`own-run-item${fightID === r.fightID ? ' is-active' : ''}`}
+              aria-pressed={fightID === r.fightID}
+              onClick={() => setFightID(r.fightID)}
+            >
+              <span className="own-run-item-main">+{r.keyLevel ?? '?'} {r.dungeon.name}</span>
+              <span className="compare-row-meta">{mmss(r.durationMs)}{runStamp(r.startTime) ? ` · ${runStamp(r.startTime)}` : ''}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {players.status === 'loading' && <div className="compare-note">Loading players…</div>}
+      {players.status === 'error' && <div className="banner error"><span>Could not load players: {players.error}</span></div>}
+      {players.status === 'ready' && (
+        <div className="own-run-list" role="group" aria-label={`Players in the selected run — pick ${className}/${specName}`}>
+          {players.data.length === 0 && <div className="compare-note">No players found for that run.</div>}
+          {players.data.map((p) => {
+            const match = ownRunPlayerMatches(p, className, specName);
+            return (
+              <button
+                key={p.actorId}
+                type="button"
+                className={`own-run-item${match ? '' : ' is-disabled'}`}
+                disabled={!match}
+                onClick={() => pick(p)}
+                title={match ? `Pin ${p.name}` : `Played ${p.class ?? '?'}/${p.spec ?? '?'}, not ${className}/${specName}`}
+              >
+                <span className="own-run-item-main" style={{ color: classColor(p.class) }}>{p.name}</span>
+                <span className="compare-row-meta">{p.spec ?? '?'}{match ? '' : ' · not this spec'}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
 }
