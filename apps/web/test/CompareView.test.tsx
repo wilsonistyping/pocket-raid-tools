@@ -350,6 +350,40 @@ describe('own-run entry: the two-stage pin selection (§9c)', () => {
     expect(screen.getByRole('button', { name: /Meself/ })).toBeTruthy();
   });
 
+  it('aborts a pending STAGE-2 request when the fight changes; its late result cannot replace the newer one', async () => {
+    // Two runs of the SAME dungeon, so the fight can be switched while stage 2 is in flight.
+    const RUNS_2: OwnRun[] = [
+      { fightID: 14, dungeon: { encounterID: 10658, name: 'Pit of Saron' }, keyLevel: 22, durationMs: 1, startTime: 2 },
+      { fightID: 15, dungeon: { encounterID: 10658, name: 'Pit of Saron' }, keyLevel: 20, durationMs: 1, startTime: 1 },
+    ];
+    mockApi.mplusOwnRuns.mockResolvedValue(RUNS_2);
+    let releaseFight14!: (p: OwnRunPlayer[]) => void;
+    mockApi.mplusOwnRunPlayers
+      .mockReturnValueOnce(new Promise<OwnRunPlayer[]>((r) => (releaseFight14 = r))) // fight 14: stays pending
+      .mockResolvedValueOnce([{ actorId: 9, name: 'FreshPlayer', class: 'DemonHunter', spec: 'Havoc' }]); // fight 15
+
+    render(<OwnRunEntry {...base} pinned={false} onPin={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: /add your own run/i }));
+    fireEvent.change(screen.getByLabelText(/report url or code/i), { target: { value: 'RPTcode1234' } });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /find runs/i })); await Promise.resolve(); });
+
+    // Select fight 14 -> stage 2 starts and stays pending; capture its signal.
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /\+22 Pit of Saron/ })); await Promise.resolve(); });
+    const fight14Signal = mockApi.mplusOwnRunPlayers.mock.calls[0]![2] as AbortSignal;
+    expect(fight14Signal.aborted).toBe(false); // in flight
+
+    // Switch to fight 15: the superseded fight-14 request MUST abort (removing ac.abort() fails here).
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /\+20 Pit of Saron/ })); await Promise.resolve(); });
+    expect(fight14Signal.aborted).toBe(true);
+    expect(mockApi.mplusOwnRunPlayers).toHaveBeenLastCalledWith('RPTcode1234', 15, expect.anything());
+    expect(screen.getByRole('button', { name: /FreshPlayer/ })).toBeTruthy();
+
+    // The stale fight-14 response arrives now — it must NOT overwrite the fight-15 list.
+    await act(async () => { releaseFight14([{ actorId: 1, name: 'StalePlayer', class: 'DemonHunter', spec: 'Havoc' }]); await Promise.resolve(); });
+    expect(screen.queryByRole('button', { name: /StalePlayer/ })).toBeNull();
+    expect(screen.getByRole('button', { name: /FreshPlayer/ })).toBeTruthy();
+  });
+
   it('passes an abort signal that fires on unmount (so the server stops its work)', async () => {
     let release!: (r: OwnRun[]) => void;
     mockApi.mplusOwnRuns.mockReturnValueOnce(new Promise<OwnRun[]>((r) => (release = r)));

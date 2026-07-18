@@ -121,6 +121,7 @@ describe('own-run reference + pin codec', () => {
     expect(parsePin('AB.C:14:4')).toBeNull(); // punctuation in code
     expect(parsePin('ABC:0x14:4')).toBeNull(); // hex fight
     expect(parsePin('ABC:99999999999999999999:4')).toBeNull(); // overflow fight (not a safe integer)
+    expect(parsePin('ABC:14:99999999999999999999')).toBeNull(); // overflow ACTOR (symmetric to fight)
     // The clean form still round-trips.
     expect(parsePin('AbC12:14:4')).toEqual({ code: 'AbC12', fightID: 14, actorId: 4 });
   });
