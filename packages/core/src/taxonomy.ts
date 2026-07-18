@@ -185,7 +185,7 @@ export const SEED_ABILITIES: AbilityDef[] = [
   { id: 370665, name: 'Rescue', category: 'utility', class: 'Evoker', icon: 'ability_evoker_flywithme' },
   { id: 369459, name: 'Source of Magic', category: 'utility', class: 'Evoker', icon: 'ability_evoker_blue_01' },
   { id: 406732, name: 'Spatial Paradox', category: 'utility', class: 'Evoker', icon: 'ability_evoker_stretchtime' },
-  { id: 404977, name: 'Time Skip', category: 'utility', class: 'Evoker', icon: 'ability_evoker_timeskip' },
+  { id: 404977, name: 'Time Skip', category: 'major_dps', class: 'Evoker', spec: 'Augmentation', cooldownSec: 180, durationSec: 2, icon: 'ability_evoker_timeskip' },
   { id: 370553, name: 'Tip the Scales', category: 'utility', class: 'Evoker', icon: 'ability_evoker_tipthescales' },
   // ---- Hunter ----
   { id: 264735, name: 'Survival of the Fittest', category: 'defensive_personal', class: 'Hunter', icon: 'spell_nature_spiritarmor' },

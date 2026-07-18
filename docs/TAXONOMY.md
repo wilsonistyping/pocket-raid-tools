@@ -155,7 +155,7 @@ _18 spells._
 
 > Major offensive throughput cooldown (Combustion, Avatar, Metamorphosis, Ray of Frost).
 
-_69 spells._
+_70 spells._
 
 | Spell | ID | Class | Spec | Cooldown | Duration | Icon |
 |---|---|---|---|---|---|---|
@@ -181,6 +181,7 @@ _69 spells._
 | Breath of Eons | 403631 | Evoker | Augmentation | — | — | `ability_evoker_breathofeons` |
 | Deep Breath | 357210 | Evoker | — | — | — | `ability_evoker_deepbreath` |
 | Dragonrage | 375087 | Evoker | Devastation | 120s | 18s | `ability_evoker_dragonrage` |
+| Time Skip | 404977 | Evoker | Augmentation | 180s | 2s | `ability_evoker_timeskip` |
 | Aspect of the Wild | 193530 | Hunter | BeastMastery | — | — | `spell_nature_protectionformnature` |
 | Bestial Wrath | 19574 | Hunter | BeastMastery | — | — | `ability_druid_ferociousbite` |
 | Bloodshed | 321530 | Hunter | BeastMastery | — | — | `ability_druid_primaltenacity` |
@@ -372,7 +373,7 @@ _5 spells._
 
 > Everything else worth tracking (battle rez, Bloodlust, Innervate). The Utility "Misc" sub-group.
 
-_34 spells._
+_33 spells._
 
 | Spell | ID | Class | Spec | Cooldown | Duration | Icon |
 |---|---|---|---|---|---|---|
@@ -387,7 +388,6 @@ _34 spells._
 | Return | 361227 | Evoker | — | 600s | — | `ability_evoker_timedilation` |
 | Source of Magic | 369459 | Evoker | — | — | — | `ability_evoker_blue_01` |
 | Spatial Paradox | 406732 | Evoker | — | — | — | `ability_evoker_stretchtime` |
-| Time Skip | 404977 | Evoker | — | — | — | `ability_evoker_timeskip` |
 | Tip the Scales | 370553 | Evoker | — | — | — | `ability_evoker_tipthescales` |
 | Verdant Embrace | 360995 | Evoker | Preservation | 24s | — | `ability_evoker_rescue` |
 | Master's Call | 53271 | Hunter | — | — | — | `ability_hunter_masterscall` |
