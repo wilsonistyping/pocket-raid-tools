@@ -27,6 +27,16 @@ import { useBreakpoint } from './responsive.js';
 type View = 'overview' | 'encounter' | 'player' | 'compare';
 type Section = 'byPlayer' | 'byPull';
 
+// A WCL report has no upload-complete flag. Poll only plausible current-session reports; every
+// poll rides the server's shared one-minute revalidation TTL, so multiple viewers remain cheap.
+const LIVE_REPORT_POLL_MS = 60_000;
+const MAX_LIVE_SESSION_MS = 24 * 60 * 60 * 1000;
+
+function isPotentiallyLive(report: ReportMeta, now = Date.now()): boolean {
+  const age = now - report.startTime;
+  return age >= 0 && age < MAX_LIVE_SESSION_MS;
+}
+
 function errMsg(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
@@ -123,7 +133,9 @@ export function App() {
     setSummaryActorId(null);
     setSelectedEncounterId(null);
     try {
-      const meta = await api.report(code, { fresh: opts.fresh });
+      // Revalidate ordinary opens instead of trusting an unbounded cached snapshot. This heals a
+      // report first opened mid-upload even if nobody revisited it during the original raid.
+      const meta = await api.report(code, { fresh: opts.fresh, revalidate: !opts.fresh });
       if (seq !== loadSeqRef.current) return;
       setReport(meta);
       if (opts.route) applyRouteState(opts.route, meta);
@@ -150,6 +162,23 @@ export function App() {
       setReport(null);
     } finally {
       if (seq === loadSeqRef.current) setLoading(false);
+    }
+  }
+
+  /** Update an open report in place: no loading flash, route reset, or error banner for a poll. */
+  async function revalidateOpenReport(code: string): Promise<void> {
+    const seq = loadSeqRef.current;
+    try {
+      const meta = await api.report(code, { revalidate: true });
+      const current = reportRef.current;
+      if (seq !== loadSeqRef.current || current?.code !== code) return;
+      // endTime is WCL's last-event timestamp. If it did not move, neither did the fight snapshot.
+      if (current.endTime === meta.endTime) return;
+      setReport(meta);
+      setError(null);
+      recordReport(meta);
+    } catch {
+      // Background polling is best-effort. Keep the last good snapshot and the manual Refresh path.
     }
   }
 
@@ -276,6 +305,20 @@ export function App() {
     return () => window.removeEventListener('popstate', onPop);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- mount-only; handlers use setters, not state
   }, []);
+
+  // Keep a currently-uploading report moving without requiring the analyst to press Refresh.
+  // Initial load already revalidates, so the first poll waits one full interval.
+  useEffect(() => {
+    if (!report || !isPotentiallyLive(report)) return;
+    const code = report.code;
+    const id = window.setInterval(() => {
+      const current = reportRef.current;
+      if (current?.code === code && isPotentiallyLive(current)) void revalidateOpenReport(code);
+    }, LIVE_REPORT_POLL_MS);
+    return () => window.clearInterval(id);
+    // The timer follows report identity; reportRef supplies the latest snapshot without resetting it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [report?.code]);
 
   function onSubmitReport(e: React.FormEvent) {
     e.preventDefault();

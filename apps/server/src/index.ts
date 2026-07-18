@@ -308,7 +308,11 @@ app.get('/api/reports/:code', async (c) => {
     // cached as an empty/partial snapshot while it was still uploading.
     const freshParam = c.req.query('fresh');
     const fresh = freshParam === '1' || freshParam === 'true';
-    const meta = await getReportMeta(c.req.param('code'), { fresh });
+    // Normal UI loads/polls use `revalidate=1`: share a one-minute cache across viewers, then
+    // replace it. Unlike `fresh=1`, concurrent tabs do not each force their own WCL request.
+    const revalidateParam = c.req.query('revalidate');
+    const revalidate = revalidateParam === '1' || revalidateParam === 'true';
+    const meta = await getReportMeta(c.req.param('code'), { fresh, revalidate });
     // Deliberately NOT recorded server-side: report/guild history is per-user, kept in the
     // browser (apps/web/src/history.ts), so users of a shared deployment don't see each other's.
     return c.json(meta);

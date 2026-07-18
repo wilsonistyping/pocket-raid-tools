@@ -127,8 +127,13 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 const get = <T>(path: string, signal?: AbortSignal) => request<T>(path, signal ? { signal } : undefined);
 
 export const api = {
-  report: (code: string, opts: { fresh?: boolean } = {}) =>
-    get<ReportMeta>(`/api/reports/${encodeURIComponent(code)}${opts.fresh ? '?fresh=1' : ''}`),
+  report: (code: string, opts: { fresh?: boolean; revalidate?: boolean } = {}) => {
+    const params = new URLSearchParams();
+    if (opts.fresh) params.set('fresh', '1');
+    else if (opts.revalidate) params.set('revalidate', '1');
+    const qs = params.toString();
+    return get<ReportMeta>(`/api/reports/${encodeURIComponent(code)}${qs ? `?${qs}` : ''}`);
+  },
   encounterCooldowns: (code: string, encounterID: number, opts: { fresh?: boolean } = {}) =>
     get<EncounterCooldownTimeline>(
       `/api/reports/${encodeURIComponent(code)}/encounters/${encounterID}/cooldowns${

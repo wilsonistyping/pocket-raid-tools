@@ -276,6 +276,17 @@ export function EncounterView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // App polls live report metadata. A moved endTime means WCL has uploaded more events; reload with
+  // the newly cached fight ids/windows so new pulls and in-progress casts appear without remounting.
+  const loadedReportEnd = useRef(report.endTime);
+  useEffect(() => {
+    if (loadedReportEnd.current === report.endTime) return;
+    loadedReportEnd.current = report.endTime;
+    setRefreshing(true);
+    void loadTimeline(false).finally(() => setRefreshing(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [report.endTime]);
+
   // Load the full taxonomy once, for the class-kit overlay in the player header.
   useEffect(() => {
     api

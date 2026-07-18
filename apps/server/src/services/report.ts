@@ -1,6 +1,6 @@
 import { groupFightsByEncounter, detectHeroSpec } from '@raid/core';
 import type { ReportMeta, Fight, Actor, AffixRef, DungeonPull, RawTalent } from '@raid/core';
-import { isCached, wclRequest } from '../wcl/client.js';
+import { wclRequest } from '../wcl/client.js';
 import { AFFIXES_QUERY, PLAYER_DETAILS_QUERY, REPORT_QUERY } from '../wcl/queries.js';
 
 interface RawAbility {
@@ -146,20 +146,17 @@ async function getPlayerScopeMap(
   return map;
 }
 
-// Report data is only immutable once the log FINISHES uploading, but the cache treats every
-// response as immutable — so a log opened mid-raid froze its fight list at that moment forever
-// (only a manual ?fresh=1 healed it). Reports whose latest activity (endTime) is recent are
-// treated as possibly-live: their cached metadata auto-refreshes, throttled per report code so
-// a busy live view costs at most one extra meta query every couple of minutes. Event caches
-// self-heal from there (their keys include the meta-derived fight ids/windows). The same
-// throttle retries a cached `report: null` snapshot (a log opened before its first fight
-// uploaded, which would otherwise 404 forever).
-const LIVE_WINDOW_MS = 3 * 60 * 60 * 1000;
-const REFRESH_THROTTLE_MS = 2 * 60 * 1000;
-const lastMetaRefresh = new Map<string, number>();
+// WCL exposes report.endTime as the timestamp of the last uploaded event, not an "upload finished"
+// flag. A cached mid-raid snapshot therefore cannot be distinguished from a completed report just
+// by inspecting its payload. UI report loads opt into this short TTL so an open live report can
+// poll without freezing its fight list. Bulk consumers such as M+ Compare do not opt in, preserving
+// immutable-cache economics for the many historical reports they scan.
+export const REPORT_REVALIDATE_MS = 60_000;
 
 export interface ReportMetaOptions {
   fresh?: boolean;
+  /** Reuse metadata written within the last minute; otherwise re-fetch and replace it. */
+  revalidate?: boolean;
   /**
    * Resolve each player's spec/heroSpec via `playerDetails` (default true).
    *
@@ -178,24 +175,14 @@ export interface ReportMetaOptions {
 
 /** Fetch and normalize a report's metadata: actors + fights grouped into encounters. */
 export async function getReportMeta(code: string, opts: ReportMetaOptions = {}): Promise<ReportMeta> {
-  let refresh = opts.fresh ?? false;
+  const refresh = opts.fresh ?? false;
+  const revalidate = !refresh && (opts.revalidate ?? false);
   const hydratePlayerScope = opts.hydratePlayerScope ?? true;
-  const hadCache = !refresh && isCached(REPORT_QUERY, { code });
-  let data = await wclRequest<ReportQueryResult>(REPORT_QUERY, { code }, { refresh });
-  let report = data.reportData.report;
-
-  const now = Date.now();
-  const throttled = now - (lastMetaRefresh.get(code) ?? 0) < REFRESH_THROTTLE_MS;
-  const staleLive = hadCache && !!report && now - report.endTime < LIVE_WINDOW_MS;
-  const cachedNull = hadCache && !report;
-  if (refresh) {
-    lastMetaRefresh.set(code, now);
-  } else if (!throttled && (staleLive || cachedNull)) {
-    lastMetaRefresh.set(code, now);
-    data = await wclRequest<ReportQueryResult>(REPORT_QUERY, { code }, { refresh: true });
-    report = data.reportData.report;
-    refresh = true; // the roster can have grown too — re-pull the playerDetails scope below
-  }
+  const data = await wclRequest<ReportQueryResult>(REPORT_QUERY, { code }, {
+    refresh,
+    ...(revalidate ? { ttlMs: REPORT_REVALIDATE_MS } : {}),
+  });
+  const report = data.reportData.report;
   if (!report) throw new Error(`Report not found or not accessible: ${code}`);
 
   const fights = (report.fights ?? []).map(normalizeFight);
@@ -203,6 +190,8 @@ export async function getReportMeta(code: string, opts: ReportMetaOptions = {}):
   // Spec is keyed off the whole report (raid night) so a spec-swapper resolves to multi -> class;
   // hero spec rides along from the same playerDetails fetch. Skipped entirely when the caller does
   // not need it, which avoids a playerDetails fetch over every fight (see ReportMetaOptions).
+  // playerDetails is keyed by fightIDs, so a newly uploaded pull naturally misses that cache and
+  // refreshes scope without forcing this higher-cost query on every metadata poll.
   const scopeMap = hydratePlayerScope
     ? await getPlayerScopeMap(code, fights.map((f) => f.id), refresh)
     : new Map<number, PlayerScope>();
