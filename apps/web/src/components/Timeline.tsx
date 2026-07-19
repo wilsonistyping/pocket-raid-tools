@@ -133,8 +133,10 @@ const DENSE_PX_PER_SEC = 1.5;
 // Label-column width comes from TL_LABEL_W[tier] (responsive.ts), mirroring --tl-label-w.
 const MIN_ZOOM = 1;
 const MAX_ZOOM = 40;
-/** Pointer travel (px) before a left-drag becomes a pan rather than a click. */
+/** Pointer travel (px) before a left-drag becomes a drag gesture rather than a click. */
 const DRAG_THRESHOLD = 4;
+/** Minimum marquee width (px) for a drag-select to commit as a zoom (below = accidental click). */
+const MIN_SELECT_PX = 8;
 /** Step per tap of the coarse-pointer zoom buttons (RESPONSIVE.md #5.4). */
 const BUTTON_ZOOM_STEP = 1.5;
 
@@ -190,7 +192,9 @@ export function Timeline({
   onAbilityMenu,
   emptyLabel,
 }: Props) {
-  // ---- Zoom + pan (Ctrl+wheel / drag on fine pointers; pinch / drag on touch) ----
+  // ---- Zoom + pan, WCL-style (comments.md #2): wheel pans, mouse drag marquee-selects a time
+  // range to zoom into; touch keeps swipe-pan + pinch-zoom. Ctrl+wheel still zooms (trackpad
+  // pinch arrives as exactly that event). ----
   // The track is widened by `--tl-zoom` and panned by translating its content (`--tl-pan`), NOT by
   // scrolling. That keeps `.timeline` from ever becoming a scroll container, so the sticky time ruler
   // and boss reference row keep pinning to the page (the outer `.main` scroll). An overflow scroller
@@ -209,8 +213,15 @@ export function Timeline({
     startPan: number;
     active: boolean;
     pointerId: number;
+    /** Mouse drags marquee-select a zoom range; touch drags pan the zoomed track. */
+    mode: 'select' | 'pan';
   } | null>(null);
   const dragged = useRef(false);
+  // Marquee geometry in visible-track px (0 = track's left edge). State drives the overlay render;
+  // the ref is the commit-time source of truth (the last move's setState may not have flushed when
+  // pointerup lands).
+  const [selBox, setSelBox] = useState<{ x0: number; x1: number } | null>(null);
+  const selRef = useRef<{ x0: number; x1: number } | null>(null);
   // Touch pinch state: active pointers + the gesture's starting geometry (RESPONSIVE.md #5.1).
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const pinch = useRef<{ d0: number; z0: number; pan0: number; mid0X: number } | null>(null);
@@ -274,7 +285,9 @@ export function Timeline({
     setPanX(clamp(trackX * (z1 / z0) - overTrack, 0, panMax(z1)));
   };
 
-  // Ctrl+wheel zooms (anchored on the cursor); a horizontal wheel/trackpad swipe pans when zoomed.
+  // Plain wheel pans the zoomed track forward/back, WCL-style (comments.md #2); at the pan bounds
+  // (and at 1×) the event falls through so the page scrolls normally. Ctrl+wheel keeps zooming,
+  // anchored on the cursor — a desktop trackpad pinch arrives as exactly that event.
   // Native, non-passive listener — React's synthetic onWheel is passive, so preventDefault() (to stop
   // the page zooming/scrolling) would be a no-op there.
   useEffect(() => {
@@ -288,10 +301,15 @@ export function Timeline({
         if (Math.abs(z1 - z0) < 1e-4) return;
         const rect = el.getBoundingClientRect();
         applyZoom(z1, Math.max(0, e.clientX - rect.left - labelWRef.current));
-      } else if (zoomRef.current > 1 && Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
-        // No scroll container to consume the horizontal swipe, so pan the track ourselves.
+      } else if (zoomRef.current > 1) {
+        // Dominant axis wins: a vertical mouse wheel and a horizontal trackpad swipe both pan.
+        const lines = e.deltaMode === 1 ? 16 : 1; // deltaMode 1 = lines, not px (legacy mice)
+        const delta = (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * lines;
+        const p1 = clamp(panRef.current + delta, 0, panMax(zoomRef.current));
+        if (p1 === panRef.current) return; // parked at a bound — hand the wheel back to the page
         e.preventDefault();
-        setPanX((p) => clamp(p + e.deltaX, 0, panMax(zoomRef.current)));
+        panRef.current = p1; // keep back-to-back wheel events consistent pre-render
+        setPanX(p1);
       }
     };
     el.addEventListener('wheel', onWheel, { passive: false });
@@ -338,15 +356,27 @@ export function Timeline({
         return;
       }
     }
-    if (e.button !== 0 || zoomRef.current <= 1) return; // one-pointer pan only when zoomed
+    if (e.button !== 0) return;
+    // Mouse: any left-drag starts a marquee select (works from 1× — it's the way INTO zoom).
+    // Touch: a one-finger drag pans, and only has something to pan when zoomed.
+    const isMouse = e.pointerType === 'mouse';
+    if (!isMouse && zoomRef.current <= 1) return;
     drag.current = {
       startX: e.clientX,
       startY: e.clientY,
       startPan: panRef.current,
       active: false,
       pointerId: e.pointerId,
+      mode: isMouse ? 'select' : 'pan',
     };
     dragged.current = false;
+  }
+  /** Clamp a clientX into visible-track px (0 = the track's left edge, right of the label column). */
+  function trackX(clientX: number): number {
+    const el = scrollRef.current;
+    if (!el) return 0;
+    const rect = el.getBoundingClientRect();
+    return clamp(clientX - rect.left - labelWRef.current, 0, Math.max(0, el.clientWidth - labelWRef.current));
   }
   function onPointerMove(e: React.PointerEvent) {
     const el = scrollRef.current;
@@ -378,10 +408,26 @@ export function Timeline({
       }
       d.active = true;
       dragged.current = true;
-      el.classList.add('is-grabbing');
+      el.classList.add(d.mode === 'select' ? 'is-selecting' : 'is-grabbing');
       el.setPointerCapture(d.pointerId);
     }
+    if (d.mode === 'select') {
+      const box = { x0: trackX(Math.min(d.startX, e.clientX)), x1: trackX(Math.max(d.startX, e.clientX)) };
+      selRef.current = box;
+      setSelBox(box);
+      return;
+    }
     setPanX(clamp(d.startPan - dx, 0, panMax(zoomRef.current)));
+  }
+  /** Commit a marquee: zoom so the selected px range fills the track, left edges aligned. */
+  function zoomToSelection(box: { x0: number; x1: number }) {
+    const el = scrollRef.current;
+    if (!el) return;
+    const trackW = Math.max(1, el.clientWidth - labelWRef.current);
+    const z0 = zoomRef.current;
+    const z1 = clamp(z0 * (trackW / Math.max(1, box.x1 - box.x0)), MIN_ZOOM, MAX_ZOOM);
+    setZoom(z1);
+    setPanX(clamp((panRef.current + box.x0) * (z1 / z0), 0, trackW * (z1 - 1)));
   }
   function endDrag(e?: React.PointerEvent) {
     if (e) {
@@ -392,7 +438,15 @@ export function Timeline({
     const el = scrollRef.current;
     if (d?.active && el) {
       el.classList.remove('is-grabbing');
+      el.classList.remove('is-selecting');
       if (el.hasPointerCapture(d.pointerId)) el.releasePointerCapture(d.pointerId);
+      if (d.mode === 'select') {
+        const box = selRef.current;
+        selRef.current = null;
+        setSelBox(null);
+        // Only a real release commits (pointercancel = abort); a too-narrow marquee is a slip.
+        if (e?.type === 'pointerup' && box && box.x1 - box.x0 >= MIN_SELECT_PX) zoomToSelection(box);
+      }
     }
     drag.current = null;
   }
@@ -590,6 +644,15 @@ export function Timeline({
 
   return (
     <div className="tl-wrap">
+      {/* Drag-select marquee (WCL-style zoom): drawn over the whole timeline while the mouse
+          sweeps a time range; released → zoom so that range fills the track. */}
+      {selBox && selBox.x1 > selBox.x0 && (
+        <div
+          className="tl-select-box"
+          aria-hidden="true"
+          style={{ left: labelW + selBox.x0, width: selBox.x1 - selBox.x0 }}
+        />
+      )}
       {/* Coarse pointers always get an explicit zoom path (pinch can misfire; without buttons
           there is no way INTO zoom — RESPONSIVE.md #5.4). Fine pointers keep the zoomed-only chip. */}
       {!fine ? (
@@ -600,7 +663,7 @@ export function Timeline({
             type="button"
             className="tl-zoom-reset"
             onClick={resetZoom}
-            title="Reset zoom (Ctrl+scroll to zoom · drag to pan)"
+            title="Reset zoom (drag to select a range · scroll to pan)"
           >
             {zoom.toFixed(1)}× <span className="tl-zoom-reset-x">reset</span>
           </button>

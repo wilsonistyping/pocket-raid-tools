@@ -1592,12 +1592,33 @@ button:disabled {
      without disabling it page-wide (accessibility). */
   touch-action: pan-y;
 }
-.timeline.is-zoomed {
-  cursor: grab;
-}
+/* Touch pan in progress (mouse drags marquee-select instead — comments.md #2). */
 .timeline.is-grabbing {
   cursor: grabbing;
   user-select: none;
+}
+/* Mouse marquee-select in progress: keep the drag from smearing text selection. */
+.timeline.is-selecting {
+  cursor: crosshair;
+  user-select: none;
+}
+/* Fine pointers: the track advertises drag-select-to-zoom (WCL-style). */
+@media (pointer: fine) {
+  .timeline .tl-track {
+    cursor: crosshair;
+  }
+}
+/* WCL-style drag-select marquee: a neutral wash bounded by hairlines, over the full timeline
+   height. Grayscale chrome — it is UI state, not data. */
+.tl-select-box {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 11;
+  pointer-events: none;
+  background: var(--accent-dim);
+  border-left: 1px solid var(--accent);
+  border-right: 1px solid var(--accent);
 }
 .tl-row {
   display: flex;
