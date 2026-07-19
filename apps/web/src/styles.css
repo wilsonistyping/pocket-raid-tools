@@ -2047,7 +2047,7 @@ button:disabled {
   gap: 7px;
   font-weight: 600;
 }
-/* Floating zoom readout / reset — only shown while zoomed. */
+/* Floating zoom readout / reset — always present on fine pointers (idle variant at full view). */
 .tl-zoom-reset {
   position: absolute;
   top: 4px;
@@ -2070,6 +2070,16 @@ button:disabled {
 .tl-zoom-reset:hover {
   background: var(--surface-3);
   border-color: var(--accent);
+}
+/* Idle chip (nothing to reset): a quiet zoom-level readout that keeps the control discoverable. */
+.tl-zoom-reset.tl-zoom-reset--idle,
+.tl-zoom-reset.tl-zoom-reset--idle:hover {
+  color: var(--muted-dim);
+  background: var(--bg-elev);
+  border-color: var(--border);
+  cursor: default;
+  opacity: 1; /* out-quiets the global button:disabled 0.5 — the readout should stay legible */
+  box-shadow: none;
 }
 .tl-zoom-reset-x {
   color: var(--muted);

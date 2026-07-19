@@ -98,6 +98,9 @@ interface Props {
   onBandClick?: (key: string | number) => void;
   /** When set, zoom/pan so this window fills the track; null returns to the default zoom. */
   focusWindow?: { startMs: number; endMs: number } | null;
+  /** Reset chip pressed while a focusWindow is active → let the owner clear the focus too, so
+      "back to the full timeline" also drops segment focus instead of leaving it half-applied. */
+  onResetFocus?: () => void;
   /** Phase-aligned mode (comments.md #10): the axis position every row's anchor phase starts at.
       Ticks and time labels turn anchor-relative ("-0:30 … 0:00 … 1:10" = 70s into the phase). */
   anchorMs?: number;
@@ -183,6 +186,7 @@ export function Timeline({
   axisBands,
   onBandClick,
   focusWindow,
+  onResetFocus,
   anchorMs,
   selectedUseKey,
   onSelectUse,
@@ -460,6 +464,7 @@ export function Timeline({
     }
   }
   function resetZoom() {
+    if (focusWindow) onResetFocus?.(); // full view = no segment focus either
     setZoom(defaultZoomRef.current);
     setPanX(0);
   }
@@ -658,16 +663,27 @@ export function Timeline({
       {!fine ? (
         strip ? createPortal(zoomCluster, strip) : zoomCluster
       ) : (
-        zoom > 1 && (
-          <button
-            type="button"
-            className="tl-zoom-reset"
-            onClick={resetZoom}
-            title="Reset zoom (drag to select a range · scroll to pan)"
-          >
-            {zoom.toFixed(1)}× <span className="tl-zoom-reset-x">reset</span>
-          </button>
-        )
+        // Always present so the way back to the full timeline is discoverable before ever zooming
+        // (comments.md follow-up); idle at the default view, it turns into the reset action once
+        // the view is zoomed, panned, or segment-focused.
+        (() => {
+          const resettable = Math.abs(zoom - defaultZoom) > 0.01 || panX > 0 || !!focusWindow;
+          return (
+            <button
+              type="button"
+              className={`tl-zoom-reset${resettable ? '' : ' tl-zoom-reset--idle'}`}
+              onClick={resettable ? resetZoom : undefined}
+              disabled={!resettable}
+              title={
+                resettable
+                  ? 'Back to the full timeline'
+                  : 'Drag to select a time range to zoom in · scroll to pan'
+              }
+            >
+              {zoom.toFixed(1)}×{resettable && <span className="tl-zoom-reset-x">reset</span>}
+            </button>
+          );
+        })()
       )}
       <div
         ref={scrollRef}

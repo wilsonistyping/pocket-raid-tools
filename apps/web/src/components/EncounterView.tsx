@@ -1686,6 +1686,7 @@ export function EncounterView({
                   axisBands={axisBands}
                   onBandClick={axisBands ? toggleFocusSeg : undefined}
                   focusWindow={focusWindow}
+                  onResetFocus={() => setFocusSegId(null)}
                   selectedUseKey={selectedUse ? useKey(selectedUse) : null}
                   onSelectUse={setSelectedUse}
                   onDeathClick={onTimelineDeathClick}

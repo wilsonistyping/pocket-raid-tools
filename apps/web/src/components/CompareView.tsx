@@ -658,7 +658,13 @@ export function CompareBoardRows({
           </div>
         </div>
       )}
-      <Timeline rows={rows} maxMs={maxMs} focusWindow={focusWindow} emptyLabel="no tracked casts" />
+      <Timeline
+        rows={rows}
+        maxMs={maxMs}
+        focusWindow={focusWindow}
+        onResetFocus={() => setFocus(null)}
+        emptyLabel="no tracked casts"
+      />
       <p className="compare-scan">{scanSummary(board)}</p>
     </div>
   );
