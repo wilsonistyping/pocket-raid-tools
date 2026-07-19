@@ -5224,3 +5224,9 @@ button.ph-identity {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* Compare view is kept mounted but hidden while drilled into a run, so Back restores it with no
+   refetch (§6). Enforce display:none explicitly so no app-layout rule overrides the `hidden` attr. */
+.compare-host[hidden] {
+  display: none;
+}

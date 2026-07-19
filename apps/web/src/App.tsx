@@ -115,9 +115,12 @@ export function App() {
     }
   }
 
-  async function loadReport(input: string, opts: { fresh?: boolean; route?: AppRoute } = {}) {
+  async function loadReport(input: string, opts: { fresh?: boolean; route?: AppRoute; keepCompare?: boolean } = {}) {
     const code = parseReportCode(input);
     if (!code) return;
+    // Leaving compare for an ordinary report load unmounts the compare view. A DRILL-IN keeps it
+    // mounted (keepCompare) so browser Back restores its board/pin/lane/focus with no refetch (§6).
+    if (!opts.keepCompare) setCompareRoute(null);
     // Stale-response guard: a slow load of report A must not clobber a faster, newer load of B
     // (or teleport the user back to A and push a bogus history entry). Only the latest sequence
     // number is allowed to touch state.
@@ -214,6 +217,18 @@ export function App() {
     setView('compare');
     const path = compareRoutePath(route);
     if (window.location.pathname + window.location.search !== path) window.history.pushState(null, '', path);
+  }
+
+  /**
+   * Drill a compare board row into the built single-run view (§6): load that run's report and open
+   * its encounter by-pull at the run's fight. `keepCompare` leaves CompareView mounted (hidden), so
+   * browser Back restores the exact board, pin, lane and focus window without a refetch storm.
+   */
+  function drillIntoRun(code: string, encounterID: number, fightID: number) {
+    void loadReport(code, {
+      route: { code, view: 'encounter', encounterID, pullId: fightID },
+      keepCompare: true,
+    });
   }
 
   /**
@@ -457,9 +472,15 @@ export function App() {
         </div>
       )}
 
-      {inCompare ? (
-        <CompareView route={compareRoute ?? {}} onRoute={syncCompareRoute} />
-      ) : inEncounter ? (
+      {/* CompareView stays MOUNTED (hidden) once entered, so a drill-in into a run and browser Back
+          restore its board, pin, lane and focus with no refetch (§6 drill-in + restoration). */}
+      {compareRoute !== null && (
+        <div className="compare-host" hidden={!inCompare}>
+          <CompareView route={compareRoute} onRoute={syncCompareRoute} onDrillIn={drillIntoRun} />
+        </div>
+      )}
+      {!inCompare &&
+        (inEncounter ? (
         <EncounterView
           key={selectedEncounterId}
           report={report!}
@@ -506,7 +527,7 @@ export function App() {
           loading={loading}
           onPick={(code) => void loadReport(code)}
         />
-      )}
+      ))}
     </div>
     </TopbarSlotContext.Provider>
   );

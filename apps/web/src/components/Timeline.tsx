@@ -82,6 +82,8 @@ export interface TimelineRow {
   sticky?: boolean;
   /** Makes the row's label column clickable (by-pull player labels → the by-player view). */
   onLabelClick?: () => void;
+  /** Tooltip/aria for the clickable label (defaults to the by-player wording). */
+  labelTitle?: string;
 }
 
 interface Props {
@@ -690,7 +692,7 @@ export function Timeline({
             }
             role={row.onLabelClick ? 'button' : undefined}
             tabIndex={row.onLabelClick ? 0 : undefined}
-            title={row.onLabelClick ? 'Open the by-player view' : undefined}
+            title={row.onLabelClick ? (row.labelTitle ?? 'Open the by-player view') : undefined}
           >
             <span className="tl-label-main">{row.labelMain}</span>
             {row.labelSub != null && <span className="tl-label-sub">{row.labelSub}</span>}

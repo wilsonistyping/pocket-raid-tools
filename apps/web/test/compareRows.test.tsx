@@ -5,7 +5,7 @@ import type { CompareBoard, CompareEntry } from '@raid/core';
 
 // Capture the rows CompareBoardRows hands to Timeline: the JSX mapping seam (uses/deaths/bands/
 // startMs) is otherwise unprotected — replacing any with [] would leave the text assertions green.
-type CapRow = { id: string | number; uses: unknown[]; deaths?: number[]; bands?: Array<{ key: string | number; name: string; active?: boolean }>; startMs?: number; labelMain: ReactNode; labelSub: ReactNode };
+type CapRow = { id: string | number; uses: unknown[]; deaths?: number[]; bands?: Array<{ key: string | number; name: string; active?: boolean }>; startMs?: number; labelMain: ReactNode; labelSub: ReactNode; onLabelClick?: () => void; labelTitle?: string };
 const capturedRows: CapRow[] = [];
 // The focus window CompareBoardRows hands Timeline (§6 jump semantics): the segment-focus wiring is
 // otherwise invisible to a text assertion.
@@ -29,7 +29,7 @@ vi.mock('../src/components/Timeline.js', () => ({
   },
 }));
 
-import { fireEvent } from '@testing-library/react';
+import { fireEvent, cleanup } from '@testing-library/react';
 import { compareRowModels, CompareBoardRows, filterUsesByLane, focusWindowOf, elapsedRangeLabel, mergePinnedEntry, runsForDungeon, ownRunPlayerMatches } from '../src/components/CompareView.js';
 import { eligibleKit, kitLanes } from '@raid/core';
 import type { AbilityDef, CooldownUse, LaneKind } from '@raid/core';
@@ -101,6 +101,24 @@ describe('compareRowModels mapping', () => {
     expect(timed.metric).toBe('dps');
     expect(timed.amount).toBe(268000);
     expect(depleted.resultLabel).toBe('Depleted');
+  });
+
+  it('carries the source run code + fightID for drilling into the single-run view', () => {
+    const m = compareRowModels(board([entry({ code: 'RPT', rank: 1 })]));
+    expect(m[0]!.code).toBe('RPT');
+    expect(m[0]!.fightID).toBe(14); // the entry helper's fight id
+  });
+
+  it('wires each row label to onDrill with its OWN run, and drops it when onDrill is absent', () => {
+    const onDrill = vi.fn();
+    render(<CompareBoardRows board={board([entry({ code: 'RPT', rank: 1, name: 'Alpha' })])} onDrill={onDrill} />);
+    expect(capturedRows[0]!.labelTitle).toMatch(/Alpha/); // "Open Alpha's run"
+    capturedRows[0]!.onLabelClick!();
+    expect(onDrill).toHaveBeenCalledWith('RPT', 14);
+
+    cleanup();
+    render(<CompareBoardRows board={board([entry({ code: 'RPT', rank: 1 })])} />);
+    expect(capturedRows[0]!.onLabelClick).toBeUndefined(); // no handler -> no drill affordance
   });
 
   it('mergePinnedEntry puts the pin first and dedupes a run that is both pinned and ranked', () => {

@@ -20,6 +20,8 @@ import { classColor, keystoneResultColor, keystoneResultLabel, playerIconSlug } 
 interface Props {
   route: CompareRoute;
   onRoute: (route: CompareRoute, mode: 'push' | 'replace') => void;
+  /** Drill a board row into the built single-run view (§6): report code, dungeon encounter, fight. */
+  onDrillIn?: (code: string, encounterID: number, fightID: number) => void;
 }
 
 type Async<T> = { status: 'idle' } | { status: 'loading' } | { status: 'ready'; data: T } | { status: 'error'; error: string };
@@ -37,7 +39,7 @@ const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(
 /** A caller abort is not a real failure; the guard swallows it. */
 const isAbort = (e: unknown): boolean => e instanceof DOMException && e.name === 'AbortError';
 
-export function CompareView({ route, onRoute }: Props) {
+export function CompareView({ route, onRoute, onDrillIn }: Props) {
   const [season, setSeason] = useState<Async<MplusSeasonInfo>>({ status: 'idle' });
   const [board, setBoard] = useState<Async<CompareBoard>>({ status: 'idle' });
   // The curated taxonomy: the eligible-kit filter is derived from THIS, not from observed casts, so
@@ -289,6 +291,7 @@ export function CompareView({ route, onRoute }: Props) {
           onRetryTaxonomy={() => setTaxonomyNonce((v) => v + 1)}
           activeLane={activeLane}
           onLane={setActiveLane}
+          onDrill={onDrillIn ? (code, fightID) => onDrillIn(code, board.data.dungeon.encounterID, fightID) : undefined}
         />
       )}
     </div>
@@ -325,6 +328,9 @@ export interface CompareRowModel {
   uses: CooldownUse[];
   deaths?: number[];
   segments: SegmentMarker[];
+  /** The source run, for drilling into the built single-run view (§6): report code + WCL fight id. */
+  code: string;
+  fightID: number;
 }
 
 /**
@@ -403,6 +409,8 @@ export function compareRowModels(board: CompareBoard): CompareRowModel[] {
         uses: e.player.uses,
         deaths: e.player.deaths,
         segments: e.run.segments,
+        code: e.run.code,
+        fightID: e.run.fightID,
       } satisfies CompareRowModel;
     })
     .sort((a, b) => rankSort(a.rank, a.pinned) - rankSort(b.rank, b.pinned));
@@ -473,6 +481,7 @@ export function CompareBoardRows({
   onRetryTaxonomy,
   activeLane = null,
   onLane,
+  onDrill,
 }: {
   board: CompareBoard;
   /** The curated taxonomy; the eligible kit (hence the lane options) is derived from it, not casts. */
@@ -485,6 +494,8 @@ export function CompareBoardRows({
   /** Isolated lane, owned by CompareView so it survives a board reload (a metric/spec change). */
   activeLane?: LaneKind | null;
   onLane?: (lane: LaneKind | null) => void;
+  /** Drill a row into the built single-run view (§6): the row's report code + WCL fight id. */
+  onDrill?: (code: string, fightID: number) => void;
 }) {
   const models = useMemo(() => compareRowModels(board), [board]);
   // The eligible KIT for the board's class/spec — the lane filter is derived from this, so an
@@ -543,6 +554,10 @@ export function CompareBoardRows({
       active: focus?.rowId === m.rowId && focus.segId === s.id,
     } satisfies TimelineBand)),
     accent: m.pinned ? 'var(--accent)' : undefined,
+    // Drill into the built single-run view for this run (§6). Back restores the board (App keeps this
+    // view mounted), so no refetch.
+    onLabelClick: onDrill ? () => onDrill(m.code, m.fightID) : undefined,
+    labelTitle: onDrill ? `Open ${m.name}'s run` : undefined,
   }));
 
   if (rows.length === 0) return <div className="compare-empty">No usable rows. {scanSummary(board)}</div>;
