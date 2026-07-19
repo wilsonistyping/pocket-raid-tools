@@ -1846,6 +1846,20 @@ button:disabled {
 .tl-band-axis.is-active {
   background: rgba(72, 209, 122, 0.2);
 }
+/* Dungeon axis (labeled segment bands): split the ruler into two lanes — band names on top,
+   tick timestamps below — so segment labels stop covering the times. The taller ruler is scoped
+   here; --tl-axis-h also feeds the sticky-row offset, so everything shifts together. */
+.timeline.tl-has-bands {
+  --tl-axis-h: 38px;
+}
+.tl-has-bands .tl-band-axis {
+  bottom: 14px;
+}
+.tl-has-bands .tl-axis .tl-tick {
+  top: auto;
+  bottom: 0;
+  height: 14px;
+}
 /* Trash-pack variant (SPEC-MPLUS lieutenant support): same span mechanics, neutral grayscale —
    a pack is structure, not data, so it must not borrow the phase green. Unshaded gaps between
    bands read as downtime. */
@@ -4045,6 +4059,16 @@ button:disabled {
   }
   .tl-empty {
     font-size: 9px;
+  }
+  /* Two-lane dungeon ruler, compressed with the rest of the phone chrome (#50 density). */
+  .timeline.tl-has-bands {
+    --tl-axis-h: 30px;
+  }
+  .tl-has-bands .tl-band-axis {
+    bottom: 12px;
+  }
+  .tl-has-bands .tl-axis .tl-tick {
+    height: 12px;
   }
   /* Pull/roster dropdown options: one compact line each — the coarse-pointer 44px min-height
      read as double-height rows in the select-style dropdown (iOS report). 28px matches the

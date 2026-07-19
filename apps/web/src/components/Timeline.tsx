@@ -687,7 +687,7 @@ export function Timeline({
       )}
       <div
         ref={scrollRef}
-        className={`timeline${zoom > 1 ? ' is-zoomed' : ''}${dense ? ' tl-dense' : ''}`}
+        className={`timeline${zoom > 1 ? ' is-zoomed' : ''}${dense ? ' tl-dense' : ''}${axisBands?.length ? ' tl-has-bands' : ''}`}
         style={{ ['--tl-zoom' as string]: zoom, ['--tl-pan' as string]: `${panX}px` }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
