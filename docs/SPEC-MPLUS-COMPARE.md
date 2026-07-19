@@ -1,8 +1,10 @@
 # Pocket Raid Tools (PRT) — Keystone Compare Spec
 
-**Status:** v7 — **SIGNED OFF 2026-07-15 (owner); implementation in progress.** Phase 0 + 0b
-complete; no further investigative phase warranted. v5 rejected for seven contracts (→ v6); v6 for
-four more (→ v7); four localized corrections folded into v7 at sign-off (§10). **Owner:** Wilson
+**Status:** **BUILT v1 (2026-07-18)** — default-board performance verified; **maximum-board (n=25)
+performance exception recorded** (§8 p95 criterion left unchecked, §11 follow-up). Steps 1–10 shipped
+and tested (196 server + 74 web tests, all mutation-verified through the production boundaries).
+Spec history: v7 signed off 2026-07-15; v5 rejected for seven contracts (→ v6), v6 for four more
+(→ v7), four localized corrections folded into v7 at sign-off (§10). **Owner:** Wilson
 **Parent:** `docs/SPEC.md` (§1 vision, §5 WCL mapping, §9 UI) and `docs/SPEC-MPLUS.md` (the built
 single-run keystone view this extends).
 
@@ -719,59 +721,76 @@ Atomic commits per step.
 
 ## 8. Acceptance criteria
 
-- [ ] The board fills in **WCL's own order**, never re-sorted, labeled as such (not "top DPS").
-- [ ] **Dedupe is on `(code, fightID, character)`.** Two attempts by one character are two rows.
+- [x] The board fills in **WCL's own order**, never re-sorted, labeled as such (not "top DPS").
+- [x] **Dedupe is on `(code, fightID, character)`.** Two attempts by one character are two rows.
       **Two different same-spec players sharing one `(code, fightID)` are two rows.** A
       same-character/same-bracket pair with different refs is **preserved and logged**, never
       collapsed.
-- [ ] Each row is one whole run aligned at run start, showing **only that player's** casts and
+- [x] Each row is one whole run aligned at run start, showing **only that player's** casts and
       deaths, with per-pull segment bands. No enemy row, no other players.
-- [ ] **Deaths render.** A row's deaths are `sourceID`-scoped to its actor and the victim is read
+- [x] **Deaths render.** A row's deaths are `sourceID`-scoped to its actor and the victim is read
       from `targetID`; a run with a known death shows the same count as the unscoped reference.
-- [ ] Hidden, private, archived, and unresolvable rows are skipped **with a reason**; the board
+- [x] Hidden, private, archived, and unresolvable rows are skipped **with a reason**; the board
       backfills; **unlisted reports load normally**; one dead report never fails the board.
-- [ ] Actor resolution uses `friendlyPlayers` ∩ `masterData.actors` on name+class and falls back to
+- [x] Actor resolution uses `friendlyPlayers` ∩ `masterData.actors` on name+class and falls back to
       fight-scoped `playerDetails` only on ambiguity.
-- [ ] **Building a board row issues NO `playerDetails` request at all** (base metadata path, §5),
+- [x] **Building a board row issues NO `playerDetails` request at all** (base metadata path, §5),
       asserted against a stubbed `wclRequest` that records query families. Existing views still
       hydrate player scope exactly as today.
-- [ ] Season discovery yields **exactly one** unfrozen zone containing difficulty 10 and **fails
+- [x] Season discovery yields **exactly one** unfrozen zone containing difficulty 10 and **fails
       loudly** on 0 or >1; the selected zone's own difficulty value is used downstream.
-- [ ] Rankings and season data expire; completed report data stays immutable; existing call sites
+- [x] Rankings and season data expire; completed report data stays immutable; existing call sites
       byte-identical.
-- [ ] `/compare` accepts **no client run list** and enforces max n = 25. The **weighted**
+- [x] `/compare` accepts **no client run list** and enforces max n = 25. The **weighted**
       `compareLimit` is mounted on **`/api/mplus/compare` only**; other M+ endpoints use an ordinary
       WCL-facing limiter. `cost()` **parses and clamps `n` to [1,25]** and charges malformed,
       missing, negative, or `NaN` values as **n = 25**; it never yields a negative or `NaN` cost.
       `weight(n) = candidateCap(n)` **scales with n**.
-- [ ] Per-board WCL cost is **reserved before every request and page** using **rounded-up** family
+- [x] Per-board WCL cost is **reserved before every request and page** using **rounded-up** family
       predictions, and scheduling **stops before** exceeding **150**, yielding
       `stoppedBy: 'cost_cap'` and a partial honest board. A shared `REPORT_QUERY` debits once; cache
       hits debit 0, and `AFFIXES_QUERY` debits **once globally**. The cap **bounds** the worst case;
       **105** is only the normal one-page/no-ambiguity ceiling.
-- [ ] `cost()` rejects `"1junk"`, `"1.5"`, `"-3"`, `""`, and a missing `n` by charging **n = 25**
+- [x] `cost()` rejects `"1junk"`, `"1.5"`, `"-3"`, `""`, and a missing `n` by charging **n = 25**
       (full-string validation; `Number.parseInt` alone would silently accept the first two).
-- [ ] Upstream work is bounded **process-globally** (permit + semaphore + single-flight).
-- [ ] **Coalescing survives cancellation:** two boards share a flight, one disconnects, the other
+- [x] Upstream work is bounded **process-globally** (permit + semaphore + single-flight).
+- [x] **Coalescing survives cancellation:** two boards share a flight, one disconnects, the other
       still succeeds. A caller signal never aborts an upstream socket.
-- [ ] Changing dungeon/spec mid-load never appends stale rows.
-- [ ] Own-run is **two-stage**: runs, then **every** `friendlyPlayer` of the chosen fight with a
+- [x] Changing dungeon/spec mid-load never appends stale rows.
+- [x] Own-run is **two-stage**: runs, then **every** `friendlyPlayer` of the chosen fight with a
       resolved class and **spec name** from **fight-scoped `playerDetails`**. Stage 2 takes **no
       class/spec parameter and filters nothing**. Spec is compared **by name** (`specs[].spec` /
       the `Class-Spec` icon token), **never** by id: CombatantInfo's `specID` (Havoc 577) and
       `gameData.classes` spec ids (Havoc 1) are **different id spaces**. A **multiword spec (Beast
       Mastery)** matches via both paths: `specs[].spec` as-is, and `specFromIcon(icon)` against
       `spec.name.replace(/\s+/g, '')`. Unit-tested, since the Havoc fixture cannot expose it.
-- [ ] `/pinned-run` validates spec from **fight-scoped `playerDetails`**, not `ReportMeta`, and so
+- [x] `/pinned-run` validates spec from **fight-scoped `playerDetails`**, not `ReportMeta`, and so
       accepts a spec-swapper whose report-wide spec was dropped. It builds `source.kind === 'pinned'`,
       **fabricating no rank or amount**. `#fight=` preselects; `parseReportCode` unchanged.
-- [ ] The kit filter is the **taxonomy-eligible class/spec set**, so an eligible-but-unpressed
+- [x] The kit filter is the **taxonomy-eligible class/spec set**, so an eligible-but-unpressed
       cooldown renders as visible non-use. **Hero-tree abilities are unscoped and the UI says so.**
-- [ ] Clicking a segment sets the window to that elapsed range, labeled in elapsed time; other rows
+- [x] Clicking a segment sets the window to that elapsed range, labeled in elapsed time; other rows
       are never labeled with another run's pull name.
-- [ ] Drill-in opens the built single-run view; Back restores without a refetch storm.
-- [ ] p95 interaction < 100ms on a full board, **measured**.
-- [ ] Raid and single-run keystone views render exactly as before after the refactor.
+- [x] Drill-in opens the built single-run view; Back restores without a refetch storm.
+- [ ] **p95 interaction < 100ms on a full board, measured — NOT met universally.** Verified at the
+      default board; **exceeded at the maximum board** (§11 follow-up). The default is what ships; do
+      **not** read n=10 as "a full board" nor the pass as a universal < 100ms claim.
+  - [x] **Default board (n=10, 11 rows):** lane filter p95 **93ms** (p50 54, max 94), segment focus
+        p95 **75ms** (p50 62, max 77). 0/25 interactions over 100ms, each.
+  - [ ] **Maximum board (n=25, 26 rows):** lane filter p95 **272ms** (p50 168, max 295), segment focus
+        p95 **182ms** (p50 150, max 187). **25/25 over 100ms, each.**
+  - **Method:** Chromium 149.0.7827.55 (prod build served same-origin), viewport 1280×900, 25 trusted
+    samples per interaction, Blood Death Knight / Algeth'ar Academy. Latency = click → the change is
+    **actually painted** (segment focus waits for `--tl-zoom` to change *and* a following frame; lane
+    waits for the filtered `.tl-cast` count to change *and* a following frame) — not an early cosmetic
+    paint. Not throttled; a slower client would read higher.
+  - **Diagnosis (DOM/reconciliation, not just React commit):** the cost scales with **node count × row
+    count**. Lane filtering **reconciles the casts** (n=25 board holds ~4,383 `.tl-cast` nodes; the
+    filter changes which render). Segment focus **explodes the per-row gridlines**: adaptive tick
+    density on zoom takes `.tl-grid` from ~450 to ~5,150 (≈200/row × 26). Casts are unchanged by focus.
+    A cast-marker memo alone did not move the failing envelope (gridlines dominate focus; casts change
+    on lane) and was **not** kept — it added shared-component complexity without an independent win.
+- [x] Raid and single-run keystone views render exactly as before after the refactor.
 
 ---
 
@@ -917,3 +936,41 @@ Atomic commits per step.
      Now: a dedicated `compareLimit`, `candidateCap(n) = min(40, 2n + 5)` **derived from n** (so
      `weight(n)` is not constant), a **predicted** per-family cost table with explicit debit rules,
      and a **150-point** board cap that the worst case (123) fits inside.
+
+---
+
+## 11. Open follow-up — shared `Timeline` interaction performance (both specs)
+
+**Status: OPEN.** Compare shipped BUILT v1 with the §8 p95 criterion **unchecked**: the default board
+(n=10) meets < 100ms; the **maximum board (n=25) does not** (lane p95 272ms, focus p95 182ms). This is
+a **shared-`Timeline`** characteristic, so `docs/SPEC-MPLUS.md`'s own long-standing "p95 interaction
+budget under formal measurement" follow-up is folded in here. It is **not** a predetermined fix — the
+proposed changes are **hypotheses that require a benchmark spike first**, because CSS hiding of
+thousands of nodes can still incur real style/layout/paint cost that a React-commit-only view would
+miss.
+
+**Root causes (measured, §8):** cost scales with **node count × row count**.
+- **Lane filter** reconciles the casts (~4,383 `.tl-cast` on the n=25 board; the filter changes which
+  render).
+- **Segment focus** explodes the **per-row gridlines** (`.tl-grid` ~450 → ~5,150 on zoom; ≈200/row ×
+  26 rows) via adaptive tick density; the casts are untouched by focus.
+
+**Hypotheses to spike (benchmark each, do not assume):**
+1. **Gridlines rendered once, not per row** — a single full-height overlay layer (or a CSS
+   `repeating-linear-gradient` / `background` grid) instead of `ticks × rows` DOM nodes. Watch the
+   z-order against the semi-opaque per-row backgrounds.
+2. **Lane filter by CSS visibility, not reconciliation** — keep all markers mounted and toggle a
+   `[hidden]`/class per lane. **Benchmark the style + paint cost of hiding ~4,383 nodes**; it may not
+   beat reconciliation, and layout/paint could dominate.
+3. A memoized cast-marker component only pays off **once** gridlines/lane no longer force a full
+   marker re-render; measure it in combination, not alone (it did not move the failing envelope by
+   itself and was left out of v1).
+
+**The spike must measure and report, against the same paint-complete protocol as §8** (click → the
+change actually painted, not an early cosmetic paint):
+- **DOM size** and **style/recalc + layout + paint** costs, not only React commit time (Chrome
+  Performance trace).
+- **Lane filter and segment focus, separately**, at **Compare n=10 and n=25**.
+- **Regressions** across the shared surface: **raid view, single-run M+ view, Compare** — **desktop
+  and phone** tiers.
+- p95 **< 100ms for each interaction** on the reference setup before the §8 criterion is checked.

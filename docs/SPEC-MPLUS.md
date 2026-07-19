@@ -4,7 +4,9 @@
 Verified live against timed (+10 Pit of Saron, `qNk16HQdyan4GVTc`) and depleted (+20 Skyreach,
 `xBkrAHjL2c3FG7Nd`) runs, desktop and phone tiers, plus a raid-report regression pass. §8 marks
 what was verified. Open follow-ups: curated boss-ability/lieutenant refinement lists, cross-run
-compare, the p95 interaction budget under formal measurement, and the over-timer completion
+compare (**BUILT** as Keystone Compare, `docs/SPEC-MPLUS-COMPARE.md`), the p95 interaction budget
+under formal measurement (**now measured** for the shared `Timeline`; a full board exceeds it — the
+single-run remeasure + fix is folded into `SPEC-MPLUS-COMPARE.md` §11), and the over-timer completion
 shape (still unobserved in the wild; handled defensively).
 **Parent:** `docs/SPEC.md` (§1 vision, §5 WCL mapping, §6 model, §9 UI). This is the dedicated
 spec the parent's process requires before a feature this size gets code.
