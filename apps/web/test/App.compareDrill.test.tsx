@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, act, cleanup, fireEvent } from '@testing-library/react';
+import { render, screen, act, cleanup, fireEvent, waitFor } from '@testing-library/react';
 import type { CompareBoard, CompareEntry, MplusSeasonInfo, ReportMeta } from '@raid/core';
 
 /**
@@ -12,6 +12,10 @@ import type { CompareBoard, CompareEntry, MplusSeasonInfo, ReportMeta } from '@r
 // EncounterView is the drill target; stub it so the test needs none of its own data fetches.
 vi.mock('../src/components/EncounterView.js', () => ({
   EncounterView: (props: { encounterID: number }) => <div data-testid="encounter-stub">encounter {props.encounterID}</div>,
+}));
+// Overview is where an ordinary report load lands; stub it so unmount-of-compare is what we observe.
+vi.mock('../src/components/Overview.js', () => ({
+  Overview: () => <div data-testid="overview-stub">overview</div>,
 }));
 
 // Mock Timeline so the row's drill affordance is an unambiguous button (the real Timeline renders the
@@ -88,7 +92,6 @@ const REPORT = {
 } as unknown as ReportMeta;
 
 const COMPARE_URL = '/compare?dungeon=10658&class=DemonHunter&spec=Havoc&metric=dps&pin=MINE0000:9:4';
-const nav = (url: string) => window.history.pushState(null, '', url);
 
 beforeEach(() => {
   mockApi.mplusSeason.mockReset().mockResolvedValue(SEASON);
@@ -99,51 +102,91 @@ beforeEach(() => {
   window.history.replaceState(null, '', COMPARE_URL);
 });
 
-const settle = () => act(async () => { await vi.advanceTimersByTimeAsync(500); });
 const counts = () => ({ board: mockApi.mplusCompare.mock.calls.length, pin: mockApi.mplusPinnedRun.mock.calls.length, tax: mockApi.abilities.mock.calls.length });
+// Real timers throughout: the board fetch is debounced (350ms), and history.back() fires popstate on
+// a task — both must actually elapse. waitFor polls for the resulting DOM.
+const boardReady = () => waitFor(() => expect(screen.getByText(/WCL ranking order/)).toBeTruthy(), { timeout: 3000 });
+/** Real browser Back: traverse history (not a synthetic popstate), then let the popstate task run. */
+const goBack = () => act(async () => {
+  window.history.back();
+  await new Promise((r) => setTimeout(r, 0));
+});
+/** Isolate Defensive + focus Tyz's Ick segment — the transient UI state that must survive a drill-in. */
+function setLaneAndFocus() {
+  fireEvent.click(screen.getByRole('button', { name: 'Defensive' }));
+  fireEvent.click(screen.getByRole('button', { name: /Tyz/ })); // expand Tyz's rail run
+  fireEvent.click(screen.getByRole('button', { name: /Ick/ })); // focus its boss segment
+}
+const laneOn = () => screen.getByRole('button', { name: 'Defensive' }).getAttribute('aria-pressed') === 'true';
+const focusShown = () => screen.queryByText(/0:00 to 2:00 elapsed/) != null;
+const pinShown = () => screen.queryByTestId('row-MINE0000:9:4') != null;
 
-describe('drill-in from a board row + Back restoration', () => {
-  it('restores the board, pin, lane and focus with no board/pin/taxonomy refetch, across repeated cycles', async () => {
-    vi.useFakeTimers();
+describe('drill-in from a board row + Back restoration (§6)', () => {
+  it('real browser Back restores the board, pin, lane and focus with no refetch, across THREE cycles', async () => {
     render(<App />);
-    await settle();
-
-    // The board (with the merged pin) is loaded, each source fetched exactly once.
-    expect(screen.getByText(/WCL ranking order/)).toBeTruthy();
-    expect(screen.getByTestId('row-MINE0000:9:4')).toBeTruthy(); // the pinned run merged in
+    await boardReady();
+    expect(pinShown()).toBe(true); // the pinned run merged in
     expect(counts()).toEqual({ board: 1, pin: 1, tax: 1 });
 
-    // Isolate a lane and focus a segment (transient UI state that must survive the round-trip).
-    fireEvent.click(screen.getByRole('button', { name: 'Defensive' }));
-    expect(screen.getByRole('button', { name: 'Defensive' }).getAttribute('aria-pressed')).toBe('true');
-    fireEvent.click(screen.getByRole('button', { name: /Tyz/ })); // expand Tyz's rail run
-    fireEvent.click(screen.getByRole('button', { name: /Ick/ })); // focus its boss segment
-    expect(screen.getByText(/0:00 to 2:00 elapsed/)).toBeTruthy();
+    setLaneAndFocus();
+    expect(laneOn()).toBe(true);
+    expect(focusShown()).toBe(true);
 
     for (let cycle = 0; cycle < 3; cycle++) {
-      // DRILL into Tyz's run: loads that report and opens the single-run view.
-      await act(async () => { fireEvent.click(screen.getByTestId('drill-RUNRPT01:14:4')); await vi.advanceTimersByTimeAsync(1); });
+      // DRILL into Tyz's run -> the single-run view; a NEW history entry is pushed.
+      fireEvent.click(screen.getByTestId('drill-RUNRPT01:14:4'));
+      await waitFor(() => expect(screen.getByTestId('encounter-stub')).toBeTruthy());
       expect(mockApi.report).toHaveBeenCalledWith('RUNRPT01', expect.anything());
-      expect(screen.getByTestId('encounter-stub')).toBeTruthy();
-      expect(window.location.pathname).toBe('/RUNRPT01/encounter/10658/pull/14');
+      expect(window.location.pathname, `drill ${cycle}`).toBe('/RUNRPT01/encounter/10658/pull/14');
 
-      // BACK to the compare board.
-      await act(async () => {
-        nav(COMPARE_URL);
-        window.dispatchEvent(new PopStateEvent('popstate'));
-        await vi.advanceTimersByTimeAsync(500);
-      });
+      // BROWSER BACK: traverse to the preserved compare entry (drill must leave a usable Back entry).
+      await goBack();
+      await boardReady();
 
-      // The board is shown again — identical, WITHOUT refetching board / pin / taxonomy.
-      expect(screen.getByText(/WCL ranking order/)).toBeTruthy();
-      expect(counts(), `cycle ${cycle}`).toEqual({ board: 1, pin: 1, tax: 1 });
-      // Pin, lane and focus all survived the drill-in.
-      expect(screen.getByTestId('row-MINE0000:9:4')).toBeTruthy();
-      expect(screen.getByRole('button', { name: 'Defensive' }).getAttribute('aria-pressed')).toBe('true');
-      expect(screen.getByText(/0:00 to 2:00 elapsed/)).toBeTruthy();
+      // Address is the ORIGINAL compare route (a replaceState drill-in would have destroyed it).
+      expect(window.location.pathname, `back ${cycle}`).toBe('/compare');
+      expect(decodeURIComponent(window.location.search)).toContain('pin=MINE0000:9:4');
+      // No board/pin/taxonomy refetch, and pin/lane/focus all survived.
+      expect(counts(), `back ${cycle}`).toEqual({ board: 1, pin: 1, tax: 1 });
+      expect(pinShown(), `pin ${cycle}`).toBe(true);
+      expect(laneOn(), `lane ${cycle}`).toBe(true);
+      expect(focusShown(), `focus ${cycle}`).toBe(true);
     }
+    cleanup();
+  });
 
-    vi.useRealTimers();
+  it('the Compare nav reopens the PRESERVED board while drilled in (does not blank it)', async () => {
+    render(<App />);
+    await boardReady();
+    setLaneAndFocus();
+
+    fireEvent.click(screen.getByTestId('drill-RUNRPT01:14:4'));
+    await waitFor(() => expect(screen.getByTestId('encounter-stub')).toBeTruthy());
+
+    // Clicking Compare (the obvious alternative to Back) must reopen compareRoute, not a bare {}.
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Compare' })); });
+    await boardReady();
+
+    expect(counts()).toEqual({ board: 1, pin: 1, tax: 1 }); // no refetch
+    expect(pinShown()).toBe(true);
+    expect(laneOn()).toBe(true);
+    expect(focusShown()).toBe(true);
+    expect(decodeURIComponent(window.location.search)).toContain('pin=MINE0000:9:4'); // URL reflects the preserved selection
+    cleanup();
+  });
+
+  it('an ordinary report load UNMOUNTS the compare view (clears the route)', async () => {
+    render(<App />);
+    await boardReady();
+    expect(document.querySelector('.compare-host')).not.toBeNull();
+
+    // A deliberate report load (topbar form), NOT a drill-in, must drop the compare view entirely.
+    fireEvent.change(screen.getByPlaceholderText(/WCL report code or URL/i), { target: { value: 'RUNRPT01' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Load' }));
+
+    await waitFor(() => expect(screen.getByTestId('overview-stub')).toBeTruthy());
+    expect(screen.queryByText(/WCL ranking order/)).toBeNull();
+    expect(document.querySelector('.compare-host')).toBeNull(); // CompareView unmounted, not just hidden
     cleanup();
   });
 });

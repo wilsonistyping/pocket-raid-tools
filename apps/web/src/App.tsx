@@ -373,9 +373,10 @@ export function App() {
                 type="button"
                 className={`topbar-link${inCompare ? ' is-active' : ''}`}
                 aria-current={inCompare ? 'page' : undefined}
-                // No-op when already in Compare: re-clicking the active nav must NOT wipe the
-                // selection back to a bare /compare.
-                onClick={() => { if (!inCompare) openCompare(); }}
+                // No-op when already in Compare. Otherwise REOPEN the preserved route (e.g. while
+                // drilled into a run): a bare openCompare() would wipe the hidden view's selection,
+                // board, pin, lane and focus — the Compare button is the obvious alternative to Back.
+                onClick={() => { if (!inCompare) openCompare(compareRoute ?? {}); }}
               >
                 Compare
               </button>
@@ -418,7 +419,7 @@ export function App() {
               className="more-sheet-link"
               onClick={() => {
                 setMoreOpen(false);
-                if (!inCompare) openCompare();
+                if (!inCompare) openCompare(compareRoute ?? {}); // reopen the preserved route (see desktop)
               }}
             >
               Keystone Compare
