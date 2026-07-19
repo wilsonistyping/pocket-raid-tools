@@ -204,9 +204,10 @@ Warcraft Logs × Lorrgs for keystones: pick a dungeon in the current M+ pool and
 how the top-ranked players of that spec spend their cooldowns across whole runs, aligned at run start,
 with a runs→pulls segment-focus rail, a taxonomy-eligible kit filter, an anchor-your-own-run pin, and
 drill-in to the built single-run view (M5). Server owns an auto-curated, quota-bounded ranking scan;
-the web board reuses the M5 timeline substrate. **BUILT with one recorded performance exception:** the
-< 100ms interaction budget holds on the default board (n=10) but not the maximum (n=25) — a shared
-`Timeline` cost tracked as an open follow-up (SPEC-MPLUS-COMPARE §8, §11).
+the web board reuses the M5 timeline substrate. **BUILT with a recorded performance exception:** on
+the default board (n=10) segment focus meets the < 100ms budget but the lane filter straddles it, and
+the maximum board (n=25, still a supported route) clearly exceeds it — a shared `Timeline` cost
+tracked as an open follow-up (SPEC-MPLUS-COMPARE §8, §11).
 
 ---
 

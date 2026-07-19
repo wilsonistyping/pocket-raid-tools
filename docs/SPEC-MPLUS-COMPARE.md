@@ -1,8 +1,10 @@
 # Pocket Raid Tools (PRT) — Keystone Compare Spec
 
-**Status:** **BUILT v1 (2026-07-18)** — default-board performance verified; **maximum-board (n=25)
-performance exception recorded** (§8 p95 criterion left unchecked, §11 follow-up). Steps 1–10 shipped
-and tested (196 server + 74 web tests, all mutation-verified through the production boundaries).
+**Status:** **BUILT v1 (2026-07-18)** — **performance exception recorded** (§8 p95 criterion left
+unchecked, §11 follow-up): the default board's segment focus meets the < 100ms budget; its lane filter
+straddles the boundary; the maximum (n=25) board exceeds it. n=10 is the default; **n=25 remains a
+supported production route**. Steps 1–10 shipped and tested (196 server + 74 web tests; critical
+contracts mutation-verified, including production wiring boundaries).
 Spec history: v7 signed off 2026-07-15; v5 rejected for seven contracts (→ v6), v6 for four more
 (→ v7), four localized corrections folded into v7 at sign-off (§10). **Owner:** Wilson
 **Parent:** `docs/SPEC.md` (§1 vision, §5 WCL mapping, §9 UI) and `docs/SPEC-MPLUS.md` (the built
@@ -772,24 +774,35 @@ Atomic commits per step.
 - [x] Clicking a segment sets the window to that elapsed range, labeled in elapsed time; other rows
       are never labeled with another run's pull name.
 - [x] Drill-in opens the built single-run view; Back restores without a refetch storm.
-- [ ] **p95 interaction < 100ms on a full board, measured — NOT met universally.** Verified at the
-      default board; **exceeded at the maximum board** (§11 follow-up). The default is what ships; do
-      **not** read n=10 as "a full board" nor the pass as a universal < 100ms claim.
-  - [x] **Default board (n=10, 11 rows):** lane filter p95 **93ms** (p50 54, max 94), segment focus
-        p95 **75ms** (p50 62, max 77). 0/25 interactions over 100ms, each.
-  - [ ] **Maximum board (n=25, 26 rows):** lane filter p95 **272ms** (p50 168, max 295), segment focus
-        p95 **182ms** (p50 150, max 187). **25/25 over 100ms, each.**
-  - **Method:** Chromium 149.0.7827.55 (prod build served same-origin), viewport 1280×900, 25 trusted
-    samples per interaction, Blood Death Knight / Algeth'ar Academy. Latency = click → the change is
-    **actually painted** (segment focus waits for `--tl-zoom` to change *and* a following frame; lane
-    waits for the filtered `.tl-cast` count to change *and* a following frame) — not an early cosmetic
-    paint. Not throttled; a slower client would read higher.
+- [ ] **p95 interaction < 100ms on a full board, measured — NOT met universally.** n=10 is the
+      **default**; **n=25 remains supported** with the recorded performance exception (§11 follow-up).
+      Do **not** read n=10 as "a full board" nor any sub-result as a universal < 100ms claim.
+  - [x] **Default board (n=10, 11 rows), segment focus:** p95 **89–91ms** across three runs
+        (p50 68–74, max 98–111; ≤1/25 over 100ms per run). Meets the budget.
+  - [ ] **Default board (n=10, 11 rows), lane filter:** p95 **101 / 116 / 109ms** across three runs
+        (p50 66–73, max 101–133; 2–5/25 over 100ms). **Straddles the boundary — not robustly met.**
+  - [ ] **Maximum board (n=25, 26 rows):** lane filter p95 **237ms** (p50 172, max 258), segment focus
+        p95 **216ms** (p50 181, max 222). **25/25 over 100ms, each.**
+  - **Reference setup (all figures reproduce against this, not in general):** AMD Ryzen 7 9800X3D
+    (8-core desktop, mains power, Windows "Balanced" scheme), 32 GB RAM, Windows 11 Home 10.0.26200,
+    Chromium 149.0.7827.55 via Playwright, viewport 1280×900 at deviceScaleFactor 1, production build
+    (`vite build`) served same-origin by the Node server, **measured at commit `9c1308d`** (web source
+    identical to `ff00ec2`; bundle `index-CuSwKNDs.js`). Dev machine, not idle-controlled — run-to-run
+    p95 varies ~±10%, which is why the boundary default-board lane result is reported as a range over
+    three runs. A slower client reads higher.
+  - **Method:** 25 samples per interaction per run, Blood Death Knight / Algeth'ar Academy. Latency =
+    click → the change is **actually painted** (segment focus waits for `--tl-zoom` to change *and* a
+    following frame; lane waits for the filtered `.tl-cast` count to change *and* a following frame) —
+    not an early cosmetic paint. rAF-quantized, so the protocol itself can add up to ~2 frames vs an
+    input-to-first-paint metric (Event Timing on the same board read lane ≤ 80ms); the stricter
+    paint-complete number is the one recorded.
   - **Diagnosis (DOM/reconciliation, not just React commit):** the cost scales with **node count × row
     count**. Lane filtering **reconciles the casts** (n=25 board holds ~4,383 `.tl-cast` nodes; the
     filter changes which render). Segment focus **explodes the per-row gridlines**: adaptive tick
     density on zoom takes `.tl-grid` from ~450 to ~5,150 (≈200/row × 26). Casts are unchanged by focus.
-    A cast-marker memo alone did not move the failing envelope (gridlines dominate focus; casts change
-    on lane) and was **not** kept — it added shared-component complexity without an independent win.
+    A cast-marker memo alone did not move the failing n=25 envelope (gridlines dominate focus; casts
+    change on lane) and was **not** kept — its single-run n=10 readings (lane 93 / focus 75) sit inside
+    the clean build's variance band, so no independent benefit was demonstrated.
 - [x] Raid and single-run keystone views render exactly as before after the refactor.
 
 ---
@@ -941,8 +954,10 @@ Atomic commits per step.
 
 ## 11. Open follow-up — shared `Timeline` interaction performance (both specs)
 
-**Status: OPEN.** Compare shipped BUILT v1 with the §8 p95 criterion **unchecked**: the default board
-(n=10) meets < 100ms; the **maximum board (n=25) does not** (lane p95 272ms, focus p95 182ms). This is
+**Status: OPEN.** Compare shipped BUILT v1 with the §8 p95 criterion **unchecked**: on the default
+board (n=10), segment focus meets < 100ms but the lane filter **straddles the boundary** (p95
+101–116ms across runs); the **maximum board (n=25) clearly exceeds it** (lane p95 237ms, focus p95
+216ms — §8 has the full reference setup). This is
 a **shared-`Timeline`** characteristic, so `docs/SPEC-MPLUS.md`'s own long-standing "p95 interaction
 budget under formal measurement" follow-up is folded in here. It is **not** a predetermined fix — the
 proposed changes are **hypotheses that require a benchmark spike first**, because CSS hiding of
