@@ -742,6 +742,7 @@ export function EncounterView({
         endMs: s.endMs,
         active: s.id === focusSegId,
         trash: !s.boss,
+        enemies: s.enemies,
       }));
 
     if (section === 'byPull') {
@@ -923,6 +924,7 @@ export function EncounterView({
           endMs: s.endMs,
           active: s.id === focusSegId,
           trash: !s.boss,
+          enemies: s.enemies,
         }))
       : undefined;
   const focusWindow =

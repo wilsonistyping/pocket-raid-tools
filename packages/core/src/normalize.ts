@@ -228,18 +228,44 @@ export function segmentEnemyNames(segmentName: string): string[] {
   return parts.length > 1 ? [segmentName, ...parts] : [segmentName];
 }
 
+/** NPC/Boss gameID -> name, for resolving a pull's `enemyNPCs` roster to display names. */
+export function npcNamesByGameId(actors: Actor[]): Map<number, string> {
+  const map = new Map<number, string>();
+  for (const a of actors) {
+    if (a.type !== 'NPC' && a.type !== 'Boss') continue;
+    if (a.gameID != null && !map.has(a.gameID)) map.set(a.gameID, a.name);
+  }
+  return map;
+}
+
 /** Pull-relative segment markers for a keystone run, from WCL `fight.dungeonPulls`. */
-export function buildSegments(fight: Fight, npcByName: Map<string, number[]>): SegmentMarker[] {
-  return (fight.dungeonPulls ?? []).map((dp) => ({
-    id: dp.id,
-    name: dp.name,
-    boss: dp.encounterID !== 0,
-    encounterID: dp.encounterID,
-    kill: dp.kill,
-    startMs: Math.max(0, dp.startTime - fight.startTime),
-    endMs: Math.max(0, dp.endTime - fight.startTime),
-    enemyActorIds: [...new Set(segmentEnemyNames(dp.name).flatMap((n) => npcByName.get(n) ?? []))],
-  }));
+export function buildSegments(
+  fight: Fight,
+  npcByName: Map<string, number[]>,
+  nameByGameId?: Map<number, string>,
+): SegmentMarker[] {
+  return (fight.dungeonPulls ?? []).map((dp) => {
+    // Full roster (WCL order preserved): every creature in the pull with its head-count.
+    const enemies = (dp.enemyNPCs ?? []).map((n) => ({
+      gameID: n.gameID,
+      name: nameByGameId?.get(n.gameID) ?? `NPC ${n.gameID}`,
+      count:
+        n.minimumInstanceID != null && n.maximumInstanceID != null
+          ? Math.max(1, n.maximumInstanceID - n.minimumInstanceID + 1)
+          : 1,
+    }));
+    return {
+      id: dp.id,
+      name: dp.name,
+      boss: dp.encounterID !== 0,
+      encounterID: dp.encounterID,
+      kill: dp.kill,
+      startMs: Math.max(0, dp.startTime - fight.startTime),
+      endMs: Math.max(0, dp.endTime - fight.startTime),
+      enemyActorIds: [...new Set(segmentEnemyNames(dp.name).flatMap((n) => npcByName.get(n) ?? []))],
+      ...(enemies.length ? { enemies } : {}),
+    };
+  });
 }
 
 /**
@@ -315,10 +341,11 @@ export function buildEncounterCooldownTimeline(
 ): EncounterCooldownTimeline {
   const actorMap = new Map(actors.map((a) => [a.id, a]));
   const npcByName = encounter.kind === 'dungeon' ? npcActorIdsByName(actors) : undefined;
+  const nameByGameId = encounter.kind === 'dungeon' ? npcNamesByGameId(actors) : undefined;
   const pulls = encounter.pulls.map((fight, i) => {
     const raw = eventsByPull.get(fight.id) ?? [];
     const uses = normalizeCasts(raw, { pullId: fight.id, pullStart: fight.startTime, resolve });
-    const segments = npcByName ? buildSegments(fight, npcByName) : undefined;
+    const segments = npcByName ? buildSegments(fight, npcByName, nameByGameId) : undefined;
     // Dungeon enemy rows are scoped to the segments' boss/lieutenant actors; the raid boss
     // row is already scoped upstream by the whitelist filterExpression.
     const allowedSources = segments

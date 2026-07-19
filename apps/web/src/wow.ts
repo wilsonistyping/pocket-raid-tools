@@ -188,6 +188,29 @@ export function bossIconUrl(encounterID: number): string {
 }
 
 /**
+ * Wowhead's pre-rendered NPC portrait thumb, keyed by in-game creature id (WCL `gameID` —
+ * same id space, verified live). Coverage is partial — many mobs (especially on a fresh
+ * patch) have no thumb yet, so the UI must degrade to a badge on 404 (NpcIcon does).
+ */
+export function npcThumbUrl(gameID: number): string {
+  return `https://wow.zamimg.com/modelviewer/live/webthumbs/npc/${gameID % 256}/${gameID}.webp`;
+}
+
+/**
+ * Candidate Wowhead journal boss portrait URLs ("ui-ej-boss-*"), from the boss's name. The slugs
+ * mirror Blizzard's internal atlas names, which are inconsistent — some strip spaces entirely
+ * ("chiefcorewrightkasreth"), some hyphenate ("broodtwister-ovinax"); both observed live — so
+ * callers try each candidate in order and degrade to a badge when all fail.
+ */
+export function journalBossPortraitUrls(name: string): string[] {
+  const letters = name.toLowerCase().replace(/[^a-z0-9 ]/g, '');
+  const candidates = [letters.replace(/ /g, ''), letters.trim().replace(/\s+/g, '-')];
+  return [...new Set(candidates)].map(
+    (s) => `https://wow.zamimg.com/images/wow/journal/ui-ej-boss-${s}.png`,
+  );
+}
+
+/**
  * Boss-% → bucketed progress color (wipe depth, not a continuous gradient). Buckets read high→low,
  * each [high, low): 70–100 gray · 50–70 green · 10–50 blue · 5–10 purple · 2–5 amber · 0–2 pink.
  * So a threshold belongs to the lower-progress bucket (70% = green, 71% = gray). A kill (or 0%) is

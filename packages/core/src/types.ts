@@ -239,6 +239,20 @@ export interface DungeonPull {
   kill: boolean | null;
   startTime: number;
   endTime: number;
+  /** The pull's full mob roster, from WCL `dungeonPulls[].enemyNPCs` (may be absent on odd uploads). */
+  enemyNPCs?: DungeonPullNPC[] | null;
+}
+
+/**
+ * One creature of a dungeon pull's roster (WCL `ReportDungeonPullNPC`). Instance ids are
+ * per-creature counters across the run; the min..max range spans the instances present in
+ * this pull, so `max - min + 1` is the pull's head-count for that creature.
+ */
+export interface DungeonPullNPC {
+  /** In-game creature id (same id space as `Actor.gameID`). */
+  gameID: number;
+  minimumInstanceID?: number | null;
+  maximumInstanceID?: number | null;
 }
 
 /** A single fight = one pull (or a trash segment). Many pulls share an encounterID. */
@@ -463,6 +477,19 @@ export interface SegmentMarker {
    * boss segment, the namesake lieutenant(s) for trash. Empty when unresolved (row hidden).
    */
   enemyActorIds: number[];
+  /**
+   * The segment's full mob roster (every creature in the pull, not just the namesake) —
+   * the ruler's hover detail. Absent when WCL sent no `enemyNPCs` for the pull.
+   */
+  enemies?: SegmentEnemy[];
+}
+
+/** One mob of a segment's roster: creature id, name resolved from masterData, head-count. */
+export interface SegmentEnemy {
+  gameID: number;
+  name: string;
+  /** How many of this creature were in the pull (from the instance-id range; min 1). */
+  count: number;
 }
 
 /** A single pull within the encounter timeline. */

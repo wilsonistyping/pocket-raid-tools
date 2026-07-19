@@ -1,8 +1,9 @@
 import { Fragment, useEffect, useReducer, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import type { CooldownUse, DamageTakenMark, PhaseMarker } from '@raid/core';
+import type { CooldownUse, DamageTakenMark, PhaseMarker, SegmentEnemy } from '@raid/core';
 import { mmss, relMmss, fmtAmount } from '../format.js';
 import { useSpellTooltip, SpellCard } from './SpellTooltip.js';
+import { NpcIcon, JournalBossIcon } from './NpcIcon.js';
 import { Sheet } from './Sheet.js';
 import { useLongPress } from '../hooks/useLongPress.js';
 import { useStripActionsTarget } from './LayoutShell.js';
@@ -54,6 +55,8 @@ export interface TimelineBand {
   active?: boolean;
   /** Neutral (grayscale) treatment for a trash pack; default is the boss green. */
   trash?: boolean;
+  /** The pull's full mob roster (M+ segments) — shown in the axis band's hover card. */
+  enemies?: SegmentEnemy[];
 }
 
 export interface TimelineRow {
@@ -480,6 +483,33 @@ export function Timeline({
   /** Axis-space time as a label: pull-relative m:ss, or signed anchor-relative when aligned. */
   const fmtT = (ms: number) => (anchorMs != null ? relMmss(ms - anchorMs) : mmss(ms));
 
+  // ---- Segment hover card (M+ ruler): the pull's full mob roster ------------------------------
+  // Fine pointers only (coarse has no hover; a tap keeps toggling segment focus). The card is
+  // non-interactive (pointer-events: none in CSS) so it can never steal the band's click, and it
+  // closes on any scroll/wheel/pointerdown — the band moves under pan/zoom, stranding the anchor.
+  const [bandTip, setBandTip] = useState<{ band: TimelineBand; left: number; top: number } | null>(null);
+  const showBandTip = (band: TimelineBand, el: HTMLElement) => {
+    const rect = el.getBoundingClientRect();
+    const width = 240; // matches .tl-band-tip max-width
+    setBandTip({
+      band,
+      left: clamp(rect.left, 8, Math.max(8, window.innerWidth - width - 8)),
+      top: rect.bottom + 6,
+    });
+  };
+  useEffect(() => {
+    if (!bandTip) return;
+    const close = () => setBandTip(null);
+    window.addEventListener('scroll', close, true);
+    window.addEventListener('wheel', close, { passive: true });
+    window.addEventListener('pointerdown', close, true);
+    return () => {
+      window.removeEventListener('scroll', close, true);
+      window.removeEventListener('wheel', close);
+      window.removeEventListener('pointerdown', close, true);
+    };
+  }, [bandTip]);
+
   // Interactive Wowhead tooltip shared across every cast marker (comments.md #14 pattern): hover a
   // cast → its live Wowhead tooltip, move into it and click through to the spell page. Portaled to
   // <body>, so it's never clipped by the scrolling timeline (the old CSS `.tl-tip` was — #11).
@@ -716,6 +746,9 @@ export function Timeline({
           {/* Labeled marquee bands (dungeon boss segments); click toggles segment focus. */}
           {axisBands?.map((b) => {
             const cls = `tl-band-axis${b.trash ? ' tl-band-axis--trash' : ''}${b.active ? ' is-active' : ''}`;
+            // With a mob roster, the hover card replaces the native title (it carries the same
+            // focus hint plus the roster); without one, the plain title stays.
+            const hoverable = fine && !!b.enemies?.length;
             return onBandClick ? (
               <button
                 key={`ab-${b.key}`}
@@ -723,7 +756,15 @@ export function Timeline({
                 className={cls}
                 style={{ left: `${pct(b.startMs, maxMs)}%`, width: `${pct(b.endMs - b.startMs, maxMs)}%` }}
                 onClick={() => onBandClick(b.key)}
-                title={b.active ? `${b.name}: back to the full run` : `${b.name}: focus this segment`}
+                onMouseEnter={hoverable ? (e) => showBandTip(b, e.currentTarget) : undefined}
+                onMouseLeave={hoverable ? () => setBandTip(null) : undefined}
+                title={
+                  hoverable
+                    ? undefined
+                    : b.active
+                      ? `${b.name}: back to the full run`
+                      : `${b.name}: focus this segment`
+                }
               >
                 <span>{b.name}</span>
               </button>
@@ -858,6 +899,34 @@ export function Timeline({
       })}
       </div>
       {tooltip}
+      {/* Segment mob-roster card: every creature in the hovered pull, with head-counts. */}
+      {bandTip &&
+        createPortal(
+          <div className="tl-band-tip" style={{ left: bandTip.left, top: bandTip.top }} role="tooltip">
+            <div className="tl-band-tip-head">
+              <span className="tl-band-tip-name">{bandTip.band.name}</span>
+              <span className="tl-band-tip-hint">
+                {bandTip.band.active ? 'click: back to the full run' : 'click: focus this segment'}
+              </span>
+            </div>
+            <ul className="tl-band-tip-mobs">
+              {bandTip.band.enemies!.map((m) => (
+                <li key={m.gameID}>
+                  {/* The boss segment's namesake gets its journal portrait (the NPC-thumb CDN
+                      lags new patches); everything else tries the thumb, badge on 404. */}
+                  {!bandTip.band.trash && m.name === bandTip.band.name ? (
+                    <JournalBossIcon name={m.name} size={18} />
+                  ) : (
+                    <NpcIcon gameID={m.gameID} name={m.name} size={18} />
+                  )}
+                  <span className="tl-band-tip-mob">{m.name}</span>
+                  {m.count > 1 && <span className="tl-band-tip-count">×{m.count}</span>}
+                </li>
+              ))}
+            </ul>
+          </div>,
+          document.body,
+        )}
       {/* Tap-to-inspect (coarse pointers): the same spell card the hover tooltip shows, in a
           bottom sheet (RESPONSIVE.md #5.2). */}
       {inspect && (

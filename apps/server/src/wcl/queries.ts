@@ -64,6 +64,11 @@ export const REPORT_QUERY = /* GraphQL */ `
             kill
             startTime
             endTime
+            enemyNPCs {
+              gameID
+              minimumInstanceID
+              maximumInstanceID
+            }
           }
         }
       }
