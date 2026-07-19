@@ -137,6 +137,9 @@ export const SEED_ABILITIES: AbilityDef[] = [
   { id: 198013, name: 'Eye Beam', category: 'major_dps', class: 'DemonHunter', icon: 'ability_demonhunter_eyebeam' },
   { id: 258860, name: 'Essence Break', category: 'major_dps', class: 'DemonHunter', spec: 'Havoc', cooldownSec: 40, icon: 'spell_shadow_ritualofsacrifice' },
   { id: 212084, name: 'Fel Devastation', category: 'major_dps', class: 'DemonHunter', spec: 'Vengeance', icon: 'ability_demonhunter_feldevastation' },
+  // Devourer's rotational burst (id + icon observed live 2026-07-19, report rd3aDhBPpZfztLj4:
+  // ~65 casts over a 23-min key, Eye Beam cadence — hence no cooldownSec).
+  { id: 1221150, name: 'Collapsing Star', category: 'major_dps', class: 'DemonHunter', spec: 'Devourer', icon: 'inv_12_dh_void_ability_collapsingstar' },
   // The Hunt is a Havoc + Devourer CD (exclude Vengeance). Devourer casts a re-skinned version with a
   // different icon; the per-cast icon still comes from WCL masterData, so the live marker stays correct.
   { id: 370965, name: 'The Hunt', category: 'major_dps', class: 'DemonHunter', excludeSpecs: ['Vengeance'], icon: 'inv_ability_demonhunter_thehunt' },

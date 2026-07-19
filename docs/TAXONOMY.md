@@ -4,7 +4,7 @@ The source-of-truth list of which spells the analyzer tracks and **what category
 
 **Sourcing rule (CLAUDE.md):** ability *names/icons* come from WCL `masterData` at request time; *category* is curated from versioned community datasets (LibPlayerSpells-1.0 / WeakAuras / Wowhead), never from model memory. Cooldown/duration seconds drift per patch — treat them as a bootstrap, not gospel.
 
-_270 spells tracked across 13 categories._
+_271 spells tracked across 13 categories._
 
 ## Lanes & categories
 
@@ -155,7 +155,7 @@ _18 spells._
 
 > Major offensive throughput cooldown (Combustion, Avatar, Metamorphosis, Ray of Frost).
 
-_70 spells._
+_71 spells._
 
 | Spell | ID | Class | Spec | Cooldown | Duration | Icon |
 |---|---|---|---|---|---|---|
@@ -166,6 +166,7 @@ _70 spells._
 | Empower Rune Weapon | 47568 | DeathKnight | Frost | — | — | `inv_sword_62` |
 | Frostwyrm's Fury | 279302 | DeathKnight | Frost | — | — | `achievement_boss_sindragosa` |
 | Pillar of Frost | 51271 | DeathKnight | Frost | — | — | `ability_deathknight_pillaroffrost` |
+| Collapsing Star | 1221150 | DemonHunter | Devourer | — | — | `inv_12_dh_void_ability_collapsingstar` |
 | Essence Break | 258860 | DemonHunter | Havoc | 40s | — | `spell_shadow_ritualofsacrifice` |
 | Eye Beam | 198013 | DemonHunter | — | — | — | `ability_demonhunter_eyebeam` |
 | Fel Devastation | 212084 | DemonHunter | Vengeance | — | — | `ability_demonhunter_feldevastation` |
