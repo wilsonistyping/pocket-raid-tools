@@ -37,6 +37,10 @@ function isPotentiallyLive(report: ReportMeta, now = Date.now()): boolean {
   return age >= 0 && age < MAX_LIVE_SESSION_MS;
 }
 
+// Keystone Compare is dev-only for now (same gate pattern as SHOW_WIP_SECTIONS in EncounterView):
+// entry points and the /compare route are hidden on the live build until it re-ships.
+const SHOW_COMPARE = import.meta.env.DEV;
+
 function errMsg(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
@@ -291,7 +295,7 @@ export function App() {
   // Deep link + history (comments.md #52): "/<code>" straight after the domain loads that report.
   // Mount reads the initial path; popstate replays back/forward between "/" and report paths.
   useEffect(() => {
-    if (isComparePath(window.location.pathname)) {
+    if (SHOW_COMPARE && isComparePath(window.location.pathname)) {
       setCompareRoute(parseCompareRoute(window.location.search));
       setView('compare');
     } else {
@@ -299,7 +303,7 @@ export function App() {
       if (initial) void loadReport(initial.code, { route: initial });
     }
     const onPop = () => {
-      if (isComparePath(window.location.pathname)) {
+      if (SHOW_COMPARE && isComparePath(window.location.pathname)) {
         // Back/forward into or within compare: replay the URL selection, no report involved.
         setReport(null);
         setCompareRoute(parseCompareRoute(window.location.search));
@@ -369,6 +373,7 @@ export function App() {
             </button>
           ) : (
             <>
+              {SHOW_COMPARE && (
               <button
                 type="button"
                 className={`topbar-link${inCompare ? ' is-active' : ''}`}
@@ -380,6 +385,7 @@ export function App() {
               >
                 Compare
               </button>
+              )}
               <GuildBrowser currentCode={report?.code} onPick={(code) => void loadReport(code)} />
               <RecentsMenu currentCode={report?.code} onPick={(code) => void loadReport(code)} />
               <form className="report-form" onSubmit={onSubmitReport}>
@@ -414,16 +420,18 @@ export function App() {
               />
               <button type="submit">Load</button>
             </form>
-            <button
-              type="button"
-              className="more-sheet-link"
-              onClick={() => {
-                setMoreOpen(false);
-                if (!inCompare) openCompare(compareRoute ?? {}); // reopen the preserved route (see desktop)
-              }}
-            >
-              Keystone Compare
-            </button>
+            {SHOW_COMPARE && (
+              <button
+                type="button"
+                className="more-sheet-link"
+                onClick={() => {
+                  setMoreOpen(false);
+                  if (!inCompare) openCompare(compareRoute ?? {}); // reopen the preserved route (see desktop)
+                }}
+              >
+                Keystone Compare
+              </button>
+            )}
             <div className="more-sheet-row">
               <GuildBrowser
                 currentCode={report?.code}
