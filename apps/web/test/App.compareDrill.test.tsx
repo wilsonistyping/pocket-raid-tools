@@ -1,6 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, act, cleanup, fireEvent, waitFor } from '@testing-library/react';
-import type { CompareBoard, CompareEntry, MplusSeasonInfo, ReportMeta } from '@raid/core';
 
 /**
  * Drill-in + Back restoration (docs/SPEC-MPLUS-COMPARE.md §6). Clicking a board row loads that run's
@@ -53,45 +52,9 @@ vi.mock('../src/api.js', () => ({
 
 import { api } from '../src/api.js';
 import { App } from '../src/App.js';
+import { SEASON, TAX, BOARD, PIN, REPORT, COMPARE_URL } from './compareDrillFixtures.js';
 
 const mockApi = api as unknown as Record<'mplusSeason' | 'mplusCompare' | 'mplusPinnedRun' | 'abilities' | 'report', ReturnType<typeof vi.fn>>;
-
-const SEASON: MplusSeasonInfo = {
-  zoneId: 47, name: 'Mythic+ Season 1', difficultyId: 10,
-  dungeons: [{ encounterID: 10658, name: 'Pit of Saron' }],
-  classes: [{ id: 12, name: 'Demon Hunter', slug: 'DemonHunter', specs: [{ id: 1, name: 'Havoc', slug: 'Havoc' }] }],
-};
-const TAX = [
-  { id: 191427, name: 'Metamorphosis', category: 'major_dps', class: 'DemonHunter', spec: 'Havoc', icon: 'a' },
-  { id: 198589, name: 'Blur', category: 'defensive_personal', class: 'DemonHunter', icon: 'b' },
-];
-const seg = (id: number, boss: boolean, s: number, e: number) =>
-  ({ id, name: boss ? 'Ick' : 'Trash', boss, encounterID: boss ? 999 : 0, kill: boss, startMs: s, endMs: e, enemyActorIds: [] });
-const blur = { pullId: 14, actorId: 4, abilityId: 198589, abilityName: 'Blur', category: 'defensive_personal' as const, lane: 'defensive' as const, offsetMs: 1000, icon: 'b' };
-
-const BOARD: CompareBoard = {
-  dungeon: { encounterID: 10658, name: 'Pit of Saron' },
-  class: 'DemonHunter', spec: 'Havoc', metric: 'dps',
-  season: { zoneId: 47, name: 'Mythic+ Season 1', difficultyId: 10 },
-  entries: [{
-    rowId: 'RUNRPT01:14:4',
-    source: { kind: 'ranked', ranking: { code: 'RUNRPT01', fightID: 14, rank: 1, keyLevel: 23, character: { name: 'Tyz', server: 'S', region: 'EU', class: 'DemonHunter', spec: 'Havoc' }, amount: 250000, metric: 'dps', startTime: 1 } },
-    run: { code: 'RUNRPT01', fightID: 14, dungeon: { encounterID: 10658, name: 'Pit of Saron' }, keystone: { level: 23, affixes: [], result: 'timed' }, segments: [seg(1, true, 0, 120000), seg(2, false, 150000, 200000)], durationMs: 1_700_000 },
-    player: { actorId: 4, name: 'Tyz', class: 'DemonHunter', spec: 'Havoc', uses: [blur], deaths: [] },
-  }],
-  scan: { loaded: 1, skipped: [], rowsScanned: 100, candidatesResolved: 1, predictedPointsSpent: 25, hasMorePages: false, stoppedBy: 'exhausted' },
-};
-const PIN: CompareEntry = {
-  rowId: 'MINE0000:9:4', source: { kind: 'pinned' },
-  run: { code: 'MINE0000', fightID: 9, dungeon: { encounterID: 10658, name: 'Pit of Saron' }, keystone: { level: 20, affixes: [], result: 'timed' }, segments: [seg(1, true, 0, 90000)], durationMs: 1_600_000 },
-  player: { actorId: 4, name: 'Myself', class: 'DemonHunter', spec: 'Havoc', uses: [blur], deaths: [] },
-};
-const REPORT = {
-  code: 'RUNRPT01', title: 'Run Report', startTime: 0, endTime: 1, zoneName: 'z', guild: null,
-  encounters: [{ encounterID: 10658, name: 'Pit of Saron', kind: 'dungeon', pulls: [{ id: 14 }] }], actors: [],
-} as unknown as ReportMeta;
-
-const COMPARE_URL = '/compare?dungeon=10658&class=DemonHunter&spec=Havoc&metric=dps&pin=MINE0000:9:4';
 
 beforeEach(() => {
   mockApi.mplusSeason.mockReset().mockResolvedValue(SEASON);
@@ -106,10 +69,13 @@ const counts = () => ({ board: mockApi.mplusCompare.mock.calls.length, pin: mock
 // Real timers throughout: the board fetch is debounced (350ms), and history.back() fires popstate on
 // a task — both must actually elapse. waitFor polls for the resulting DOM.
 const boardReady = () => waitFor(() => expect(screen.getByText(/WCL ranking order/)).toBeTruthy(), { timeout: 3000 });
-/** Real browser Back: traverse history (not a synthetic popstate), then let the popstate task run. */
+/** Real browser Back: traverse history and AWAIT the resulting popstate (a one-shot listener
+ *  registered before back(), so the wait matches the claim and doesn't depend on the task scheduler).
+ *  App's own popstate handler is registered earlier, so it has already run when this resolves. */
 const goBack = () => act(async () => {
+  const popped = new Promise<void>((resolve) => window.addEventListener('popstate', () => resolve(), { once: true }));
   window.history.back();
-  await new Promise((r) => setTimeout(r, 0));
+  await popped;
 });
 /** Isolate Defensive + focus Tyz's Ick segment — the transient UI state that must survive a drill-in. */
 function setLaneAndFocus() {
