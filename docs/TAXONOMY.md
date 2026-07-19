@@ -179,7 +179,7 @@ _71 spells._
 | Incarnation: Avatar of Ashamane | 102543 | Druid | Feral | — | — | `spell_druid_incarnation` |
 | Incarnation: Chosen of Elune | 102560 | Druid | Balance | — | — | `spell_druid_incarnation` |
 | Incarnation: Guardian of Ursoc | 102558 | Druid | Guardian | — | — | `spell_druid_incarnation` |
-| Breath of Eons | 403631 | Evoker | Augmentation | — | — | `ability_evoker_breathofeons` |
+| Breath of Eons [folds 442204] | 403631 | Evoker | Augmentation | — | — | `ability_evoker_breathofeons` |
 | Deep Breath | 357210 | Evoker | — | — | — | `ability_evoker_deepbreath` |
 | Dragonrage | 375087 | Evoker | Devastation | 120s | 18s | `ability_evoker_dragonrage` |
 | Time Skip | 404977 | Evoker | Augmentation | 180s | 2s | `ability_evoker_timeskip` |
