@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { bossIconUrl } from '../wow.js';
+import { bossIconUrls } from '../wow.js';
 
 interface Props {
   /** WCL encounterID — keys the RPGLogs boss-art URL. */
@@ -12,17 +12,19 @@ interface Props {
 }
 
 /**
- * A boss/encounter icon from the RPGLogs CDN, degrading to a grayscale square (the boss name's
- * first letter) when the art is missing or 404s. Mirrors `SpellIcon`, but the fallback stays
+ * A boss/encounter icon from the RPGLogs CDN, trying each candidate URL in order (WCL art,
+ * then the curated dungeon fallback) and degrading to a grayscale square (the boss name's
+ * first letter) when all are missing or 404. Mirrors `SpellIcon`, but the fallback stays
  * **grayscale chrome** — boss identity is carried by the art itself, so a colored fallback would
  * read as data that isn't there (DESIGN.md §2).
  */
 export function BossIcon({ encounterID, name, size = 28, className }: Props) {
-  const [broken, setBroken] = useState(false);
+  const [urlIdx, setUrlIdx] = useState(0);
+  const urls = bossIconUrls(encounterID);
   const wrapStyle = { width: size, height: size } as const;
   const cls = `boss-icon ${className ?? ''}`;
 
-  if (broken || !encounterID) {
+  if (urlIdx >= urls.length || !encounterID) {
     return (
       <span className={`${cls} boss-icon--fallback`} style={wrapStyle} title={name} aria-label={name}>
         {name?.[0]?.toUpperCase() ?? '?'}
@@ -34,11 +36,11 @@ export function BossIcon({ encounterID, name, size = 28, className }: Props) {
     <span className={cls} style={wrapStyle} title={name}>
       <img
         className="boss-icon-art"
-        src={bossIconUrl(encounterID)}
+        src={urls[urlIdx]}
         alt={name ?? ''}
         loading="lazy"
         draggable={false}
-        onError={() => setBroken(true)}
+        onError={() => setUrlIdx((i) => i + 1)}
       />
     </span>
   );

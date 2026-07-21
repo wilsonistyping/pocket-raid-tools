@@ -188,6 +188,28 @@ export function bossIconUrl(encounterID: number): string {
 }
 
 /**
+ * Dungeons WCL has no boss art for — returning dungeons get a fresh prefixed `encounterID`
+ * (61209, 361753, …) that the RPGLogs CDN doesn't know, while native-season ids resolve fine.
+ * Curated zamimg fallbacks (the dungeon's achievement icon), each URL verified live 2026-07-19.
+ */
+const DUNGEON_ART_FALLBACK: Record<number, string> = {
+  61209: 'achievement_dungeon_arakkoaspires', // Skyreach
+  361753: 'achievement_boss_triumvirate_darknaaru', // The Seat of the Triumvirate
+  112526: 'achievement_dungeon_dragonacademy', // Algeth'ar Academy
+};
+
+/**
+ * Candidate encounter-art URLs, best first: WCL's own boss art, then the curated dungeon
+ * fallback when we know WCL lacks it. Callers try each in order and degrade to a badge.
+ */
+export function bossIconUrls(encounterID: number): string[] {
+  const urls = [bossIconUrl(encounterID)];
+  const slug = DUNGEON_ART_FALLBACK[encounterID];
+  if (slug) urls.push(iconUrl(slug));
+  return urls;
+}
+
+/**
  * Wowhead's pre-rendered NPC portrait thumb, keyed by in-game creature id (WCL `gameID` —
  * same id space, verified live). Coverage is partial — many mobs (especially on a fresh
  * patch) have no thumb yet, so the UI must degrade to a badge on 404 (NpcIcon does).
