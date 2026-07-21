@@ -912,12 +912,12 @@ export function Timeline({
             <ul className="tl-band-tip-mobs">
               {bandTip.band.enemies!.map((m) => (
                 <li key={m.gameID}>
-                  {/* The boss segment's namesake gets its journal portrait (the NPC-thumb CDN
-                      lags new patches); everything else tries the thumb, badge on 404. */}
+                  {/* The boss segment's namesake gets its journal portrait; everything else
+                      uses WCL's curated per-creature icon, badge when WCL has none. */}
                   {!bandTip.band.trash && m.name === bandTip.band.name ? (
                     <JournalBossIcon name={m.name} size={18} />
                   ) : (
-                    <NpcIcon gameID={m.gameID} name={m.name} size={18} />
+                    <NpcIcon iconSlug={m.icon} name={m.name} size={18} />
                   )}
                   <span className="tl-band-tip-mob">{m.name}</span>
                   {m.count > 1 && <span className="tl-band-tip-count">×{m.count}</span>}

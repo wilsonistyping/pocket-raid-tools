@@ -214,6 +214,12 @@ export interface Actor {
    * data or the player runs no recognized hero tree — callers then fall back to class/spec scoping.
    */
   heroSpec?: string;
+  /**
+   * WCL's curated per-NPC icon as a Wowhead CDN slug (from the actor `icon` field's
+   * `custom-icon-*` form). Only notable enemies have one; undefined for players, pets, and
+   * mobs WCL left on the generic "NPC" placeholder.
+   */
+  iconSlug?: string;
   /** Pet/guardian owner id when type === "Pet". */
   petOwner?: number | null;
   /**
@@ -490,6 +496,8 @@ export interface SegmentEnemy {
   name: string;
   /** How many of this creature were in the pull (from the instance-id range; min 1). */
   count: number;
+  /** WCL's curated icon slug for this creature (see Actor.iconSlug); absent for generic mobs. */
+  icon?: string;
 }
 
 /** A single pull within the encounter timeline. */

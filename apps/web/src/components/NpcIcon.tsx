@@ -1,5 +1,5 @@
 import { useReducer } from 'react';
-import { journalBossPortraitUrls, npcThumbUrl } from '../wow.js';
+import { iconUrl, journalBossPortraitUrls } from '../wow.js';
 
 // URLs whose fetch 404'd (both mob-art CDN schemes have partial coverage). Module-level so the
 // verdict is shared and a remounting hover card doesn't re-fire the failing requests.
@@ -53,8 +53,8 @@ function CandidateIcon({
 }
 
 interface NpcProps {
-  /** In-game creature id (WCL `gameID`) — keys the Wowhead NPC thumb. */
-  gameID: number;
+  /** WCL's curated icon slug for the creature (SegmentEnemy.icon); most trash mobs have none. */
+  iconSlug?: string;
   /** Mob name, for the tooltip + the fallback glyph. */
   name?: string;
   /** Square edge length in px. */
@@ -62,10 +62,15 @@ interface NpcProps {
   className?: string;
 }
 
-/** An NPC/mob portrait from the Wowhead model-viewer thumbs (coverage lags new patches). */
-export function NpcIcon({ gameID, name, size = 20, className }: NpcProps) {
+/**
+ * An NPC/mob icon from WCL's per-creature curation (a Wowhead-CDN slug carried on the report
+ * payload). Mobs WCL left generic get the letter badge — deliberately NOT the model-viewer
+ * thumb CDN, which is keyed by display id, not creature id, so a `gameID`-keyed lookup shows
+ * an unrelated creature whenever the numbers collide (verified live 2026-07-19).
+ */
+export function NpcIcon({ iconSlug, name, size = 20, className }: NpcProps) {
   return (
-    <CandidateIcon srcs={gameID ? [npcThumbUrl(gameID)] : []} name={name} size={size} className={className} />
+    <CandidateIcon srcs={iconSlug ? [iconUrl(iconSlug)] : []} name={name} size={size} className={className} />
   );
 }
 

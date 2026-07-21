@@ -238,11 +238,22 @@ export function npcNamesByGameId(actors: Actor[]): Map<number, string> {
   return map;
 }
 
+/** NPC/Boss gameID -> WCL curated icon slug (Actor.iconSlug); mobs without one are absent. */
+export function npcIconsByGameId(actors: Actor[]): Map<number, string> {
+  const map = new Map<number, string>();
+  for (const a of actors) {
+    if (a.type !== 'NPC' && a.type !== 'Boss') continue;
+    if (a.gameID != null && a.iconSlug && !map.has(a.gameID)) map.set(a.gameID, a.iconSlug);
+  }
+  return map;
+}
+
 /** Pull-relative segment markers for a keystone run, from WCL `fight.dungeonPulls`. */
 export function buildSegments(
   fight: Fight,
   npcByName: Map<string, number[]>,
   nameByGameId?: Map<number, string>,
+  iconByGameId?: Map<number, string>,
 ): SegmentMarker[] {
   return (fight.dungeonPulls ?? []).map((dp) => {
     // Full roster (WCL order preserved): every creature in the pull with its head-count.
@@ -253,6 +264,7 @@ export function buildSegments(
         n.minimumInstanceID != null && n.maximumInstanceID != null
           ? Math.max(1, n.maximumInstanceID - n.minimumInstanceID + 1)
           : 1,
+      ...(iconByGameId?.has(n.gameID) ? { icon: iconByGameId.get(n.gameID) } : {}),
     }));
     return {
       id: dp.id,
@@ -342,10 +354,11 @@ export function buildEncounterCooldownTimeline(
   const actorMap = new Map(actors.map((a) => [a.id, a]));
   const npcByName = encounter.kind === 'dungeon' ? npcActorIdsByName(actors) : undefined;
   const nameByGameId = encounter.kind === 'dungeon' ? npcNamesByGameId(actors) : undefined;
+  const iconByGameId = encounter.kind === 'dungeon' ? npcIconsByGameId(actors) : undefined;
   const pulls = encounter.pulls.map((fight, i) => {
     const raw = eventsByPull.get(fight.id) ?? [];
     const uses = normalizeCasts(raw, { pullId: fight.id, pullStart: fight.startTime, resolve });
-    const segments = npcByName ? buildSegments(fight, npcByName, nameByGameId) : undefined;
+    const segments = npcByName ? buildSegments(fight, npcByName, nameByGameId, iconByGameId) : undefined;
     // Dungeon enemy rows are scoped to the segments' boss/lieutenant actors; the raid boss
     // row is already scoped upstream by the whitelist filterExpression.
     const allowedSources = segments

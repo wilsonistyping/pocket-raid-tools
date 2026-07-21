@@ -210,15 +210,6 @@ export function bossIconUrls(encounterID: number): string[] {
 }
 
 /**
- * Wowhead's pre-rendered NPC portrait thumb, keyed by in-game creature id (WCL `gameID` —
- * same id space, verified live). Coverage is partial — many mobs (especially on a fresh
- * patch) have no thumb yet, so the UI must degrade to a badge on 404 (NpcIcon does).
- */
-export function npcThumbUrl(gameID: number): string {
-  return `https://wow.zamimg.com/modelviewer/live/webthumbs/npc/${gameID % 256}/${gameID}.webp`;
-}
-
-/**
  * Candidate Wowhead journal boss portrait URLs ("ui-ej-boss-*"), from the boss's name. The slugs
  * mirror Blizzard's internal atlas names, which are inconsistent — some strip spaces entirely
  * ("chiefcorewrightkasreth"), some hyphenate ("broodtwister-ovinax"); both observed live — so

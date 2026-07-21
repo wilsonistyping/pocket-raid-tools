@@ -26,7 +26,7 @@ interface ReportQueryResult {
       endTime: number;
       zone?: { id: number; name: string } | null;
       guild?: { id: number; name: string; server?: { slug?: string; region?: { slug?: string } | null } | null } | null;
-      masterData: { actors: Actor[]; abilities?: RawAbility[] };
+      masterData: { actors: Array<Actor & { icon?: string | null }>; abilities?: RawAbility[] };
       fights: RawFight[];
     } | null;
   };
@@ -72,6 +72,17 @@ async function getAffixRefs(ids: Set<number>): Promise<AffixRef[] | undefined> {
 function iconSlug(icon?: string | null): string | undefined {
   if (!icon) return undefined;
   return icon.replace(/\.(jpg|jpeg|png|gif)$/i, '');
+}
+
+/**
+ * WCL's curated per-NPC icon -> Wowhead CDN slug. Notable enemies get
+ * `custom-icon-<wowhead slug>.jpg` (verified live: the inner slug resolves on the same CDN as
+ * spell icons); everything else carries a placeholder ("NPC", "Boss") or a player Class-Spec
+ * string, none of which are art — dropped.
+ */
+function npcIconSlug(icon?: string | null): string | undefined {
+  if (!icon?.startsWith('custom-icon-')) return undefined;
+  return iconSlug(icon.slice('custom-icon-'.length));
 }
 
 interface PlayerDetailsResult {
@@ -195,9 +206,14 @@ export async function getReportMeta(code: string, opts: ReportMetaOptions = {}):
   const scopeMap = hydratePlayerScope
     ? await getPlayerScopeMap(code, fights.map((f) => f.id), refresh)
     : new Map<number, PlayerScope>();
-  const actors = (report.masterData.actors ?? []).map((a) => {
+  const actors = (report.masterData.actors ?? []).map(({ icon, ...a }): Actor => {
     const scope = scopeMap.get(a.id);
-    return scope ? { ...a, spec: scope.spec ?? a.spec, heroSpec: scope.heroSpec } : a;
+    const slug = npcIconSlug(icon);
+    return {
+      ...a,
+      ...(slug ? { iconSlug: slug } : {}),
+      ...(scope ? { spec: scope.spec ?? a.spec, heroSpec: scope.heroSpec } : {}),
+    };
   });
 
   const guild = report.guild
