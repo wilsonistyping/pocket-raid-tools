@@ -1,9 +1,8 @@
 import { useMemo, useState } from 'react';
-import type { AffixRef, EncounterGroup, Fight, KeystoneResult, ReportMeta } from '@raid/core';
+import type { EncounterGroup, Fight, KeystoneResult, ReportMeta } from '@raid/core';
 import { keystoneResult, reachedPhaseId, phaseLabel } from '@raid/core';
 import { BossIcon } from './BossIcon.js';
 import { SiteFooter } from './SiteFooter.js';
-import { SpellIcon } from './SpellIcon.js';
 import { mmss, wallClock } from '../format.js';
 import {
   bossPctColor,
@@ -36,11 +35,10 @@ interface PullCard {
   /** Phase reached (1-based); 1 when the fight had no mid-fight transitions. */
   phase: number;
   /** Keystone identity for a dungeon run card (SPEC-MPLUS); absent on raid pulls. */
-  keystone?: { level: number; result: KeystoneResult; bonus?: number; affixes: AffixRef[] };
+  keystone?: { level: number; result: KeystoneResult; bonus?: number };
 }
 
-function toCards(enc: EncounterGroup, reportStart: number, affixes?: AffixRef[]): PullCard[] {
-  const affixMap = new Map((affixes ?? []).map((a) => [a.id, a]));
+function toCards(enc: EncounterGroup, reportStart: number): PullCard[] {
   return enc.pulls.map((f: Fight, i) => ({
     fightId: f.id,
     encounterID: enc.encounterID,
@@ -56,9 +54,6 @@ function toCards(enc: EncounterGroup, reportStart: number, affixes?: AffixRef[])
             level: f.keystoneLevel,
             result: keystoneResult(f) ?? 'depleted',
             bonus: f.keystoneBonus ?? undefined,
-            affixes: (f.keystoneAffixes ?? [])
-              .map((id) => affixMap.get(id))
-              .filter((a): a is AffixRef => !!a),
           }
         : undefined,
   }));
@@ -175,7 +170,7 @@ export function Overview({ report, onOpenEncounter, onRefresh, refreshing }: Ove
           <EncounterPanel
             key={enc.encounterID}
             enc={enc}
-            cards={toCards(enc, report.startTime, report.affixes)}
+            cards={toCards(enc, report.startTime)}
             collapsed={collapsed.has(enc.encounterID)}
             byPhase={byPhase}
             sortBy={sortBy}
@@ -396,7 +391,7 @@ function PullCardEl({ card, onOpen }: { card: PullCard; onOpen: () => void }) {
 
 /**
  * A keystone run card (SPEC-MPLUS §6): key level + result (color = result, the M+ analog of
- * boss-%), affix icons with names on hover, run # (duration), wall clock. The bar reads
+ * boss-%), run # (duration), wall clock. The bar reads
  * completion honestly: full for a completed run, empty for a depleted one (no fabricated
  * mid-run progress — par times aren't in the payload).
  */
@@ -422,14 +417,6 @@ function RunCardEl({
           <span className="ov-card-pct" style={{ color }}>
             +{keystone.level}
           </span>
-          <span className="ov-card-phase">{result}</span>
-          {keystone.affixes.length > 0 && (
-            <span className="ov-card-affixes">
-              {keystone.affixes.map((a) => (
-                <SpellIcon key={a.id} slug={a.icon} size={14} title={a.name} />
-              ))}
-            </span>
-          )}
         </span>
         <span className="ov-card-right">
           <span className="ov-card-id">

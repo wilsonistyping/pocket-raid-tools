@@ -785,8 +785,7 @@ button:disabled {
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
-/* Keystone affix icons on a run card / the by-run header: square spell art, flush row. */
-.ov-card-affixes,
+/* Keystone affix icons on the by-run header: square spell art, flush row. */
 .bypull-affixes {
   display: inline-flex;
   align-items: center;
