@@ -1570,6 +1570,11 @@ button:disabled {
   font-size: 12px;
   font-weight: 700;
 }
+/* No-art placeholder (the boar): desaturated + dimmed so it reads as chrome, not mob identity. */
+.boss-icon--placeholder .boss-icon-art {
+  filter: grayscale(1);
+  opacity: 0.55;
+}
 
 /* ---- Timeline -------------------------------------------------------- */
 /* Wrapper hosts the floating zoom-reset control outside the scroll area. */

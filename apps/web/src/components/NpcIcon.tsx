@@ -6,10 +6,15 @@ import { iconUrl, journalBossPortraitUrls, npcDisplayThumbUrl } from '../wow.js'
 const failedSrcs = new Set<string>();
 
 /**
+ * Placeholder for mobs with no art anywhere: a WoW boar portrait, rendered grayscale/dimmed by
+ * `.boss-icon--placeholder` so it reads as chrome, not as the creature's identity (DESIGN.md §2).
+ */
+const PLACEHOLDER_SRC = iconUrl('ability_hunter_pet_boar');
+
+/**
  * Mob/boss art that walks a list of candidate URLs (art hosting for creatures is inconsistent),
- * degrading to a grayscale square (the name's first letter) when every candidate fails. Mob
- * identity lives in the art, so the fallback stays grayscale chrome (DESIGN.md §2); reuses the
- * BossIcon CSS for the same square treatment.
+ * degrading to the grayscale boar placeholder — and to the name's first letter only if even that
+ * fails to load. Reuses the BossIcon CSS for the same square treatment.
  */
 function CandidateIcon({
   srcs,
@@ -25,7 +30,7 @@ function CandidateIcon({
   const [, bump] = useReducer((c: number) => c + 1, 0);
   const wrapStyle = { width: size, height: size } as const;
   const cls = `boss-icon ${className ?? ''}`;
-  const src = srcs.find((s) => !failedSrcs.has(s));
+  const src = [...srcs, PLACEHOLDER_SRC].find((s) => !failedSrcs.has(s));
 
   if (!src) {
     return (
@@ -36,7 +41,11 @@ function CandidateIcon({
   }
 
   return (
-    <span className={cls} style={wrapStyle} title={name}>
+    <span
+      className={src === PLACEHOLDER_SRC ? `${cls} boss-icon--placeholder` : cls}
+      style={wrapStyle}
+      title={name}
+    >
       <img
         className="boss-icon-art"
         src={src}
