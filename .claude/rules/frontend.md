@@ -15,7 +15,7 @@ non-negotiables, in short:
   identity, WoW spell icons, phases (`--green`), deaths (`--danger`), boss-% progress.
 - **No pills, no arbitrary/decorative color.** Prefer real WoW icons + tooltips over text+color chips.
 - **Tokens are the single source of truth** — use the CSS variables in `apps/web/src/styles.css`
-  `:root` and the class colors in `apps/web/src/wow.ts`; never hardcode a color or radius.
+  `:root` and the class colors in `apps/web/src/wow.ts`; never hardcode a color or radius. Reuse styles for common elements.
 - **Match the references** (Lorrgs density + timeline, Consistency organization). Dense, deep-dark,
   restrained motion; honor the <100ms interaction budget.
 - **Responsive: slots + input-awareness (`docs/RESPONSIVE.md`).** New panels declare a slot
