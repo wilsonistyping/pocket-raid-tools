@@ -917,7 +917,7 @@ export function Timeline({
                   {!bandTip.band.trash && m.name === bandTip.band.name ? (
                     <JournalBossIcon name={m.name} size={18} />
                   ) : (
-                    <NpcIcon iconSlug={m.icon} name={m.name} size={18} />
+                    <NpcIcon iconSlug={m.icon} displayId={m.displayId} name={m.name} size={18} />
                   )}
                   <span className="tl-band-tip-mob">{m.name}</span>
                   {m.count > 1 && <span className="tl-band-tip-count">×{m.count}</span>}

@@ -1,5 +1,5 @@
 import { useReducer } from 'react';
-import { iconUrl, journalBossPortraitUrls } from '../wow.js';
+import { iconUrl, journalBossPortraitUrls, npcDisplayThumbUrl } from '../wow.js';
 
 // URLs whose fetch 404'd (both mob-art CDN schemes have partial coverage). Module-level so the
 // verdict is shared and a remounting hover card doesn't re-fire the failing requests.
@@ -55,6 +55,8 @@ function CandidateIcon({
 interface NpcProps {
   /** WCL's curated icon slug for the creature (SegmentEnemy.icon); most trash mobs have none. */
   iconSlug?: string;
+  /** Model display id from the MDT join (SegmentEnemy.displayId) — keys the portrait thumb. */
+  displayId?: number;
   /** Mob name, for the tooltip + the fallback glyph. */
   name?: string;
   /** Square edge length in px. */
@@ -63,15 +65,17 @@ interface NpcProps {
 }
 
 /**
- * An NPC/mob icon from WCL's per-creature curation (a Wowhead-CDN slug carried on the report
- * payload). Mobs WCL left generic get the letter badge — deliberately NOT the model-viewer
- * thumb CDN, which is keyed by display id, not creature id, so a `gameID`-keyed lookup shows
- * an unrelated creature whenever the numbers collide (verified live 2026-07-19).
+ * An NPC/mob icon: WCL's per-creature curation first (a Wowhead-CDN slug carried on the report
+ * payload), then the model-viewer portrait thumb via the MDT display id, then the letter badge.
+ * The thumb is never keyed by `gameID` — that CDN uses display ids, and a creature-id lookup
+ * shows an unrelated mob whenever the numbers collide (verified live 2026-07-19).
  */
-export function NpcIcon({ iconSlug, name, size = 20, className }: NpcProps) {
-  return (
-    <CandidateIcon srcs={iconSlug ? [iconUrl(iconSlug)] : []} name={name} size={size} className={className} />
-  );
+export function NpcIcon({ iconSlug, displayId, name, size = 20, className }: NpcProps) {
+  const srcs = [
+    ...(iconSlug ? [iconUrl(iconSlug)] : []),
+    ...(displayId ? [npcDisplayThumbUrl(displayId)] : []),
+  ];
+  return <CandidateIcon srcs={srcs} name={name} size={size} className={className} />;
 }
 
 /**

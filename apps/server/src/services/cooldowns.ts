@@ -23,6 +23,7 @@ import {
   PLAYER_DETAILS_QUERY,
 } from '../wcl/queries.js';
 import { loadAbilityMap } from '../cache/db.js';
+import { getDungeonDisplayIds, normalizeName } from './mdt.js';
 import { getReportMeta } from './report.js';
 
 interface EventsQueryResult {
@@ -361,6 +362,10 @@ export async function buildCooldowns(
   const eventsByPull = groupByFight(castEvents);
   const bossEventsByPull = groupByFight(bossCastEvents);
 
+  // MDT display-id join for the segment rosters (dungeon only): fills portrait art for mobs
+  // WCL left without a curated icon. Best-effort — undefined leaves the payload unchanged.
+  const displayIds = isDungeon && includeEnemies ? await getDungeonDisplayIds(scoped.name) : undefined;
+
   const affixMap = new Map((meta.affixes ?? []).map((a) => [a.id, a]));
   const timeline = buildEncounterCooldownTimeline(
     scoped,
@@ -376,6 +381,16 @@ export async function buildCooldowns(
       enemyDedupeMs: ENEMY_DEDUPE_MS,
     },
   );
+  if (displayIds) {
+    for (const pull of timeline.pulls) {
+      for (const seg of pull.segments ?? []) {
+        for (const enemy of seg.enemies ?? []) {
+          const d = displayIds.byId[enemy.gameID] ?? displayIds.byName[normalizeName(enemy.name)];
+          if (d != null) enemy.displayId = d;
+        }
+      }
+    }
+  }
   if (sourceActorId == null) return timeline;
 
   // Scoping the FETCH is not enough to scope the RESULT. buildEncounterCooldownTimeline builds a

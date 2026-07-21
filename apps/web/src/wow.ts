@@ -210,6 +210,16 @@ export function bossIconUrls(encounterID: number): string[] {
 }
 
 /**
+ * Wowhead's pre-rendered creature portrait thumb, keyed by model DISPLAY id — NOT the in-game
+ * creature id (verified live 2026-07-20: a creature-id lookup renders an unrelated mob whenever
+ * the numbers collide). Display ids reach the client via the server's MDT join
+ * (SegmentEnemy.displayId). Coverage is partial; callers degrade to a badge on 404.
+ */
+export function npcDisplayThumbUrl(displayId: number): string {
+  return `https://wow.zamimg.com/modelviewer/live/webthumbs/npc/${displayId % 256}/${displayId}.webp`;
+}
+
+/**
  * Candidate Wowhead journal boss portrait URLs ("ui-ej-boss-*"), from the boss's name. The slugs
  * mirror Blizzard's internal atlas names, which are inconsistent — some strip spaces entirely
  * ("chiefcorewrightkasreth"), some hyphenate ("broodtwister-ovinax"); both observed live — so

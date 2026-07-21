@@ -498,6 +498,12 @@ export interface SegmentEnemy {
   count: number;
   /** WCL's curated icon slug for this creature (see Actor.iconSlug); absent for generic mobs. */
   icon?: string;
+  /**
+   * In-game model display id, joined server-side from the MDT dungeon dataset — keys the
+   * Wowhead model-viewer portrait thumb for mobs WCL left without a curated icon. Absent
+   * when MDT has no entry (off-route mobs) or the join was skipped/failed.
+   */
+  displayId?: number;
 }
 
 /** A single pull within the encounter timeline. */
