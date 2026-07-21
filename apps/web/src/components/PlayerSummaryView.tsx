@@ -134,12 +134,12 @@ export function PlayerSummaryView({ report, actorId, onSelectPlayer, onBack }: P
               </div>
             </header>
 
-            {summary.loadout && (
-              <LoadoutBand loadout={summary.loadout} anchorProps={anchorProps} />
-            )}
-
             {summary.loadout?.talents && (
               <TalentsBand talents={summary.loadout.talents} anchorProps={anchorProps} pin={pin} />
+            )}
+
+            {summary.loadout && (
+              <LoadoutBand loadout={summary.loadout} anchorProps={anchorProps} />
             )}
           </>
         )}
