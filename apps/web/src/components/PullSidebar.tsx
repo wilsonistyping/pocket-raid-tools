@@ -55,7 +55,7 @@ export function PullSidebar({
   focusSegmentId,
   onFocusSegment,
 }: Props) {
-  const [groupByPhase, setGroupByPhase] = useState(false);
+  const [groupByPhase, setGroupByPhase] = useState(true);
   // Dense-timeline parity: the phone dropdown folds boss % to 2 significant figures like the chip
   // it drops from and the by-player row labels; desktop/tablet keep full precision.
   const tier = useBreakpoint();
