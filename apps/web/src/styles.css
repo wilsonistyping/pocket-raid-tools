@@ -617,7 +617,10 @@ button:disabled {
 .ov-panel {
   background: var(--bg-elev);
   border: 1px solid var(--border);
-  margin-bottom: 6px;
+}
+/* Flush stack: adjacent panels share one border so the list reads as a single unit */
+.ov-panel + .ov-panel {
+  border-top: none;
 }
 .ov-panel-head {
   display: flex;
