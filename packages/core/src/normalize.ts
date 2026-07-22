@@ -84,7 +84,7 @@ export function keystoneResult(
 export function pullLabel(fight: Fight, pullNumber: number): string {
   if (isKeystoneFight(fight)) return runLabel(fight, pullNumber);
   if (fight.kill) return `Pull ${pullNumber} — Kill`;
-  const pct = fight.fightPercentage;
+  const pct = fight.bossPercentage ?? fight.fightPercentage;
   return pct == null ? `Pull ${pullNumber} — Wipe` : `Pull ${pullNumber} — Wipe (${pct}%)`;
 }
 
@@ -399,6 +399,7 @@ export function buildEncounterCooldownTimeline(
       label: pullLabel(fight, i + 1),
       kill: fight.kill,
       fightPercentage: fight.fightPercentage,
+      bossPercentage: fight.bossPercentage ?? null,
       durationMs: fight.endTime - fight.startTime,
       phases,
       players: buildPlayerTimelines({

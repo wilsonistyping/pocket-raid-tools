@@ -267,8 +267,17 @@ export interface Fight {
   encounterID: number;
   name: string;
   kill: boolean | null;
-  /** Best boss % remaining (lower is better; 0 on a kill). */
+  /**
+   * WCL's phase-weighted overall fight progress remaining (lower is better; 0 on a kill).
+   * On multi-phase fights this is NOT the boss's HP — use `bossPercentage` for that.
+   */
   fightPercentage: number | null;
+  /**
+   * The boss's actual health % when the fight ended — what the WCL site shows per pull.
+   * Diverges from `fightPercentage` on phase-weighted fights (e.g. a boss that resets to
+   * 100% in its final phase). Optional: absent on fixtures/caches fetched before this field.
+   */
+  bossPercentage?: number | null;
   /** ms relative to report start. */
   startTime: number;
   endTime: number;
@@ -513,6 +522,8 @@ export interface TimelinePull {
   label: string; // e.g. "Pull 3 — Wipe (42%)" or "Pull 7 — Kill"
   kill: boolean | null;
   fightPercentage: number | null;
+  /** Boss HP % at fight end (see {@link Fight.bossPercentage}); prefer for display. */
+  bossPercentage?: number | null;
   durationMs: number;
   phases: PhaseMarker[];
   players: PlayerPullTimeline[];
@@ -741,6 +752,8 @@ export interface PullDamageTimeline {
   label: string;
   kill: boolean | null;
   fightPercentage: number | null;
+  /** Boss HP % at fight end (see {@link Fight.bossPercentage}); prefer for display. */
+  bossPercentage?: number | null;
   durationMs: number;
   phases: PhaseMarker[];
   players: PlayerPullDamage[];

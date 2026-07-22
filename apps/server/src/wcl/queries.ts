@@ -43,6 +43,7 @@ export const REPORT_QUERY = /* GraphQL */ `
           name
           kill
           fightPercentage
+          bossPercentage
           startTime
           endTime
           difficulty

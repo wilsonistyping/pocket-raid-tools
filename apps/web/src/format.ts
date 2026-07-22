@@ -11,9 +11,22 @@ export function relMmss(ms: number): string {
   return ms < 0 ? `-${mmss(-ms)}` : mmss(ms);
 }
 
-/** Boss % folded to 2 significant figures, e.g. 92.08 -> "92", 7.46 -> "7.5" (dense phone labels). */
+/** Boss % folded to 2 significant figures, e.g. 92.84 -> "92", 7.46 -> "7.5" (dense phone labels).
+ *  ≥10 floors rather than rounds — the WCL site floors boss HP, and matching it keeps our compact
+ *  numbers from ever reading 1% higher than the same pull on WCL. */
 export function pct2sf(p: number): string {
+  if (p >= 10) return `${Math.floor(p)}`;
   return `${Number(p.toPrecision(2))}`;
+}
+
+/**
+ * The boss-HP % to show for a pull: WCL's `bossPercentage` (the boss's actual health when the
+ * fight ended — what the WCL site prints per pull) when present, falling back to the
+ * phase-weighted `fightPercentage` for payloads built before the field existed. The two diverge
+ * on multi-phase fights (e.g. a boss that resets to 100% in its final phase).
+ */
+export function healthPct(p: { bossPercentage?: number | null; fightPercentage: number | null }): number | null {
+  return p.bossPercentage ?? p.fightPercentage;
 }
 
 /** Compact damage/number formatting, e.g. 2_959_571 -> "3.0M", 249_018 -> "249k" (M3.1 marks). */

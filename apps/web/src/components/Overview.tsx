@@ -3,7 +3,7 @@ import type { EncounterGroup, Fight, KeystoneResult, ReportMeta } from '@raid/co
 import { keystoneResult, reachedPhaseId, phaseLabel } from '@raid/core';
 import { BossIcon } from './BossIcon.js';
 import { SiteFooter } from './SiteFooter.js';
-import { mmss, wallClock } from '../format.js';
+import { healthPct, mmss, wallClock } from '../format.js';
 import {
   bossPctColor,
   difficultyLabel,
@@ -28,7 +28,10 @@ interface PullCard {
   encounterID: number;
   pullNumber: number;
   kill: boolean;
+  /** Boss HP % at fight end (the WCL per-pull number) — what the card displays. */
   pct: number | null;
+  /** WCL's phase-weighted overall progress remaining — ranks the panel's "best pull". */
+  progressPct: number | null;
   durationMs: number;
   /** Wall-clock start, e.g. "5:52 PM". */
   clock: string;
@@ -44,7 +47,8 @@ function toCards(enc: EncounterGroup, reportStart: number): PullCard[] {
     encounterID: enc.encounterID,
     pullNumber: i + 1,
     kill: !!f.kill,
-    pct: f.fightPercentage,
+    pct: healthPct(f),
+    progressPct: f.fightPercentage,
     durationMs: f.endTime - f.startTime,
     clock: wallClock(reportStart + f.startTime),
     phase: reachedPhaseId(f),
@@ -204,10 +208,11 @@ function EncounterPanel({
   const dungeon = enc.kind === 'dungeon';
   const kills = cards.filter((c) => c.kill).length;
   const wipes = cards.length - kills;
-  // Best result: a kill clears it; otherwise the lowest boss-% any pull reached.
+  // Best result: a kill clears it; otherwise the lowest phase-weighted progress % any pull
+  // reached (WCL's "best pull" metric — NOT boss HP, which can reset between phases).
   const bestPct = kills > 0 ? 0 : cards.reduce<number | null>((m, c) => {
-    if (c.pct == null) return m;
-    return m == null ? c.pct : Math.min(m, c.pct);
+    if (c.progressPct == null) return m;
+    return m == null ? c.progressPct : Math.min(m, c.progressPct);
   }, null);
   // Highest difficulty pulled (re-pulls can mix difficulties).
   const difficulty = enc.pulls.reduce<number | null>((m, p) => Math.max(m ?? 0, p.difficulty ?? 0) || null, null);
@@ -342,10 +347,11 @@ function PullGroup({
   );
 }
 
-/** Boss-% to ≤2 significant figures so the lead number stays narrow: 70.68 → 71, 9.98 → 10,
- *  2.2 → 2.2, 0.62 → 0.62. The card's title keeps the full-precision value. */
+/** Boss-% to ≤2 significant figures so the lead number stays narrow: 70.68 → 70, 9.98 → 10,
+ *  2.2 → 2.2, 0.62 → 0.62. ≥10 floors (not rounds) to match how the WCL site prints boss HP,
+ *  so the card never reads 1% higher than WCL. The card's title keeps the full-precision value. */
 function fmtPct(pct: number): string {
-  if (pct >= 10) return String(Math.round(pct));
+  if (pct >= 10) return String(Math.floor(pct));
   return String(Number(pct.toPrecision(2)));
 }
 

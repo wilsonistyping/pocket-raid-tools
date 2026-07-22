@@ -131,6 +131,8 @@ export interface KickPull {
   label: string;
   kill: boolean | null;
   fightPercentage: number | null;
+  /** Boss HP % at fight end (see Fight.bossPercentage); prefer for display. */
+  bossPercentage?: number | null;
   durationMs: number;
   phases: PhaseMarker[];
   sets: KickSet[];
@@ -262,6 +264,7 @@ export function buildEncounterKicks(
       label: pullLabel(fight, i + 1),
       kill: fight.kill,
       fightPercentage: fight.fightPercentage,
+      bossPercentage: fight.bossPercentage ?? null,
       durationMs: fight.endTime - fight.startTime,
       phases,
       sets,

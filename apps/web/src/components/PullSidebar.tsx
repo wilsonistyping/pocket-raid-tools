@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { SegmentMarker, TimelinePull } from '@raid/core';
 import { bossPctColor, keystoneResultColor, keystoneResultLabel } from '../wow.js';
-import { mmss, pct2sf } from '../format.js';
+import { healthPct, mmss, pct2sf } from '../format.js';
 import { useBreakpoint } from '../responsive.js';
 
 /**
@@ -11,7 +11,7 @@ import { useBreakpoint } from '../responsive.js';
  */
 type PullRowInfo = Pick<
   TimelinePull,
-  'pullId' | 'pullNumber' | 'label' | 'kill' | 'fightPercentage' | 'durationMs' | 'phases'
+  'pullId' | 'pullNumber' | 'label' | 'kill' | 'fightPercentage' | 'bossPercentage' | 'durationMs' | 'phases'
 > &
   Partial<Pick<TimelinePull, 'keystone' | 'segments'>>;
 
@@ -106,7 +106,8 @@ export function PullSidebar({
           )}
           {g.items.map(({ p, i }) => {
             const ks = p.keystone;
-            const color = ks ? keystoneResultColor(ks.result) : bossPctColor(p.fightPercentage, p.kill);
+            const pct = healthPct(p);
+            const color = ks ? keystoneResultColor(ks.result) : bossPctColor(pct, p.kill);
             const active = i === selectedPullIdx;
             return (
               <button
@@ -122,11 +123,11 @@ export function PullSidebar({
                     ? `+${ks.level}`
                     : p.kill
                       ? 'Kill'
-                      : p.fightPercentage == null
+                      : pct == null
                         ? '—'
                         : tier === 'phone'
-                          ? `${pct2sf(p.fightPercentage)}%`
-                          : `${p.fightPercentage}%`}
+                          ? `${pct2sf(pct)}%`
+                          : `${pct}%`}
                 </span>
                 <span className="pull-row-meta">
                   {mmss(p.durationMs)} · {ks ? keystoneResultLabel(ks.result, ks.bonus) : reachedPhase(p).label}

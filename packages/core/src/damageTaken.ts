@@ -312,6 +312,7 @@ export function buildEncounterDamageTimeline(args: {
       label: pullLabel(fight, i + 1),
       kill: fight.kill,
       fightPercentage: fight.fightPercentage,
+      bossPercentage: fight.bossPercentage ?? null,
       durationMs: fight.endTime - fight.startTime,
       phases,
       players: buildPlayerDamage({
