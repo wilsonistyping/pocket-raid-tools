@@ -11,7 +11,7 @@ data. What changes is **layout topology and interaction affordances** as the scr
 input turns from mouse to finger.
 
 Rev 2 incorporates the code-verified review: mobile viewport units, safe-area preconditions, a touch
-multi-select model, the deaths/kicks phone layouts, Overview and footer coverage, pan-clamp and
+multi-select model, the deaths phone layout, Overview and footer coverage, pan-clamp and
 label-width sync in the timeline, and a guaranteed zoom entry point on touch.
 
 ---
@@ -21,7 +21,7 @@ label-width sync in the timeline, and a guaranteed zoom entry point on touch.
 **Decided direction** (product forks resolved 2026-07-01):
 
 - **Full parity.** Every desktop view (cross-pull cooldown timeline, per-player and by-pull filters,
-  deaths, damage-taken, kicks) must be fully usable on a phone. The timeline gets a real touch rework,
+  deaths, damage-taken) must be fully usable on a phone. The timeline gets a real touch rework,
   not a "good enough" scroll box.
 - **Three first-class tiers:** phone, tablet / small window, desktop. The system adapts across all
   three, not a single mobile/desktop switch.
@@ -133,9 +133,9 @@ decides how that slot is presented. Panels are slot-agnostic and never know whic
 
 | Slot | What lives here today | desktop | tablet | phone |
 |---|---|---|---|---|
-| **`nav`** | section tabs (By player / By pull / Deaths / Damage / Kicks) | inline seg in context bar | inline seg, scrolls if tight | **bottom tab bar** (icon + label) |
+| **`nav`** | section tabs (By player / By pull / Deaths / Damage) | inline seg in context bar | inline seg, scrolls if tight | **bottom tab bar** (icon + label) |
 | **`rail`** | `RosterSidebar`, `PullSidebar` | fixed left column (`--rail-w`) | slide-in left sheet via a selector chip | **bottom sheet** from a sticky selector chip |
-| **`content`** | timeline, deaths list, kicks view, Overview | fluid main column | full width | full width, single column |
+| **`content`** | timeline, deaths list, Overview | fluid main column | full width | full width, single column |
 | **`filter`** | `PlayerHeader`, `SpellFilter`, `BossAbilityBar`, `DamageMechanicBar` | inline, sticky under context bar | collapsed summary bar → sheet | collapsed summary bar → sheet |
 | **`inspector`** | `DeathDrawer`, cast/damage detail, `ContextMenu` | floating right drawer / popover | bottom sheet | bottom sheet |
 
@@ -242,7 +242,7 @@ literals become tokens.
 ├ selector chip: "Pull 12 · 34%" / player ──────────┤   (sticky)
 │  filter summary bar (tap → sheet)      (sticky)    │
 │  content: single-column timeline / list            │
-├ bottom nav: Player Pull Deaths Dmg Kicks ─────────┤   (fixed, safe-area padded)
+├ bottom nav: Player Pull Deaths Dmg ───────────────┤   (fixed, safe-area padded)
 └────────────────────────────────────────────────────┘
 ```
 
@@ -276,8 +276,9 @@ are namespaced (`.slot-*`, `.sheet-*`, `.bottomnav`, tier modifiers).
 ### 4.2 Section nav (`nav` slot): `.seg.ctx-tabs` → `SectionNav`
 - Extract the tab strip into a `SectionNav` fed by a `sections[]` descriptor
   (`{ key, label, icon, available }`). Desktop/tablet render the existing seg; phone renders the
-  fixed bottom tab bar off the *same* descriptor. `hasKicks` already gates a tab; that stays a data
-  flag on the descriptor. **New sections appear in both presentations automatically.** Icons are
+  fixed bottom tab bar off the *same* descriptor. A section that only applies to some encounters
+  gates its tab with a data flag on the descriptor.
+  **New sections appear in both presentations automatically.** Icons are
   small inline SVGs drawn with `currentColor` (grayscale chrome; unicode glyphs are avoided because
   several render as color emoji on some platforms).
 
@@ -321,9 +322,6 @@ The densest, most desktop-shaped chrome; needs the most care.
   **two-line row**: line 1 = pull#, time, player (icon + class-colored name), preventability; line 2 =
   killing blow (icon + name), overkill. Same data, stacked (§8 rule 5); no column is dropped. The
   filter bar above it already wraps.
-- **Kicks view**: `.kick-sets` uses `minmax(360px, 1fr)`, which overflows below ~380px; change to
-  `minmax(min(360px, 100%), 1fr)` so the grid can never force horizontal scroll. Kick rows already
-  wrap their chips.
 - **Overview**: content-only slot. `.ov-head` wraps; pull cards (128px) already flex-wrap; boss-panel
   header rows ellipsize their summary text and keep the boss icon + best-% flush. Verify at 320px.
 - **Damage sub-nav** (`.dmg-subnav`) already wraps; ensure target sizes on coarse pointers.

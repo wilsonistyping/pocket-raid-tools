@@ -249,27 +249,6 @@ export function bossPctColor(pct: number | null, kill: boolean | null): string {
   return 'var(--pct-pink)';
 }
 
-/**
- * WoW raid-target-marker colors, keyed by marker index (1=Star … 8=Skull). Marker identity is
- * data (the raid frames a player kicks), so color is allowed here — the in-game marker hues. Only
- * 2/3/4 (Circle/Diamond/Triangle) are used today (L'ura Termination Matrix); the rest are listed
- * for completeness so the map is reusable.
- */
-export const RAID_MARKER_COLOR: Record<number, string> = {
-  1: '#ffd23f', // Star — yellow
-  2: '#f0922f', // Circle — orange
-  3: '#b06cf0', // Diamond — purple
-  4: '#48d17a', // Triangle — green
-  5: '#9fb4d6', // Moon — silver-blue
-  6: '#4ea3f5', // Square — blue
-  7: '#ff5c6c', // Cross — red
-  8: '#e7eaf0', // Skull — bone
-};
-
-export function markerColor(marker?: number | null): string {
-  return (marker != null && RAID_MARKER_COLOR[marker]) || NEUTRAL;
-}
-
 export const ROLE_GROUPS: Array<{ role: 'tank' | 'healer' | 'dps'; label: string }> = [
   { role: 'tank', label: 'Tanks' },
   { role: 'healer', label: 'Healers' },

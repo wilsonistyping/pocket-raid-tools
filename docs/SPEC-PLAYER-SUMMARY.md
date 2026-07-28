@@ -44,8 +44,8 @@ own feature spec (call it **M4.0**) without blocking or waiting on the M4 tables
 ## 1. Goal & scope
 
 One page that answers, for a single raider across the whole report: **"How did this player's night
-go?"** Today that answer is smeared across five views (By player, By pull, Deaths, Damage taken,
-Kicks), each of which must be re-filtered to the player by hand. The summary page is the join.
+go?"** Today that answer is smeared across four views (By player, By pull, Deaths, Damage taken),
+each of which must be re-filtered to the player by hand. The summary page is the join.
 
 Questions it answers at a glance:
 
@@ -55,7 +55,7 @@ Questions it answers at a glance:
    and how much of the pull time was it sitting ready? (explainable usage math, §5)
 3. **Consumable discipline:** health potions / healthstones / power potions per pull.
 4. **Mechanic exposure:** which tracked mechanics hit them most, and total damage taken per pull.
-5. **Kicks:** interrupt casts contributed (and, on encounters with a kick view, their share).
+5. **Kicks:** interrupt casts contributed.
 
 **In scope:**
 - A report-level **Player Summary page** (peer of Overview, not a section inside EncounterView),

@@ -8,14 +8,13 @@ import type {
   DamageMechanic,
   DamageTakenMark,
   PullDamageTimeline,
-  EncounterKicks,
   ReportMeta,
   Role,
   AbilityDef,
   AbilityCategory,
   TimelinePull,
 } from '@raid/core';
-import { CATEGORY_TO_LANE, DEFAULT_HIDDEN_CATEGORIES, kickMechanicFor } from '@raid/core';
+import { CATEGORY_TO_LANE, DEFAULT_HIDDEN_CATEGORIES } from '@raid/core';
 import { api } from '../api.js';
 import { RosterSidebar, type RosterMember } from './RosterSidebar.js';
 import { PullSidebar } from './PullSidebar.js';
@@ -24,7 +23,6 @@ import { SpellFilter, CategoryTabs, PULL_TABS, type PullTab } from './SpellFilte
 import { SpellIcon } from './SpellIcon.js';
 import { DeathsView } from './DeathsView.js';
 import { DeathDrawer } from './DeathDrawer.js';
-import { KicksView } from './KicksView.js';
 import { DamageMechanicBar } from './DamageMechanicBar.js';
 import { ContextMenu, type MenuItem } from './ContextMenu.js';
 import { Timeline, useKey, type TimelineBand, type TimelineRow } from './Timeline.js';
@@ -37,9 +35,8 @@ import { healthPct, mmss, pct2sf } from '../format.js';
 import { alignToPhase, phaseOptions, type Alignment, type PhaseOption } from '../align.js';
 import { atlasUrl, bossPctColor, classColor, classOrder, difficultyLabel, keystoneResultColor, keystoneResultLabel, playerIconSlug, talentBackgroundAtlas } from '../wow.js';
 
-/** Per-encounter sections: per-player (across pulls), raid-wide (by pull), deaths, damage-taken,
-    and the bespoke L'ura kick-order view (shown only when the encounter has a kick mechanic). */
-type Section = 'byPlayer' | 'byPull' | 'deaths' | 'damage' | 'kicks';
+/** Per-encounter sections: per-player (across pulls), raid-wide (by pull), deaths, damage-taken. */
+type Section = 'byPlayer' | 'byPull' | 'deaths' | 'damage';
 /** Damage-taken sub-mode: by pull (rows = players) or by player (rows = pulls). */
 type DamageMode = 'byPull' | 'byPlayer';
 
@@ -81,7 +78,6 @@ const SECTION_GLYPHS: Record<Section, ReactNode> = {
   byPull: glyph('M2.5 4h11M2.5 8h11M2.5 12h11'),
   deaths: glyph('M3.5 3.5l9 9M12.5 3.5l-9 9'),
   damage: glyph('M9.5 1.5 4.5 9h3l-1 5.5L11.5 7h-3Z', true),
-  kicks: glyph('M4 4l4 4-4 4M9 4l4 4-4 4'),
 };
 
 function errMsg(e: unknown): string {
@@ -218,15 +214,6 @@ export function EncounterView({
   // this set filters client-side (<100ms) and only a never-fetched mechanic triggers a refetch.
   const loadedDmg = useRef<Set<number>>(new Set());
   const mechanicsLoaded = useRef(false);
-
-  // ---- Bespoke L'ura kick-order state -------------------------------------
-  // Only present for encounters with a tracked kick mechanic (gates the "Kicks" tab).
-  const hasKicks = kickMechanicFor(encounterID) != null;
-  const [kicks, setKicks] = useState<EncounterKicks | null>(null);
-  const [kicksLoading, setKicksLoading] = useState(false);
-  const [kicksError, setKicksError] = useState<string | null>(null);
-  // Seed the kicks view to a pull that actually has sets, exactly once after it loads.
-  const kicksDefaulted = useRef(false);
 
   // Deep-link pull id is consumed once, after the timeline arrives.
   const pendingPullId = useRef<number | null | undefined>(initialPullId);
@@ -383,20 +370,6 @@ export function EncounterView({
     }
   }
 
-  /** Lazy-load the bespoke kick-order payload for this encounter. */
-  async function loadKicks(fresh: boolean): Promise<void> {
-    setKicksLoading(true);
-    setKicksError(null);
-    try {
-      const k = await api.encounterKicks(report.code, encounterID, { fresh });
-      setKicks(k);
-    } catch (e) {
-      setKicksError(errMsg(e));
-    } finally {
-      setKicksLoading(false);
-    }
-  }
-
   async function refresh() {
     setRefreshing(true);
     await loadTimeline(true);
@@ -405,10 +378,6 @@ export function EncounterView({
     if (section === 'damage') {
       mechanicsLoaded.current = false;
       await loadDamage(true);
-    }
-    if (section === 'kicks') {
-      kicksDefaulted.current = false;
-      await loadKicks(true);
     }
     setRefreshing(false);
   }
@@ -523,31 +492,6 @@ export function EncounterView({
     if (section === 'damage' && !mechanicsLoaded.current && !damageLoading) void loadDamage(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [section]);
-
-  // Lazily load the kick-order payload the first time the Kicks tab opens.
-  useEffect(() => {
-    if (section === 'kicks' && hasKicks && !kicks && !kicksLoading) void loadKicks(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [section, hasKicks, kicks, kicksLoading]);
-
-  // Once kicks load, point the (shared) pull selection at a pull that actually has sets — early
-  // pulls often die before P1's Termination sets, which would otherwise show an empty view.
-  useEffect(() => {
-    if (!kicks || kicksDefaulted.current) return;
-    kicksDefaulted.current = true;
-    if ((kicks.pulls[selectedPullIdx]?.sets.length ?? 0) > 0) return;
-    let bestIdx = -1;
-    let bestTotal = 0;
-    kicks.pulls.forEach((p, i) => {
-      const total = p.sets.reduce((n, s) => n + s.totalKicks, 0);
-      if (total > bestTotal) {
-        bestTotal = total;
-        bestIdx = i;
-      }
-    });
-    if (bestIdx >= 0) setSelectedPullIdx(bestIdx);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [kicks]);
 
   // When a never-fetched mechanic is enabled, refetch the union (loaded ∪ selected). Toggling within
   // the already-fetched set filters client-side (<100ms), so this only fires for genuinely new ids.
@@ -1334,15 +1278,12 @@ export function EncounterView({
           { key: 'damage', label: 'Damage taken', short: 'Damage', icon: SECTION_GLYPHS.damage },
         ]
       : []),
-    ...(hasKicks ? [{ key: 'kicks', label: 'Kicks', icon: SECTION_GLYPHS.kicks }] : []),
   ];
 
   // The rail is the selector for the active section: a pull list for the raid-wide by-pull views
-  // (cooldowns, damage, kicks), the roster for the per-player / deaths views.
-  const isPullRail =
-    section === 'byPull' || section === 'kicks' || (section === 'damage' && dmgMode === 'byPull');
-  const railPulls =
-    (section === 'kicks' ? kicks?.pulls : section === 'damage' ? damageTimeline?.pulls : timeline?.pulls) ?? [];
+  // (cooldowns, damage), the roster for the per-player / deaths views.
+  const isPullRail = section === 'byPull' || (section === 'damage' && dmgMode === 'byPull');
+  const railPulls = (section === 'damage' ? damageTimeline?.pulls : timeline?.pulls) ?? [];
   const railNode = isPullRail ? (
     <PullSidebar
       pulls={railPulls}
@@ -1793,29 +1734,6 @@ export function EncounterView({
               ) : (
                 <div className="banner">{damageError ? 'No data.' : 'Loading…'}</div>
               )}
-            </>
-          )}
-
-          {section === 'kicks' && (
-            <>
-              {(() => {
-                const pull = kicks?.pulls[selectedPullIdx] ?? kicks?.pulls[0];
-                return pull ? (
-                  <div className="bypull-head">
-                    <span className="bypull-title">{pull.label}</span>
-                    <span className="bypull-pct" style={{ color: bossPctColor(healthPct(pull), pull.kill) }}>
-                      {pullPct(pull.kill, healthPct(pull))}
-                    </span>
-                    <span className="bypull-meta">{mmss(pull.durationMs)}</span>
-                  </div>
-                ) : null;
-              })()}
-              <KicksView
-                kicks={kicks}
-                loading={kicksLoading}
-                error={kicksError}
-                selectedPullIdx={selectedPullIdx}
-              />
             </>
           )}
       </LayoutShell>

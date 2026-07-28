@@ -4,7 +4,6 @@ import type {
   DeathReport,
   EncounterDamageTimeline,
   DamageMechanic,
-  EncounterKicks,
   ReportMeta,
   Guild,
   GuildReportsPage,
@@ -174,13 +173,6 @@ export const api = {
       `/api/reports/${encodeURIComponent(code)}/encounters/${encounterID}/damage-taken${qs ? `?${qs}` : ''}`,
     );
   },
-  // Bespoke L'ura Termination Matrix kick-order view (interrupt order per frame/set/pull).
-  encounterKicks: (code: string, encounterID: number, opts: { fresh?: boolean } = {}) =>
-    get<EncounterKicks>(
-      `/api/reports/${encodeURIComponent(code)}/encounters/${encounterID}/kicks${
-        opts.fresh ? '?fresh=1' : ''
-      }`,
-    ),
   // A guild's public reports (paginated). Report/guild HISTORY is browser-local: see history.ts.
   guildReports: (id: number, page = 1) =>
     get<GuildReportsPage>(`/api/guilds/${id}/reports?page=${page}`),
