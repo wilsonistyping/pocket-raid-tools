@@ -163,7 +163,11 @@ export const SEED_ABILITIES: AbilityDef[] = [
   { id: 102560, name: 'Incarnation: Chosen of Elune', category: 'major_dps', class: 'Druid', spec: 'Balance', icon: 'spell_druid_incarnation' },
   { id: 78675, name: 'Solar Beam', category: 'interrupt', class: 'Druid', spec: 'Balance', icon: 'ability_vehicle_sonicshockwave' },
   { id: 2782, name: 'Remove Corruption', category: 'dispel', class: 'Druid', icon: 'spell_holy_removecurse' },
-  { id: 106898, name: 'Stampeding Roar', category: 'raid_movement', class: 'Druid', icon: 'spell_druid_stampedingroar_cat' },
+  // Stampeding Roar logs under a DIFFERENT id per form: 77761 in Bear, 77764 in Cat, 106898 only
+  // when cast in caster/moonkin form. Measured on live reports (tHWrbwRdF68JxNLG: 76/27/1 casts,
+  // nGL2bcJ6HAxzdpjC: 68/26/1). Tracking 106898 alone missed almost every roar, since druids shift
+  // to roar. The forms fold into one row/toggle; each cast still shows its own form's icon.
+  { id: 106898, name: 'Stampeding Roar', category: 'raid_movement', class: 'Druid', aliases: [77761, 77764], icon: 'spell_druid_stampedingroar_cat' },
   { id: 99, name: 'Incapacitating Roar', category: 'crowd_control', class: 'Druid', icon: 'ability_druid_demoralizingroar' },
   { id: 29166, name: 'Innervate', category: 'utility', class: 'Druid', icon: 'spell_nature_lightning' },
   { id: 132158, name: 'Nature\'s Swiftness', category: 'utility', class: 'Druid', icon: 'spell_nature_ravenform' },

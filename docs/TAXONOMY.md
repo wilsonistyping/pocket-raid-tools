@@ -341,7 +341,7 @@ _3 spells._
 
 | Spell | ID | Class | Spec | Cooldown | Duration | Icon |
 |---|---|---|---|---|---|---|
-| Stampeding Roar | 106898 | Druid | — | — | — | `spell_druid_stampedingroar_cat` |
+| Stampeding Roar [folds 77761/77764] | 106898 | Druid | — | — | — | `spell_druid_stampedingroar_cat` |
 | Time Spiral | 374968 | Evoker | — | 120s | 10s | `ability_evoker_timespiral` |
 | Wind Rush Totem | 192077 | Shaman | — | — | — | `ability_shaman_windwalktotem` |
 
