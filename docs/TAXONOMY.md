@@ -4,7 +4,7 @@ The source-of-truth list of which spells the analyzer tracks and **what category
 
 **Sourcing rule (CLAUDE.md):** ability *names/icons* come from WCL `masterData` at request time; *category* is curated from versioned community datasets (LibPlayerSpells-1.0 / WeakAuras / Wowhead), never from model memory. Cooldown/duration seconds drift per patch — treat them as a bootstrap, not gospel.
 
-_272 spells tracked across 14 categories._
+_272 spells tracked across 16 categories._
 
 ## Lanes & categories
 
@@ -17,7 +17,7 @@ The timeline groups categories into lanes:
 - **DPS CDs** — DPS cooldown (`major_dps`)
 - **Consumables** — Consumable (`consumable`)
 - **Kicks** — Kicks (`interrupt`)
-- **Utility** — Crowd Control (`crowd_control`), Movement (`movement`), Raid Movement (`raid_movement`), Dispel (`dispel`), Taunt (`taunt`), Utility (Misc) (`utility`), Other (`other`)
+- **Utility** — Crowd Control (`crowd_control`), Movement (`movement`), Raid Movement (`raid_movement`), Dispel (`dispel`), Taunt (`taunt`), Battle Rez (`battle_rez`), Lust (`lust`), Utility (Misc) (`utility`), Other (`other`)
 - **Custom** — Custom (`custom`)
 
 Utility is **hidden by default** in the timeline (toggle its lane label to show it).
@@ -380,21 +380,44 @@ _5 spells._
 | Challenging Shout | 1161 | Warrior | — | — | — | `ability_bullrush` |
 | Taunt | 355 | Warrior | — | — | — | `spell_nature_reincarnation` |
 
-## Utility (Misc) `utility` · Utility lane
+## Battle Rez `battle_rez` · Utility lane
 
-> Everything else worth tracking (battle rez, Bloodlust, Innervate). The Utility "Misc" sub-group.
+> Combat resurrection (Rebirth, Raise Ally, Soulstone). They share one raid-wide charge pool, so they read as one thing whoever presses them. A Utility sub-group.
 
-_33 spells._
+_3 spells._
 
 | Spell | ID | Class | Spec | Cooldown | Duration | Icon |
 |---|---|---|---|---|---|---|
 | Raise Ally | 61999 | DeathKnight | — | 600s | — | `spell_shadow_deadofnight` |
+| Rebirth | 20484 | Druid | — | 600s | — | `spell_nature_reincarnation` |
+| Soulstone | 20707 | Warlock | — | 600s | — | `spell_shadow_soulgem` |
+
+## Lust `lust` · Utility lane
+
+> Every source of the 30% haste raid buff (Bloodlust, Heroism, Time Warp, Primal Rage, Fury of the Aspects), which shares one raid-wide exhaustion debuff. A Utility sub-group.
+
+_5 spells._
+
+| Spell | ID | Class | Spec | Cooldown | Duration | Icon |
+|---|---|---|---|---|---|---|
+| Fury of the Aspects | 390386 | Evoker | — | — | — | `ability_evoker_furyoftheaspects` |
+| Primal Rage | 272678 | Hunter | — | — | — | `spell_shadow_unholyfrenzy` |
+| Time Warp | 80353 | Mage | — | 300s | 40s | `ability_mage_timewarp` |
+| Bloodlust | 2825 | Shaman | — | 300s | 40s | `spell_nature_bloodlust` |
+| Heroism | 32182 | Shaman | — | 300s | 40s | `ability_shaman_heroism` |
+
+## Utility (Misc) `utility` · Utility lane
+
+> Everything else worth tracking (Innervate, Power Infusion, Tricks of the Trade). The Utility "Misc" sub-group.
+
+_25 spells._
+
+| Spell | ID | Class | Spec | Cooldown | Duration | Icon |
+|---|---|---|---|---|---|---|
 | Innervate | 29166 | Druid | — | — | — | `spell_nature_lightning` |
 | Nature's Swiftness | 132158 | Druid | — | — | — | `spell_nature_ravenform` |
-| Rebirth | 20484 | Druid | — | 600s | — | `spell_nature_reincarnation` |
 | Dream Breath | 355936 | Evoker | Preservation | 30s | — | `ability_evoker_dreambreath` |
 | Fire Breath | 357208 | Evoker | — | — | — | `ability_evoker_firebreath` |
-| Fury of the Aspects | 390386 | Evoker | — | — | — | `ability_evoker_furyoftheaspects` |
 | Rescue | 370665 | Evoker | — | — | — | `ability_evoker_flywithme` |
 | Return | 361227 | Evoker | — | 600s | — | `ability_evoker_timedilation` |
 | Source of Magic | 369459 | Evoker | — | — | — | `ability_evoker_blue_01` |
@@ -403,10 +426,8 @@ _33 spells._
 | Verdant Embrace | 360995 | Evoker | Preservation | 24s | — | `ability_evoker_rescue` |
 | Master's Call | 53271 | Hunter | — | — | — | `ability_hunter_masterscall` |
 | Misdirection | 34477 | Hunter | — | — | — | `ability_hunter_misdirection` |
-| Primal Rage | 272678 | Hunter | — | — | — | `spell_shadow_unholyfrenzy` |
 | Alter Time | 342245 | Mage | — | — | — | `spell_mage_altertime` |
 | Greater Invisibility | 110959 | Mage | — | — | — | `ability_mage_greaterinvisibility` |
-| Time Warp | 80353 | Mage | — | 300s | 40s | `ability_mage_timewarp` |
 | Thunder Focus Tea | 116680 | Monk | — | — | — | `ability_monk_thunderfocustea` |
 | Blessing of Freedom | 1044 | Paladin | — | — | — | `spell_holy_sealofvalor` |
 | Leap of Faith | 73325 | Priest | — | — | — | `priest_spell_leapoffaith_a` |
@@ -415,11 +436,8 @@ _33 spells._
 | Shroud of Concealment | 114018 | Rogue | — | — | — | `ability_rogue_shroudofconcealment` |
 | Tricks of the Trade | 57934 | Rogue | — | — | — | `ability_rogue_tricksofthetrade` |
 | Vanish | 1856 | Rogue | — | 120s | — | `ability_vanish` |
-| Bloodlust | 2825 | Shaman | — | 300s | 40s | `spell_nature_bloodlust` |
-| Heroism | 32182 | Shaman | — | 300s | 40s | `ability_shaman_heroism` |
 | Mana Tide Totem | 16191 | Shaman | — | — | — | `ability_shaman_manatidetotem` |
 | Tremor Totem | 8143 | Shaman | — | — | — | `spell_nature_tremortotem` |
-| Soulstone | 20707 | Warlock | — | 600s | — | `spell_shadow_soulgem` |
 | Battle Shout | 6673 | Warrior | — | — | — | `ability_warrior_battleshout` |
 
 ## Other `other` · Utility lane

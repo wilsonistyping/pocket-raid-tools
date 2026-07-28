@@ -16,6 +16,8 @@ export const CATEGORY_META: Record<AbilityCategory, { label: string; color: stri
   dispel: { label: 'Dispel', color: '#3fb6d3' },
   crowd_control: { label: 'Crowd Control', color: '#c98bd9' },
   taunt: { label: 'Taunt', color: '#c77b4a' },
+  battle_rez: { label: 'Battle Rez', color: '#d9c26b' },
+  lust: { label: 'Lust', color: '#e07b3c' },
   utility: { label: 'Utility', color: '#9aa0aa' },
   custom: { label: 'Custom', color: '#9aa0aa' },
   other: { label: 'Other', color: '#6b7280' },

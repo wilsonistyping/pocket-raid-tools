@@ -106,13 +106,16 @@ export const SEED_ABILITIES: AbilityDef[] = [
   { id: 358385, name: 'Landslide', category: 'crowd_control', class: 'Evoker', cooldownSec: 90, icon: 'ability_earthen_pillar' },
 
   // ---- Battle rez / raid utility ---------------------------------------
-  { id: 20484, name: 'Rebirth', category: 'utility', class: 'Druid', cooldownSec: 600, icon: 'spell_nature_reincarnation' },
-  { id: 61999, name: 'Raise Ally', category: 'utility', class: 'DeathKnight', cooldownSec: 600, icon: 'spell_shadow_deadofnight' },
-  { id: 20707, name: 'Soulstone', category: 'utility', class: 'Warlock', cooldownSec: 600, icon: 'spell_shadow_soulgem' },
+  // The combat rezzes share one raid-wide charge pool, so they read as one thing to a raid leader
+  // regardless of who pressed it: their own sub-group rather than buried in Misc.
+  { id: 20484, name: 'Rebirth', category: 'battle_rez', class: 'Druid', cooldownSec: 600, icon: 'spell_nature_reincarnation' },
+  { id: 61999, name: 'Raise Ally', category: 'battle_rez', class: 'DeathKnight', cooldownSec: 600, icon: 'spell_shadow_deadofnight' },
+  { id: 20707, name: 'Soulstone', category: 'battle_rez', class: 'Warlock', cooldownSec: 600, icon: 'spell_shadow_soulgem' },
   { id: 361227, name: 'Return', category: 'utility', class: 'Evoker', cooldownSec: 600, icon: 'ability_evoker_timedilation' },
-  { id: 2825, name: 'Bloodlust', category: 'utility', class: 'Shaman', cooldownSec: 300, durationSec: 40, icon: 'spell_nature_bloodlust' },
-  { id: 32182, name: 'Heroism', category: 'utility', class: 'Shaman', cooldownSec: 300, durationSec: 40, icon: 'ability_shaman_heroism' },
-  { id: 80353, name: 'Time Warp', category: 'utility', class: 'Mage', cooldownSec: 300, durationSec: 40, icon: 'ability_mage_timewarp' },
+  // Every source of the same 30% haste raid buff, which shares one raid-wide exhaustion debuff.
+  { id: 2825, name: 'Bloodlust', category: 'lust', class: 'Shaman', cooldownSec: 300, durationSec: 40, icon: 'spell_nature_bloodlust' },
+  { id: 32182, name: 'Heroism', category: 'lust', class: 'Shaman', cooldownSec: 300, durationSec: 40, icon: 'ability_shaman_heroism' },
+  { id: 80353, name: 'Time Warp', category: 'lust', class: 'Mage', cooldownSec: 300, durationSec: 40, icon: 'ability_mage_timewarp' },
   // ===========================================================================
   // M1.5 seed expansion (2026-06-28): current-patch (Midnight 12.0.x) tactical kit
   // per class — major CDs, defensives, utility. Spell ids extracted from current
@@ -194,7 +197,7 @@ export const SEED_ABILITIES: AbilityDef[] = [
   // sits with the raid-wide mobility grants, not personal Movement. Id/icon/CD from Wowhead
   // (nether tooltip JSON, 2026-07-27), never model memory.
   { id: 374968, name: 'Time Spiral', category: 'raid_movement', class: 'Evoker', cooldownSec: 120, durationSec: 10, icon: 'ability_evoker_timespiral' },
-  { id: 390386, name: 'Fury of the Aspects', category: 'utility', class: 'Evoker', icon: 'ability_evoker_furyoftheaspects' },
+  { id: 390386, name: 'Fury of the Aspects', category: 'lust', class: 'Evoker', icon: 'ability_evoker_furyoftheaspects' },
   { id: 372048, name: 'Oppressing Roar', category: 'crowd_control', class: 'Evoker', icon: 'ability_evoker_oppressingroar' },
   { id: 370665, name: 'Rescue', category: 'utility', class: 'Evoker', icon: 'ability_evoker_flywithme' },
   { id: 369459, name: 'Source of Magic', category: 'utility', class: 'Evoker', icon: 'ability_evoker_blue_01' },
@@ -223,7 +226,7 @@ export const SEED_ABILITIES: AbilityDef[] = [
   { id: 19577, name: 'Intimidation', category: 'crowd_control', class: 'Hunter', icon: 'ability_devour' },
   { id: 53271, name: 'Master\'s Call', category: 'utility', class: 'Hunter', icon: 'ability_hunter_masterscall' },
   { id: 34477, name: 'Misdirection', category: 'utility', class: 'Hunter', icon: 'ability_hunter_misdirection' },
-  { id: 272678, name: 'Primal Rage', category: 'utility', class: 'Hunter', icon: 'spell_shadow_unholyfrenzy' },
+  { id: 272678, name: 'Primal Rage', category: 'lust', class: 'Hunter', icon: 'spell_shadow_unholyfrenzy' },
   // ---- Mage ----
   // Alter Time is a utility tool (rewinds position/health), not a defensive (#35).
   { id: 342245, name: 'Alter Time', category: 'utility', class: 'Mage', icon: 'spell_mage_altertime' },
@@ -408,6 +411,8 @@ export const TRACKED_CATEGORIES: ReadonlySet<AbilityCategory> = new Set<AbilityC
   'dispel',
   'crowd_control',
   'taunt',
+  'battle_rez',
+  'lust',
   'utility',
   'custom',
 ]);

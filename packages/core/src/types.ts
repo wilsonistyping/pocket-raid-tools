@@ -21,6 +21,8 @@ export type AbilityCategory =
   | 'dispel' // offensive/defensive dispel — a Utility sub-group (#32)
   | 'crowd_control' // CC on enemies (stuns, fears, roots, knockbacks) — a Utility sub-group (#32)
   | 'taunt' // taunts / threat grips (Taunt, Hand of Reckoning, Death Grip) — a Utility sub-group (#32)
+  | 'battle_rez' // combat resurrection (Rebirth, Raise Ally, Soulstone): a Utility sub-group
+  | 'lust' // the 30% haste raid buff, any source (Bloodlust, Time Warp, Primal Rage): a Utility sub-group
   | 'consumable' // pots / healthstones (health pot, power pot, Healthstone) — its own section (#30)
   | 'utility' // misc utility worth tracking (Battle Rez, Bloodlust, Innervate) — the Utility "Misc" sub-group
   | 'custom' // user-added via spell search, deliberately left uncategorized for now
@@ -52,6 +54,8 @@ export const CATEGORY_TO_LANE: Record<AbilityCategory, LaneKind> = {
   dispel: 'utility',
   crowd_control: 'utility',
   taunt: 'utility',
+  battle_rez: 'utility',
+  lust: 'utility',
   utility: 'utility',
   custom: 'custom',
   other: 'utility',
@@ -68,6 +72,8 @@ export const UTILITY_SUBTYPES: Array<{ category: AbilityCategory; label: string 
   { category: 'raid_movement', label: 'Raid Movement' },
   { category: 'dispel', label: 'Dispels' },
   { category: 'taunt', label: 'Taunts' },
+  { category: 'battle_rez', label: 'Battle Rez' },
+  { category: 'lust', label: 'Lust' },
   { category: 'utility', label: 'Misc' },
 ];
 
