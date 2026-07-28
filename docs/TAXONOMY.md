@@ -4,7 +4,7 @@ The source-of-truth list of which spells the analyzer tracks and **what category
 
 **Sourcing rule (CLAUDE.md):** ability *names/icons* come from WCL `masterData` at request time; *category* is curated from versioned community datasets (LibPlayerSpells-1.0 / WeakAuras / Wowhead), never from model memory. Cooldown/duration seconds drift per patch — treat them as a bootstrap, not gospel.
 
-_272 spells tracked across 16 categories._
+_272 spells tracked across 17 categories._
 
 ## Lanes & categories
 
@@ -17,7 +17,7 @@ The timeline groups categories into lanes:
 - **DPS CDs** — DPS cooldown (`major_dps`)
 - **Consumables** — Consumable (`consumable`)
 - **Kicks** — Kicks (`interrupt`)
-- **Utility** — Crowd Control (`crowd_control`), Movement (`movement`), Raid Movement (`raid_movement`), Dispel (`dispel`), Taunt (`taunt`), Battle Rez (`battle_rez`), Lust (`lust`), Utility (Misc) (`utility`), Other (`other`)
+- **Utility** — Crowd Control (`crowd_control`), Movement (`movement`), Raid Movement (`raid_movement`), Dispel (`dispel`), Taunt (`taunt`), Battle Rez (`battle_rez`), Lust (`lust`), Rotational (`rotational`), Utility (Misc) (`utility`), Other (`other`)
 - **Custom** — Custom (`custom`)
 
 Utility is **hidden by default** in the timeline (toggle its lane label to show it).
@@ -406,29 +406,38 @@ _5 spells._
 | Bloodlust | 2825 | Shaman | — | 300s | 40s | `spell_nature_bloodlust` |
 | Heroism | 32182 | Shaman | — | 300s | 40s | `ability_shaman_heroism` |
 
+## Rotational `rotational` · Utility lane
+
+> Fires on cooldown as part of a rotation rather than as a decision (Fire Breath, Dream Breath, Thunder Focus Tea). The one category that starts HIDDEN (`DEFAULT_HIDDEN_CATEGORIES`): still listed dimmed in its group, one click from visible. A Utility sub-group.
+
+_4 spells._
+
+| Spell | ID | Class | Spec | Cooldown | Duration | Icon |
+|---|---|---|---|---|---|---|
+| Dream Breath | 355936 | Evoker | Preservation | 30s | — | `ability_evoker_dreambreath` |
+| Fire Breath | 357208 | Evoker | — | — | — | `ability_evoker_firebreath` |
+| Verdant Embrace | 360995 | Evoker | Preservation | 24s | — | `ability_evoker_rescue` |
+| Thunder Focus Tea | 116680 | Monk | — | — | — | `ability_monk_thunderfocustea` |
+
 ## Utility (Misc) `utility` · Utility lane
 
 > Everything else worth tracking (Innervate, Power Infusion, Tricks of the Trade). The Utility "Misc" sub-group.
 
-_25 spells._
+_21 spells._
 
 | Spell | ID | Class | Spec | Cooldown | Duration | Icon |
 |---|---|---|---|---|---|---|
 | Innervate | 29166 | Druid | — | — | — | `spell_nature_lightning` |
 | Nature's Swiftness | 132158 | Druid | — | — | — | `spell_nature_ravenform` |
-| Dream Breath | 355936 | Evoker | Preservation | 30s | — | `ability_evoker_dreambreath` |
-| Fire Breath | 357208 | Evoker | — | — | — | `ability_evoker_firebreath` |
 | Rescue | 370665 | Evoker | — | — | — | `ability_evoker_flywithme` |
 | Return | 361227 | Evoker | — | 600s | — | `ability_evoker_timedilation` |
 | Source of Magic | 369459 | Evoker | — | — | — | `ability_evoker_blue_01` |
 | Spatial Paradox | 406732 | Evoker | — | — | — | `ability_evoker_stretchtime` |
 | Tip the Scales | 370553 | Evoker | — | — | — | `ability_evoker_tipthescales` |
-| Verdant Embrace | 360995 | Evoker | Preservation | 24s | — | `ability_evoker_rescue` |
 | Master's Call | 53271 | Hunter | — | — | — | `ability_hunter_masterscall` |
 | Misdirection | 34477 | Hunter | — | — | — | `ability_hunter_misdirection` |
 | Alter Time | 342245 | Mage | — | — | — | `spell_mage_altertime` |
 | Greater Invisibility | 110959 | Mage | — | — | — | `ability_mage_greaterinvisibility` |
-| Thunder Focus Tea | 116680 | Monk | — | — | — | `ability_monk_thunderfocustea` |
 | Blessing of Freedom | 1044 | Paladin | — | — | — | `spell_holy_sealofvalor` |
 | Leap of Faith | 73325 | Priest | — | — | — | `priest_spell_leapoffaith_a` |
 | Power Infusion | 10060 | Priest | — | — | — | `spell_holy_powerinfusion` |

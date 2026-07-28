@@ -62,6 +62,7 @@ const LANES: Array<{ lane: string; cats: Array<{ cat: AbilityCategory; label: st
       { cat: 'taunt', label: 'Taunt', def: 'Taunts / threat grips (Taunt, Hand of Reckoning, Provoke, Death Grip). A Utility sub-group (#32).' },
       { cat: 'battle_rez', label: 'Battle Rez', def: 'Combat resurrection (Rebirth, Raise Ally, Soulstone). They share one raid-wide charge pool, so they read as one thing whoever presses them. A Utility sub-group.' },
       { cat: 'lust', label: 'Lust', def: 'Every source of the 30% haste raid buff (Bloodlust, Heroism, Time Warp, Primal Rage, Fury of the Aspects), which shares one raid-wide exhaustion debuff. A Utility sub-group.' },
+      { cat: 'rotational', label: 'Rotational', def: 'Fires on cooldown as part of a rotation rather than as a decision (Fire Breath, Dream Breath, Thunder Focus Tea). The one category that starts HIDDEN (`DEFAULT_HIDDEN_CATEGORIES`): still listed dimmed in its group, one click from visible. A Utility sub-group.' },
       { cat: 'utility', label: 'Utility (Misc)', def: 'Everything else worth tracking (Innervate, Power Infusion, Tricks of the Trade). The Utility "Misc" sub-group.' },
       { cat: 'other', label: 'Other', def: 'Catch-all; folds into Misc.' },
     ],

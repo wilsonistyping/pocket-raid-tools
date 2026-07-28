@@ -15,7 +15,7 @@ import type {
   AbilityCategory,
   TimelinePull,
 } from '@raid/core';
-import { CATEGORY_TO_LANE, kickMechanicFor } from '@raid/core';
+import { CATEGORY_TO_LANE, DEFAULT_HIDDEN_CATEGORIES, kickMechanicFor } from '@raid/core';
 import { api } from '../api.js';
 import { RosterSidebar, type RosterMember } from './RosterSidebar.js';
 import { PullSidebar } from './PullSidebar.js';
@@ -1180,12 +1180,14 @@ export function EncounterView({
 
   /** Pick the active by-pull category tab: show that tab's lane(s), hide every other (single-select).
    *  Entering a multi-lane tab (Cooldowns, Externals & DR, Misc) shows all its lanes — the group
-   *  markers in the filter then narrow within. */
+   *  markers in the filter then narrow within. Default-hidden categories (rotational filler) start
+   *  off even inside their own tab; their group still lists them dimmed, one click from visible. */
   function selectPullTab(tab: PullTab) {
     setActivePullTab(tab);
     const lanes = PULL_TABS.find((t) => t.key === tab)?.lanes ?? [];
     const hidden = new Set<number>();
-    for (const a of pullAbilities) if (!lanes.includes(a.lane)) hidden.add(a.abilityId);
+    for (const a of pullAbilities)
+      if (!lanes.includes(a.lane) || DEFAULT_HIDDEN_CATEGORIES.has(a.category)) hidden.add(a.abilityId);
     setHiddenPullAbilities(hidden);
   }
 
@@ -1198,7 +1200,8 @@ export function EncounterView({
     setActivePlayerTab(tab);
     const lanes = PULL_TABS.find((t) => t.key === tab)?.lanes ?? [];
     const hidden = new Set<number>();
-    for (const a of playerAbilities) if (!lanes.includes(a.lane)) hidden.add(a.abilityId);
+    for (const a of playerAbilities)
+      if (!lanes.includes(a.lane) || DEFAULT_HIDDEN_CATEGORIES.has(a.category)) hidden.add(a.abilityId);
     setHiddenAbilities(hidden);
   }
 

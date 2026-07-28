@@ -241,7 +241,7 @@ const hasSpecs = (g: ClassGroup): boolean => g.abilities.some((a) => a.spec);
 /**
  * Group the Utility lane by tactical sub-type instead of by class (#32): Kicks (only present in the
  * mixed Misc tab, #48), Crowd Control, Movement, Raid Movement, Dispels, Taunts, Battle Rez, Lust,
- * Misc, in that order. Each becomes
+ * Rotational, Misc, in that order. Each becomes
  * a top-level toggle, so enabling e.g. "Dispels" flips every dispel across all classes. Abilities
  * sort by class then name.
  */

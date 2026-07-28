@@ -23,6 +23,9 @@ export type AbilityCategory =
   | 'taunt' // taunts / threat grips (Taunt, Hand of Reckoning, Death Grip) — a Utility sub-group (#32)
   | 'battle_rez' // combat resurrection (Rebirth, Raise Ally, Soulstone): a Utility sub-group
   | 'lust' // the 30% haste raid buff, any source (Bloodlust, Time Warp, Primal Rage): a Utility sub-group
+  | 'rotational' // fires on cooldown as part of a rotation, not as a decision (Fire Breath, Dream
+  // Breath, Thunder Focus Tea). Worth having available, too frequent to show by default, so this is
+  // the one category that starts hidden (see DEFAULT_HIDDEN_CATEGORIES): a Utility sub-group
   | 'consumable' // pots / healthstones (health pot, power pot, Healthstone) — its own section (#30)
   | 'utility' // misc utility worth tracking (Battle Rez, Bloodlust, Innervate) — the Utility "Misc" sub-group
   | 'custom' // user-added via spell search, deliberately left uncategorized for now
@@ -56,6 +59,7 @@ export const CATEGORY_TO_LANE: Record<AbilityCategory, LaneKind> = {
   taunt: 'utility',
   battle_rez: 'utility',
   lust: 'utility',
+  rotational: 'utility',
   utility: 'utility',
   custom: 'custom',
   other: 'utility',
@@ -74,8 +78,22 @@ export const UTILITY_SUBTYPES: Array<{ category: AbilityCategory; label: string 
   { category: 'taunt', label: 'Taunts' },
   { category: 'battle_rez', label: 'Battle Rez' },
   { category: 'lust', label: 'Lust' },
+  { category: 'rotational', label: 'Rotational' },
   { category: 'utility', label: 'Misc' },
 ];
+
+/**
+ * Categories whose abilities start hidden, so entering a tab doesn't bury the tactical casts under
+ * rotational noise. The group still lists them dimmed, one click from visible: the filter stays
+ * fully in view, nothing is silently dropped.
+ *
+ * Measured on report tHWrbwRdF68JxNLG (37 pulls, 97 min of combat): Dream Breath fired 4.0x per
+ * minute per caster, Thunder Focus Tea 2.6x, Fire Breath 1.6x, against 0.5x for Stampeding Roar and
+ * 0.1x for Rebirth. Fire Breath alone put 456 markers on that one encounter.
+ */
+export const DEFAULT_HIDDEN_CATEGORIES: ReadonlySet<AbilityCategory> = new Set<AbilityCategory>([
+  'rotational',
+]);
 
 /** A tracked ability in the taxonomy (seed lives in taxonomy.ts; editable at runtime). */
 export interface AbilityDef {

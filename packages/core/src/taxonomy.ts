@@ -185,10 +185,12 @@ export const SEED_ABILITIES: AbilityDef[] = [
   // report rd3aDhBPpZfztLj4 — 403631 is absent from that report's masterData entirely). The alias
   // folds both into one row so older logs keep resolving.
   { id: 403631, name: 'Breath of Eons', category: 'major_dps', class: 'Evoker', spec: 'Augmentation', aliases: [442204], icon: 'ability_evoker_breathofeons' },
-  // Fire Breath is rotational filler rather than a burst cooldown, so it lives in Misc for every spec.
-  { id: 357208, name: 'Fire Breath', category: 'utility', class: 'Evoker', icon: 'ability_evoker_firebreath' },
-  { id: 355936, name: 'Dream Breath', category: 'utility', class: 'Evoker', spec: 'Preservation', cooldownSec: 30, icon: 'ability_evoker_dreambreath' },
-  { id: 360995, name: 'Verdant Embrace', category: 'utility', class: 'Evoker', spec: 'Preservation', cooldownSec: 24, icon: 'ability_evoker_rescue' },
+  // The empowered breaths fire on cooldown as rotation, not as a decision: in tHWrbwRdF68JxNLG's
+  // longest pull one Preservation Evoker cast Dream Breath 19 times in 262s (7s to 30s apart).
+  // `rotational` keeps them one click away without burying the tactical casts.
+  { id: 357208, name: 'Fire Breath', category: 'rotational', class: 'Evoker', icon: 'ability_evoker_firebreath' },
+  { id: 355936, name: 'Dream Breath', category: 'rotational', class: 'Evoker', spec: 'Preservation', cooldownSec: 30, icon: 'ability_evoker_dreambreath' },
+  { id: 360995, name: 'Verdant Embrace', category: 'rotational', class: 'Evoker', spec: 'Preservation', cooldownSec: 24, icon: 'ability_evoker_rescue' },
   { id: 357210, name: 'Deep Breath', category: 'major_dps', class: 'Evoker', icon: 'ability_evoker_deepbreath' },
   { id: 374251, name: 'Cauterizing Flame', category: 'dispel', class: 'Evoker', icon: 'ability_evoker_fontofmagic_red' },
   { id: 360823, name: 'Naturalize', category: 'dispel', class: 'Evoker', icon: 'ability_evoker_fontofmagic_green' },
@@ -263,7 +265,8 @@ export const SEED_ABILITIES: AbilityDef[] = [
   { id: 115078, name: 'Paralysis', category: 'crowd_control', class: 'Monk', icon: 'ability_monk_paralysis' },
   { id: 115546, name: 'Provoke', category: 'taunt', class: 'Monk', icon: 'ability_monk_provoke' },
   { id: 116844, name: 'Ring of Peace', category: 'crowd_control', class: 'Monk', icon: 'spell_monk_ringofpeace' },
-  { id: 116680, name: 'Thunder Focus Tea', category: 'utility', class: 'Monk', icon: 'ability_monk_thunderfocustea' },
+  // Not an Evoker-only pattern: 12 casts in one 262s pull, 15s to 28s apart.
+  { id: 116680, name: 'Thunder Focus Tea', category: 'rotational', class: 'Monk', icon: 'ability_monk_thunderfocustea' },
   // ---- Paladin ----
   { id: 31850, name: 'Ardent Defender', category: 'defensive_personal', class: 'Paladin', icon: 'spell_holy_ardentdefender' },
   { id: 86659, name: 'Guardian of Ancient Kings', category: 'defensive_personal', class: 'Paladin', icon: 'spell_holy_heroism' },
@@ -413,6 +416,7 @@ export const TRACKED_CATEGORIES: ReadonlySet<AbilityCategory> = new Set<AbilityC
   'taunt',
   'battle_rez',
   'lust',
+  'rotational',
   'utility',
   'custom',
 ]);
