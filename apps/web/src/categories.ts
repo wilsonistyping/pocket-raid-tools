@@ -11,6 +11,7 @@ export const CATEGORY_META: Record<AbilityCategory, { label: string; color: stri
   major_dps: { label: 'DPS cooldown', color: '#e8552d' },
   consumable: { label: 'Consumable', color: '#b9935a' },
   movement: { label: 'Movement', color: '#5fb878' },
+  raid_movement: { label: 'Raid Movement', color: '#3f8f63' },
   interrupt: { label: 'Kicks', color: '#e056a0' },
   dispel: { label: 'Dispel', color: '#3fb6d3' },
   crowd_control: { label: 'Crowd Control', color: '#c98bd9' },

@@ -163,7 +163,7 @@ export const SEED_ABILITIES: AbilityDef[] = [
   { id: 102560, name: 'Incarnation: Chosen of Elune', category: 'major_dps', class: 'Druid', spec: 'Balance', icon: 'spell_druid_incarnation' },
   { id: 78675, name: 'Solar Beam', category: 'interrupt', class: 'Druid', spec: 'Balance', icon: 'ability_vehicle_sonicshockwave' },
   { id: 2782, name: 'Remove Corruption', category: 'dispel', class: 'Druid', icon: 'spell_holy_removecurse' },
-  { id: 106898, name: 'Stampeding Roar', category: 'movement', class: 'Druid', icon: 'spell_druid_stampedingroar_cat' },
+  { id: 106898, name: 'Stampeding Roar', category: 'raid_movement', class: 'Druid', icon: 'spell_druid_stampedingroar_cat' },
   { id: 99, name: 'Incapacitating Roar', category: 'crowd_control', class: 'Druid', icon: 'ability_druid_demoralizingroar' },
   { id: 29166, name: 'Innervate', category: 'utility', class: 'Druid', icon: 'spell_nature_lightning' },
   { id: 132158, name: 'Nature\'s Swiftness', category: 'utility', class: 'Druid', icon: 'spell_nature_ravenform' },
@@ -186,6 +186,10 @@ export const SEED_ABILITIES: AbilityDef[] = [
   { id: 374251, name: 'Cauterizing Flame', category: 'dispel', class: 'Evoker', icon: 'ability_evoker_fontofmagic_red' },
   { id: 360823, name: 'Naturalize', category: 'dispel', class: 'Evoker', icon: 'ability_evoker_fontofmagic_green' },
   { id: 358267, name: 'Hover', category: 'movement', class: 'Evoker', icon: 'ability_evoker_hover' },
+  // Time Spiral frees every ally's own movement ability for 10s rather than moving the Evoker, so it
+  // sits with the raid-wide mobility grants, not personal Movement. Id/icon/CD from Wowhead
+  // (nether tooltip JSON, 2026-07-27), never model memory.
+  { id: 374968, name: 'Time Spiral', category: 'raid_movement', class: 'Evoker', cooldownSec: 120, durationSec: 10, icon: 'ability_evoker_timespiral' },
   { id: 390386, name: 'Fury of the Aspects', category: 'utility', class: 'Evoker', icon: 'ability_evoker_furyoftheaspects' },
   { id: 372048, name: 'Oppressing Roar', category: 'crowd_control', class: 'Evoker', icon: 'ability_evoker_oppressingroar' },
   { id: 370665, name: 'Rescue', category: 'utility', class: 'Evoker', icon: 'ability_evoker_flywithme' },
@@ -310,7 +314,7 @@ export const SEED_ABILITIES: AbilityDef[] = [
   { id: 51886, name: 'Cleanse Spirit', category: 'dispel', class: 'Shaman', icon: 'ability_shaman_cleansespirit' },
   { id: 370, name: 'Purge', category: 'dispel', class: 'Shaman', icon: 'spell_nature_purge' },
   { id: 77130, name: 'Purify Spirit', category: 'dispel', class: 'Shaman', icon: 'ability_shaman_cleansespirit' },
-  { id: 192077, name: 'Wind Rush Totem', category: 'movement', class: 'Shaman', icon: 'ability_shaman_windwalktotem' },
+  { id: 192077, name: 'Wind Rush Totem', category: 'raid_movement', class: 'Shaman', icon: 'ability_shaman_windwalktotem' },
   { id: 192058, name: 'Capacitor Totem', category: 'crowd_control', class: 'Shaman', icon: 'spell_nature_brilliance' },
   { id: 16191, name: 'Mana Tide Totem', category: 'utility', class: 'Shaman', icon: 'ability_shaman_manatidetotem' },
   { id: 8143, name: 'Tremor Totem', category: 'utility', class: 'Shaman', icon: 'spell_nature_tremortotem' },
@@ -396,6 +400,7 @@ export const TRACKED_CATEGORIES: ReadonlySet<AbilityCategory> = new Set<AbilityC
   'consumable',
   'interrupt',
   'movement',
+  'raid_movement',
   'dispel',
   'crowd_control',
   'taunt',

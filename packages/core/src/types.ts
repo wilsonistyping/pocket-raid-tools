@@ -15,7 +15,8 @@ export type AbilityCategory =
   | 'raid_dr' // group damage reduction (Rallying Cry, Anti-Magic Zone, Darkness, Zephyr, Aura Mastery)
   | 'healer_cd' // healer throughput/raid-heal cooldown (Divine Hymn, Tranquility, Revival, Rewind)
   | 'major_dps' // major offensive (DPS) cooldown (Avatar, Combustion, Metamorphosis)
-  | 'movement' // mobility (Blink, Heroic Leap, Roll) — a Utility sub-group (#32)
+  | 'movement' // personal mobility (Blink, Heroic Leap, Roll) — a Utility sub-group (#32)
+  | 'raid_movement' // group mobility granted to allies (Stampeding Roar, Wind Rush Totem, Time Spiral): a Utility sub-group
   | 'interrupt' // kick/counterspell
   | 'dispel' // offensive/defensive dispel — a Utility sub-group (#32)
   | 'crowd_control' // CC on enemies (stuns, fears, roots, knockbacks) — a Utility sub-group (#32)
@@ -46,6 +47,7 @@ export const CATEGORY_TO_LANE: Record<AbilityCategory, LaneKind> = {
   major_dps: 'offensive',
   consumable: 'consumable',
   movement: 'utility',
+  raid_movement: 'utility',
   interrupt: 'interrupt',
   dispel: 'utility',
   crowd_control: 'utility',
@@ -63,6 +65,7 @@ export const CATEGORY_TO_LANE: Record<AbilityCategory, LaneKind> = {
 export const UTILITY_SUBTYPES: Array<{ category: AbilityCategory; label: string }> = [
   { category: 'crowd_control', label: 'Crowd Control' },
   { category: 'movement', label: 'Movement' },
+  { category: 'raid_movement', label: 'Raid Movement' },
   { category: 'dispel', label: 'Dispels' },
   { category: 'taunt', label: 'Taunts' },
   { category: 'utility', label: 'Misc' },

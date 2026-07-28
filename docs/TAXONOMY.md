@@ -4,7 +4,7 @@ The source-of-truth list of which spells the analyzer tracks and **what category
 
 **Sourcing rule (CLAUDE.md):** ability *names/icons* come from WCL `masterData` at request time; *category* is curated from versioned community datasets (LibPlayerSpells-1.0 / WeakAuras / Wowhead), never from model memory. Cooldown/duration seconds drift per patch — treat them as a bootstrap, not gospel.
 
-_271 spells tracked across 13 categories._
+_272 spells tracked across 14 categories._
 
 ## Lanes & categories
 
@@ -17,7 +17,7 @@ The timeline groups categories into lanes:
 - **DPS CDs** — DPS cooldown (`major_dps`)
 - **Consumables** — Consumable (`consumable`)
 - **Kicks** — Kicks (`interrupt`)
-- **Utility** — Crowd Control (`crowd_control`), Movement (`movement`), Dispel (`dispel`), Taunt (`taunt`), Utility (Misc) (`utility`), Other (`other`)
+- **Utility** — Crowd Control (`crowd_control`), Movement (`movement`), Raid Movement (`raid_movement`), Dispel (`dispel`), Taunt (`taunt`), Utility (Misc) (`utility`), Other (`other`)
 - **Custom** — Custom (`custom`)
 
 Utility is **hidden by default** in the timeline (toggle its lane label to show it).
@@ -304,9 +304,9 @@ _23 spells._
 
 ## Movement `movement` · Utility lane
 
-> Mobility (Blink, Heroic Leap, Roll). A Utility sub-group (#32).
+> Personal mobility (Blink, Heroic Leap, Roll). A Utility sub-group (#32).
 
-_24 spells._
+_22 spells._
 
 | Spell | ID | Class | Spec | Cooldown | Duration | Icon |
 |---|---|---|---|---|---|---|
@@ -315,7 +315,6 @@ _24 spells._
 | Fel Rush | 344865 | DemonHunter | — | — | — | `ability_demonhunter_felrush` |
 | Infernal Strike | 189110 | DemonHunter | — | — | — | `ability_demonhunter_infernalstrike1` |
 | Vengeful Retreat | 198793 | DemonHunter | — | — | — | `ability_demonhunter_vengefulretreat2` |
-| Stampeding Roar | 106898 | Druid | — | — | — | `spell_druid_stampedingroar_cat` |
 | Hover | 358267 | Evoker | — | — | — | `ability_evoker_hover` |
 | Aspect of the Cheetah | 186257 | Hunter | — | — | — | `ability_mount_jungletiger` |
 | Disengage | 781 | Hunter | — | — | — | `ability_rogue_feint` |
@@ -328,12 +327,23 @@ _24 spells._
 | Grappling Hook | 195457 | Rogue | — | — | — | `ability_rogue_grapplinghook` |
 | Shadowstep | 36554 | Rogue | — | — | — | `ability_rogue_shadowstep` |
 | Sprint | 2983 | Rogue | — | — | — | `ability_rogue_sprint` |
-| Wind Rush Totem | 192077 | Shaman | — | — | — | `ability_shaman_windwalktotem` |
 | Burning Rush | 111400 | Warlock | — | — | — | `ability_deathwing_sealarmorbreachtga` |
 | Demonic Circle | 48018 | Warlock | — | — | — | `spell_shadow_demoniccirclesummon` |
 | Demonic Gateway | 111771 | Warlock | — | — | — | `spell_warlock_demonicportal_green` |
 | Charge | 100 | Warrior | — | — | — | `ability_warrior_charge` |
 | Heroic Leap | 6544 | Warrior | — | 45s | — | `ability_heroicleap` |
+
+## Raid Movement `raid_movement` · Utility lane
+
+> Group mobility granted to allies (Stampeding Roar, Wind Rush Totem, Time Spiral). A Utility sub-group, sitting next to Movement.
+
+_3 spells._
+
+| Spell | ID | Class | Spec | Cooldown | Duration | Icon |
+|---|---|---|---|---|---|---|
+| Stampeding Roar | 106898 | Druid | — | — | — | `spell_druid_stampedingroar_cat` |
+| Time Spiral | 374968 | Evoker | — | 120s | 10s | `ability_evoker_timespiral` |
+| Wind Rush Totem | 192077 | Shaman | — | — | — | `ability_shaman_windwalktotem` |
 
 ## Dispel `dispel` · Utility lane
 

@@ -56,7 +56,8 @@ const LANES: Array<{ lane: string; cats: Array<{ cat: AbilityCategory; label: st
     lane: 'Utility',
     cats: [
       { cat: 'crowd_control', label: 'Crowd Control', def: 'CC on enemies — stuns, fears, roots, knockbacks (Leg Sweep, Psychic Scream, Shockwave). A Utility sub-group (#32).' },
-      { cat: 'movement', label: 'Movement', def: 'Mobility (Blink, Heroic Leap, Roll). A Utility sub-group (#32).' },
+      { cat: 'movement', label: 'Movement', def: 'Personal mobility (Blink, Heroic Leap, Roll). A Utility sub-group (#32).' },
+      { cat: 'raid_movement', label: 'Raid Movement', def: 'Group mobility granted to allies (Stampeding Roar, Wind Rush Totem, Time Spiral). A Utility sub-group, sitting next to Movement.' },
       { cat: 'dispel', label: 'Dispel', def: 'Offensive or defensive dispel. A Utility sub-group (#32).' },
       { cat: 'taunt', label: 'Taunt', def: 'Taunts / threat grips (Taunt, Hand of Reckoning, Provoke, Death Grip). A Utility sub-group (#32).' },
       { cat: 'utility', label: 'Utility (Misc)', def: 'Everything else worth tracking (battle rez, Bloodlust, Innervate). The Utility "Misc" sub-group.' },
