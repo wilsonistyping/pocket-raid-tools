@@ -145,7 +145,44 @@ export function normalizeCasts(
     });
   }
   out.sort((a, b) => a.offsetMs - b.offsetMs);
-  return out;
+  return foldSelfApplications(out);
+}
+
+/**
+ * A press that buffs an ally AND the caster logs one cast event per recipient, so the caster's row
+ * gets two markers stacked at the same millisecond. Observed on Power Infusion (report
+ * tHWrbwRdF68JxNLG: Fox -> Zhangku at 5.83s, Fox -> Fox at 5.84s); Twins of the Sun Priestess and
+ * anything else that self-applies behaves the same way.
+ *
+ * Keep the ally-targeted marker and drop the self-targeted rider, so one press reads as one marker
+ * that names who received it. Deliberately general rather than a Power Infusion special case: the
+ * signature (same caster, same ability, same instant, one event on self and one on someone else) only
+ * occurs for self-applying casts.
+ */
+const SELF_APPLICATION_WINDOW_MS = 250; // far below a GCD, so it can never span two real presses
+
+function foldSelfApplications(uses: CooldownUse[]): CooldownUse[] {
+  return uses.filter((u, i) => {
+    if (u.targetId == null || u.targetId !== u.actorId) return true; // not a self-application
+    // `uses` is sorted by offsetMs, so the siblings of this press are its immediate neighbours.
+    for (let j = i - 1; j >= 0 && u.offsetMs - uses[j]!.offsetMs <= SELF_APPLICATION_WINDOW_MS; j--) {
+      if (isAllyTargetedSibling(uses[j]!, u)) return false;
+    }
+    for (let j = i + 1; j < uses.length && uses[j]!.offsetMs - u.offsetMs <= SELF_APPLICATION_WINDOW_MS; j++) {
+      if (isAllyTargetedSibling(uses[j]!, u)) return false;
+    }
+    return true;
+  });
+}
+
+/** Same caster and ability as `self`, but landing on someone else: the press `self` rode along with. */
+function isAllyTargetedSibling(other: CooldownUse, self: CooldownUse): boolean {
+  return (
+    other.actorId === self.actorId &&
+    other.abilityId === self.abilityId &&
+    other.targetId != null &&
+    other.targetId !== self.actorId
+  );
 }
 
 /**
