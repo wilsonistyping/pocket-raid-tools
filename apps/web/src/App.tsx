@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReportMeta } from '@raid/core';
+import { SHOW_MPLUS } from './flags.js';
 import { api, UNAUTHORIZED_EVENT } from './api.js';
 import { recordReport } from './history.js';
 import { AccessGate } from './components/AccessGate.js';
@@ -37,9 +38,19 @@ function isPotentiallyLive(report: ReportMeta, now = Date.now()): boolean {
   return age >= 0 && age < MAX_LIVE_SESSION_MS;
 }
 
-// Keystone Compare is dev-only for now (same gate pattern as SHOW_WIP_SECTIONS in EncounterView):
-// entry points and the /compare route are hidden on the live build until it re-ships.
-const SHOW_COMPARE = import.meta.env.DEV;
+/**
+ * Strip keystone encounters when M+ is gated off, at the one point a report enters state.
+ *
+ * A single filter here beats a `SHOW_MPLUS &&` at every consumer: routing, the overview, deep links
+ * and the recents history all read `meta.encounters`, so they agree there is nothing there instead
+ * of disagreeing about it. Returns the original object when nothing was removed, so a raid report
+ * keeps referential identity.
+ */
+function visibleMeta(meta: ReportMeta): ReportMeta {
+  if (SHOW_MPLUS) return meta;
+  const encounters = meta.encounters.filter((e) => e.kind !== 'dungeon');
+  return encounters.length === meta.encounters.length ? meta : { ...meta, encounters };
+}
 
 function errMsg(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
@@ -142,8 +153,9 @@ export function App() {
     try {
       // Revalidate ordinary opens instead of trusting an unbounded cached snapshot. This heals a
       // report first opened mid-upload even if nobody revisited it during the original raid.
-      const meta = await api.report(code, { fresh: opts.fresh, revalidate: !opts.fresh });
+      const raw = await api.report(code, { fresh: opts.fresh, revalidate: !opts.fresh });
       if (seq !== loadSeqRef.current) return;
+      const meta = visibleMeta(raw);
       setReport(meta);
       if (opts.route) applyRouteState(opts.route, meta);
       // Mirror the open report into the URL path (comments.md #52) so the address bar is a
@@ -156,11 +168,15 @@ export function App() {
       // Remember the open in this browser's history (per-user; the server keeps no record).
       recordReport(meta);
       if (meta.encounters.length === 0) {
-        // A live log opened mid-upload caches as an empty snapshot; offer a cache-bypassing reload.
         setError(
-          opts.fresh
-            ? 'This report has no boss encounters yet.'
-            : 'No boss encounters found. If this is a live log, refresh to re-pull from WCL.',
+          // Distinguish "we hid them" from "there are none": a keystone-only log is a complete,
+          // healthy report, so telling the user to refresh it would send them in circles.
+          raw.encounters.length > 0
+            ? 'This report only contains Mythic+ runs. Mythic+ analysis is not available yet.'
+            : // A live log opened mid-upload caches as an empty snapshot; offer a cache-bypassing reload.
+              opts.fresh
+              ? 'This report has no boss encounters yet.'
+              : 'No boss encounters found. If this is a live log, refresh to re-pull from WCL.',
         );
       }
     } catch (e) {
@@ -176,7 +192,7 @@ export function App() {
   async function revalidateOpenReport(code: string): Promise<void> {
     const seq = loadSeqRef.current;
     try {
-      const meta = await api.report(code, { revalidate: true });
+      const meta = visibleMeta(await api.report(code, { revalidate: true }));
       const current = reportRef.current;
       if (seq !== loadSeqRef.current || current?.code !== code) return;
       // endTime is WCL's last-event timestamp. If it did not move, neither did the fight snapshot.
@@ -295,7 +311,7 @@ export function App() {
   // Deep link + history (comments.md #52): "/<code>" straight after the domain loads that report.
   // Mount reads the initial path; popstate replays back/forward between "/" and report paths.
   useEffect(() => {
-    if (SHOW_COMPARE && isComparePath(window.location.pathname)) {
+    if (SHOW_MPLUS && isComparePath(window.location.pathname)) {
       setCompareRoute(parseCompareRoute(window.location.search));
       setView('compare');
     } else {
@@ -303,7 +319,7 @@ export function App() {
       if (initial) void loadReport(initial.code, { route: initial });
     }
     const onPop = () => {
-      if (SHOW_COMPARE && isComparePath(window.location.pathname)) {
+      if (SHOW_MPLUS && isComparePath(window.location.pathname)) {
         // Back/forward into or within compare: replay the URL selection, no report involved.
         setReport(null);
         setCompareRoute(parseCompareRoute(window.location.search));
@@ -373,7 +389,7 @@ export function App() {
             </button>
           ) : (
             <>
-              {SHOW_COMPARE && (
+              {SHOW_MPLUS && (
               <button
                 type="button"
                 className={`topbar-link${inCompare ? ' is-active' : ''}`}
@@ -420,7 +436,7 @@ export function App() {
               />
               <button type="submit">Load</button>
             </form>
-            {SHOW_COMPARE && (
+            {SHOW_MPLUS && (
               <button
                 type="button"
                 className="more-sheet-link"
