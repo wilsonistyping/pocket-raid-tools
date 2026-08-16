@@ -1,0 +1,119 @@
+# Pocket Raid Tools (PRT)
+
+Timeline-first, mobile-first Warcraft Logs (WCL) analysis tool (repo folder: `raid-analyst`) —
+purpose-built views beyond stock WCL, centered on cross-pull timelines and designed for phone use
+mid-raid instead of a second monitor. Single analyst / small team; not a public SaaS.
+
+**The full product & technical spec lives in `docs/SPEC.md`** — read it for vision, milestones with
+acceptance criteria, the WCL API mapping, and the UI design spec (§9). Treat it as the source of truth.
+Mythic+ dungeon analysis (keystone runs, segments, enemy rows) has its own spec: `docs/SPEC-MPLUS.md`.
+The user also drops async UI/feature feedback into `comments.md` (a queue, not a spec; the file
+may be absent when the queue is empty — that's normal, not a missing doc).
+
+## Commands
+
+- Install: `pnpm install` (pnpm workspaces; Node >= 20)
+- Dev (server :8787 + web :5173 in parallel): `pnpm dev`
+- Dev one side: `pnpm dev:server` · `pnpm dev:web`
+- Typecheck everything: `pnpm typecheck` (per-package: `pnpm --filter @raid/web typecheck`)
+- Web production build: `pnpm --filter @raid/web build` (runs `tsc --noEmit && vite build`)
+- Tests: `pnpm test` (vitest; per-package `pnpm --filter @raid/server test` / `@raid/web`, watch with
+  `test:watch`). Tests live in each package's **`test/`**, not `src/` — `tsconfig` scopes
+  `include`/`rootDir` to `src` so `pnpm typecheck` covers production source only; vitest transpiles
+  via esbuild and is unaffected. Server: node env, sanitized WCL captures in
+  `apps/server/test/fixtures/wcl/` (read its README before regenerating — several shapes are
+  load-bearing). Web: jsdom + @testing-library/react for component + routing state machines.
+  Coverage is currently the M+ Compare work only (`docs/SPEC-MPLUS-COMPARE.md`); everything else is
+  still verified with `pnpm typecheck` + the web build, plus UI checks by running the app and
+  screenshotting :5173 with Playwright (watch the console for errors).
+- Deploy: one Railway service from the root `Dockerfile` — in production the server also serves
+  `apps/web/dist` same-origin (relative API base). Runbook: `docs/DEPLOY.md`.
+
+## Architecture (pnpm monorepo)
+
+- `apps/web` — Vite + React + TS. Talks **only** to the server, never to WCL. Entry `src/App.tsx`;
+  timeline rendering in `src/components/Timeline.tsx`; class colors / class icons / icon CDN in
+  `src/wow.ts`; spell-icon-with-fallback in `src/components/SpellIcon.tsx`.
+- `apps/server` — Hono on Node (run via `tsx`). WCL OAuth (`src/wcl/auth.ts`), GraphQL client +
+  response cache (`src/wcl/client.ts`), queries (`src/wcl/queries.ts`), SQLite store
+  (`src/cache/db.ts`), feature services (`src/services/*.ts`), REST routes (`src/index.ts`).
+- `packages/core` — shared TS types, event normalizers, ability taxonomy, hero-talent detection
+  (`src/types.ts`, `src/normalize.ts`, `src/taxonomy.ts`, `src/heroTalents.ts`). Consumed as **raw source** (package `main`
+  points at `src/index.ts`); there is no build step for core.
+
+## Data flow & endpoints
+
+WCL v2 GraphQL → server normalizes → REST JSON → web renders.
+
+- `GET /api/reports/:code` — actors, roles, encounters (pulls grouped by boss)
+- `GET /api/reports/:code/encounters/:id/cooldowns` — the M1 timeline payload; `?fresh=1` bypasses cache
+- `GET /api/abilities` — the curated taxonomy (read-only; seeded from `packages/core`) · `GET /api/health`, `GET /api/health/wcl`
+
+Caching: `wclRequest` caches **raw GraphQL responses** by `(query, variables)` in SQLite (report data
+is immutable once a log finishes). The cooldown timeline is **rebuilt per request** from cached raw
+events + the ability map, so taxonomy/icon changes appear without re-hitting WCL. Use `?fresh=1` only
+for live, in-progress reports (rate limit is 3,600 pts/hr — lean on the cache).
+
+## Conventions
+
+- **Real data only.** No fabricated/demo data anywhere in the product — this is a locked decision and
+  the old demo path was removed. Don't reintroduce sample-data code paths.
+- **Never source live-patch specifics from model memory.** Ability **names/icons** come from WCL
+  `masterData` at request time (current per-patch); the seed in `taxonomy.ts` is fallback only.
+  **Category** classification (defensive/raid_cd/major_dps/…) comes from versioned community datasets
+  (LibPlayerSpells-1.0 / WeakAuras / Wowhead), validated against the loaded report — not from memory.
+  Cooldown/duration seconds drift per patch; treat the seed as a bootstrap, not authoritative.
+  **`docs/TAXONOMY.md` is the human-readable category reference** (every tracked spell grouped by
+  category/lane) — consult it when reviewing/reclassifying. It is generated from the seed by
+  `pnpm gen:taxonomy`; edit categories in `taxonomy.ts`, then regenerate so the doc stays in sync.
+- **Tiers are archived, never deleted.** `packages/core/src/tiers.ts` is the registry: which WCL
+  zones/encounters belong to which tier, and which tier is `active`. Current tier is **The Venomous
+  Abyss** (patch 12.1 "Curse of Ula'tek", zone 53): encounters 3420, 3421, 3429, 3445, 3455, 3470,
+  3492, 3497, plus 3379 Nymrissa Wavecaller, a Lair (one-boss instance) treated as a full tier member.
+  **Midnight S1 is `archived`** (zones 46/50): feature work stopped 2026-08-16, but its curated data
+  stays in place permanently so old reports keep every feature they had. `status` marks where new work
+  goes; it never gates a lookup. Only three things are encounter-keyed at all (`bossAbilities.ts`,
+  `phases.ts`, and the `deaths.ts` no-fault notes, which match by name); every other feature works on
+  any report with zero curation. M+ seasons need no code change: `mplusSeason.ts` discovers them.
+- **ESM with explicit `.js` import extensions** in TS source (e.g. `import { x } from './foo.js'`).
+  New files must match.
+- TS strict in every package. The WCL client secret stays server-side and must never reach the browser.
+- WCL class tokens have **no spaces**: `DeathKnight`, `DemonHunter` — key color/icon maps on these.
+- Make **atomic commits**: one logical change per commit (the user cares about this).
+
+## UI design direction
+
+**The design system is `DESIGN.md` — read it before building/editing any web UI.** It is enforced for
+`apps/web/**` by `.claude/rules/frontend.md`, and `docs/SPEC.md` §9 has the product-level rationale.
+The essentials:
+
+- **Sharp & angular — no rounding** (`border-radius: var(--radius)` = 0; square icons/surfaces).
+- **Grayscale chrome; color is data only.** Hierarchy via shade/elevation tokens; color reserved for
+  class identity, spell icons, phases (green), deaths (red), boss-% progress.
+- **No pills / no arbitrary color.** Icons + tooltips over text+color chips.
+- **Tokens are the single source of truth** (`styles.css` `:root`, class colors in `wow.ts`) — never
+  hardcode a color or radius.
+- **Match the references** (Lorrgs density/timeline, Consistency organization); neutral typography;
+  honor the **<100ms** interaction budget.
+
+## Gotchas
+
+- The `tsx watch` server runs SQLite migrations at module load — **restart the server** after editing
+  `cache/db.ts`, and to be safe after `packages/core` changes.
+- `.env` at the repo root holds `WCL_CLIENT_ID` / `WCL_CLIENT_SECRET` (OAuth client-credentials, public
+  reports only). The SQLite cache is `data/cache.sqlite`. Both are gitignored.
+- The app is deliberately **open** (free site, no login — decided 2026-07-05). Scraper protection is
+  per-IP rate limiting (`apps/server/src/rateLimit.ts`); `PRT_ACCESS_KEY` is break-glass only — when
+  set it gates every `/api` route behind a shared key. See `docs/DEPLOY.md` "Access control".
+- A stale background server can keep answering on :8787 with old code after a session restart — kill the
+  listener and restart if behavior doesn't match the source.
+- **WCL PTR/beta encounter ids are the live id plus exactly 50,000** (PTR `53470` is live `3470`).
+  Curation seeded from PTR logs must be keyed on the LIVE id or it silently stops matching the day a
+  tier opens; `liveEncounterID()` in `tiers.ts` folds PTR onto live. It only rewrites ids whose live
+  twin is curated, because real live keystone encounter ids run well above 50,000 (62923, 111877,
+  162526, 411753) and a blanket subtraction would corrupt them.
+- **A raid zone can be missing from `worldData.zones`.** Zone 53 does not appear in the list even
+  though it is live and logged; fetch it with `worldData.zone(id:)`. Anything that scans the zone list
+  to find "the current raid" will silently land on the previous tier. `worldData.zones` also omits
+  PTR/beta keystone zones, which is why the "exactly one unfrozen keystone zone" season-discovery
+  invariant still holds.

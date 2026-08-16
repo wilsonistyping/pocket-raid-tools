@@ -66,6 +66,15 @@ for live, in-progress reports (rate limit is 3,600 pts/hr — lean on the cache)
   **`docs/TAXONOMY.md` is the human-readable category reference** (every tracked spell grouped by
   category/lane) — consult it when reviewing/reclassifying. It is generated from the seed by
   `pnpm gen:taxonomy`; edit categories in `taxonomy.ts`, then regenerate so the doc stays in sync.
+- **Tiers are archived, never deleted.** `packages/core/src/tiers.ts` is the registry: which WCL
+  zones/encounters belong to which tier, and which tier is `active`. Current tier is **The Venomous
+  Abyss** (patch 12.1 "Curse of Ula'tek", zone 53): encounters 3420, 3421, 3429, 3445, 3455, 3470,
+  3492, 3497, plus 3379 Nymrissa Wavecaller, a Lair (one-boss instance) treated as a full tier member.
+  **Midnight S1 is `archived`** (zones 46/50): feature work stopped 2026-08-16, but its curated data
+  stays in place permanently so old reports keep every feature they had. `status` marks where new work
+  goes; it never gates a lookup. Only three things are encounter-keyed at all (`bossAbilities.ts`,
+  `phases.ts`, and the `deaths.ts` no-fault notes, which match by name); every other feature works on
+  any report with zero curation. M+ seasons need no code change: `mplusSeason.ts` discovers them.
 - **ESM with explicit `.js` import extensions** in TS source (e.g. `import { x } from './foo.js'`).
   New files must match.
 - TS strict in every package. The WCL client secret stays server-side and must never reach the browser.
@@ -98,3 +107,13 @@ The essentials:
   set it gates every `/api` route behind a shared key. See `docs/DEPLOY.md` "Access control".
 - A stale background server can keep answering on :8787 with old code after a session restart — kill the
   listener and restart if behavior doesn't match the source.
+- **WCL PTR/beta encounter ids are the live id plus exactly 50,000** (PTR `53470` is live `3470`).
+  Curation seeded from PTR logs must be keyed on the LIVE id or it silently stops matching the day a
+  tier opens; `liveEncounterID()` in `tiers.ts` folds PTR onto live. It only rewrites ids whose live
+  twin is curated, because real live keystone encounter ids run well above 50,000 (62923, 111877,
+  162526, 411753) and a blanket subtraction would corrupt them.
+- **A raid zone can be missing from `worldData.zones`.** Zone 53 does not appear in the list even
+  though it is live and logged; fetch it with `worldData.zone(id:)`. Anything that scans the zone list
+  to find "the current raid" will silently land on the previous tier. `worldData.zones` also omits
+  PTR/beta keystone zones, which is why the "exactly one unfrozen keystone zone" season-discovery
+  invariant still holds.
