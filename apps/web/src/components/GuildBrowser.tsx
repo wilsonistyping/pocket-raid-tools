@@ -6,6 +6,8 @@ import { deleteGuild, listGuilds, setGuildLinked, upsertGuild } from '../history
 interface Props {
   currentCode?: string;
   onPick: (code: string) => void;
+  /** Linked set changed (link, unlink, forget) — the home page's guild sections re-read it. */
+  onLinkedChange?: () => void;
 }
 
 function errMsg(e: unknown): string {
@@ -22,7 +24,7 @@ function reportDate(epochMs: number): string {
  * reports. Client-credentials auth only sees PUBLIC uploads, so the list is labeled accordingly
  * and may be partial for guilds that log privately (comments.md #18).
  */
-export function GuildBrowser({ currentCode, onPick }: Props) {
+export function GuildBrowser({ currentCode, onPick, onLinkedChange }: Props) {
   const [open, setOpen] = useState(false);
   const [guilds, setGuilds] = useState<Guild[] | null>(null);
   const [sel, setSel] = useState<Guild | null>(null);
@@ -101,14 +103,17 @@ export function GuildBrowser({ currentCode, onPick }: Props) {
 
   function removeGuild(id: number, e: React.MouseEvent) {
     e.stopPropagation();
+    const wasLinked = listGuilds().find((g) => g.id === id)?.linked;
     deleteGuild(id);
     fetchGuilds();
+    if (wasLinked) onLinkedChange?.();
   }
 
   function toggleLinked(g: Guild, e: React.MouseEvent) {
     e.stopPropagation();
     setGuildLinked(g.id, !g.linked);
     fetchGuilds();
+    onLinkedChange?.();
   }
 
   async function loadMore() {

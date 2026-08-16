@@ -146,7 +146,10 @@ describe('drill-in from a board row + Back restoration (§6)', () => {
     await boardReady();
     expect(document.querySelector('.compare-host')).not.toBeNull();
 
-    // A deliberate report load (topbar form), NOT a drill-in, must drop the compare view entirely.
+    // A deliberate report load, NOT a drill-in, must drop the compare view entirely. The load form
+    // lives on the home page now (the top bar is the wordmark alone), so leaving compare goes
+    // through the brand/Home button first.
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Home' })); });
     fireEvent.change(screen.getByPlaceholderText(/WCL report code or URL/i), { target: { value: 'RUNRPT01' } });
     fireEvent.click(screen.getByRole('button', { name: 'Load' }));
 

@@ -198,9 +198,10 @@ render into a `Sheet` on touch tiers and inline on desktop, from the same JSX; s
 neutralizes their desktop chrome (e.g. `.sheet .drawer { position: static; width: auto; box-shadow: none; }`,
 `.sheet .roster { border-right: none; }`).
 
-Known interaction: a text input inside a sheet (the report-code form in the `⋯` sheet, §4.1) raises
-the on-screen keyboard, which shrinks the visual viewport. `max-height` in `dvh` tracks this on
-modern engines; do not try to out-clever the keyboard beyond that (risk register, §10).
+Known interaction: a text input inside a sheet raises the on-screen keyboard, which shrinks the
+visual viewport. `max-height` in `dvh` tracks this on modern engines; do not try to out-clever the
+keyboard beyond that (risk register, §10). The report-code form that first raised this now lives on
+the home page rather than in the `⋯` sheet (§4.1), but the rule stands for any future sheet input.
 
 ---
 
@@ -237,7 +238,7 @@ literals become tokens.
 ### 3.3 Phone (< 640): native-app shell
 
 ```
-┌ topbar (compact): brand mark + ⋯ actions ────────┐
+┌ topbar (compact): brand mark (+ ⋯ actions) ──────┐
 ├ context strip: ‹ · boss switcher · refresh ───────┤   (sticky)
 ├ selector chip: "Pull 12 · 34%" / player ──────────┤   (sticky)
 │  filter summary bar (tap → sheet)      (sticky)    │
@@ -246,11 +247,11 @@ literals become tokens.
 └────────────────────────────────────────────────────┘
 ```
 
-- **Top bar** compacts: brand mark only (drop the "pocket raid tools" wordmark below `--bp-phone`);
-  Guild browser, Recents, the report-code form, and the FAQ entry collapse behind a single `⋯`
-  button that opens a bottom `Sheet`. The report input (currently `min-width: 280px`) lives in that
-  sheet so it never blows out the bar. The fixed-width dropdown panels (`.recents-menu` 360px,
-  `.gb-menu` 380px) become `width: 100%` inside the sheet.
+- **Top bar** compacts: brand mark only (drop the "pocket raid tools" wordmark below `--bp-phone`)
+  whenever the context slot is filled; on the home page the slot is empty, so the full wordmark
+  centers like every other tier. Since 2026-08-16 the bar carries **nothing else** except the `⋯`
+  sheet holding the Keystone Compare entry (and that only while `SHOW_MPLUS` is on): the guild
+  browser, recents and the report-code form live on the home page, which is the single entry point.
 - **Section nav** moves to a fixed **bottom tab bar** (`--bottomnav-h`): small monochrome inline-SVG
   glyph over a short label, active tab = brighter shade + top hairline (the `.seg` active grammar, no
   hue). The context bar no longer carries the seg.
@@ -269,9 +270,12 @@ Each entry: desktop behavior → what changes down-tier. All reuse existing clas
 are namespaced (`.slot-*`, `.sheet-*`, `.bottomnav`, tier modifiers).
 
 ### 4.1 Top bar (`.topbar`)
-- Promote `height` to `--topbar-h`. Below `--bp-phone`: hide `.brand-name` (keep `.brand-mark`),
-  collapse `.topbar-actions` into `⋯` → `Sheet` holding Guild browser, Recents, the report form, and
-  FAQ (§3.3). Applies on **every** view, including Overview.
+- Promote `height` to `--topbar-h`. Below `--bp-phone`: hide `.brand-name` (keep `.brand-mark`) and
+  keep the brand in flow ahead of the context slot; where that slot is empty (home page) the
+  wordmark returns and centers. Applies on **every** view, including Overview.
+- The bar is the brand (a Home button) plus at most one destination. Report actions do **not** live
+  here — they were duplicate chrome next to the home page's own form/guild/recents, and were removed
+  2026-08-16. Anything new that wants a slot up here has to justify itself against that.
 
 ### 4.2 Section nav (`nav` slot): `.seg.ctx-tabs` → `SectionNav`
 - Extract the tab strip into a `SectionNav` fed by a `sections[]` descriptor

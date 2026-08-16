@@ -7,8 +7,6 @@ import { AccessGate } from './components/AccessGate.js';
 import { EncounterView, type EncounterRouteNav, type EncounterRouteSub } from './components/EncounterView.js';
 import { Landing } from './components/Landing.js';
 import { Overview } from './components/Overview.js';
-import { RecentsMenu } from './components/RecentsMenu.js';
-import { GuildBrowser } from './components/GuildBrowser.js';
 import { Sheet } from './components/Sheet.js';
 import { TopbarSlotContext } from './components/LayoutShell.js';
 import { PlayerSummaryView } from './components/PlayerSummaryView.js';
@@ -69,7 +67,8 @@ export function App() {
   const [entry, setEntry] = useState<{ section: Section; pullId: number | null }>({ section: 'byPlayer', pullId: null });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Phone: Guilds / Recents / report form / FAQ live behind one "⋯" sheet (RESPONSIVE.md #4.1).
+  // Phone: the "⋯" sheet is the Keystone Compare entry (RESPONSIVE.md #4.1). Loading a report,
+  // guilds and recents are the home page's job now, so nothing else lives behind it.
   const tier = useBreakpoint();
   const [moreOpen, setMoreOpen] = useState(false);
   useEffect(() => setMoreOpen(false), [tier]);
@@ -376,20 +375,22 @@ export function App() {
           </span>
         </button>
         {tier === 'phone' && <div className="topbar-context" ref={setTopbarSlot} />}
-        <div className="topbar-actions">
-          {tier === 'phone' ? (
-            <button
-              type="button"
-              className="topbar-more"
-              onClick={() => setMoreOpen(true)}
-              aria-label="Report tools"
-              aria-haspopup="dialog"
-            >
-              ⋯
-            </button>
-          ) : (
-            <>
-              {SHOW_MPLUS && (
+        {/* The bar is the wordmark (a home button) and nothing else: loading a report, guilds and
+            recents all live on the home page, so a second copy up here was duplicate chrome.
+            Compare is the one cross-report destination, so it stays — behind ⋯ on phone. */}
+        {SHOW_MPLUS && (
+          <div className="topbar-actions">
+            {tier === 'phone' ? (
+              <button
+                type="button"
+                className="topbar-more"
+                onClick={() => setMoreOpen(true)}
+                aria-label="Report tools"
+                aria-haspopup="dialog"
+              >
+                ⋯
+              </button>
+            ) : (
               <button
                 type="button"
                 className={`topbar-link${inCompare ? ' is-active' : ''}`}
@@ -401,69 +402,24 @@ export function App() {
               >
                 Compare
               </button>
-              )}
-              <GuildBrowser currentCode={report?.code} onPick={(code) => void loadReport(code)} />
-              <RecentsMenu currentCode={report?.code} onPick={(code) => void loadReport(code)} />
-              <form className="report-form" onSubmit={onSubmitReport}>
-                <input
-                  value={reportCode}
-                  onChange={(e) => setReportCode(e.target.value)}
-                  placeholder="WCL report code or URL"
-                  spellCheck={false}
-                />
-                <button type="submit">Load</button>
-              </form>
-            </>
-          )}
-        </div>
+            )}
+          </div>
+        )}
       </header>
 
-      {moreOpen && (
+      {SHOW_MPLUS && moreOpen && (
         <Sheet label="Report tools" onClose={() => setMoreOpen(false)}>
           <div className="more-sheet">
-            <form
-              className="report-form"
-              onSubmit={(e) => {
-                onSubmitReport(e);
+            <button
+              type="button"
+              className="more-sheet-link"
+              onClick={() => {
                 setMoreOpen(false);
+                if (!inCompare) openCompare(compareRoute ?? {}); // reopen the preserved route (see desktop)
               }}
             >
-              <input
-                value={reportCode}
-                onChange={(e) => setReportCode(e.target.value)}
-                placeholder="WCL report code or URL"
-                spellCheck={false}
-              />
-              <button type="submit">Load</button>
-            </form>
-            {SHOW_MPLUS && (
-              <button
-                type="button"
-                className="more-sheet-link"
-                onClick={() => {
-                  setMoreOpen(false);
-                  if (!inCompare) openCompare(compareRoute ?? {}); // reopen the preserved route (see desktop)
-                }}
-              >
-                Keystone Compare
-              </button>
-            )}
-            <div className="more-sheet-row">
-              <GuildBrowser
-                currentCode={report?.code}
-                onPick={(code) => {
-                  setMoreOpen(false);
-                  void loadReport(code);
-                }}
-              />
-              <RecentsMenu
-                currentCode={report?.code}
-                onPick={(code) => {
-                  setMoreOpen(false);
-                  void loadReport(code);
-                }}
-              />
-            </div>
+              Keystone Compare
+            </button>
           </div>
         </Sheet>
       )}

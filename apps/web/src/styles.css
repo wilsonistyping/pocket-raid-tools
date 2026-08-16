@@ -122,6 +122,7 @@ input {
 
 /* ---- Top bar ---------------------------------------------------------- */
 .topbar {
+  position: relative; /* the centered brand positions against this */
   display: flex;
   align-items: center;
   gap: 18px;
@@ -131,8 +132,14 @@ input {
   background: linear-gradient(180deg, #0e0f11, #090a0b);
   border-bottom: 1px solid var(--border);
 }
-/* The brand is a home button — unstyled chrome; cursor + brightened mark are the affordance. */
+/* The brand is a home button — unstyled chrome; cursor + brightened mark are the affordance.
+   Nothing else competes for the bar (report actions live on the home page), so the wordmark sits
+   dead center, out of flow, and stays centered whether or not a side action renders. Phone puts it
+   back in flow: there it compacts to the mark and shares the row with the context slot. */
 .brand {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
   display: flex;
   align-items: center;
   gap: 9px;
@@ -180,23 +187,9 @@ input {
   gap: 6px;
 }
 
-/* ---- Recents dropdown ------------------------------------------------- */
+/* ---- Dropdown chrome (the guild browser; was shared with the retired recents menu) ------ */
 .recents {
   position: relative;
-}
-/* "Clear all" footer row of the dropdown — quiet until hovered, then the danger hue. */
-.recents-clearall {
-  width: 100%;
-  font-size: 12px;
-  padding: 8px 10px;
-  color: var(--muted);
-  background: none;
-  border: none;
-  border-top: 1px solid var(--border);
-}
-.recents-clearall:hover {
-  color: var(--danger);
-  background: var(--bg-elev2);
 }
 .recents-btn {
   display: inline-flex;
@@ -2258,8 +2251,8 @@ button:disabled {
 }
 
 /* ---- Landing (no report loaded) --------------------------------------- */
-/* The load action front and center: the topbar form is top-right on desktop and behind the
-   ⋯ sheet on phone, so the empty state carries a prominent centered form + local recents. */
+/* The load action front and center. The top bar carries the wordmark alone, so this page is the
+   whole entry point: form, guild browser, linked-guild logs and local recents. */
 .landing {
   flex: 1;
   min-height: 0;
@@ -2328,6 +2321,14 @@ button:disabled {
   font-size: 15px;
   font-weight: 600;
   padding: 12px 20px;
+}
+/* Guild browser row, under the load form. The dropdown is fixed-width chrome built for the old top
+   bar; inside the narrower landing box it caps to the box instead of spilling off a phone screen. */
+.landing-guilds {
+  margin-top: 4px;
+}
+.landing-guilds .recents-menu {
+  max-width: 100%;
 }
 .landing-recents {
   margin-top: 20px;
@@ -3647,35 +3648,6 @@ button:disabled {
   gap: 12px;
   padding: 12px 14px 14px;
 }
-.more-sheet .report-form {
-  width: 100%;
-}
-.more-sheet .report-form input {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-.more-sheet-row {
-  display: flex;
-  gap: 8px;
-}
-.more-sheet-row > * {
-  flex: 1 1 0;
-}
-.more-sheet-row .recents-btn,
-.more-sheet-row .gb-menu ~ button,
-.more-sheet-row button {
-  width: 100%;
-  justify-content: center;
-}
-/* The Guilds/Recents popovers flow inline inside the sheet instead of floating. */
-.more-sheet .recents-menu,
-.more-sheet .gb-menu {
-  position: static;
-  width: 100%;
-  max-height: 45vh;
-  box-shadow: none;
-  margin-top: 4px;
-}
 /* ---- Tablet: the section seg scrolls instead of colliding (RESPONSIVE.md #3.2) ---- */
 @media (max-width: 1023px) {
   .context-bar .seg.ctx-tabs {
@@ -3841,9 +3813,25 @@ button:disabled {
   .main {
     padding: 8px 8px 28px;
   }
-  /* Brand compacts to the mark; the wordmark returns at tablet+. */
+  /* Brand compacts to the mark and returns to the flex flow, ahead of the context slot; the
+     centered wordmark returns at tablet+. */
+  .brand {
+    position: static;
+    transform: none;
+  }
   .brand-name {
     display: none;
+  }
+  /* …except on the home page, where nothing is portaled into the context slot: the bar is empty,
+     so phone gets the same centered wordmark as every other tier. Falls back to the compact
+     left-aligned mark wherever :has() is unsupported. */
+  .topbar:has(.topbar-context:empty) .brand {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+  .topbar:has(.topbar-context:empty) .brand-name {
+    display: inline;
   }
   /* The selector chip already carries pull identity; drop the duplicate heading row. */
   .bypull-head {

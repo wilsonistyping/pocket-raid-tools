@@ -6,6 +6,7 @@ import { relativeTime } from '../format.js';
 import { usePointerKind } from '../responsive.js';
 import { LANDING_SPLASH_URL } from '../wow.js';
 import { ConfirmDialog } from './ConfirmDialog.js';
+import { GuildBrowser } from './GuildBrowser.js';
 import { SiteFooter } from './SiteFooter.js';
 
 interface Props {
@@ -79,9 +80,9 @@ function LinkedGuildSection({
 }
 
 /**
- * The no-report-loaded landing: the load action front and center on every tier (the topbar form
- * is tucked away — behind the ⋯ sheet on phone — so first-time users need this to be obvious).
- * Shows this browser's recent reports beneath for one-click resume.
+ * The no-report-loaded landing: the ONLY place to load a report, browse guilds or resume a recent
+ * one — the top bar is the wordmark alone (2026-08-16), so everything that was duplicated up there
+ * lives here.
  */
 export function Landing({ code, onCode, onSubmit, loading, onPick }: Props) {
   const pointerKind = usePointerKind();
@@ -94,10 +95,17 @@ export function Landing({ code, onCode, onSubmit, loading, onPick }: Props) {
   const [linked, setLinked] = useState<LinkedGuildReports[]>(() =>
     listLinkedGuilds().map((guild) => ({ guild, reports: null })),
   );
+  // Bumped when the guild browser links/unlinks/forgets: the sections below re-read and refetch,
+  // so linking a guild fills its section immediately instead of on the next visit.
+  const [linkedRev, setLinkedRev] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
-    for (const guild of listLinkedGuilds()) {
+    const guilds = listLinkedGuilds();
+    // Reset to pending on every pass (not just mount) so a re-run can't leave a stale section
+    // behind; the fetch is one small page per linked guild, and there are rarely more than a few.
+    setLinked(guilds.map((guild) => ({ guild, reports: null })));
+    for (const guild of guilds) {
       api
         .guildReports(guild.id, 1)
         .then((page) => {
@@ -119,7 +127,7 @@ export function Landing({ code, onCode, onSubmit, loading, onPick }: Props) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [linkedRev]);
 
   // Focus the input so a paste is all it takes — but not on touch (would pop the keyboard).
   useEffect(() => {
@@ -145,6 +153,11 @@ export function Landing({ code, onCode, onSubmit, loading, onPick }: Props) {
             {loading ? 'Loading…' : 'Load'}
           </button>
         </form>
+        {/* Browse / look up / link a guild. Left-aligned so its dropdown opens inward, and the only
+            way to change the linked set that feeds the sections below. */}
+        <div className="landing-guilds">
+          <GuildBrowser onPick={onPick} onLinkedChange={() => setLinkedRev((n) => n + 1)} />
+        </div>
         {linked.map((entry) => (
           <LinkedGuildSection key={entry.guild.id} entry={entry} loading={loading} onPick={onPick} />
         ))}
