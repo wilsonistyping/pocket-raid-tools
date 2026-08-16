@@ -8,8 +8,14 @@
  * the seed values are a fallback. Do NOT source these from model memory (CLAUDE.md, spec §7).
  *
  * Extend per new tier by scraping the lorrgs boss files (one `add_cast` = one entry);
- * commented-out `add_cast`s in lorrgs are excluded (mechanics they chose not to show).
+ * commented-out `add_cast`s in lorrgs are excluded (mechanics they chose not to show). When lorrgs
+ * has not covered a tier yet, derive the whitelist from aggregated enemy cast tables on real
+ * reports instead, which is how the current tier below was seeded.
+ *
+ * Tiers are split into one map each and merged at the bottom. Archived tiers are kept verbatim
+ * forever so old reports lose nothing; see `tiers.ts` for the archive boundary.
  */
+import { liveEncounterID } from './tiers.js';
 
 /** A tracked boss mechanic: the whitelist entry + cosmetics. Cast times come from the report. */
 export interface BossAbilityDef {
@@ -22,8 +28,12 @@ export interface BossAbilityDef {
   icon?: string;
 }
 
-/** Tracked major abilities per WCL encounterID. Current tier (Midnight) — extend per new tier. */
-export const BOSS_ABILITIES: Record<number, BossAbilityDef[]> = {
+/**
+ * ARCHIVED TIER: Midnight Season 1 (Voidspire / Dream Rift / March on Qual'Danas + the Sporefall
+ * lair). Frozen 2026-08-16 when patch 12.1 shipped. Do not extend; it stays here verbatim so
+ * reports from that tier keep rendering the Boss row exactly as they always did.
+ */
+const MIDNIGHT_S1_ABILITIES: Record<number, BossAbilityDef[]> = {
   // Rotmire — sporefall
   3159: [
     { spellId: 1221637, name: 'Fungal Bloom', durationSec: 16, icon: 'inv_misc_herb_plaguebloom' },
@@ -139,7 +149,129 @@ export const BOSS_ABILITIES: Record<number, BossAbilityDef[]> = {
   ],
 };
 
-/** Tracked boss abilities for an encounter (empty when the encounter is not in the seed). */
+/**
+ * ACTIVE TIER: The Venomous Abyss (patch 12.1, Curse of Ula'tek).
+ *
+ * lorrgs has no data for this tier yet (github.com/gitarrg/lorrgs ships only the four Season 1
+ * raid folders as of 2026-08-16), so this whitelist was derived the other way the spec allows:
+ * aggregated ENEMY cast tables from real PTR reports, keeping the mechanics cast at
+ * mechanic-frequency and dropping filler (per-tick auras, trash chip damage). Names and icons below
+ * came from those reports' `masterData`, and are re-overridden from `masterData` at request time.
+ * Nothing here is model memory.
+ *
+ * Keyed by LIVE encounterID even though it was seeded from PTR logs: `liveEncounterID` folds the
+ * PTR ids (live + 50,000) back onto these, so the seed survives the tier going live.
+ *
+ * FIRST PASS, expect churn. Sources: MyHmVwLj8ncbpxvW (Nek'zali f10, The Lost Explorers f17,
+ * Vashnik f23, The Coiled Altar f30), 8yDbgRFz9NnQktTx (Sszorak f9, The Twin Fangs f35). Two
+ * encounters have no entry yet because no sampled PTR report contained a pull: 3445 Entombed
+ * Sentinels and 3492 Ula'tek. `durationSec` is omitted throughout rather than guessed, since cast
+ * tables give counts, not effect windows; it is cosmetic (a faint window behind the icon) and can be
+ * filled in from real logs once the tier opens.
+ */
+const VENOMOUS_ABYSS_ABILITIES: Record<number, BossAbilityDef[]> = {
+  // Nymrissa Wavecaller. Seeded from LIVE logs, not PTR: the Lair is already open. Two independent
+  // reports agree on the kit (6FvBwn83k7tY2hQ9 f105, TA9ND4xGgWkFcbz2 f2). Excluded as filler:
+  // Lingering Frost and Alluring Bubble (80-160 casts per pull, ground/add tick effects), Move
+  // Quickly, and `[DNT] Murloc Wave`, which is an unshipped developer placeholder.
+  3379: [
+    { spellId: 1282937, name: 'Iceblade Flurry', icon: 'inv_polearm_2h_draenorchallenge_d_01_02' },
+    { spellId: 1260837, name: 'Abyssal Rain', icon: 'spell_fire_bluerainoffire' },
+    { spellId: 1313393, name: 'Chilling Frost', icon: 'spell_fire_blueimmolation' },
+    { spellId: 1258894, name: 'Pulsing Tides', icon: 'ability_shawaterelemental_swirl' },
+  ],
+  // Sszorak. Short sampled pull, so this is the thinnest of the set. Mutilate and Ravage each log
+  // under two sibling ids, both whitelisted (same pattern as Vorasius' Shadowclaw Slam last tier).
+  3420: [
+    { spellId: 1285453, name: 'Raging Crosswinds', icon: 'ability_skyreach_wind' },
+    { spellId: 1285419, name: 'Raging Crosswinds', icon: 'ability_skyreach_wind' },
+    { spellId: 1277031, name: 'Mutilate', icon: 'inv_ability_poison_missile' },
+    { spellId: 1277027, name: 'Mutilate', icon: 'inv_ability_poison_missile' },
+    { spellId: 1277101, name: 'Ravage', icon: 'inv_10_specialreagentfoozles_tuskclaw-black' },
+    { spellId: 1277002, name: 'Ravage', icon: 'inv_10_specialreagentfoozles_tuskclaw-black' },
+  ],
+  // The Twin Fangs (Vexhul + Ithraz). Eternal Venom is excluded: 224 casts in one pull is a
+  // per-tick aura, not a mechanic worth a timeline marker.
+  3421: [
+    { spellId: 1289994, name: 'Caustic Deluge', icon: 'inv_ability_poison_orb' },
+    { spellId: 1289201, name: 'Caustic Globule', icon: 'inv_ability_poison_orb' },
+    { spellId: 1291404, name: 'Venomous Emergence', icon: 'spell_nature_poisoncleansingtotem' },
+    { spellId: 1290956, name: 'Stir the Depths', icon: 'inv_ability_poison_wave' },
+    { spellId: 1289092, name: 'Stone Breaker', icon: 'ability_smash' },
+    { spellId: 1288538, name: 'Stone Breaker', icon: 'ability_smash' },
+    { spellId: 1290809, name: 'Coiling Ichor', icon: 'ability_ironmaidens_whirlofblood' },
+    { spellId: 1308356, name: 'Rouse the Brood', icon: 'inv_giantsnake_black' },
+    { spellId: 1303230, name: 'Blood Torrent', icon: 'inv_artifact_corruptedbloodofzakajz' },
+    { spellId: 1303378, name: 'Barbed Bulwark', icon: 'artifactability_blooddeathknight_umbilicuseternus' },
+  ],
+  // The Coiled Altar (Zul'jan + Hex Lord Malacrass).
+  3429: [
+    { spellId: 1282487, name: 'Fangs of the Coiled Altar', icon: 'spell_nature_poisoncleansingtotem' },
+    { spellId: 1283290, name: 'Noxious Ground', icon: 'ability_creature_poison_06' },
+    { spellId: 1283485, name: 'Guillotine', icon: 'warrior_talent_icon_mastercleaver' },
+    { spellId: 1299684, name: 'Sever', icon: 'ability_criticalstrike' },
+    { spellId: 1282287, name: 'Venomfang', icon: 'ability_rogue_poisonedknife' },
+    { spellId: 1285643, name: 'Dreadmarch', icon: 'spell_nzinsanity_fearofdeath' },
+    { spellId: 1288624, name: 'Dreadful Presence', icon: 'ability_warlock_shadowfurytga' },
+    { spellId: 1286895, name: 'Gloombomb', icon: 'spell_shadow_shadowfury' },
+    { spellId: 1307184, name: 'Dread Bolt', icon: 'spell_shadow_shadowbolt' },
+    { spellId: 1286441, name: 'Spiritcackle', icon: 'spell_shadow_deathsembrace' },
+    { spellId: 1285911, name: 'Unnerving Fixation', icon: 'ability_fixated_state_purple' },
+    { spellId: 1286399, name: 'Wail of Terror', icon: 'spell_shadow_coneofsilence' },
+  ],
+  // Vashnik the Malignant.
+  3455: [
+    { spellId: 1280935, name: 'Dripping Fangs', icon: 'ability_creature_poison_01' },
+    { spellId: 1282516, name: 'Malignant Catalyst', icon: 'inv_ability_poison_groundstate' },
+    { spellId: 1282509, name: 'Malignant Catalyst', icon: 'inv_ability_poison_orb' },
+    { spellId: 1284663, name: 'Imbibe', icon: 'spell_nature_poisoncleansingtotem' },
+    { spellId: 1285979, name: 'Caustic Surge', icon: 'spell_shaman_firenova' },
+    { spellId: 1280189, name: 'Malignant Burst', icon: 'ability_rogue_deviouspoisons' },
+    { spellId: 1291530, name: 'Sanguineous Fortitude', icon: 'inv_10_elementalcombinedfoozles_blood' },
+    { spellId: 1304459, name: 'Malignance', icon: 'ability_creature_disease_02' },
+  ],
+  // Nek'zali the Soulcoiler. Ritual Burn is excluded (367 casts in one pull, a per-tick effect).
+  3470: [
+    { spellId: 1285681, name: 'Soulcoil Ignition', icon: 'spell_shadow_soulleech_2' },
+    { spellId: 1293664, name: 'Soulcoil Ignition', icon: 'spell_shadow_soulleech_2' },
+    { spellId: 1284103, name: 'Possession Barrage', icon: 'spell_shadow_possession' },
+    { spellId: 1289902, name: 'Soul Transfer', icon: 'ability_necrolord_fleshcraft' },
+    { spellId: 1294742, name: 'Hungering Pyre', icon: 'ability_mage_livingbomb' },
+    { spellId: 1289855, name: 'Hungering Pyre', icon: 'ability_mage_livingbomb' },
+    { spellId: 1287533, name: 'Gravebound Advance', icon: 'spell_necro_undyingrelentlessness' },
+  ],
+  // The Lost Explorers. A multi-NPC encounter, so the whitelist spans the named explorers rather
+  // than one boss unit. Evil Eyes / Throw Junk are excluded as per-tick chip damage.
+  3497: [
+    { spellId: 1296021, name: 'Blink Nova', icon: 'spell_arcane_blink' },
+    { spellId: 1295854, name: 'Shredding Shards', icon: 'spell_frost_iceshard' },
+    { spellId: 1310616, name: 'Shredding Shards', icon: 'spell_frost_iceshard' },
+    { spellId: 1295891, name: 'Frostfire Volley', icon: 'spell_fire_firebolt02' },
+    { spellId: 1301667, name: 'Dark Whispers', icon: 'inv_hextrollpet_red' },
+    { spellId: 1296062, name: 'Shell Spin', icon: 'inv_cape_special_turtleshell_c_02' },
+    { spellId: 1296095, name: 'Mighty Thud', icon: 'spell_sandexplosion' },
+    { spellId: 1297625, name: 'Explosive Surprise', icon: 'inv_misc_bomb_01' },
+    { spellId: 1310028, name: 'Relic Rupture', icon: 'spell_necro_chillofdeath' },
+    { spellId: 1297022, name: 'Mor’zahi’s Command', icon: 'inv_anguish_missile' },
+    { spellId: 1297075, name: 'Final Ascension', icon: 'spell_animarevendreth_nova' },
+  ],
+};
+
+/**
+ * Every tracked encounter across every tier, keyed by LIVE WCL encounterID. Archived tiers stay in
+ * here permanently: a lookup is never gated on whether we still develop for that tier.
+ */
+export const BOSS_ABILITIES: Record<number, BossAbilityDef[]> = {
+  ...MIDNIGHT_S1_ABILITIES,
+  ...VENOMOUS_ABYSS_ABILITIES,
+};
+
+/**
+ * Tracked boss abilities for an encounter (empty when the encounter is not in the seed).
+ *
+ * Accepts a PTR encounterID as well as a live one, so PTR reports render the Boss row against the
+ * same curation the live tier will use.
+ */
 export function bossAbilitiesFor(encounterID: number): BossAbilityDef[] {
-  return BOSS_ABILITIES[encounterID] ?? [];
+  return BOSS_ABILITIES[liveEncounterID(encounterID)] ?? [];
 }
