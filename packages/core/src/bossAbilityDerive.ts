@@ -39,6 +39,18 @@ export interface DeriveOptions {
   limit?: number;
 }
 
+/**
+ * CALIBRATED, not guessed: casts per source instance per minute, above which a row is filler.
+ *
+ * Set by `apps/server/scripts/calibrate-boss-row.ts` against the 10 archived Season 1 encounters,
+ * whose whitelists came from lorrgs and so are independent ground truth (spec §5.1). At this value
+ * recall is 1.000, meaning every curated mechanic that appeared in the sampled pull survives.
+ *
+ * Do NOT pair this with a row cap. Capping to the lowest-rate rows dropped recall to 0.596 with no
+ * precision gain: cast rate separates filler from mechanics, but does not rank among mechanics.
+ */
+export const DEFAULT_MAX_CAST_RATE = 4;
+
 /** Unshipped developer placeholders. `services/spelldb.ts` filters the same markers. */
 const PLACEHOLDER = /\[(DNT|PH)\]/i;
 

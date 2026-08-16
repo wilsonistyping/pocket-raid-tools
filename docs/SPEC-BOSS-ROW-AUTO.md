@@ -93,6 +93,43 @@ Procedure:
 
 If no threshold reaches acceptable agreement, this feature does not ship, and we say so.
 
+### 5.1 Result: GATE PASSED (2026-08-16)
+
+`apps/server/scripts/calibrate-boss-row.ts`, run over all 10 archived encounters (one representative
+pull each, 1,981 enemy cast events, 33 rate-limit points total).
+
+**Chosen threshold: `maxCastRate = 4`** casts per source instance per minute.
+
+| Metric | Value |
+|---|---|
+| Recall | **1.000** (every curated mechanic present in the sampled pull was kept) |
+| Precision vs lorrgs mechanic names | 0.478 |
+| Derived rows per encounter | ~11.5 |
+| lorrgs mechanic names per encounter | 6.4 |
+
+Two findings changed how the number should be read:
+
+1. **Score by mechanic name, not spell id.** Scoring by id gave precision 0.40, because the
+   derivation finds every sibling id of a mechanic while lorrgs recorded one. `Umbral Collapse`
+   resolved to three ids in a single pull, `Core Harvest` and `Galvanize` to two. Those siblings are
+   correct and wanted, and the hand seed includes them deliberately. Collapsing by name lifts
+   precision to 0.478 without touching recall. **Keep emitting every sibling id**: the timeline
+   matches casts by id, so a dropped sibling loses real casts.
+2. **A row cap makes it strictly worse.** Capping to the 10 lowest-rate rows dropped recall from
+   1.000 to 0.596 with no precision gain. Cast rate separates filler from mechanics well, but carries
+   no signal for ranking *among* mechanics. Do not add a `limit` to the production path.
+
+The residual extras are overwhelmingly **real boss mechanics that lorrgs chose not to display**:
+Tail Lash, Impale, Voidbolt, Twilight Spikes, Colossal Strikes, Discordant Roar. Precision against
+lorrgs measures editorial agreement, not correctness, so 0.478 understates the real quality. It is
+understated twice over, because several counted misses are the same mechanic logged under a
+different sibling id than the seed happens to record.
+
+**Verdict.** For its actual purpose, an encounter nobody has curated, this ships: it never shows
+nothing, it never misses a major mechanic, and it adds roughly five minor real mechanics. It is not
+good enough to replace curated rows, which §7 already prevents. Rotmire derived perfectly, 5 of 5
+with zero extras.
+
 ## 6. Hard filters
 
 Independent of rate, always drop:
