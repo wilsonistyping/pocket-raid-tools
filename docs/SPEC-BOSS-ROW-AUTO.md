@@ -155,9 +155,13 @@ Per encounter, not per ability. A curated encounter is fully curated, so a parti
 silently topped up with derived rows that a human chose to leave out. Encounters with an empty seed
 entry, currently 3445 and 3492, fall through to derivation.
 
-The response must mark which path produced the row, so the UI can show that a row is derived and the
-user can weigh it accordingly. `EncounterCooldownTimeline` gains a `bossRowSource: 'curated' |
-'derived'` field.
+The response marks which path produced the row via `EncounterCooldownTimeline.bossRowSource`.
+
+**Owner's decision, 2026-08-16: this stays back-end only. The UI does not surface it.** The derived
+row is understood as the first pass that appears when a new encounter shows up, and it is replaced
+only if the owner chooses to go back and curate that encounter's list. A label would therefore tell
+the user something they cannot act on. The field stays in the payload for diagnosis and for the
+curation workflow.
 
 ## 8. Known limits
 
@@ -186,4 +190,4 @@ user can weigh it accordingly. `EncounterCooldownTimeline` gains a `bossRowSourc
 - Every curated encounter renders byte-identical to before.
 - Agreement with the lorrgs labels meets the bar set in §5, with recall weighted over precision.
 - `[DNT]` abilities and player spells never appear in a derived row.
-- The UI shows when a row is derived.
+- `bossRowSource` is present in the payload. It is deliberately NOT shown in the UI (§7).
