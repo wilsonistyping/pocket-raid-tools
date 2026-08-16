@@ -574,6 +574,13 @@ export interface EncounterCooldownTimeline {
   encounterID: number;
   encounterName: string;
   pulls: TimelinePull[];
+  /**
+   * How the Boss row was produced (`docs/SPEC-BOSS-ROW-AUTO.md` §7). `curated` is the hand-checked
+   * whitelist; `derived` was computed from this report's own enemy casts, so it is noisier and the
+   * UI should say so. Absent when there is no Boss row, or for dungeons, which scope enemy casts by
+   * NPC instead of by ability.
+   */
+  bossRowSource?: 'curated' | 'derived';
 }
 
 // ---------------------------------------------------------------------------

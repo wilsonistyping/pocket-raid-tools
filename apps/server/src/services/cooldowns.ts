@@ -1,6 +1,10 @@
 import {
   buildEncounterCooldownTimeline,
   bossAbilitiesFor,
+  deriveBossAbilities,
+  DEFAULT_MAX_CAST_RATE,
+  SEED_ABILITIES,
+  type EnemyCastRow,
   normalizeBossCasts,
   segmentEnemyNames,
 } from '@raid/core';
@@ -128,6 +132,64 @@ function makeBossAbilityResolver(
     if (!live) return def;
     return { ...def, name: live.name ?? def.name, icon: live.icon ?? def.icon };
   };
+}
+
+/** Player spell ids, so a player ability WCL attributes to `Environment` never enters a derived row. */
+const PLAYER_SPELL_IDS: ReadonlySet<number> = new Set(SEED_ABILITIES.map((a) => a.id));
+
+/**
+ * Derive a Boss row from the encounter's OWN enemy casts, for an encounter nobody has curated
+ * (`docs/SPEC-BOSS-ROW-AUTO.md`). Calibrated at recall 1.000 against the archived tier (spec §5.1).
+ *
+ * Takes events already in hand rather than fetching: the caller issues one unfiltered enemy-cast
+ * query and both derives from it and renders it, so derivation costs no extra round trip.
+ *
+ * `sourceInstance` is the load-bearing field. Cast totals aggregate across every instance of an NPC,
+ * so without it a mechanic 20 adds each cast once is indistinguishable from a tick effect one boss
+ * cast 20 times.
+ */
+function deriveBossRow(
+  events: WclEvent[],
+  pulls: EncounterGroup['pulls'],
+  meta: ReportMeta,
+): BossAbilityDef[] {
+  const wclAbility = new Map(meta.abilities.map((a) => [a.gameID, a]));
+  const agg = new Map<number, { casts: number; instances: Set<string> }>();
+  for (const e of events) {
+    // 'cast' only: counting 'begincast' as well would double every cast that has a cast bar and
+    // halve the apparent rate of exactly the slow, telegraphed mechanics worth keeping.
+    if (e.type !== 'cast') continue;
+    const id = e.abilityGameID;
+    if (id == null || e.sourceID == null) continue;
+    let a = agg.get(id);
+    if (!a) {
+      a = { casts: 0, instances: new Set() };
+      agg.set(id, a);
+    }
+    a.casts++;
+    // A single-instance NPC omits sourceInstance entirely, so it collapses to one key.
+    a.instances.add(`${e.sourceID}:${e.sourceInstance ?? 0}`);
+  }
+  const rows: EnemyCastRow[] = [];
+  for (const [spellId, a] of agg) {
+    const live = wclAbility.get(spellId);
+    rows.push({
+      spellId,
+      name: live?.name ?? `Spell ${spellId}`,
+      icon: live?.icon ?? undefined,
+      casts: a.casts,
+      sourceName: '',
+      sourceInstances: a.instances.size,
+    });
+  }
+  // Rate is per minute of SAMPLED time, so sum the pulls actually fetched rather than wall-clock
+  // span: an encounter's pulls are separated by downtime that never produced a cast.
+  const sampledDurationMs = pulls.reduce((n, f) => n + (f.endTime - f.startTime), 0);
+  return deriveBossAbilities(rows, {
+    maxCastRate: DEFAULT_MAX_CAST_RATE,
+    sampledDurationMs,
+    playerSpellIds: PLAYER_SPELL_IDS,
+  });
 }
 
 /**
@@ -329,22 +391,20 @@ export async function buildCooldowns(
   // boss/lieutenant NPCs instead (gameID space; SPEC-MPLUS §3) and let masterData name any
   // ability they cast. Either way, no filter -> no extra query.
   const isDungeon = scoped.kind === 'dungeon';
-  const bossAbilities = isDungeon || !includeEnemies ? [] : bossAbilitiesFor(encounterID);
+  const seedAbilities = isDungeon || !includeEnemies ? [] : bossAbilitiesFor(encounterID);
   const enemyGameIds =
     isDungeon && includeEnemies ? collectSegmentEnemyGameIds(scoped, meta.actors) : [];
-  const bossResolve = isDungeon
-    ? enemyGameIds.length
-      ? makeDungeonEnemyResolver(meta)
-      : undefined
-    : bossAbilities.length
-      ? makeBossAbilityResolver(meta, bossAbilities)
-      : undefined;
+  // An uncurated raid encounter derives its Boss row from the report (SPEC-BOSS-ROW-AUTO §7:
+  // per encounter, so a partial seed is never silently topped up with rows a human left out).
+  // This is the one case that fetches enemy casts UNFILTERED, which is materially more data than
+  // the id-scoped call, so it is gated on there being no seed at all.
+  const deriveRow = !isDungeon && includeEnemies && seedAbilities.length === 0;
   const bossFilter = isDungeon
     ? enemyGameIds.length
       ? `source.id in (${enemyGameIds.join(', ')})`
       : null
-    : bossAbilities.length
-      ? `ability.id in (${bossAbilities.map((b) => b.spellId).join(', ')})`
+    : seedAbilities.length
+      ? `ability.id in (${seedAbilities.map((b) => b.spellId).join(', ')})`
       : null;
 
   const start = Math.min(...pulls.map((f) => f.startTime));
@@ -356,8 +416,28 @@ export async function buildCooldowns(
       ? getDeathsByPull(code, scoped, fresh, { sourceActorId })
       : Promise.resolve(new Map<number, DeathRecord[]>()),
     includeRoles ? getRoleMap(code, fightIDs, fresh) : Promise.resolve(new Map<number, Role>()),
-    bossFilter ? fetchEnemyCasts(code, fightIDs, start, end, bossFilter, fresh) : Promise.resolve([]),
+    bossFilter || deriveRow
+      ? fetchEnemyCasts(code, fightIDs, start, end, bossFilter, fresh)
+      : Promise.resolve([]),
   ]);
+
+  // Derivation happens AFTER the fetch, off the events already in hand: deriving first would need a
+  // serial round trip to learn the ids, and we would then re-fetch the very events we just read.
+  const bossAbilities = deriveRow ? deriveBossRow(bossCastEvents, pulls, meta) : seedAbilities;
+  const bossRowSource: 'curated' | 'derived' | undefined = isDungeon
+    ? undefined
+    : bossAbilities.length
+      ? deriveRow
+        ? 'derived'
+        : 'curated'
+      : undefined;
+  const bossResolve = isDungeon
+    ? enemyGameIds.length
+      ? makeDungeonEnemyResolver(meta)
+      : undefined
+    : bossAbilities.length
+      ? makeBossAbilityResolver(meta, bossAbilities)
+      : undefined;
 
   const eventsByPull = groupByFight(castEvents);
   const bossEventsByPull = groupByFight(bossCastEvents);
@@ -391,6 +471,9 @@ export async function buildCooldowns(
       }
     }
   }
+  // Tell the client which way the Boss row was produced, so a derived row can be labelled as such
+  // rather than passing itself off as curation (spec §7).
+  if (bossRowSource) timeline.bossRowSource = bossRowSource;
   if (sourceActorId == null) return timeline;
 
   // Scoping the FETCH is not enough to scope the RESULT. buildEncounterCooldownTimeline builds a
