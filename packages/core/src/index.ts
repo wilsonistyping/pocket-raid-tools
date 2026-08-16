@@ -6,6 +6,7 @@ export * from './phases.js';
 export * from './deaths.js';
 export * from './damageTaken.js';
 export * from './bossAbilities.js';
+export * from './bossAbilityDerive.js';
 export * from './heroTalents.js';
 export * from './summary.js';
 export * from './talents.js';
