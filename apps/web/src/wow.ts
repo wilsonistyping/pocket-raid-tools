@@ -161,12 +161,12 @@ export function atlasUrl(name: string): string {
 }
 
 /**
- * Landing-page splash: Silvermoon City under the void eclipse (WoW: Midnight), hosted on the
- * same Wowhead CDN as every other art asset. A 404 just leaves the plain --bg surface — the
- * landing must stay fully usable without it.
+ * Landing-page splash: Curse of Ula'tek / The Venomous Abyss (WoW: Midnight), served from the
+ * web app's public assets. A missing asset just leaves the plain --bg surface — the landing must
+ * stay fully usable without it.
  */
 export const LANDING_SPLASH_URL =
-  'https://wow.zamimg.com/uploads/blog/images/50690-silvermoon-city-preview-in-midnight.jpg';
+  '/WoW_Midnight_12.1_CurseOfUlatek_TheVenomousAbyss_008.jpg';
 
 /**
  * Atlas name of a spec's talent-panel background art (the wide class|spec splash), from WCL
