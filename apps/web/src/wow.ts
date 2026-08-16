@@ -4,6 +4,8 @@
  * "DeathKnight", "DemonHunter").
  */
 
+import { liveEncounterID } from '@raid/core';
+
 /** Official class colors (spec §9). Keyed by WCL subType token. */
 export const CLASS_COLORS: Record<string, string> = {
   Warrior: '#C69B6D',
@@ -203,8 +205,13 @@ const DUNGEON_ART_FALLBACK: Record<number, string> = {
  * fallback when we know WCL lacks it. Callers try each in order and degrade to a badge.
  */
 export function bossIconUrls(encounterID: number): string[] {
-  const urls = [bossIconUrl(encounterID)];
-  const slug = DUNGEON_ART_FALLBACK[encounterID];
+  // PTR reports carry encounter ids offset by 50,000, and the art CDN only hosts the LIVE id:
+  // 3420-icon.jpg exists, 53420-icon.jpg answers 403. Without this fold every boss in a PTR
+  // report degraded to a letter badge. Conservative by design (see tiers.ts): an id whose live
+  // twin is not an encounter we track is left alone rather than risking a wrong boss's portrait.
+  const id = liveEncounterID(encounterID);
+  const urls = [bossIconUrl(id)];
+  const slug = DUNGEON_ART_FALLBACK[id];
   if (slug) urls.push(iconUrl(slug));
   return urls;
 }
