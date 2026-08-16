@@ -1,5 +1,6 @@
 import { SpellIcon } from './SpellIcon.js';
 import { useSpellTooltip } from './SpellTooltip.js';
+import { ICON, COLOR } from '../tokens.js';
 
 /** One distinct boss mechanic in the filter bar: identity + when it first appears (sort key). */
 export interface BossAbilityChip {
@@ -67,7 +68,7 @@ export function BossAbilityBar({ abilities, hidden, onToggle, onToggleAll, onAbi
               {...anchorProps(a.abilityId)}
               aria-label={a.abilityName}
             >
-              <SpellIcon slug={a.icon} size={24} fallbackColor="#4a4a52" />
+              <SpellIcon slug={a.icon} size={ICON.md} fallbackColor={COLOR.iconFallback} />
             </button>
           );
         })}

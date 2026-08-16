@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { bossIconUrls } from '../wow.js';
+import { ICON } from '../tokens.js';
 
 interface Props {
   /** WCL encounterID — keys the RPGLogs boss-art URL. */
@@ -18,7 +19,7 @@ interface Props {
  * **grayscale chrome** — boss identity is carried by the art itself, so a colored fallback would
  * read as data that isn't there (DESIGN.md §2).
  */
-export function BossIcon({ encounterID, name, size = 28, className }: Props) {
+export function BossIcon({ encounterID, name, size = ICON.lg, className }: Props) {
   const [urlIdx, setUrlIdx] = useState(0);
   const urls = bossIconUrls(encounterID);
   const wrapStyle = { width: size, height: size } as const;

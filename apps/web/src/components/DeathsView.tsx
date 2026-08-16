@@ -6,6 +6,7 @@ import { FilterSlot } from './FilterSlot.js';
 import { classColor, playerIconSlug } from '../wow.js';
 import { mmss } from '../format.js';
 import { PREVENTABILITY_META } from './DeathDrawer.js';
+import { ICON } from '../tokens.js';
 
 /** How many rows to render before truncating (with a visible note — no silent cap). */
 const MAX_ROWS = 250;
@@ -188,7 +189,7 @@ export function DeathsView({
                 <span className="dr-pull">#{d.pullNumber}</span>
                 <span className="dr-time">{mmss(d.offsetMs)}</span>
                 <span className="dr-who">
-                  <SpellIcon slug={playerIconSlug(d.class, d.spec)} size={16} title={d.class} fallbackColor={classColor(d.class)} />
+                  <SpellIcon slug={playerIconSlug(d.class, d.spec)} size={ICON.xs} title={d.class} fallbackColor={classColor(d.class)} />
                   <span className="dr-name" style={{ color: classColor(d.class) }}>
                     {d.name}
                   </span>
@@ -197,7 +198,7 @@ export function DeathsView({
                 <span className="dr-kb">
                   {d.killingBlow && (
                     <>
-                      <SpellIcon slug={d.killingBlow.icon} size={18} title={d.killingBlow.abilityName} />
+                      <SpellIcon slug={d.killingBlow.icon} size={ICON.sm} title={d.killingBlow.abilityName} />
                       <span className="dr-kb-name">{d.killingBlow.abilityName}</span>
                     </>
                   )}

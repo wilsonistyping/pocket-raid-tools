@@ -8,6 +8,7 @@ import { Sheet } from './Sheet.js';
 import { useLongPress } from '../hooks/useLongPress.js';
 import { useStripActionsTarget } from './LayoutShell.js';
 import { TL_LABEL_W, useBreakpoint, usePointerKind } from '../responsive.js';
+import { ICON } from '../tokens.js';
 
 /**
  * A marker the timeline can draw: a cooldown cast (M1) or a damage-taken instance (M3.1). Both share
@@ -915,9 +916,9 @@ export function Timeline({
                   {/* The boss segment's namesake gets its journal portrait; everything else
                       uses WCL's curated per-creature icon, badge when WCL has none. */}
                   {!bandTip.band.trash && m.name === bandTip.band.name ? (
-                    <JournalBossIcon name={m.name} size={18} />
+                    <JournalBossIcon name={m.name} size={ICON.sm} />
                   ) : (
-                    <NpcIcon iconSlug={m.icon} displayId={m.displayId} name={m.name} size={18} />
+                    <NpcIcon iconSlug={m.icon} displayId={m.displayId} name={m.name} size={ICON.sm} />
                   )}
                   <span className="tl-band-tip-mob">{m.name}</span>
                   {m.count > 1 && <span className="tl-band-tip-count">×{m.count}</span>}

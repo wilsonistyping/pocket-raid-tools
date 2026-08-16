@@ -34,6 +34,7 @@ import { BossIcon } from './BossIcon.js';
 import { healthPct, mmss, pct2sf } from '../format.js';
 import { alignToPhase, phaseOptions, type Alignment, type PhaseOption } from '../align.js';
 import { atlasUrl, bossPctColor, classColor, classOrder, difficultyLabel, keystoneResultColor, keystoneResultLabel, playerIconSlug, talentBackgroundAtlas } from '../wow.js';
+import { ICON, COLOR } from '../tokens.js';
 
 /** Per-encounter sections: per-player (across pulls), raid-wide (by pull), deaths, damage-taken. */
 type Section = 'byPlayer' | 'byPull' | 'deaths' | 'damage';
@@ -707,7 +708,7 @@ export function EncounterView({
           group: ROLE_LABEL[p.role ?? 'dps'],
           labelMain: (
             <span className="row-player">
-              <SpellIcon slug={playerIconSlug(p.class, p.spec)} size={16} title={p.class} fallbackColor={classColor(p.class)} />
+              <SpellIcon slug={playerIconSlug(p.class, p.spec)} size={ICON.xs} title={p.class} fallbackColor={classColor(p.class)} />
               <span style={{ color: classColor(p.class) }}>{p.name}</span>
             </span>
           ),
@@ -749,7 +750,7 @@ export function EncounterView({
             sticky: true,
             labelMain: (
               <span className="row-player">
-                {focused?.boss && <BossIcon encounterID={focused.encounterID} name={focused.name} size={16} />}
+                {focused?.boss && <BossIcon encounterID={focused.encounterID} name={focused.name} size={ICON.xs} />}
                 <span>{focused ? focused.name : 'Enemies'}</span>
               </span>
             ),
@@ -770,7 +771,7 @@ export function EncounterView({
           group: 'Boss',
           labelMain: (
             <span className="row-player">
-              <BossIcon encounterID={encounterID} name={timeline.encounterName} size={16} />
+              <BossIcon encounterID={encounterID} name={timeline.encounterName} size={ICON.xs} />
               <span>{timeline.encounterName}</span>
             </span>
           ),
@@ -815,7 +816,7 @@ export function EncounterView({
         deaths: d ? player?.deaths?.map((x) => x + d) : player?.deaths,
         phases: isDungeon ? undefined : d ? pull.phases.map((ph) => ({ ...ph, offsetMs: ph.offsetMs + d })) : pull.phases,
         bands: isDungeon ? segBands(pull) : undefined,
-        accent: pull.kill ? '#48d17a' : undefined,
+        accent: pull.kill ? COLOR.green : undefined,
       };
     });
     // Dungeon runs carry their mechanics context in the segment bands themselves; the raid boss
@@ -836,7 +837,7 @@ export function EncounterView({
           sticky: true,
           labelMain: (
             <span className="row-player">
-              <BossIcon encounterID={encounterID} name={timeline.encounterName} size={16} />
+              <BossIcon encounterID={encounterID} name={timeline.encounterName} size={ICON.xs} />
               <span>{timeline.encounterName}</span>
             </span>
           ),
@@ -942,7 +943,7 @@ export function EncounterView({
           group: ROLE_LABEL[p.role ?? 'dps'],
           labelMain: (
             <span className="row-player">
-              <SpellIcon slug={playerIconSlug(p.class, p.spec)} size={16} title={p.class} fallbackColor={classColor(p.class)} />
+              <SpellIcon slug={playerIconSlug(p.class, p.spec)} size={ICON.xs} title={p.class} fallbackColor={classColor(p.class)} />
               <span style={{ color: classColor(p.class) }}>{p.name}</span>
             </span>
           ),
@@ -963,7 +964,7 @@ export function EncounterView({
           group: 'Boss',
           labelMain: (
             <span className="row-player">
-              <BossIcon encounterID={encounterID} name={damageTimeline.encounterName} size={16} />
+              <BossIcon encounterID={encounterID} name={damageTimeline.encounterName} size={ICON.xs} />
               <span>{damageTimeline.encounterName}</span>
             </span>
           ),
@@ -1007,7 +1008,7 @@ export function EncounterView({
         uses: (player?.marks ?? []).filter(markPass).map((m) => (d ? { ...m, offsetMs: m.offsetMs + d } : m)),
         deaths: d ? player?.deaths?.map((x) => x + d) : player?.deaths,
         phases: d ? pull.phases.map((ph) => ({ ...ph, offsetMs: ph.offsetMs + d })) : pull.phases,
-        accent: pull.kill ? '#48d17a' : undefined,
+        accent: pull.kill ? COLOR.green : undefined,
       };
     });
     if (pulls.length) {
@@ -1020,7 +1021,7 @@ export function EncounterView({
           sticky: true,
           labelMain: (
             <span className="row-player">
-              <BossIcon encounterID={encounterID} name={damageTimeline.encounterName} size={16} />
+              <BossIcon encounterID={encounterID} name={damageTimeline.encounterName} size={ICON.xs} />
               <span>{damageTimeline.encounterName}</span>
             </span>
           ),
@@ -1345,7 +1346,7 @@ export function EncounterView({
     <span className="row-player">
       <SpellIcon
         slug={playerIconSlug(selectedMember.class, selectedMember.spec)}
-        size={16}
+        size={ICON.xs}
         title={selectedMember.class}
         fallbackColor={classColor(selectedMember.class)}
       />
@@ -1579,7 +1580,7 @@ export function EncounterView({
                   {selectedPull.keystone && selectedPull.keystone.affixes.length > 0 && (
                     <span className="bypull-affixes">
                       {selectedPull.keystone.affixes.map((a) => (
-                        <SpellIcon key={a.id} slug={a.icon} size={16} title={a.name} />
+                        <SpellIcon key={a.id} slug={a.icon} size={ICON.xs} title={a.name} />
                       ))}
                     </span>
                   )}
@@ -1688,7 +1689,7 @@ export function EncounterView({
                   <div className="dmg-playerhead">
                     <SpellIcon
                       slug={playerIconSlug(selectedMember.class, selectedMember.spec)}
-                      size={18}
+                      size={ICON.sm}
                       title={selectedMember.class}
                       fallbackColor={classColor(selectedMember.class)}
                     />
@@ -1815,7 +1816,7 @@ function EncounterSwitcher({
   const many = report.encounters.length > 1;
   const items: MenuItem[] = report.encounters.map((enc) => ({
     label: `${enc.name}  (${enc.pulls.length})`,
-    icon: <BossIcon encounterID={enc.encounterID} name={enc.name} size={32} />,
+    icon: <BossIcon encounterID={enc.encounterID} name={enc.name} size={ICON.xl} />,
     onClick: () => onSelect(enc.encounterID),
   }));
 

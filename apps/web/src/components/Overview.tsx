@@ -11,6 +11,7 @@ import {
   keystoneResultLabel,
   LANDING_SPLASH_URL,
 } from '../wow.js';
+import { ICON } from '../tokens.js';
 
 export interface OverviewProps {
   report: ReportMeta;
@@ -245,7 +246,7 @@ function EncounterPanel({
           onClick={() => onOpenEncounter(enc.encounterID, dungeon ? 'byPull' : 'byPlayer')}
           title={`Open ${enc.name}`}
         >
-          <BossIcon encounterID={enc.encounterID} name={enc.name} size={30} />
+          <BossIcon encounterID={enc.encounterID} name={enc.name} size={ICON.xl} />
           <span className="ov-boss-name">{enc.name}</span>
           {difficulty != null && <span className="ov-diff">{difficultyLabel(difficulty)}</span>}
           <span className="ov-summary ov-pull-summary" title={summary}>

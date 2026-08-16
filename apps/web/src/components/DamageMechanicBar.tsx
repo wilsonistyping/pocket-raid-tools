@@ -2,6 +2,7 @@ import type { DamageMechanic } from '@raid/core';
 import { SpellIcon } from './SpellIcon.js';
 import { useSpellTooltip } from './SpellTooltip.js';
 import { fmtAmount } from '../format.js';
+import { ICON, COLOR } from '../tokens.js';
 
 interface Props {
   /** The encounter's damage mechanics, ranked by total (from the server). */
@@ -56,7 +57,7 @@ export function DamageMechanicBar({ mechanics, selected, onToggle, onToggleAll }
               aria-label={m.name}
               {...anchorProps(m.abilityId, header)}
             >
-              <SpellIcon slug={m.icon} size={22} fallbackColor="#4a4a52" />
+              <SpellIcon slug={m.icon} size={ICON.md} fallbackColor={COLOR.iconFallback} />
               <span className="dmg-chip-name">{m.name}</span>
             </button>
           );

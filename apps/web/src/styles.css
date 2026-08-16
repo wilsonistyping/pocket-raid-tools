@@ -24,6 +24,25 @@
   --danger: #ff5c6c; /* deaths (data) */
   --gold: #d9a83c; /* talent selection (data: mirrors the in-game picked-node gold) */
 
+  /* Selection outlines on media (cast markers, death lines). White reads over any spell art, so
+     it is chrome, not data — tokenized so "selected" and "hover" stay one decision. */
+  --outline-sel: #ffffff;
+  --outline-hover: rgba(255, 255, 255, 0.7);
+  /* Missing-art placeholder fill behind a fallback badge (SpellIcon `fallbackColor` default). */
+  --icon-fallback: #3a4150;
+
+  /* Item quality (data: the game's canonical rarity colors, read at a glance by every player).
+     THE single source — wow.ts `qualityColor()` returns these vars, and the Wowhead tooltip's
+     .q0-.q6 classes consume them, so the palette is never defined twice. */
+  --q0: #9d9d9d; /* poor */
+  --q1: #ffffff; /* common */
+  --q2: #1eff00; /* uncommon */
+  --q3: #0070dd; /* rare */
+  --q4: #a335ee; /* epic */
+  --q5: #ff8000; /* legendary */
+  --q6: #e6cc80; /* artifact */
+  --q7: #00ccff; /* heirloom */
+
   /* Boss-% progress buckets (wipe depth) — DATA color, discrete not a gradient. Deeper progress
      climbs the spectrum: barely-started gray → almost-dead pink. See bossPctColor() in wow.ts. */
   --pct-gray: #868d99; /* 70–100% : barely scratched */
@@ -51,6 +70,76 @@
   --contextbar-h: 40px;
   --bottomnav-h: 0px; /* phone bottom section-nav; 0 wherever it isn't rendered */
   --touch-target: 44px; /* min hit size on coarse pointers */
+
+  /* ---- Type scale ------------------------------------------------------
+     Nine steps, named by ROLE (the tool is dense: sizes 9-13px do most of the work). Pick the
+     nearest step; never write a raw px font-size. --fs-base matches the body default. */
+  --fs-micro: 9px; /* card micro-labels: pull phase, clock, per-cast time */
+  --fs-label: 10px; /* uppercase group labels (roster groups, lane labels) */
+  --fs-meta: 11px; /* sub-labels, counts, timestamps */
+  --fs-ui: 12px; /* the dominant control + secondary-text size */
+  --fs-base: 13px; /* body default: names, row text */
+  --fs-head: 14px; /* panel and row headings */
+  --fs-title: 15px; /* section titles, brand wordmark */
+  --fs-page: 16px; /* page titles */
+  --fs-hero: 18px; /* largest heading: player name, landing */
+
+  /* ---- Space ladder ----------------------------------------------------
+     Named by value so a declaration reads exactly as it renders. Use for padding and gap. Odd
+     values (1/3/5/7/9/11/13px) are deliberate micro-nudges on dense rows and stay literal. */
+  --sp-2: 2px;
+  --sp-4: 4px;
+  --sp-6: 6px;
+  --sp-8: 8px; /* the default gutter */
+  --sp-10: 10px;
+  --sp-12: 12px;
+  --sp-14: 14px;
+  --sp-16: 16px;
+  --sp-18: 18px;
+  --sp-20: 20px;
+  --sp-24: 24px;
+  --sp-28: 28px;
+  --sp-32: 32px;
+
+  /* ---- Icon (media) sizes ----------------------------------------------
+     The square edge of a SpellIcon / BossIcon / NpcIcon. Mirrored as ICON in src/tokens.ts —
+     edit both together. Media anchors row height (DESIGN.md §5), so a step is a density decision. */
+  --ic-xs: 16px; /* inline identity icon in a list row */
+  --ic-sm: 18px; /* sub-row icon (killing blow, talent choice) */
+  --ic-md: 22px; /* filter / kit-bar ability icon */
+  --ic-lg: 28px; /* dropdown option row */
+  --ic-xl: 32px; /* section header boss art */
+  --ic-2xl: 40px; /* player identity portrait */
+  --ic-cast: 24px; /* timeline cast marker — sized against --tl-row-h, not the scale above */
+  --ic-node: 26px; /* talent tree node edge — the tree's layout math derives from it */
+
+  /* ---- Z-index ladder --------------------------------------------------
+     The whole stack, in one place, low to high. Layers 0-4 stack INSIDE the timeline track; 5-12
+     are its sticky chrome; everything from 15 up is page chrome and overlays. A new overlay picks
+     an existing layer — do not invent a number. */
+  --z-art: 0; /* decorative splash behind content */
+  --z-content: 1; /* content over local decoration; phase lines, talent canvas */
+  --z-cast: 2; /* cast markers */
+  --z-death: 3; /* death markers, over casts */
+  --z-cast-sel: 4; /* the selected cast */
+  --z-tl-label: 5; /* sticky timeline label column */
+  --z-tl-sticky-row: 8; /* pinned boss reference row */
+  --z-tl-axis: 10; /* sticky time ruler */
+  --z-tl-corner: 11; /* axis/label corner cell + drag marquee */
+  --z-tl-tools: 12; /* floating zoom reset */
+  --z-sticky-head: 15; /* sticky player header / filter bar */
+  --z-drawer: 20; /* detail drawer */
+  --z-hit-tip: 30; /* death hit tooltip */
+  --z-dropdown: 40; /* page dropdowns (guild browser, player switch) */
+  --z-bottomnav: 50; /* phone bottom tab bar */
+  --z-popover: 55; /* icon select, spell tip, band tip: over chrome, under sheets */
+  --z-rail-scrim: 59;
+  --z-rail-drop: 60; /* tablet rail drop */
+  --z-sheet-scrim: 70;
+  --z-sheet: 71; /* touch sheet */
+  --z-menu: 80; /* right-click menu (+ its backdrop) and the confirm scrim */
+  --z-modal: 81; /* confirm dialog */
+  --z-gate: 100; /* access gate — blocks the whole app */
 
   /* Safe-area insets (notch / home bar); nonzero only with viewport-fit=cover (index.html). */
   --safe-top: env(safe-area-inset-top, 0px);
@@ -100,7 +189,7 @@ body {
   background: var(--bg);
   color: var(--text);
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  font-size: 13px;
+  font-size: var(--fs-base);
   -webkit-font-smoothing: antialiased;
 }
 
@@ -125,11 +214,11 @@ input {
   position: relative; /* the centered brand positions against this */
   display: flex;
   align-items: center;
-  gap: 18px;
-  padding: 0 16px;
+  gap: var(--sp-18);
+  padding: 0 var(--sp-16);
   height: var(--topbar-h);
   flex: 0 0 var(--topbar-h);
-  background: linear-gradient(180deg, #0e0f11, #090a0b);
+  background: linear-gradient(180deg, var(--bg-elev2), var(--bg-elev));
   border-bottom: 1px solid var(--border);
 }
 /* The brand is a home button — unstyled chrome; cursor + brightened mark are the affordance.
@@ -155,13 +244,13 @@ input {
 }
 .brand-mark {
   color: var(--accent);
-  font-size: 15px;
+  font-size: var(--fs-title);
   letter-spacing: -2px;
 }
 .brand-name {
   font-weight: 700;
   letter-spacing: -0.02em;
-  font-size: 15px;
+  font-size: var(--fs-title);
 }
 .brand-pocket {
   color: var(--muted);
@@ -169,10 +258,10 @@ input {
 }
 .tag {
   color: var(--muted);
-  font-size: 10px;
+  font-size: var(--fs-label);
   text-transform: uppercase;
   letter-spacing: 0.12em;
-  padding: 2px 7px;
+  padding: var(--sp-2) 7px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
 }
@@ -180,11 +269,11 @@ input {
   margin-left: auto;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--sp-10);
 }
 .report-form {
   display: flex;
-  gap: 6px;
+  gap: var(--sp-6);
 }
 
 /* ---- Dropdown chrome (the guild browser; was shared with the retired recents menu) ------ */
@@ -194,7 +283,7 @@ input {
 .recents-btn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--sp-6);
   white-space: nowrap;
 }
 .recents-btn.is-open {
@@ -203,13 +292,13 @@ input {
 }
 .recents-caret {
   color: var(--muted);
-  font-size: 10px;
+  font-size: var(--fs-label);
 }
 .recents-menu {
   position: absolute;
   top: calc(100% + 4px);
   left: 0;
-  z-index: 40;
+  z-index: var(--z-dropdown);
   width: 360px;
   max-height: 60vh;
   overflow-y: auto;
@@ -219,14 +308,14 @@ input {
 }
 .recents-empty {
   color: var(--muted);
-  padding: 14px;
+  padding: var(--sp-14);
   text-align: center;
 }
 .recents-item {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px 10px;
+  gap: var(--sp-10);
+  padding: var(--sp-8) var(--sp-10);
   border-bottom: 1px solid var(--border-soft);
   cursor: pointer;
 }
@@ -243,7 +332,7 @@ input {
 .recents-text {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--sp-2);
   min-width: 0;
   flex: 1 1 auto;
 }
@@ -255,7 +344,7 @@ input {
 }
 .recents-sub {
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--fs-meta);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -263,7 +352,7 @@ input {
 .recents-time {
   flex: 0 0 auto;
   color: var(--muted-dim);
-  font-size: 11px;
+  font-size: var(--fs-meta);
   font-variant-numeric: tabular-nums;
 }
 .recents-del {
@@ -271,9 +360,9 @@ input {
   background: none;
   border: none;
   color: var(--muted-dim);
-  font-size: 16px;
+  font-size: var(--fs-page);
   line-height: 1;
-  padding: 0 4px;
+  padding: 0 var(--sp-4);
 }
 .recents-del:hover {
   color: var(--danger);
@@ -287,8 +376,8 @@ input {
 .gb-head {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
+  gap: var(--sp-8);
+  padding: var(--sp-8) var(--sp-10);
   border-bottom: 1px solid var(--border);
   position: sticky;
   top: 0;
@@ -298,9 +387,9 @@ input {
   background: none;
   border: none;
   color: var(--muted);
-  font-size: 16px;
+  font-size: var(--fs-page);
   line-height: 1;
-  padding: 0 6px;
+  padding: 0 var(--sp-6);
 }
 .gb-back:hover {
   color: var(--text);
@@ -312,7 +401,7 @@ input {
 .gb-note {
   margin-left: auto;
   color: var(--muted-dim);
-  font-size: 11px;
+  font-size: var(--fs-meta);
   font-variant-numeric: tabular-nums;
 }
 .gb-more {
@@ -333,15 +422,15 @@ input {
 .gb-lookup {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  padding: 10px;
+  gap: var(--sp-6);
+  padding: var(--sp-10);
   border-bottom: 1px solid var(--border);
 }
 .gb-in {
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 6px 8px;
+  padding: var(--sp-6) var(--sp-8);
   outline: none;
 }
 .gb-in:focus {
@@ -364,13 +453,13 @@ input {
 .gb-err {
   color: var(--danger);
   text-align: left;
-  padding: 8px 10px;
+  padding: var(--sp-8) var(--sp-10);
 }
 /* Link/unlink toggle on a saved guild row — linked guilds feed the landing page. */
 .gb-link {
   flex: 0 0 auto;
-  font-size: 11px;
-  padding: 3px 8px;
+  font-size: var(--fs-meta);
+  padding: 3px var(--sp-8);
   color: var(--muted);
   background: none;
   border: 1px solid transparent;
@@ -401,12 +490,12 @@ button {
   background: var(--bg-elev2);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 7px 12px;
+  padding: 7px var(--sp-12);
   cursor: pointer;
   transition: border-color 0.12s, background 0.12s, color 0.12s;
 }
 button:hover {
-  border-color: #39424f;
+  border-color: var(--border-strong);
 }
 button:disabled {
   opacity: 0.5;
@@ -415,7 +504,7 @@ button:disabled {
 .refresh {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--sp-6);
   color: var(--text); /* explicit so the context-bar copy doesn't inherit .ctx-meta's --muted */
 }
 .refresh .spin {
@@ -433,17 +522,17 @@ button:disabled {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--sp-10);
   height: var(--contextbar-h);
   flex: 0 0 var(--contextbar-h);
-  padding: 0 16px;
+  padding: 0 var(--sp-16);
   background: var(--bg-elev);
   border-bottom: 1px solid var(--border);
 }
 /* "‹ Overview" breadcrumb back to the report's boss panels. */
 .ctx-back {
   flex: 0 0 auto;
-  padding: 6px 11px;
+  padding: var(--sp-6) 11px;
   font-weight: 600;
   color: var(--muted);
 }
@@ -455,10 +544,10 @@ button:disabled {
 .enc-switch {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 0 10px 0 0;
+  gap: var(--sp-8);
+  padding: 0 var(--sp-10) 0 0;
   font-weight: 700;
-  font-size: 14px;
+  font-size: var(--fs-head);
   background: var(--bg-elev2);
   max-width: 320px;
 }
@@ -479,15 +568,15 @@ button:disabled {
 }
 .enc-switch-caret {
   color: var(--muted);
-  font-size: 10px;
+  font-size: var(--fs-label);
 }
 .ctx-meta {
   margin-left: auto;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--sp-10);
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-ui);
 }
 .ctx-diff {
   color: var(--accent);
@@ -498,7 +587,7 @@ button:disabled {
   flex: 0 0 auto;
 }
 .ctx-tabs button {
-  padding: 6px 13px;
+  padding: var(--sp-6) 13px;
 }
 
 /* ---- Overview (report landing) --------------------------------------- */
@@ -506,7 +595,7 @@ button:disabled {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 14px 16px 28px;
+  padding: var(--sp-14) var(--sp-16) var(--sp-28);
   /* Same Silvermoon splash as the landing, under a heavier wash — this screen is data-dense, so
      the art reads mostly in the side gutters around the width-capped column. Panels/cards sit on
      opaque elevated surfaces, so content legibility never depends on the wash. */
@@ -524,12 +613,12 @@ button:disabled {
 .ov-head {
   display: flex;
   align-items: baseline;
-  gap: 14px;
-  padding: 2px 2px 12px;
+  gap: var(--sp-14);
+  padding: var(--sp-2) var(--sp-2) var(--sp-12);
 }
 .ov-title {
   font-weight: 700;
-  font-size: 16px;
+  font-size: var(--fs-page);
   letter-spacing: -0.01em;
   color: var(--text);
   text-decoration: none;
@@ -540,7 +629,7 @@ button:disabled {
 }
 .ov-summary-top {
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-ui);
   font-variant-numeric: tabular-nums;
 }
 /* Same grouping affordance as .pull-group-toggle in the pull rail, sized to the
@@ -553,15 +642,15 @@ button:disabled {
   background: transparent;
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 4px 10px;
-  font-size: 11px;
+  padding: var(--sp-4) var(--sp-10);
+  font-size: var(--fs-meta);
   color: var(--muted);
   cursor: pointer;
   user-select: none;
 }
 .ov-phase-toggle::before {
   content: '⊞';
-  font-size: 12px;
+  font-size: var(--fs-ui);
   line-height: 1;
 }
 .ov-phase-toggle:hover {
@@ -581,8 +670,8 @@ button:disabled {
   align-self: center;
 }
 .ov-sort button {
-  padding: 4px 10px;
-  font-size: 11px;
+  padding: var(--sp-4) var(--sp-10);
+  font-size: var(--fs-meta);
   color: var(--muted);
 }
 
@@ -590,20 +679,20 @@ button:disabled {
 .align-bar {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 0 0 6px;
-  font-size: 12px;
+  gap: var(--sp-8);
+  padding: 0 0 var(--sp-6);
+  font-size: var(--fs-ui);
 }
 .align-label {
   color: var(--muted-dim);
   text-transform: uppercase;
-  font-size: 10px;
+  font-size: var(--fs-label);
   font-weight: 700;
   letter-spacing: 0.06em;
 }
 .align-seg button {
-  padding: 3px 10px;
-  font-size: 11px;
+  padding: 3px var(--sp-10);
+  font-size: var(--fs-meta);
   color: var(--muted);
 }
 
@@ -618,7 +707,7 @@ button:disabled {
 .ov-panel-head {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--sp-4);
   border-bottom: 1px solid var(--border-soft);
 }
 .ov-collapse {
@@ -626,8 +715,8 @@ button:disabled {
   background: none;
   border: none;
   color: var(--muted);
-  padding: 0 6px 0 10px;
-  font-size: 11px;
+  padding: 0 var(--sp-6) 0 var(--sp-10);
+  font-size: var(--fs-meta);
   align-self: stretch;
 }
 .ov-collapse:hover {
@@ -638,13 +727,13 @@ button:disabled {
   flex: 1 1 auto;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--sp-8);
   background: none;
   border: none;
   text-align: left;
   /* No vertical padding: the boss icon sets the row height and sits flush, no dead gap above/below
      it (DESIGN.md §5 — media anchors the row). Horizontal padding only. */
-  padding: 0 8px;
+  padding: 0 var(--sp-8);
   min-width: 0;
 }
 .ov-panel-open:hover {
@@ -653,7 +742,7 @@ button:disabled {
 }
 .ov-boss-name {
   font-weight: 700;
-  font-size: 14px;
+  font-size: var(--fs-head);
   white-space: nowrap;
   /* The one flexible cell in the header row: long names ellipsize instead of pushing the
      difficulty/summary past the panel edge (seen on phone with "1 Kill, 14 Wipes"). */
@@ -663,29 +752,29 @@ button:disabled {
 }
 .ov-diff {
   color: var(--accent);
-  font-size: 11px;
+  font-size: var(--fs-meta);
   font-weight: 600;
   flex: 0 0 auto;
 }
 .ov-summary {
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-ui);
   white-space: nowrap;
   flex: 0 0 auto;
 }
 .ov-best {
   flex: 0 0 auto;
-  padding: 0 14px;
+  padding: 0 var(--sp-14);
   font-weight: 700;
-  font-size: 13px;
+  font-size: var(--fs-base);
   font-variant-numeric: tabular-nums;
 }
 
 .ov-groups {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 6px 8px 8px;
+  gap: var(--sp-12);
+  padding: var(--sp-6) var(--sp-8) var(--sp-8);
   /* Lighter than the panel header so the panel reads as a distinct surface, not page background. */
   background: var(--bg-elev2);
 }
@@ -693,13 +782,13 @@ button:disabled {
 .ov-group-head {
   display: flex;
   align-items: baseline;
-  gap: 10px;
-  padding: 0 2px 5px;
+  gap: var(--sp-10);
+  padding: 0 var(--sp-2) 5px;
   margin-bottom: 7px;
   border-bottom: 1px solid var(--border-strong);
 }
 .ov-group-name {
-  font-size: 12px;
+  font-size: var(--fs-ui);
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.1em;
@@ -707,14 +796,14 @@ button:disabled {
 }
 .ov-group-stat {
   color: var(--muted-dim);
-  font-size: 11px;
+  font-size: var(--fs-meta);
   font-variant-numeric: tabular-nums;
 }
 .ov-cards {
   display: flex;
   flex-wrap: wrap;
   gap: 5px;
-  padding: 6px 8px;
+  padding: var(--sp-6) var(--sp-8);
   background: var(--bg-elev2);
 }
 .ov-groups .ov-cards {
@@ -750,7 +839,7 @@ button:disabled {
   gap: 3px;
   flex: 0 0 auto;
   min-width: 56px; /* fits the widest outcome ("0.01%") so the box width is uniform across cards */
-  padding: 4px 8px;
+  padding: var(--sp-4) var(--sp-8);
   background: var(--bg-elev2); /* recessed against the lighter --surface-3 card */
   border-right: 1px solid var(--border);
 }
@@ -761,13 +850,13 @@ button:disabled {
   flex-direction: column;
   justify-content: center;
   gap: 3px;
-  padding: 4px 8px;
+  padding: var(--sp-4) var(--sp-8);
   align-items: flex-end;
   text-align: right;
 }
 .ov-card-pct {
   font-weight: 800;
-  font-size: 13px;
+  font-size: var(--fs-base);
   line-height: 1;
   letter-spacing: -0.01em;
   font-variant-numeric: tabular-nums;
@@ -777,7 +866,7 @@ button:disabled {
 }
 .ov-card-phase {
   color: var(--muted-dim);
-  font-size: 9px;
+  font-size: var(--fs-micro);
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
@@ -785,7 +874,7 @@ button:disabled {
 .bypull-affixes {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: var(--sp-2);
 }
 .bypull-affixes {
   align-self: center;
@@ -794,13 +883,13 @@ button:disabled {
 .ov-card-id {
   color: var(--text);
   font-weight: 600;
-  font-size: 10px;
+  font-size: var(--fs-label);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 .ov-card-clock {
   color: var(--muted-dim);
-  font-size: 9px;
+  font-size: var(--fs-micro);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -828,29 +917,29 @@ button:disabled {
   overflow-y: auto;
   border-right: 1px solid var(--border);
   background: var(--bg-elev);
-  padding: 8px 7px 24px;
+  padding: var(--sp-8) 7px var(--sp-24);
 }
 .roster-group {
   margin-bottom: 10px;
 }
 .roster-group-label {
-  font-size: 10px;
+  font-size: var(--fs-label);
   text-transform: uppercase;
   letter-spacing: 0.12em;
   color: var(--muted-dim);
-  padding: 4px 8px 6px;
+  padding: var(--sp-4) var(--sp-8) var(--sp-6);
 }
 .roster-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--sp-8);
   width: 100%;
   text-align: left;
   background: transparent;
   border: none;
   border-left: 3px solid transparent;
   border-radius: var(--radius);
-  padding: 4px 8px;
+  padding: var(--sp-4) var(--sp-8);
   margin-bottom: 1px;
 }
 .roster-row:hover {
@@ -862,14 +951,14 @@ button:disabled {
 }
 .roster-name {
   font-weight: 600;
-  font-size: 13px;
+  font-size: var(--fs-base);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .roster-empty {
   color: var(--muted);
-  padding: 12px;
+  padding: var(--sp-12);
 }
 /* "Everyone" entry (Deaths section): a square grayscale glyph in place of a class icon. */
 .roster-all-ic {
@@ -883,7 +972,7 @@ button:disabled {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--fs-base);
   line-height: 1;
 }
 .roster-all .roster-name {
@@ -895,7 +984,7 @@ button:disabled {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--sp-8);
 }
 /* A real bordered control, not bare text — so it's obviously a filter affordance (#38). */
 .pull-group-toggle {
@@ -905,7 +994,7 @@ button:disabled {
   background: var(--bg-elev2);
   border: 1px solid var(--border-strong);
   padding: 3px 7px;
-  font-size: 10px;
+  font-size: var(--fs-label);
   text-transform: uppercase;
   letter-spacing: 0.1em;
   color: var(--muted);
@@ -914,7 +1003,7 @@ button:disabled {
 /* Leading glyph reads as "group/stack", reinforcing that this clusters the pull list. */
 .pull-group-toggle::before {
   content: '⊞';
-  font-size: 12px;
+  font-size: var(--fs-ui);
   line-height: 1;
 }
 .pull-group-toggle:hover {
@@ -939,14 +1028,14 @@ button:disabled {
   display: grid;
   grid-template-columns: 34px auto 1fr;
   align-items: baseline;
-  gap: 8px;
+  gap: var(--sp-8);
   width: 100%;
   text-align: left;
   background: transparent;
   border: none;
   border-left: 3px solid transparent;
   border-radius: var(--radius);
-  padding: 5px 8px;
+  padding: 5px var(--sp-8);
   margin-bottom: 1px;
 }
 .pull-row:hover {
@@ -966,7 +1055,7 @@ button:disabled {
 }
 .pull-row-meta {
   color: var(--muted-dim);
-  font-size: 11px;
+  font-size: var(--fs-meta);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   overflow: hidden;
@@ -978,13 +1067,13 @@ button:disabled {
 .seg-rail {
   margin-top: 10px;
   border-top: 1px solid var(--border-soft);
-  padding-top: 6px;
+  padding-top: var(--sp-6);
 }
 .seg-row {
   grid-template-columns: 1fr auto;
 }
 .seg-row-name {
-  font-size: 11px;
+  font-size: var(--fs-meta);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -999,7 +1088,7 @@ button:disabled {
 /* ---- Main ------------------------------------------------------------ */
 .main {
   overflow-y: auto;
-  padding: 8px 12px 28px;
+  padding: var(--sp-8) var(--sp-12) var(--sp-28);
   min-width: 0;
 }
 
@@ -1014,7 +1103,7 @@ button:disabled {
   border: none;
   border-radius: var(--radius);
   background: transparent;
-  padding: 7px 14px;
+  padding: 7px var(--sp-14);
 }
 .seg button.is-active {
   background: var(--surface-3);
@@ -1032,7 +1121,7 @@ button:disabled {
   background: var(--bg-elev2);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 6px 9px;
+  padding: var(--sp-6) 9px;
   max-width: 260px;
 }
 
@@ -1049,7 +1138,7 @@ button:disabled {
   gap: 7px;
   min-width: 158px;
   max-width: 260px;
-  padding: 5px 8px;
+  padding: 5px var(--sp-8);
   background: var(--bg-elev2);
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -1073,7 +1162,7 @@ button:disabled {
 .iconselect-trigicons {
   display: inline-flex;
   flex: none;
-  gap: 2px;
+  gap: var(--sp-2);
 }
 .iconselect-count {
   flex: none;
@@ -1083,12 +1172,12 @@ button:disabled {
 .iconselect-caret {
   flex: none;
   color: var(--muted);
-  font-size: 9px;
+  font-size: var(--fs-micro);
   line-height: 1;
 }
 .iconselect-menu {
   position: absolute;
-  z-index: 55;
+  z-index: var(--z-popover);
   top: calc(100% + 3px);
   left: 0;
   min-width: 100%;
@@ -1096,7 +1185,7 @@ button:disabled {
   max-height: 300px;
   overflow-y: auto;
   margin: 0;
-  padding: 4px 0;
+  padding: var(--sp-4) 0;
   list-style: none;
   background: var(--bg-elev2);
   border: 1px solid var(--border-strong);
@@ -1106,11 +1195,11 @@ button:disabled {
 .iconselect-opt {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--sp-8);
   width: 100%;
   /* No left/vertical padding: the square icon is flush to the edge and the row height equals the
      icon edge (OPT_ICON in AbilitySelect.tsx). Right padding keeps the count off the border. */
-  padding: 0 10px 0 0;
+  padding: 0 var(--sp-10) 0 0;
   background: none;
   border: none;
   border-radius: var(--radius);
@@ -1125,8 +1214,8 @@ button:disabled {
   background: var(--surface-3);
 }
 .iconselect-noicon {
-  width: 28px;
-  height: 28px;
+  width: var(--ic-lg);
+  height: var(--ic-lg);
   flex: none;
 }
 /* Multi-select tick on the right of a selected row (grayscale; the row also gets is-active bg). */
@@ -1134,22 +1223,22 @@ button:disabled {
   flex: none;
   width: 12px;
   text-align: center;
-  font-size: 11px;
+  font-size: var(--fs-meta);
   color: var(--text);
 }
 /* By-pull section header: which pull is shown (the rail picks it). */
 .bypull-head {
   display: flex;
   align-items: baseline;
-  gap: 12px;
-  padding: 8px 12px;
+  gap: var(--sp-12);
+  padding: var(--sp-8) var(--sp-12);
   background: var(--bg-elev);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   margin-bottom: 8px;
 }
 .bypull-title {
-  font-size: 15px;
+  font-size: var(--fs-title);
   font-weight: 700;
   letter-spacing: -0.01em;
 }
@@ -1164,7 +1253,7 @@ button:disabled {
 
 /* By-pull spell-selection filter card (by-player uses the player header). */
 .filter-card {
-  padding: 8px 12px;
+  padding: var(--sp-8) var(--sp-12);
   background: var(--bg-elev);
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -1175,9 +1264,9 @@ button:disabled {
 .player-header {
   display: flex;
   align-items: flex-start;
-  gap: 20px;
+  gap: var(--sp-20);
   flex-wrap: wrap;
-  padding: 8px 12px;
+  padding: var(--sp-8) var(--sp-12);
   background: var(--bg-elev);
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -1188,7 +1277,7 @@ button:disabled {
      so it docks flush under the context bar instead of leaving a band where rows bleed through. */
   position: sticky;
   top: -8px;
-  z-index: 15;
+  z-index: var(--z-sticky-head);
   /* Mask the 8px the header is pulled up by (top) and its 8px bottom margin, so rows never peek
      through the gaps above or below it while scrolling under the header. */
   box-shadow: 0 -8px 0 var(--bg), 0 8px 0 var(--bg);
@@ -1198,16 +1287,16 @@ button:disabled {
 .boss-bar {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--sp-12);
   flex-wrap: wrap;
-  padding: 8px 12px;
+  padding: var(--sp-8) var(--sp-12);
   background: var(--bg-elev);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   margin-bottom: 8px;
 }
 .boss-bar-label {
-  font-size: 10px;
+  font-size: var(--fs-label);
   text-transform: uppercase;
   letter-spacing: 0.1em;
   color: var(--muted-dim);
@@ -1227,7 +1316,7 @@ button:disabled {
 .boss-bar-icons {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--sp-4);
   flex-wrap: wrap;
   flex: 1 1 auto;
 }
@@ -1237,20 +1326,20 @@ button:disabled {
   gap: 11px;
 }
 .ph-name {
-  font-size: 17px;
+  font-size: var(--fs-hero);
   font-weight: 700;
   letter-spacing: -0.01em;
 }
 .ph-sub {
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-ui);
   text-transform: uppercase;
   letter-spacing: 0.06em;
 }
 .ph-lanes {
   display: flex;
   align-items: flex-start;
-  gap: 18px;
+  gap: var(--sp-18);
   flex-wrap: wrap;
 }
 .ph-lane-icons {
@@ -1282,7 +1371,7 @@ button:disabled {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 2px;
+  gap: var(--sp-2);
   border-bottom: 1px solid var(--border-strong);
   margin-bottom: 7px;
 }
@@ -1294,9 +1383,9 @@ button:disabled {
   border: 1px solid transparent;
   border-bottom: none;
   margin-bottom: -1px;
-  padding: 6px 12px;
+  padding: var(--sp-6) var(--sp-12);
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-ui);
   text-transform: uppercase;
   letter-spacing: 0.08em;
   cursor: pointer;
@@ -1336,7 +1425,7 @@ button:disabled {
 .ph-lane-controls {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: var(--sp-14);
   min-height: 26px;
 }
 /* Inline ability strip (desktop): the active tab's icons in one wrapping row — the filter itself,
@@ -1348,12 +1437,12 @@ button:disabled {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 16px;
+  gap: var(--sp-6) var(--sp-16);
 }
 .ph-inline-group {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--sp-4);
 }
 /* Group marker: a small class icon (or sub-type micro-label) that bulk-toggles its group. Smaller
    than the 22px ability icons so it reads as a heading, not another spell. */
@@ -1376,7 +1465,7 @@ button:disabled {
   filter: grayscale(1);
 }
 .ph-inline-head-label {
-  font-size: 10px;
+  font-size: var(--fs-label);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -1398,7 +1487,7 @@ button:disabled {
   background: none;
   border: none;
   padding: 0;
-  font-size: 10px;
+  font-size: var(--fs-label);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -1415,33 +1504,33 @@ button:disabled {
 .ph-kit-icons {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: var(--sp-4);
 }
 .ph-lane-detail {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 7px 8px;
+  gap: var(--sp-6);
+  padding: 7px var(--sp-8);
   background: var(--bg-elev2);
   border: 1px solid var(--border);
 }
 .ph-classgroup {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
+  gap: var(--sp-10);
 }
 /* When a class is broken out by spec (#39), stack its header above the spec rows. */
 .ph-classgroup.is-spec-open {
   flex-direction: column;
   align-items: stretch;
-  gap: 4px;
+  gap: var(--sp-4);
 }
 .ph-classgroup-head {
   flex: none;
   width: 132px;
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: var(--sp-2);
 }
 .ph-class-expand {
   flex: none;
@@ -1455,7 +1544,7 @@ button:disabled {
   background: var(--bg-elev);
   border: 1px solid var(--border);
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--fs-base);
   cursor: pointer;
 }
 .ph-class-expand:hover {
@@ -1472,7 +1561,7 @@ button:disabled {
   background: none;
   border: none;
   padding: 3px 0;
-  font-size: 11px;
+  font-size: var(--fs-meta);
   font-weight: 600;
   letter-spacing: 0.02em;
   cursor: pointer;
@@ -1489,21 +1578,21 @@ button:disabled {
 .ph-specgroups {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding-left: 20px;
+  gap: var(--sp-4);
+  padding-left: var(--sp-20);
 }
 .ph-specgroup {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
+  gap: var(--sp-10);
 }
 .ph-specgroup-label {
   flex: none;
   width: 104px;
   background: none;
   border: none;
-  padding: 2px 0;
-  font-size: 10.5px;
+  padding: var(--sp-2) 0;
+  font-size: var(--fs-meta);
   font-weight: 500;
   color: var(--muted);
   cursor: pointer;
@@ -1534,7 +1623,7 @@ button:disabled {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 11px;
+  font-size: var(--fs-meta);
   font-weight: 700;
   color: rgba(0, 0, 0, 0.75);
 }
@@ -1563,7 +1652,7 @@ button:disabled {
   justify-content: center;
   background: var(--bg-elev2);
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-ui);
   font-weight: 700;
 }
 /* No-art placeholder (the boar): desaturated + dimmed so it reads as chrome, not mob identity. */
@@ -1614,7 +1703,7 @@ button:disabled {
   position: absolute;
   top: 0;
   bottom: 0;
-  z-index: 11;
+  z-index: var(--z-tl-corner);
   pointer-events: none;
   background: var(--accent-dim);
   border-left: 1px solid var(--accent);
@@ -1637,7 +1726,7 @@ button:disabled {
 .tl-row--sticky {
   position: sticky;
   top: calc(var(--tl-axis-top, 0px) + var(--tl-axis-h));
-  z-index: 8; /* above scrolling row labels (z 5), below the axis ruler (z 10) */
+  z-index: var(--z-tl-sticky-row); /* above scrolling row labels (z 5), below the axis ruler (z 10) */
   border-bottom: 1px solid var(--border-strong);
 }
 .tl-row--sticky .tl-label,
@@ -1653,14 +1742,14 @@ button:disabled {
      (--tl-axis-top is the header's measured height; 0 in views without one). */
   position: sticky;
   top: var(--tl-axis-top, 0px);
-  z-index: 10; /* above sticky row labels (z 5) so rows scroll under the axis */
+  z-index: var(--z-tl-axis); /* above sticky row labels (z 5) so rows scroll under the axis */
   background: var(--bg);
 }
 /* Role group header inside the by-pull timeline. */
 .tl-grouphead {
   display: flex;
   align-items: center;
-  padding: 3px 10px;
+  padding: 3px var(--sp-10);
   background: var(--bg-elev2);
   border-bottom: 1px solid var(--border);
   border-top: 1px solid var(--border);
@@ -1668,7 +1757,7 @@ button:disabled {
   min-width: 100%;
 }
 .tl-grouphead span {
-  font-size: 10px;
+  font-size: var(--fs-label);
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.12em;
@@ -1679,7 +1768,7 @@ button:disabled {
 .tl-label {
   width: var(--tl-label-w);
   flex: 0 0 var(--tl-label-w);
-  padding: 1px 10px;
+  padding: 1px var(--sp-10);
   border-right: 1px solid var(--border);
   border-left: 3px solid transparent;
   display: flex;
@@ -1690,19 +1779,19 @@ button:disabled {
   /* Pin the label column so names stay readable when the track is panned. */
   position: sticky;
   left: 0;
-  z-index: 5;
+  z-index: var(--z-tl-label);
 }
 .tl-axis .tl-label {
   background: var(--bg);
-  z-index: 11; /* corner cell: above both the axis and the row labels */
+  z-index: var(--z-tl-corner); /* corner cell: above both the axis and the row labels */
 }
 .tl-label-main {
   font-weight: 600;
-  font-size: 12px;
+  font-size: var(--fs-ui);
 }
 .tl-label-sub {
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--fs-meta);
 }
 .tl-track {
   position: relative;
@@ -1741,7 +1830,7 @@ button:disabled {
   bottom: 0;
   transform: translateX(-50%);
   color: var(--muted-dim);
-  font-size: 10px;
+  font-size: var(--fs-label);
   font-variant-numeric: tabular-nums;
   display: flex;
   align-items: center;
@@ -1783,7 +1872,7 @@ button:disabled {
   bottom: 0;
   width: 0;
   border-left: 1px dashed rgba(72, 209, 122, 0.55);
-  z-index: 1;
+  z-index: var(--z-content);
 }
 .tl-phase-axis {
   position: absolute;
@@ -1794,7 +1883,7 @@ button:disabled {
   align-items: center;
 }
 .tl-phase-axis span {
-  font-size: 9px;
+  font-size: var(--fs-micro);
   font-weight: 700;
   color: var(--green);
   background: var(--bg);
@@ -1834,7 +1923,7 @@ button:disabled {
   cursor: pointer;
 }
 .tl-band-axis span {
-  font-size: 9px;
+  font-size: var(--fs-micro);
   font-weight: 700;
   color: var(--green);
   background: var(--bg);
@@ -1888,20 +1977,20 @@ button:disabled {
    the band's click (the band itself is the focus toggle). */
 .tl-band-tip {
   position: fixed;
-  z-index: 55; /* same layer as .spell-tip: above chrome, below sheets and the context menu */
+  z-index: var(--z-popover); /* same layer as .spell-tip: above chrome, below sheets and the context menu */
   max-width: 240px;
   background: var(--bg-elev2);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius);
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6);
-  padding: 8px 10px;
-  font-size: 12px;
+  padding: var(--sp-8) var(--sp-10);
+  font-size: var(--fs-ui);
   pointer-events: none;
 }
 .tl-band-tip-head {
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  gap: var(--sp-8);
   margin-bottom: 6px;
 }
 .tl-band-tip-name {
@@ -1909,7 +1998,7 @@ button:disabled {
 }
 .tl-band-tip-hint {
   color: var(--muted-dim);
-  font-size: 10px;
+  font-size: var(--fs-label);
   white-space: nowrap;
 }
 .tl-band-tip-mobs {
@@ -1923,7 +2012,7 @@ button:disabled {
 .tl-band-tip-mobs li {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--sp-6);
   min-width: 0;
 }
 .tl-band-tip-mob {
@@ -1942,14 +2031,14 @@ button:disabled {
   bottom: 0;
   background: rgba(255, 255, 255, 0.09);
   min-width: 2px;
-  z-index: 1;
+  z-index: var(--z-content);
 }
 .tl-death {
   position: absolute;
   top: 0;
   bottom: 0;
   border-left: 2px solid var(--danger);
-  z-index: 3;
+  z-index: var(--z-death);
   pointer-events: none;
 }
 /* Clickable death marker (M2 detail). Resets the global button chrome. */
@@ -1964,7 +2053,7 @@ button:disabled {
   pointer-events: auto;
 }
 .tl-death-btn:hover {
-  border-left-color: #fff;
+  border-left-color: var(--outline-sel);
 }
 .tl-death-btn .tl-skull {
   pointer-events: auto;
@@ -1973,7 +2062,7 @@ button:disabled {
   position: absolute;
   top: -1px;
   left: -7px;
-  font-size: 11px;
+  font-size: var(--fs-meta);
   line-height: 1;
   filter: grayscale(0.2);
 }
@@ -1987,14 +2076,14 @@ button:disabled {
   background: none;
   border: none;
   padding: 0;
-  height: 24px;
-  z-index: 2;
+  height: var(--ic-cast);
+  z-index: var(--z-cast);
   cursor: pointer;
 }
 .tl-cast-img {
   position: relative;
-  width: 24px;
-  height: 24px;
+  width: var(--ic-cast);
+  height: var(--ic-cast);
   overflow: hidden; /* clip the zoomed art to a square edge */
   border-radius: var(--radius);
   border: 1px solid rgba(0, 0, 0, 0.6);
@@ -2010,10 +2099,10 @@ button:disabled {
 }
 .tl-cast-fallback {
   display: inline-block;
-  background: #2a2e35;
+  background: var(--icon-fallback);
 }
 .tl-cast-time {
-  font-size: 9.5px;
+  font-size: var(--fs-micro);
   font-variant-numeric: tabular-nums;
   color: var(--muted);
   white-space: nowrap;
@@ -2025,13 +2114,13 @@ button:disabled {
   display: none;
 }
 .tl-cast:hover .tl-cast-img {
-  outline: 2px solid rgba(255, 255, 255, 0.7);
+  outline: 2px solid var(--outline-hover);
 }
 .tl-cast.is-selected {
-  z-index: 4;
+  z-index: var(--z-cast-sel);
 }
 .tl-cast.is-selected .tl-cast-img {
-  outline: 2px solid #fff;
+  outline: 2px solid var(--outline-sel);
 }
 /* Shift-selected ability (batch filter op) — dashed accent to read distinct from is-selected. */
 .tl-cast.is-picked .tl-cast-img {
@@ -2046,7 +2135,7 @@ button:disabled {
   top: 50%;
   transform: translateY(-50%);
   color: var(--muted-dim);
-  font-size: 10px;
+  font-size: var(--fs-label);
   font-style: italic;
 }
 
@@ -2086,10 +2175,10 @@ button:disabled {
   gap: 5px;
   line-height: 1;
   cursor: pointer;
-  padding: 1px 2px;
+  padding: 1px var(--sp-2);
 }
 .dmg-chip-name {
-  font-size: 11px;
+  font-size: var(--fs-meta);
   color: var(--text);
   white-space: nowrap;
 }
@@ -2101,7 +2190,7 @@ button:disabled {
 .dmg-subnav {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--sp-12);
   margin-bottom: 8px;
   flex-wrap: wrap;
 }
@@ -2119,7 +2208,7 @@ button:disabled {
   position: absolute;
   top: 4px;
   right: 12px;
-  z-index: 12;
+  z-index: var(--z-tl-tools);
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -2128,7 +2217,7 @@ button:disabled {
   border: 1px solid var(--border-strong);
   border-radius: var(--radius);
   color: var(--text);
-  font-size: 10px;
+  font-size: var(--fs-label);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   cursor: pointer;
@@ -2169,7 +2258,7 @@ button:disabled {
   border: none;
   border-radius: var(--radius);
   color: var(--text);
-  font-size: 14px;
+  font-size: var(--fs-head);
   line-height: 1;
 }
 .tl-zoom-cluster button + button,
@@ -2177,14 +2266,14 @@ button:disabled {
   border-left: 1px solid var(--border);
 }
 .tl-zoom-cluster .tl-zoom-x {
-  padding: 0 8px;
+  padding: 0 var(--sp-8);
   color: var(--muted);
-  font-size: 10px;
+  font-size: var(--fs-label);
   border-left: 1px solid var(--border);
 }
 .tl-zoom-cluster .tl-zoom-reset-btn {
   color: var(--muted);
-  font-size: 10px;
+  font-size: var(--fs-label);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.08em;
@@ -2198,19 +2287,19 @@ button:disabled {
 .tl-zoom-cluster--docked button {
   min-width: 30px;
   min-height: 28px;
-  font-size: 13px;
+  font-size: var(--fs-base);
 }
 
 /* Row-label sub-elements */
 .row-player {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--sp-6);
 }
 .pull-head {
   display: inline-flex;
   align-items: baseline;
-  gap: 8px;
+  gap: var(--sp-8);
 }
 .pull-num {
   font-weight: 700;
@@ -2225,7 +2314,7 @@ button:disabled {
 
 /* ---- Banner ---------------------------------------------------------- */
 .banner {
-  padding: 11px 14px;
+  padding: 11px var(--sp-14);
   border-radius: var(--radius);
   background: var(--bg-elev);
   border: 1px solid var(--border);
@@ -2237,13 +2326,13 @@ button:disabled {
   background: rgba(255, 92, 108, 0.08);
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--sp-12);
 }
 .banner-action {
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--sp-6);
 }
 .banner-action .spin {
   display: inline-block;
@@ -2260,7 +2349,7 @@ button:disabled {
   display: flex;
   flex-direction: column; /* column so the attribution footer stacks under (and pins below) the box */
   align-items: center;
-  padding: clamp(48px, 16vh, 170px) 16px 24px;
+  padding: clamp(48px, 16vh, 170px) var(--sp-16) var(--sp-24);
   /* Splash art (Silvermoon under the void eclipse — see LANDING_SPLASH_URL in wow.ts) under a
      dark wash so the grayscale chrome stays legible; art is artwork, same license as the talent
      panes. Painted as an element background so it holds still while the recents list scrolls;
@@ -2277,7 +2366,7 @@ button:disabled {
   margin-inline: auto; /* centers the width-capped block inside the overview column */
   padding: 32px 8px calc(8px + var(--safe-bottom));
   max-width: 640px;
-  font-size: 11px;
+  font-size: var(--fs-meta);
   line-height: 1.5;
   color: var(--muted-dim);
   text-align: center;
@@ -2299,10 +2388,10 @@ button:disabled {
   max-width: 460px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--sp-8);
 }
 .landing-label {
-  font-size: 11px;
+  font-size: var(--fs-meta);
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -2314,13 +2403,13 @@ button:disabled {
 .landing-form input {
   flex: 1 1 auto;
   min-width: 0;
-  font-size: 15px;
-  padding: 12px 14px;
+  font-size: var(--fs-title);
+  padding: var(--sp-12) var(--sp-14);
 }
 .landing-form button {
-  font-size: 15px;
+  font-size: var(--fs-title);
   font-weight: 600;
-  padding: 12px 20px;
+  padding: var(--sp-12) var(--sp-20);
 }
 /* Guild browser row, under the load form. The dropdown is fixed-width chrome built for the old top
    bar; inside the narrower landing box it caps to the box instead of spilling off a phone screen. */
@@ -2334,15 +2423,15 @@ button:disabled {
   margin-top: 20px;
   display: flex;
   flex-direction: column;
-  gap: 8px; /* label ↔ list; the rows themselves are flush (one group, gestalt proximity) */
+  gap: var(--sp-8); /* label ↔ list; the rows themselves are flush (one group, gestalt proximity) */
 }
 .landing-recent {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--sp-10);
   width: 100%;
   text-align: left;
-  padding: 9px 12px;
+  padding: 9px var(--sp-12);
   background: var(--bg-elev);
 }
 /* Rows of one list read as a single block: overlap the 1px borders instead of gapping. */
@@ -2357,7 +2446,7 @@ button:disabled {
 .landing-recent-text {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--sp-2);
   min-width: 0;
 }
 .landing-recent-title {
@@ -2367,7 +2456,7 @@ button:disabled {
   text-overflow: ellipsis;
 }
 .landing-recent-sub {
-  font-size: 12px;
+  font-size: var(--fs-ui);
   color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
@@ -2376,7 +2465,7 @@ button:disabled {
 .landing-recent-time {
   margin-left: auto;
   flex: 0 0 auto;
-  font-size: 12px;
+  font-size: var(--fs-ui);
   color: var(--muted-dim);
   font-variant-numeric: tabular-nums;
 }
@@ -2387,15 +2476,15 @@ button:disabled {
 }
 /* Linked-guild section status line (loading / empty / fetch error). */
 .landing-guild-note {
-  font-size: 12px;
+  font-size: var(--fs-ui);
   color: var(--muted-dim);
-  padding: 9px 12px;
+  padding: 9px var(--sp-12);
   background: var(--bg-elev);
 }
 /* Destructive micro-action: quiet chrome; the danger hue appears on hover (destructive = data). */
 .landing-clear {
-  font-size: 11px;
-  padding: 3px 8px;
+  font-size: var(--fs-meta);
+  padding: 3px var(--sp-8);
   color: var(--muted);
   background: none;
   border-color: transparent;
@@ -2409,12 +2498,12 @@ button:disabled {
 .confirm-scrim {
   position: fixed;
   inset: 0;
-  z-index: 80;
+  z-index: var(--z-menu);
   background: rgba(0, 0, 0, 0.55);
 }
 .confirm {
   position: fixed;
-  z-index: 81;
+  z-index: var(--z-modal);
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
@@ -2424,10 +2513,10 @@ button:disabled {
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); /* a true overlay (DESIGN.md #6) */
 }
 .confirm-body {
-  padding: 14px;
+  padding: var(--sp-14);
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--sp-14);
 }
 .confirm-msg {
   line-height: 1.45;
@@ -2435,7 +2524,7 @@ button:disabled {
 .confirm-actions {
   display: flex;
   justify-content: flex-end;
-  gap: 8px;
+  gap: var(--sp-8);
 }
 .confirm-danger {
   color: var(--danger);
@@ -2454,9 +2543,9 @@ button:disabled {
   background: var(--bg-elev2);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 16px;
+  padding: var(--sp-16);
   box-shadow: 0 18px 40px rgba(0, 0, 0, 0.5);
-  z-index: 20;
+  z-index: var(--z-drawer);
   animation: drawer-in 0.14s ease-out;
 }
 @keyframes drawer-in {
@@ -2471,28 +2560,28 @@ button:disabled {
   right: 8px;
   background: none;
   border: none;
-  font-size: 18px;
+  font-size: var(--fs-hero);
   line-height: 1;
   color: var(--muted);
-  padding: 4px 8px;
+  padding: var(--sp-4) var(--sp-8);
 }
 .drawer-head {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--sp-12);
   margin-bottom: 14px;
 }
 .drawer-head .spell-icon {
   border-radius: var(--radius);
 }
 .drawer-title {
-  font-size: 15px;
+  font-size: var(--fs-title);
   font-weight: 700;
   margin-bottom: 6px;
 }
 .pill {
-  font-size: 10px;
-  padding: 3px 8px;
+  font-size: var(--fs-label);
+  padding: 3px var(--sp-8);
   border: 1px solid var(--border-strong);
   color: var(--muted);
   font-weight: 600;
@@ -2502,14 +2591,14 @@ button:disabled {
 .drawer-meta {
   display: grid;
   grid-template-columns: auto 1fr;
-  gap: 7px 14px;
+  gap: 7px var(--sp-14);
   margin: 0;
-  font-size: 12px;
+  font-size: var(--fs-ui);
 }
 .drawer-meta dt {
   color: var(--muted);
   text-transform: uppercase;
-  font-size: 10px;
+  font-size: var(--fs-label);
   letter-spacing: 0.06em;
   align-self: center;
 }
@@ -2536,12 +2625,12 @@ button:disabled {
 .deaths-filters {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: var(--sp-14);
   flex-wrap: wrap;
 }
 .deaths-prev-seg button {
-  padding: 6px 10px;
-  font-size: 12px;
+  padding: var(--sp-6) var(--sp-10);
+  font-size: var(--fs-ui);
 }
 /* Number stepper: the native bright-white spinners are hidden and replaced by grayscale ▴/▾
    buttons (DESIGN.md: grayscale chrome, square surfaces, no browser-default arrows). */
@@ -2591,7 +2680,7 @@ button:disabled {
   border: none;
   background: transparent;
   color: var(--muted);
-  font-size: 9px;
+  font-size: var(--fs-micro);
   line-height: 1;
   cursor: pointer;
 }
@@ -2618,7 +2707,7 @@ button:disabled {
   display: grid;
   grid-template-columns: 34px 46px minmax(110px, 1.3fr) 38px minmax(130px, 2fr) 64px 88px;
   align-items: center;
-  gap: 10px;
+  gap: var(--sp-10);
   width: 100%;
   text-align: left;
   background: transparent;
@@ -2626,7 +2715,7 @@ button:disabled {
   border-bottom: 1px solid var(--border-soft);
   border-left: 3px solid transparent;
   border-radius: var(--radius);
-  padding: 4px 10px;
+  padding: var(--sp-4) var(--sp-10);
   cursor: pointer;
 }
 .death-row:last-child {
@@ -2651,7 +2740,7 @@ button:disabled {
 .dr-who {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--sp-6);
   min-width: 0;
 }
 .dr-name {
@@ -2662,12 +2751,12 @@ button:disabled {
 }
 .dr-phase {
   color: var(--muted-dim);
-  font-size: 11px;
+  font-size: var(--fs-meta);
 }
 .dr-kb {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--sp-6);
   min-width: 0;
 }
 .dr-kb-name {
@@ -2676,19 +2765,19 @@ button:disabled {
   text-overflow: ellipsis;
 }
 .dr-overkill {
-  font-size: 11px;
+  font-size: var(--fs-meta);
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
 .dr-prev {
-  font-size: 11px;
+  font-size: var(--fs-meta);
   text-align: right;
   white-space: nowrap;
 }
 .deaths-truncated {
-  padding: 8px 10px;
+  padding: var(--sp-8) var(--sp-10);
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-ui);
   border-top: 1px solid var(--border-soft);
 }
 
@@ -2701,44 +2790,44 @@ button:disabled {
 .dd-identity {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--sp-10);
   margin-bottom: 12px;
   padding-right: 22px;
 }
 .dd-name {
-  font-size: 16px;
+  font-size: var(--fs-page);
   font-weight: 700;
   letter-spacing: -0.01em;
 }
 .dd-sub {
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--fs-meta);
   font-variant-numeric: tabular-nums;
 }
 .dd-prev {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  padding: 7px 10px;
+  padding: 7px var(--sp-10);
   background: var(--bg-elev);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   margin-bottom: 12px;
 }
 .dd-prev-label {
-  font-size: 10px;
+  font-size: var(--fs-label);
   text-transform: uppercase;
   letter-spacing: 0.1em;
   color: var(--muted-dim);
 }
 .dd-prev-val {
-  font-size: 13px;
+  font-size: var(--fs-base);
 }
 .dd-section {
   margin-bottom: 14px;
 }
 .dd-section-title {
-  font-size: 10px;
+  font-size: var(--fs-label);
   text-transform: uppercase;
   letter-spacing: 0.1em;
   color: var(--muted-dim);
@@ -2747,7 +2836,7 @@ button:disabled {
 .dd-kb {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--sp-10);
 }
 .dd-kb-main {
   flex: 1;
@@ -2763,11 +2852,11 @@ button:disabled {
 }
 .dd-kb-src {
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--fs-meta);
 }
 .dd-kb-nums {
   display: flex;
-  gap: 12px;
+  gap: var(--sp-12);
   text-align: right;
 }
 .dd-num {
@@ -2777,7 +2866,7 @@ button:disabled {
 }
 .dd-num-label {
   display: block;
-  font-size: 9px;
+  font-size: var(--fs-micro);
   text-transform: uppercase;
   letter-spacing: 0.08em;
   color: var(--muted-dim);
@@ -2814,11 +2903,11 @@ button:disabled {
   bottom: calc(100% + 5px);
   left: 50%;
   transform: translateX(-50%);
-  z-index: 30;
+  z-index: var(--z-hit-tip);
   display: none;
-  padding: 4px 7px;
+  padding: var(--sp-4) 7px;
   white-space: nowrap;
-  font-size: 11px;
+  font-size: var(--fs-meta);
   background: var(--bg-elev2);
   border: 1px solid var(--border-strong);
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.55);
@@ -2835,12 +2924,12 @@ button:disabled {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--sp-6);
 }
 .dd-def {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--sp-8);
 }
 .dd-def--available_unused .spell-icon {
   opacity: 0.45;
@@ -2852,13 +2941,13 @@ button:disabled {
 .dd-def-state {
   margin-left: auto;
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--fs-meta);
   font-variant-numeric: tabular-nums;
 }
 .dd-signal {
   display: flex;
-  gap: 8px;
-  font-size: 12px;
+  gap: var(--sp-8);
+  font-size: var(--fs-ui);
   line-height: 1.4;
 }
 .dd-signal-glyph {
@@ -2881,7 +2970,7 @@ button:disabled {
 }
 .dd-empty {
   color: var(--muted-dim);
-  font-size: 12px;
+  font-size: var(--fs-ui);
   font-style: italic;
 }
 
@@ -2889,7 +2978,7 @@ button:disabled {
 .ctxmenu-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 80; /* above an open sheet (71): filter ops can be invoked from inside the filter sheet */
+  z-index: var(--z-menu); /* above an open sheet (71): filter ops can be invoked from inside the filter sheet */
 }
 .ctxmenu {
   position: fixed;
@@ -2898,11 +2987,11 @@ button:disabled {
   border: 1px solid var(--border-strong);
   border-radius: var(--radius);
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
-  padding: 4px 0;
+  padding: var(--sp-4) 0;
 }
 .ctxmenu-title {
-  padding: 6px 12px 5px;
-  font-size: 10px;
+  padding: var(--sp-6) var(--sp-12) 5px;
+  font-size: var(--fs-label);
   text-transform: uppercase;
   letter-spacing: 0.1em;
   color: var(--muted-dim);
@@ -2915,15 +3004,15 @@ button:disabled {
 .ctxmenu-item {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--sp-8);
   width: 100%;
   text-align: left;
   background: none;
   border: none;
   border-radius: var(--radius);
-  padding: 7px 12px;
+  padding: 7px var(--sp-12);
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--fs-ui);
   white-space: nowrap;
 }
 .ctxmenu-item:hover {
@@ -2936,16 +3025,16 @@ button:disabled {
 /* Icon rows (encounter switcher): the portrait fills the row's full height, flush to the menu's
    left edge, mirroring the switcher trigger. */
 .ctxmenu-item.has-icon {
-  padding: 0 12px 0 0;
+  padding: 0 var(--sp-12) 0 0;
 }
 .ctxmenu-sheet .ctxmenu-item.has-icon {
-  padding: 6px 16px 6px 12px; /* keep the touch-height row; art inset on the padded sheet */
+  padding: var(--sp-6) var(--sp-16) var(--sp-6) var(--sp-12); /* keep the touch-height row; art inset on the padded sheet */
 }
 
 /* ---- Interactive Wowhead spell tooltip (filter lanes, comments.md #14) ---- */
 .spell-tip {
   position: fixed;
-  z-index: 55; /* above page chrome, below sheets (70/71) and the right-click menu (80) */
+  z-index: var(--z-popover); /* above page chrome, below sheets (70/71) and the right-click menu (80) */
   max-width: 360px;
   /* Bounded to the room beside the icon (maxHeight set inline) so it never overlaps the anchor; the
      body scrolls past that while head/foot stay pinned. */
@@ -2955,9 +3044,9 @@ button:disabled {
   border: 1px solid var(--border-strong);
   border-radius: var(--radius);
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6);
-  padding: 8px 10px;
+  padding: var(--sp-8) var(--sp-10);
   cursor: pointer;
-  font-size: 12px;
+  font-size: var(--fs-ui);
   line-height: 1.45;
   color: var(--text);
 }
@@ -3002,7 +3091,7 @@ button:disabled {
 .spell-tip-body th {
   text-align: right;
   color: var(--muted);
-  padding-left: 12px;
+  padding-left: var(--sp-12);
   white-space: nowrap;
 }
 .spell-tip-body img {
@@ -3017,41 +3106,42 @@ button:disabled {
 .spell-tip-body .whtt-name,
 .spell-tip-body b.whtt-name {
   color: var(--accent);
-  font-size: 13px;
+  font-size: var(--fs-base);
 }
 .spell-tip-body .wowhead-tooltip-requirements {
   color: var(--muted-dim);
-  font-size: 11px;
+  font-size: var(--fs-meta);
 }
-/* WoW quality colors that may appear inside the description (data) — chrome stays grayscale. */
+/* WoW quality colors that may appear inside the description (data) — chrome stays grayscale.
+   The palette itself lives in :root (--q0…--q7), shared with wow.ts `qualityColor()`. */
 .spell-tip-body .q,
 .spell-tip-body .q1 {
-  color: var(--text);
+  color: var(--q1);
 }
 .spell-tip-body .q0 {
-  color: #9d9d9d;
+  color: var(--q0);
 }
 .spell-tip-body .q2 {
-  color: #1eff00;
+  color: var(--q2);
 }
 .spell-tip-body .q3 {
-  color: #0070dd;
+  color: var(--q3);
 }
 .spell-tip-body .q4 {
-  color: #a335ee;
+  color: var(--q4);
 }
 .spell-tip-body .q5 {
-  color: #ff8000;
+  color: var(--q5);
 }
 .spell-tip-body .q6 {
-  color: #e6cc80;
+  color: var(--q6);
 }
 .spell-tip-foot {
   margin-top: 6px;
-  padding-top: 6px;
+  padding-top: var(--sp-6);
   border-top: 1px solid var(--border-soft);
   color: var(--muted-dim);
-  font-size: 10px;
+  font-size: var(--fs-label);
   text-transform: uppercase;
   letter-spacing: 0.08em;
 }
@@ -3059,27 +3149,27 @@ button:disabled {
 /* M3.1 damage-mark tooltip header: the stats block above the spell's Wowhead card. */
 .spell-tip-head {
   margin-bottom: 6px;
-  padding-bottom: 6px;
+  padding-bottom: var(--sp-6);
   border-bottom: 1px solid var(--border-soft);
 }
 .dmg-tip-amt {
-  font-size: 14px;
+  font-size: var(--fs-head);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   color: var(--text);
 }
 .dmg-tip-unit,
 .dmg-tip-x {
-  font-size: 11px;
+  font-size: var(--fs-meta);
   font-weight: 400;
   color: var(--muted);
 }
 .dmg-tip-meta {
   display: flex;
   flex-wrap: wrap;
-  gap: 3px 8px;
+  gap: 3px var(--sp-8);
   margin-top: 3px;
-  font-size: 11px;
+  font-size: var(--fs-meta);
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
@@ -3107,10 +3197,10 @@ button:disabled {
 .rail-chip {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--sp-8);
   background: var(--bg-elev2);
   border: 1px solid var(--border);
-  padding: 5px 10px;
+  padding: 5px var(--sp-10);
   min-width: 0;
 }
 .rail-chip:hover {
@@ -3129,7 +3219,7 @@ button:disabled {
 .rail-chip-caret {
   flex: 0 0 auto;
   color: var(--muted);
-  font-size: 9px;
+  font-size: var(--fs-micro);
 }
 .rail-strip {
   flex: 0 0 auto;
@@ -3145,7 +3235,7 @@ button:disabled {
   border: none;
   background: none;
   min-height: 38px;
-  padding: 0 12px;
+  padding: 0 var(--sp-12);
 }
 .rail-strip .rail-chip-caret {
   margin-left: auto;
@@ -3154,7 +3244,7 @@ button:disabled {
 .rail-drop-scrim {
   position: fixed;
   inset: 0;
-  z-index: 59; /* above the bottom nav (50); below sheets (70) and menus (80) */
+  z-index: var(--z-rail-scrim); /* above the bottom nav (50); below sheets (70) and menus (80) */
   background: rgba(0, 0, 0, 0.45);
 }
 .rail-drop {
@@ -3162,7 +3252,7 @@ button:disabled {
   top: 100%;
   left: 0;
   right: 0;
-  z-index: 60;
+  z-index: var(--z-rail-drop);
   background: var(--bg-elev2);
   border-bottom: 1px solid var(--border-strong);
   box-shadow: 0 16px 32px rgba(0, 0, 0, 0.55); /* overlay — the one allowed shadow */
@@ -3179,7 +3269,7 @@ button:disabled {
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--sp-8);
 }
 
 /* ---- Bottom section nav (phone) ---------------------------------------- */
@@ -3188,7 +3278,7 @@ button:disabled {
   left: 0;
   right: 0;
   bottom: 0;
-  z-index: 50;
+  z-index: var(--z-bottomnav);
   height: var(--bottomnav-h); /* includes --safe-bottom (token math) */
   padding-bottom: var(--safe-bottom); /* keep the tabs above the home indicator */
   display: flex;
@@ -3204,13 +3294,13 @@ button:disabled {
   justify-content: center;
   gap: 3px;
   min-width: 0;
-  padding: 0 2px;
+  padding: 0 var(--sp-2);
   background: none;
   border: none;
   border-top: 1px solid transparent;
   border-radius: var(--radius);
   color: var(--muted);
-  font-size: 10px;
+  font-size: var(--fs-label);
   text-transform: uppercase;
   letter-spacing: 0.05em;
   white-space: nowrap;
@@ -3229,12 +3319,12 @@ button:disabled {
 .sheet-scrim {
   position: fixed;
   inset: 0;
-  z-index: 70;
+  z-index: var(--z-sheet-scrim);
   background: rgba(0, 0, 0, 0.55);
 }
 .sheet {
   position: fixed;
-  z-index: 71;
+  z-index: var(--z-sheet);
   display: flex;
   flex-direction: column;
   background: var(--bg-elev2);
@@ -3278,7 +3368,7 @@ button:disabled {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 8px 0 6px;
+  padding: var(--sp-8) 0 var(--sp-6);
   touch-action: none; /* the handle drag is ours, never a page scroll */
   cursor: grab;
 }
@@ -3318,37 +3408,37 @@ button:disabled {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  padding: 0 10px;
+  padding: 0 var(--sp-10);
   background: var(--bg-elev);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   margin-bottom: 8px;
   position: sticky;
   top: -8px;
-  z-index: 15;
+  z-index: var(--z-sticky-head);
   box-shadow: 0 -8px 0 var(--bg), 0 8px 0 var(--bg);
 }
 /* Primary bar row: tab strip + trailing batch/opener tools. */
 .filter-bar-row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--sp-10);
   min-height: 40px;
 }
 /* Bar-embedded inline filter (touch by-player): a second row of directly tappable ability icons
    under the tab strip — the same strip desktop shows, no sheet trip (#user: minimize menus). */
 .filter-bar .ph-lanes.is-inline-bar {
-  padding: 0 0 8px;
+  padding: 0 0 var(--sp-8);
 }
 .filter-bar .ph-lanes.is-inline-bar .ph-lane-controls {
   flex-wrap: wrap;
-  row-gap: 8px;
+  row-gap: var(--sp-8);
 }
 .filter-bar-right {
   margin-left: auto;
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--sp-10);
 }
 /* View-options opener. Lives at the trailing end of the rail-chip strip on phone, or on the
    collapsed bar where one renders — flat, so it doesn't nest a border inside the bordered bar
@@ -3373,7 +3463,7 @@ button:disabled {
 .filter-open--abilities {
   gap: 7px;
   padding: 0 9px;
-  font-size: 11px;
+  font-size: var(--fs-meta);
   text-transform: uppercase;
   letter-spacing: 0.06em;
   white-space: nowrap;
@@ -3383,7 +3473,7 @@ button:disabled {
 .filter-open-count {
   color: var(--text);
   font-weight: 700;
-  font-size: 10px;
+  font-size: var(--fs-label);
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
@@ -3395,13 +3485,13 @@ button:disabled {
   align-self: stretch;
   display: inline-flex;
   align-items: center;
-  padding: 0 12px;
+  padding: 0 var(--sp-12);
   background: none;
   border: none;
   border-left: 1px solid var(--border);
   border-radius: var(--radius);
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--fs-meta);
   text-transform: uppercase;
   letter-spacing: 0.05em;
   white-space: nowrap;
@@ -3424,7 +3514,7 @@ button:disabled {
   min-width: 0;
 }
 .rail-cluster .rail-action {
-  padding: 0 10px;
+  padding: 0 var(--sp-10);
 }
 
 /* Trailing tool area of the phone rail-chip strip (LayoutShell's portal target: the FilterSlot
@@ -3433,8 +3523,8 @@ button:disabled {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding-right: 8px;
+  gap: var(--sp-8);
+  padding-right: var(--sp-8);
 }
 .rail-strip-actions:empty {
   display: none;
@@ -3442,16 +3532,16 @@ button:disabled {
 .filter-batch {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--sp-6);
 }
 .filter-batch-n {
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--fs-meta);
   white-space: nowrap;
 }
 .filter-batch button {
-  padding: 5px 8px;
-  font-size: 11px;
+  padding: 5px var(--sp-8);
+  font-size: var(--fs-meta);
 }
 /* The by-pull category strip rides the bar itself: single row, scrolls, no underline chrome. */
 .filter-bar-tabs {
@@ -3499,12 +3589,12 @@ button:disabled {
 /* The sheet variant of the tabbed filter (RESPONSIVE.md #4.4): the sheet holds the per-ability
    toggles the bar can't fit, so its controls row and always-open class/spec detail just stack. */
 .ph-lanes.is-sheet {
-  gap: 10px;
-  padding: 2px 12px 10px;
+  gap: var(--sp-10);
+  padding: var(--sp-2) var(--sp-12) var(--sp-10);
 }
 .ph-lanes.is-sheet .ph-lane-controls {
   flex-wrap: wrap;
-  gap: 10px;
+  gap: var(--sp-10);
 }
 /* Dense hairline rows (the timeline's rhythm, not a form's): the class column is fixed so the
    icon grids align into a scannable table. Touch targets come from the invisible 40px hit
@@ -3516,9 +3606,9 @@ button:disabled {
 }
 .ph-lanes.is-sheet .ph-classgroup:not(.is-spec-open) {
   align-items: center;
-  gap: 8px;
+  gap: var(--sp-8);
   min-height: 38px;
-  padding: 3px 10px;
+  padding: 3px var(--sp-10);
   border-bottom: 1px solid var(--border-soft);
 }
 .ph-lanes.is-sheet .ph-classgroup:last-child {
@@ -3526,15 +3616,15 @@ button:disabled {
 }
 .ph-lanes.is-sheet .ph-classgroup-head {
   width: 108px;
-  gap: 4px;
+  gap: var(--sp-4);
 }
 .ph-lanes.is-sheet .ph-classgroup.is-spec-open {
-  gap: 2px;
-  padding: 4px 10px;
+  gap: var(--sp-2);
+  padding: var(--sp-4) var(--sp-10);
   border-bottom: 1px solid var(--border-soft);
 }
 .ph-lanes.is-sheet .ph-specgroups {
-  gap: 2px;
+  gap: var(--sp-2);
 }
 
 /* Coarse pointers: ability toggles get roomier packing + invisible hit expansion toward
@@ -3545,10 +3635,10 @@ button:disabled {
     gap: 9px;
   }
   .filter-bar .ph-inline {
-    gap: 8px 18px;
+    gap: var(--sp-8) var(--sp-18);
   }
   .filter-bar .ph-inline-group {
-    gap: 8px;
+    gap: var(--sp-8);
   }
   .sheet-body .ph-ability,
   .filter-bar .ph-ability {
@@ -3600,8 +3690,8 @@ button:disabled {
   background: rgba(0, 0, 0, 0.2);
 }
 .spell-sheet {
-  padding: 2px 14px 12px;
-  font-size: 11px;
+  padding: var(--sp-2) var(--sp-14) var(--sp-12);
+  font-size: var(--fs-meta);
   line-height: 1.4;
 }
 /* When the sheet header already names the spell (cast inspects), drop the Wowhead body's
@@ -3624,29 +3714,29 @@ button:disabled {
 
 /* Context-menu items inside a sheet (long-press path): touch-sized rows. */
 .ctxmenu-sheet {
-  padding: 2px 0 6px;
+  padding: var(--sp-2) 0 var(--sp-6);
 }
 .ctxmenu-sheet .ctxmenu-title {
-  padding: 10px 16px 8px;
+  padding: var(--sp-10) var(--sp-16) var(--sp-8);
 }
 .ctxmenu-sheet .ctxmenu-item {
-  padding: 13px 16px;
-  font-size: 13px;
+  padding: 13px var(--sp-16);
+  font-size: var(--fs-base);
 }
 
 /* ---- Compact top bar + "⋯" tools sheet (RESPONSIVE.md M4 / #4.1) -------- */
 .topbar-more {
   min-width: 40px;
   min-height: 34px;
-  font-size: 16px;
+  font-size: var(--fs-page);
   line-height: 1;
   font-weight: 700;
 }
 .more-sheet {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 12px 14px 14px;
+  gap: var(--sp-12);
+  padding: var(--sp-12) var(--sp-14) var(--sp-14);
 }
 /* ---- Tablet: the section seg scrolls instead of colliding (RESPONSIVE.md #3.2) ---- */
 @media (max-width: 1023px) {
@@ -3717,7 +3807,7 @@ button:disabled {
   /* Selector chip + filter bar rows tighten up (identity rows, not data rows). */
   .rail-strip .rail-chip {
     min-height: 28px;
-    font-size: 12px;
+    font-size: var(--fs-ui);
   }
   .filter-bar-row {
     min-height: 28px;
@@ -3725,35 +3815,35 @@ button:disabled {
   /* The context content folds into the brand row (LayoutShell portals it into .topbar-context),
      so the top bar tightens up; .context-bar rules stay as the no-slot fallback. */
   .topbar {
-    gap: 10px;
-    padding: 0 10px;
+    gap: var(--sp-10);
+    padding: 0 var(--sp-10);
   }
   /* ---- Chrome parity with the dense timeline (#50 follow-up): 18px rows and 16px cast icons
      made full-size chrome (switcher, tabs, bottom nav, openers) read comically large beside the
      data. Chrome steps down to the same scale; tap areas keep their invisible hit expansion or
      full-width rows, so smaller glyphs never mean smaller targets. */
   .enc-switch {
-    font-size: 12px;
-    gap: 6px;
+    font-size: var(--fs-ui);
+    gap: var(--sp-6);
   }
   .ctx-back {
-    padding: 4px 8px;
+    padding: var(--sp-4) var(--sp-8);
   }
   .ctx-meta {
-    font-size: 11px;
+    font-size: var(--fs-meta);
   }
   .refresh {
-    font-size: 12px;
+    font-size: var(--fs-ui);
   }
   .topbar-more {
     min-height: 30px;
     min-width: 34px;
-    font-size: 14px;
+    font-size: var(--fs-head);
   }
   .filter-bar-tabs button {
-    gap: 6px;
-    padding: 4px 9px;
-    font-size: 10px;
+    gap: var(--sp-6);
+    padding: var(--sp-4) 9px;
+    font-size: var(--fs-label);
   }
   .filter-bar-tabs .ph-tab-ic {
     width: 12px;
@@ -3769,21 +3859,21 @@ button:disabled {
   }
   .filter-open--abilities {
     padding: 0 7px;
-    font-size: 10px;
+    font-size: var(--fs-label);
   }
   .filter-open-count {
-    font-size: 9px;
+    font-size: var(--fs-micro);
   }
   .filter-batch button {
-    padding: 4px 6px;
-    font-size: 10px;
+    padding: var(--sp-4) var(--sp-6);
+    font-size: var(--fs-label);
   }
   .filter-batch-n {
-    font-size: 10px;
+    font-size: var(--fs-label);
   }
   .bottomnav button {
-    gap: 2px;
-    font-size: 9px;
+    gap: var(--sp-2);
+    font-size: var(--fs-micro);
   }
   .bottomnav svg {
     width: 13px;
@@ -3792,18 +3882,18 @@ button:disabled {
   .tl-zoom-cluster--docked button {
     min-width: 26px;
     min-height: 24px;
-    font-size: 12px;
+    font-size: var(--fs-ui);
   }
   .tl-zoom-cluster--docked .tl-zoom-x {
-    font-size: 9px;
+    font-size: var(--fs-micro);
   }
   /* Context strip compacts further (meta/refresh already compacted at the touch-tier block). */
   .context-bar {
-    gap: 8px;
-    padding: 0 10px;
+    gap: var(--sp-8);
+    padding: 0 var(--sp-10);
   }
   .ctx-meta {
-    gap: 8px;
+    gap: var(--sp-8);
   }
   .enc-switch {
     flex: 1 1 auto;
@@ -3811,7 +3901,7 @@ button:disabled {
     max-width: none;
   }
   .main {
-    padding: 8px 8px 28px;
+    padding: var(--sp-8) var(--sp-8) var(--sp-28);
   }
   /* Brand compacts to the mark and returns to the flex flow, ahead of the context slot; the
      centered wordmark returns at tablet+. */
@@ -3840,19 +3930,19 @@ button:disabled {
   /* Overview: let the head row wrap (title / summary / phase toggle) instead of overflowing. */
   .ov-head {
     flex-wrap: wrap;
-    row-gap: 4px;
+    row-gap: var(--sp-4);
   }
   /* Deaths: keep the 7 columns on ONE line (density over stacking — the two-line variant bloated
      every row to ~53px). Names ellipsize into the two flexible columns; nothing is dropped. */
   .death-row {
     grid-template-columns: 24px 34px minmax(0, 1fr) 20px minmax(0, 1.3fr) auto auto;
-    gap: 6px;
-    padding: 4px 8px;
-    font-size: 12px;
+    gap: var(--sp-6);
+    padding: var(--sp-4) var(--sp-8);
+    font-size: var(--fs-ui);
   }
   .death-row .dr-overkill,
   .death-row .dr-prev {
-    font-size: 10px;
+    font-size: var(--fs-label);
   }
   /* ---- Timeline density experiment (comments.md #50) ----
      Goal: the full 20-player by-pull roster on one phone screen. Rows compress to the
@@ -3867,11 +3957,11 @@ button:disabled {
        direction; left unset here it would center the row HORIZONTALLY. Keep labels left. */
     justify-content: flex-start;
     gap: 5px;
-    padding: 0 6px;
+    padding: 0 var(--sp-6);
     overflow: hidden;
   }
   .tl-label-main {
-    font-size: 10px;
+    font-size: var(--fs-label);
     min-width: 0;
     white-space: nowrap;
     overflow: hidden;
@@ -3885,7 +3975,7 @@ button:disabled {
     flex: 0 0 auto;
   }
   .tl-label-sub {
-    font-size: 9px;
+    font-size: var(--fs-micro);
     flex: 1 1 auto;
     min-width: 0;
     white-space: nowrap;
@@ -3893,7 +3983,7 @@ button:disabled {
     text-overflow: ellipsis;
   }
   .tl-label .row-player {
-    gap: 4px;
+    gap: var(--sp-4);
     min-width: 0;
   }
   .tl-label .row-player > span:last-child {
@@ -3906,16 +3996,16 @@ button:disabled {
     gap: 5px;
   }
   .tl-grouphead {
-    padding: 1px 8px;
+    padding: 1px var(--sp-8);
   }
   .tl-grouphead span {
-    font-size: 9px;
+    font-size: var(--fs-micro);
   }
   /* Cast markers: 16px icons (translate offset = half the icon, keeping the icon centered on
      its timestamp). The 44px hit box from the coarse-pointer rules is unchanged. */
   .tl-cast {
     height: 16px;
-    gap: 2px;
+    gap: var(--sp-2);
     transform: translate(-8px, -50%);
   }
   .tl-cast-img {
@@ -3923,18 +4013,18 @@ button:disabled {
     height: 16px;
   }
   .tl-cast-time {
-    font-size: 8.5px;
+    font-size: var(--fs-micro);
   }
   .tl-skull {
     top: 0;
     left: -5px;
-    font-size: 9px;
+    font-size: var(--fs-micro);
   }
   .tl-tick {
-    font-size: 9px;
+    font-size: var(--fs-micro);
   }
   .tl-empty {
-    font-size: 9px;
+    font-size: var(--fs-micro);
   }
   /* Two-lane dungeon ruler, compressed with the rest of the phone chrome (#50 density). */
   .timeline.tl-has-bands {
@@ -3953,58 +4043,58 @@ button:disabled {
   .rail-drop .pull-row,
   .rail-drop .roster-row {
     min-height: 28px;
-    padding-top: 2px;
-    padding-bottom: 2px;
+    padding-top: var(--sp-2);
+    padding-bottom: var(--sp-2);
   }
   .rail-drop {
-    font-size: 12px;
+    font-size: var(--fs-ui);
   }
   .rail-drop .roster {
-    padding: 4px 5px 10px;
+    padding: var(--sp-4) 5px var(--sp-10);
   }
   .rail-drop .roster-name {
-    font-size: 12px;
+    font-size: var(--fs-ui);
   }
   .rail-drop .roster-group {
     margin-bottom: 6px;
   }
   .rail-drop .roster-group-label {
-    font-size: 9px;
-    padding: 3px 8px 4px;
+    font-size: var(--fs-micro);
+    padding: 3px var(--sp-8) var(--sp-4);
   }
   .rail-drop .pull-row-meta {
-    font-size: 10px;
+    font-size: var(--fs-label);
   }
   .rail-drop .roster-all-ic {
     width: 16px;
     height: 16px;
-    font-size: 11px;
+    font-size: var(--fs-meta);
   }
   /* Tap-to-inspect card + long-press menu track the denser 18px-row timeline (#50): the sheet
      typography steps down with the rows it annotates. */
   .spell-sheet {
-    font-size: 10px;
-    padding: 0 12px 10px;
+    font-size: var(--fs-label);
+    padding: 0 var(--sp-12) var(--sp-10);
   }
   .spell-sheet .dmg-tip-amt {
-    font-size: 12px;
+    font-size: var(--fs-ui);
   }
   .spell-sheet .dmg-tip-meta {
-    font-size: 10px;
+    font-size: var(--fs-label);
     margin-top: 2px;
   }
   .spell-sheet .spell-tip-body .whtt-name,
   .spell-sheet .spell-tip-body b.whtt-name {
-    font-size: 11px;
+    font-size: var(--fs-meta);
   }
   .spell-sheet .spell-tip-foot {
-    font-size: 9px;
+    font-size: var(--fs-micro);
     margin-top: 5px;
     padding-top: 5px;
   }
   .ctxmenu-sheet .ctxmenu-item {
-    padding: 10px 16px;
-    font-size: 12px;
+    padding: var(--sp-10) var(--sp-16);
+    font-size: var(--fs-ui);
   }
 }
 
@@ -4016,7 +4106,7 @@ button:disabled {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 14px 16px 28px;
+  padding: var(--sp-14) var(--sp-16) var(--sp-28);
 }
 .ps-inner {
   max-width: 1040px;
@@ -4026,40 +4116,40 @@ button:disabled {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 0 10px;
+  padding: 0 0 var(--sp-10);
 }
 .ps-back {
-  font-size: 12px;
+  font-size: var(--fs-ui);
   color: var(--muted);
-  padding: 4px 10px;
+  padding: var(--sp-4) var(--sp-10);
 }
 .ps-back:hover {
   color: var(--text);
 }
 .ps-loading {
   color: var(--muted);
-  font-size: 12px;
-  padding: 18px 2px;
+  font-size: var(--fs-ui);
+  padding: var(--sp-18) var(--sp-2);
 }
 
 /* Header band: spec icon + class-colored name. */
 .ps-head {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--sp-12);
   background: var(--bg-elev);
   border: 1px solid var(--border);
-  padding: 0 12px;
+  padding: 0 var(--sp-12);
   margin-bottom: 6px;
   flex-wrap: wrap;
 }
 .ps-id {
   min-width: 0;
-  padding: 10px 0;
+  padding: var(--sp-10) 0;
 }
 .ps-name {
   font-weight: 700;
-  font-size: 18px;
+  font-size: var(--fs-hero);
   letter-spacing: -0.01em;
   white-space: nowrap;
   overflow: hidden;
@@ -4067,7 +4157,7 @@ button:disabled {
 }
 .ps-sub {
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-ui);
 }
 /* Player switcher dropdown (header). */
 .ps-switch {
@@ -4076,9 +4166,9 @@ button:disabled {
 .ps-switch-btn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  padding: 4px 10px;
+  gap: var(--sp-6);
+  font-size: var(--fs-ui);
+  padding: var(--sp-4) var(--sp-10);
 }
 .ps-switch-btn.is-open {
   border-color: var(--border-strong);
@@ -4086,13 +4176,13 @@ button:disabled {
 }
 .ps-switch-caret {
   color: var(--muted-dim);
-  font-size: 9px;
+  font-size: var(--fs-micro);
 }
 .ps-switch-menu {
   position: absolute;
   right: 0;
   top: calc(100% + 4px);
-  z-index: 40;
+  z-index: var(--z-dropdown);
   background: var(--bg-elev);
   border: 1px solid var(--border-strong);
   min-width: 200px;
@@ -4103,13 +4193,13 @@ button:disabled {
 .ps-switch-item {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--sp-8);
   width: 100%;
   text-align: left;
   background: none;
   border: none;
-  padding: 6px 12px;
-  font-size: 12px;
+  padding: var(--sp-6) var(--sp-12);
+  font-size: var(--fs-ui);
 }
 .ps-switch-item:hover {
   background: var(--bg-elev2);
@@ -4127,38 +4217,38 @@ button:disabled {
 .ps-band-head {
   display: flex;
   align-items: baseline;
-  gap: 10px;
-  padding: 7px 12px;
+  gap: var(--sp-10);
+  padding: 7px var(--sp-12);
   border-bottom: 1px solid var(--border-soft);
 }
 .ps-band-title {
   font-weight: 700;
-  font-size: 12px;
+  font-size: var(--fs-ui);
   text-transform: uppercase;
   letter-spacing: 0.06em;
 }
 .ps-band-meta {
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-ui);
   font-variant-numeric: tabular-nums;
 }
 .ps-stats {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 18px;
-  padding: 8px 12px;
+  gap: var(--sp-4) var(--sp-18);
+  padding: var(--sp-8) var(--sp-12);
   border-bottom: 1px solid var(--border-soft);
-  font-size: 12px;
+  font-size: var(--fs-ui);
   font-variant-numeric: tabular-nums;
 }
 .ps-stat {
   display: inline-flex;
-  gap: 6px;
+  gap: var(--sp-6);
   align-items: baseline;
 }
 .ps-stat-label {
   color: var(--muted-dim);
-  font-size: 10px;
+  font-size: var(--fs-label);
   text-transform: uppercase;
   letter-spacing: 0.05em;
   font-weight: 700;
@@ -4171,13 +4261,13 @@ button:disabled {
 .ps-gear {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: var(--fs-ui);
 }
 .ps-gear tr:hover {
   background: var(--bg-elev2);
 }
 .ps-gear td {
-  padding: 0 10px;
+  padding: 0 var(--sp-10);
   border-top: 1px solid var(--border-soft);
   white-space: nowrap;
 }
@@ -4193,12 +4283,12 @@ button:disabled {
 .ps-gear-slot {
   width: 84px;
   color: var(--muted-dim);
-  font-size: 11px;
+  font-size: var(--fs-meta);
 }
 .ps-gear-item {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--sp-8);
   /* The icon anchors the row height (DESIGN.md §5): 24px rows, no vertical padding. */
   min-height: 24px;
   min-width: 0;
@@ -4211,7 +4301,7 @@ button:disabled {
 .ps-gear-extra {
   text-align: right;
   color: var(--muted-dim);
-  font-size: 11px;
+  font-size: var(--fs-meta);
 }
 /* Sockets + enchant (WCL reference): gem item icons inline, enchant name in the data green. */
 .ps-gear-gem {
@@ -4229,7 +4319,7 @@ button:disabled {
 @media (max-width: 820px) {
   .ps-gear td {
     white-space: normal;
-    padding: 0 6px;
+    padding: 0 var(--sp-6);
   }
   .ps-gear-ilvl {
     white-space: nowrap;
@@ -4258,7 +4348,7 @@ button:disabled {
 }
 .ps-band-caret {
   color: var(--muted);
-  font-size: 10px;
+  font-size: var(--fs-label);
 }
 /* Right-aligned band-header action (talent export copy). */
 .ps-band-btn {
@@ -4267,11 +4357,11 @@ button:disabled {
   border: 1px solid var(--border-soft);
   color: var(--muted);
   font: inherit;
-  font-size: 10px;
+  font-size: var(--fs-label);
   text-transform: uppercase;
   letter-spacing: 0.06em;
   font-weight: 700;
-  padding: 2px 8px;
+  padding: var(--sp-2) var(--sp-8);
   cursor: pointer;
 }
 .ps-band-btn:hover {
@@ -4293,7 +4383,7 @@ button:disabled {
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 8px 10px 14px;
+  padding: var(--sp-8) var(--sp-10) var(--sp-14);
   overflow: hidden;
 }
 .tt-pane + .tt-pane {
@@ -4307,7 +4397,7 @@ button:disabled {
 .tt-pane--hero {
   flex: 0 1 auto;
   justify-content: center;
-  gap: 10px;
+  gap: var(--sp-10);
 }
 /* The in-game splash: one wide image, class art on its left half, spec splash on its right.
    Layered under a dark wash so node icons stay legible; a 404 just leaves the panel surface. */
@@ -4343,7 +4433,7 @@ button:disabled {
 }
 .tt-pane--hero > * {
   position: relative;
-  z-index: 1;
+  z-index: var(--z-content);
 }
 .tt-pane--left::after,
 .tt-pane--right::after,
@@ -4356,14 +4446,14 @@ button:disabled {
 }
 .tt-label {
   position: relative;
-  z-index: 1;
+  z-index: var(--z-content);
   align-self: center;
   color: var(--muted);
-  font-size: 10px;
+  font-size: var(--fs-label);
   text-transform: uppercase;
   letter-spacing: 0.06em;
   font-weight: 700;
-  padding-bottom: 6px;
+  padding-bottom: var(--sp-6);
 }
 .tt-hero-art {
   width: 96px;
@@ -4373,7 +4463,7 @@ button:disabled {
 }
 .tt-canvas {
   position: relative;
-  z-index: 1;
+  z-index: var(--z-content);
   flex: 0 0 auto;
   margin: auto 0;
 }
@@ -4405,7 +4495,7 @@ button:disabled {
    re-clips the art to the same silhouette. */
 .tt-shape {
   display: block;
-  padding: 2px; /* = RING in TalentTrees.tsx */
+  padding: var(--sp-2); /* = RING in TalentTrees.tsx */
   background: var(--border-strong); /* every node wears its silhouette, picked or not */
 }
 .tt-inner {
@@ -4468,12 +4558,12 @@ button:disabled {
   display: flex;
   flex-direction: column;
   gap: 5px;
-  font-size: 11px;
+  font-size: var(--fs-meta);
 }
 .tt-choice-opt {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--sp-6);
   color: var(--muted-dim);
 }
 /* Highlight follows the option whose card is displayed; "✓ picked" marks the player's choice. */
@@ -4496,7 +4586,7 @@ button.tt-choice-opt:hover {
 .tt-choice-opt-mark {
   margin-left: auto;
   color: var(--muted);
-  font-size: 9px;
+  font-size: var(--fs-micro);
   text-transform: uppercase;
   letter-spacing: 0.06em;
   font-weight: 700;
@@ -4506,7 +4596,7 @@ button.tt-choice-opt:hover {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
+  gap: var(--sp-10);
   margin: auto 0;
 }
 /* Collapse toggle: the in-game eye button — a small dark circle seated on the bottom edge of
@@ -4552,7 +4642,7 @@ button.tt-choice-opt:hover {
   background: var(--bg-elev2);
   border: 1px solid var(--border-strong);
   color: var(--text);
-  font-size: 9px;
+  font-size: var(--fs-micro);
   font-weight: 700;
   line-height: 1;
   padding: 1px 3px;
@@ -4626,11 +4716,11 @@ button.ph-identity {
   background-position: right center;
   opacity: 0.12;
   pointer-events: none;
-  z-index: 0;
+  z-index: var(--z-art);
 }
 .tl-splashwrap > * {
   position: relative;
-  z-index: 1;
+  z-index: var(--z-content);
 }
 /* The lanes normally paint opaque track shades; inside the splash wrap they go translucent so
    the art reads through, keeping the zebra contrast between odd/even rows. */
@@ -4650,11 +4740,11 @@ button.ph-identity {
 .access-gate {
   position: fixed;
   inset: 0;
-  z-index: 100;
+  z-index: var(--z-gate);
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 16px;
+  padding: var(--sp-16);
   background: var(--bg);
 }
 .access-gate-box {
@@ -4662,14 +4752,14 @@ button.ph-identity {
   max-width: 460px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 20px;
+  gap: var(--sp-10);
+  padding: var(--sp-20);
   background: var(--bg-elev);
   border: 1px solid var(--border);
   border-radius: var(--radius);
 }
 .access-gate-title {
-  font-size: 13px;
+  font-size: var(--fs-base);
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -4677,7 +4767,7 @@ button.ph-identity {
 }
 .access-gate-hint {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--fs-ui);
   line-height: 1.5;
   color: var(--muted);
 }
@@ -4698,7 +4788,7 @@ button.ph-identity {
   color: var(--muted);
   font: inherit;
   cursor: pointer;
-  padding: 6px 12px;
+  padding: var(--sp-6) var(--sp-12);
 }
 .topbar-link:hover,
 .more-sheet-link:hover {
@@ -4716,45 +4806,45 @@ button.ph-identity {
 }
 
 .compare {
-  padding: 16px;
+  padding: var(--sp-16);
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--sp-16);
 }
 .compare-head {
   display: flex;
   align-items: baseline;
-  gap: 12px;
+  gap: var(--sp-12);
 }
 .compare-title {
   margin: 0;
-  font-size: 18px;
+  font-size: var(--fs-hero);
   font-weight: 600;
   color: var(--text);
 }
 .compare-season {
   color: var(--muted-dim);
-  font-size: 13px;
+  font-size: var(--fs-base);
 }
 .compare-note,
 .compare-empty {
   color: var(--muted-dim);
-  font-size: 14px;
+  font-size: var(--fs-head);
 }
 
 .compare-pickers {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: var(--sp-12);
   align-items: flex-end;
 }
 .compare-field {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--sp-4);
 }
 .compare-label {
-  font-size: 11px;
+  font-size: var(--fs-meta);
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--muted-dim);
@@ -4766,7 +4856,7 @@ button.ph-identity {
   border-radius: var(--radius);
   color: var(--text);
   font: inherit;
-  padding: 7px 10px;
+  padding: 7px var(--sp-10);
   min-width: 160px;
   min-height: var(--touch-target);
 }
@@ -4792,9 +4882,9 @@ button.ph-identity {
   border-right: 1px solid var(--border);
   color: var(--muted-dim);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--fs-ui);
   letter-spacing: 0.03em;
-  padding: 8px 14px;
+  padding: var(--sp-8) var(--sp-14);
   min-height: var(--touch-target);
   cursor: pointer;
 }
@@ -4809,7 +4899,7 @@ button.ph-identity {
 .compare-board {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--sp-10);
 }
 .compare-rows {
   list-style: none;
@@ -4824,8 +4914,8 @@ button.ph-identity {
 .compare-row {
   display: flex;
   align-items: baseline;
-  gap: 12px;
-  padding: 8px 12px;
+  gap: var(--sp-12);
+  padding: var(--sp-8) var(--sp-12);
   background: var(--bg-elev);
 }
 .compare-row-rank {
@@ -4844,18 +4934,18 @@ button.ph-identity {
 }
 .compare-row-amount {
   color: var(--muted-dim);
-  font-size: 13px;
+  font-size: var(--fs-base);
   font-variant-numeric: tabular-nums;
 }
 .compare-scan {
   margin: 0;
   color: var(--muted-dim);
-  font-size: 12px;
+  font-size: var(--fs-ui);
 }
 
 /* Compare board: result chip in the row label, ranking-order caption. */
 .compare-result {
-  font-size: 10px;
+  font-size: var(--fs-label);
   text-transform: uppercase;
   letter-spacing: 0.03em;
   white-space: nowrap;
@@ -4863,7 +4953,7 @@ button.ph-identity {
 .compare-caption {
   margin: 0 0 6px;
   color: var(--muted-dim);
-  font-size: 12px;
+  font-size: var(--fs-ui);
 }
 
 /* Compare lane filter: single-select isolate across all rows. Grayscale segmented control. */
@@ -4882,8 +4972,8 @@ button.ph-identity {
   border: 0;
   color: var(--muted-dim);
   font: inherit;
-  font-size: 12px;
-  padding: 6px 12px;
+  font-size: var(--fs-ui);
+  padding: var(--sp-6) var(--sp-12);
   min-height: var(--touch-target);
   cursor: pointer;
 }
@@ -4900,12 +4990,12 @@ button.ph-identity {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: var(--sp-6);
   margin-bottom: 8px;
 }
 .compare-kit-label {
   color: var(--muted-dim);
-  font-size: 12px;
+  font-size: var(--fs-ui);
 }
 .compare-kit-ability {
   display: inline-flex;
@@ -4913,7 +5003,7 @@ button.ph-identity {
 .compare-hero-note {
   margin: 0 0 8px;
   color: var(--muted-dim);
-  font-size: 11px;
+  font-size: var(--fs-meta);
   font-style: italic;
 }
 
@@ -4921,7 +5011,7 @@ button.ph-identity {
 .compare-filter-note {
   margin: 0 0 8px;
   color: var(--muted-dim);
-  font-size: 12px;
+  font-size: var(--fs-ui);
 }
 .compare-link {
   appearance: none;
@@ -4948,24 +5038,24 @@ button.ph-identity {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  padding: 6px 8px;
+  gap: var(--sp-8);
+  padding: var(--sp-6) var(--sp-8);
   border-bottom: 1px solid var(--border-soft);
 }
 .compare-focus-title {
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--fs-ui);
 }
 .compare-focus-hint {
   color: var(--muted-dim);
-  font-size: 11px;
+  font-size: var(--fs-meta);
 }
 .compare-focus-active {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--sp-8);
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--fs-ui);
   font-variant-numeric: tabular-nums;
 }
 .compare-focus-runs {
@@ -4983,16 +5073,16 @@ button.ph-identity {
 .compare-focus-run-toggle {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--sp-8);
   width: 100%;
   appearance: none;
   background: none;
   border: 0;
   color: var(--text);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--fs-ui);
   text-align: left;
-  padding: 6px 8px;
+  padding: var(--sp-6) var(--sp-8);
   min-height: var(--touch-target);
   cursor: pointer;
 }
@@ -5006,21 +5096,21 @@ button.ph-identity {
   display: flex;
   flex-wrap: wrap;
   gap: 1px;
-  padding: 4px 8px 8px;
+  padding: var(--sp-4) var(--sp-8) var(--sp-8);
   background: var(--border-soft);
 }
 .compare-focus-seg {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--sp-6);
   appearance: none;
   background: var(--bg-elev2);
   border: 0;
   border-left: 2px solid var(--border);
   color: var(--muted);
   font: inherit;
-  font-size: 12px;
-  padding: 6px 10px;
+  font-size: var(--fs-ui);
+  padding: var(--sp-6) var(--sp-10);
   min-height: var(--touch-target);
   cursor: pointer;
 }
@@ -5046,13 +5136,13 @@ button.ph-identity {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  padding: 6px 8px;
+  gap: var(--sp-8);
+  padding: var(--sp-6) var(--sp-8);
   border: 1px solid var(--border);
   border-left: 2px solid var(--accent);
   background: var(--bg-elev);
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--fs-ui);
 }
 .own-run-open {
   appearance: none;
@@ -5060,8 +5150,8 @@ button.ph-identity {
   border: 1px solid var(--border);
   color: var(--muted);
   font: inherit;
-  font-size: 12px;
-  padding: 6px 12px;
+  font-size: var(--fs-ui);
+  padding: var(--sp-6) var(--sp-12);
   min-height: var(--touch-target);
   cursor: pointer;
 }
@@ -5072,12 +5162,12 @@ button.ph-identity {
 .own-run--flow {
   border: 1px solid var(--border);
   background: var(--bg-elev);
-  padding: 8px;
+  padding: var(--sp-8);
 }
 .own-run-form {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--sp-6);
   margin-bottom: 8px;
 }
 .own-run-form input {
@@ -5087,8 +5177,8 @@ button.ph-identity {
   border: 1px solid var(--border);
   color: var(--text);
   font: inherit;
-  font-size: 13px;
-  padding: 6px 10px;
+  font-size: var(--fs-base);
+  padding: var(--sp-6) var(--sp-10);
   min-height: var(--touch-target);
 }
 .own-run-form button {
@@ -5097,8 +5187,8 @@ button.ph-identity {
   border: 1px solid var(--border);
   color: var(--text);
   font: inherit;
-  font-size: 12px;
-  padding: 6px 12px;
+  font-size: var(--fs-ui);
+  padding: var(--sp-6) var(--sp-12);
   min-height: var(--touch-target);
   cursor: pointer;
 }
@@ -5126,15 +5216,15 @@ button.ph-identity {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--sp-8);
   appearance: none;
   background: var(--bg-elev2);
   border: 0;
   color: var(--text);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--fs-ui);
   text-align: left;
-  padding: 6px 10px;
+  padding: var(--sp-6) var(--sp-10);
   min-height: var(--touch-target);
   cursor: pointer;
 }

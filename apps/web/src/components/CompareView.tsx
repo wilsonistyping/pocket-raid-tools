@@ -7,6 +7,7 @@ import { Timeline, type TimelineBand, type TimelineRow } from './Timeline.js';
 import { SpellIcon } from './SpellIcon.js';
 import { LANES } from '../categories.js';
 import { classColor, keystoneResultColor, keystoneResultLabel, playerIconSlug } from '../wow.js';
+import { ICON } from '../tokens.js';
 
 /**
  * Keystone Compare (docs/SPEC-MPLUS-COMPARE.md §6). Step 7: the structure — pickers, discovery,
@@ -525,7 +526,7 @@ export function CompareBoardRows({
     id: m.rowId,
     labelMain: (
       <span className="row-player">
-        <SpellIcon slug={playerIconSlug(m.cls, m.spec)} size={16} title={m.cls} fallbackColor={classColor(m.cls)} />
+        <SpellIcon slug={playerIconSlug(m.cls, m.spec)} size={ICON.xs} title={m.cls} fallbackColor={classColor(m.cls)} />
         <span style={{ color: classColor(m.cls) }}>{m.name}</span>
         <span className="compare-result" style={{ color: m.resultColor }} title={m.resultLabel}>
           {m.resultLabel}
@@ -595,7 +596,7 @@ export function CompareBoardRows({
           <span className="compare-kit-label">Eligible {LANE_LABEL[effectiveLane]}:</span>
           {laneKit.map((k) => (
             <span key={k.abilityId} className="compare-kit-ability" title={k.abilityName + (k.heroTree ? ' (hero tree)' : '')}>
-              <SpellIcon slug={k.icon} size={16} title={k.abilityName} />
+              <SpellIcon slug={k.icon} size={ICON.xs} title={k.abilityName} />
             </span>
           ))}
         </div>
