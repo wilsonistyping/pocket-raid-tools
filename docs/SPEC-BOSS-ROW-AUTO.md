@@ -1,6 +1,8 @@
 # SPEC: Automatic Boss row
 
-Status: **DRAFT, not built.** Written 2026-08-16.
+Status: **BUILT 2026-08-16.** Steps 1-4 complete: pure deriver, calibration gate passed (§5.1),
+wired into `cooldowns.ts`, and `bossRowSource` deliberately kept back-end only (§7). Remaining
+follow-up: the Damage taken view still reads the seed only, via `getBossUsesByPull`.
 
 ## 1. Problem
 
