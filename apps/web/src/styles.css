@@ -30,6 +30,11 @@
   --outline-hover: rgba(255, 255, 255, 0.7);
   /* Missing-art placeholder fill behind a fallback badge (SpellIcon `fallbackColor` default). */
   --icon-fallback: #3a4150;
+  /* Timeline dead zone (before a pull starts / after it ends): light-gray diagonal strokes over a
+     dark wash. Tokenized so both edges of the dead zone stay one decision, and so the hatch's
+     contrast against the near-black track is a single dial. */
+  --tl-deadzone-line: rgba(255, 255, 255, 0.18);
+  --tl-deadzone-wash: rgba(0, 0, 0, 0.26);
 
   /* Item quality (data: the game's canonical rarity colors, read at a glance by every player).
      THE single source — wow.ts `qualityColor()` returns these vars, and the Wowhead tooltip's
@@ -1896,14 +1901,14 @@ button:disabled {
   position: absolute;
   top: 0;
   bottom: 0;
-  /* "Pull ended here" dead-zone: a dark wash so the region still recedes, with a faint light
-     diagonal hatch on top so the texture stays legible against the near-black track. */
+  /* "Pull ended here" dead zone: a dark wash so the region still recedes, with a light-gray
+     diagonal hatch on top so the texture reads against the near-black track. */
   background: repeating-linear-gradient(
     -45deg,
-    rgba(255, 255, 255, 0.055),
-    rgba(255, 255, 255, 0.055) 1.5px,
-    rgba(0, 0, 0, 0.26) 1.5px,
-    rgba(0, 0, 0, 0.26) 10px
+    var(--tl-deadzone-line),
+    var(--tl-deadzone-line) 1.5px,
+    var(--tl-deadzone-wash) 1.5px,
+    var(--tl-deadzone-wash) 10px
   );
 }
 /* "Pull hadn't started yet" pad on the left in phase-aligned mode (comments.md #10): the same

@@ -46,7 +46,9 @@ bright: they sit just under `--text`, not far below it, because the tool is read
 
 **Grayscale chrome that is not a surface:** `--outline-sel #ffffff` and `--outline-hover
 rgba(255,255,255,.7)` (selection and hover outlines on media, which must read over any spell art);
-`--icon-fallback #3a4150` (the fill behind a missing-art badge).
+`--icon-fallback #3a4150` (the fill behind a missing-art badge); `--tl-deadzone-line
+rgba(255,255,255,.18)` + `--tl-deadzone-wash rgba(0,0,0,.26)` (the diagonal hatch marking the
+timeline region outside a pull, one dial for both its edges).
 
 **Data colors (the only chromatic colors allowed):**
 - **Class identity** — `CLASS_COLORS` in `wow.ts` (player names, class icons, selected-row bar).
