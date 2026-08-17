@@ -1271,8 +1271,8 @@ export function EncounterView({
   }
 
   const sections: SectionDef[] = [
-    { key: 'byPull', label: isDungeon ? 'By run' : 'By pull', short: isDungeon ? 'Run' : 'Pull', icon: SECTION_GLYPHS.byPull },
-    { key: 'byPlayer', label: 'By player', short: 'Player', icon: SECTION_GLYPHS.byPlayer },
+    { key: 'byPull', label: isDungeon ? 'Run' : 'Pull', icon: SECTION_GLYPHS.byPull },
+    { key: 'byPlayer', label: 'Player', icon: SECTION_GLYPHS.byPlayer },
     ...(SHOW_WIP_SECTIONS
       ? [
           { key: 'deaths', label: 'Deaths', icon: SECTION_GLYPHS.deaths },
@@ -1663,10 +1663,10 @@ export function EncounterView({
               <div className="dmg-subnav">
                 <div className="seg dmg-modeseg">
                   <button className={dmgMode === 'byPull' ? 'is-active' : ''} onClick={() => setDmgMode('byPull')}>
-                    By pull
+                    Pull
                   </button>
                   <button className={dmgMode === 'byPlayer' ? 'is-active' : ''} onClick={() => setDmgMode('byPlayer')}>
-                    By player
+                    Player
                   </button>
                 </div>
                 {dmgMode === 'byPull' && damageSelectedPull && (
