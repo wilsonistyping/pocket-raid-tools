@@ -71,8 +71,8 @@ export const PULL_TABS: ReadonlyArray<{
   label: string;
   lanes: LaneKind[];
 }> = [
-  { key: 'defensive', label: 'Defensive', lanes: ['defensive'] },
   { key: 'cooldowns', label: 'Cooldowns', lanes: ['healer', 'offensive'] },
+  { key: 'defensive', label: 'Defensive', lanes: ['defensive'] },
   { key: 'consumable', label: 'Consumables', lanes: ['consumable'] },
   { key: 'external_dr', label: 'Externals', lanes: ['external', 'raid_dr'] },
   { key: 'misc', label: 'Misc', lanes: ['interrupt', 'utility'] },
