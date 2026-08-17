@@ -68,8 +68,11 @@ rgba(255,255,255,.7)` (selection and hover outlines on media, which must read ov
 - **UI:** `system-ui` neutral sans. No characterful/gamer display fonts (they'd diverge from the
   references). Base 13px; dense.
 - **Numbers & times:** `font-variant-numeric: tabular-nums` for `m:ss`, boss-%, durations.
-- Weights: 600–700 for labels/identity, 400 for secondary. Uppercase + letter-spacing for small group
+- Weights: 600–700 for labels/identity, 400 for secondary. Uppercase (no tracking) for small group
   labels (roster groups, lane labels).
+- **No positive `letter-spacing`.** Tracked-out small caps read as decoration, not structure; size,
+  weight and `--muted*` already separate a label from its content. The only `letter-spacing` in the
+  app is *negative*, to tighten large type: the wordmark and 15px+ names/titles.
 - **Never write a raw px font-size.** Pick the nearest step of the nine-step scale. Sizes 9-13px do
   most of the work; anything above 15px is a title.
 

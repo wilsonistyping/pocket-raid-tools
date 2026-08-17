@@ -260,7 +260,6 @@ input {
   color: var(--muted);
   font-size: var(--fs-label);
   text-transform: uppercase;
-  letter-spacing: 0.12em;
   padding: var(--sp-2) 7px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -688,7 +687,6 @@ button:disabled {
   text-transform: uppercase;
   font-size: var(--fs-label);
   font-weight: 700;
-  letter-spacing: 0.06em;
 }
 .align-seg button {
   padding: 3px var(--sp-10);
@@ -791,7 +789,6 @@ button:disabled {
   font-size: var(--fs-ui);
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.1em;
   color: var(--text);
 }
 .ov-group-stat {
@@ -925,7 +922,6 @@ button:disabled {
 .roster-group-label {
   font-size: var(--fs-label);
   text-transform: uppercase;
-  letter-spacing: 0.12em;
   color: var(--muted-dim);
   padding: var(--sp-4) var(--sp-8) var(--sp-6);
 }
@@ -996,7 +992,6 @@ button:disabled {
   padding: 3px 7px;
   font-size: var(--fs-label);
   text-transform: uppercase;
-  letter-spacing: 0.1em;
   color: var(--muted);
   cursor: pointer;
 }
@@ -1298,7 +1293,6 @@ button:disabled {
 .boss-bar-label {
   font-size: var(--fs-label);
   text-transform: uppercase;
-  letter-spacing: 0.1em;
   color: var(--muted-dim);
   background: none;
   border: none;
@@ -1334,7 +1328,6 @@ button:disabled {
   color: var(--muted);
   font-size: var(--fs-ui);
   text-transform: uppercase;
-  letter-spacing: 0.06em;
 }
 .ph-lanes {
   display: flex;
@@ -1387,7 +1380,6 @@ button:disabled {
   color: var(--muted);
   font-size: var(--fs-ui);
   text-transform: uppercase;
-  letter-spacing: 0.08em;
   cursor: pointer;
 }
 .ph-lane-tabs button:hover {
@@ -1468,7 +1460,6 @@ button:disabled {
   font-size: var(--fs-label);
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.06em;
   line-height: 1;
 }
 /* By-player kit strip (Lorrgs-style): each category is a column — text micro-label above its icon
@@ -1490,7 +1481,6 @@ button:disabled {
   font-size: var(--fs-label);
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.06em;
   line-height: 1;
   color: var(--muted);
   cursor: pointer;
@@ -1563,7 +1553,6 @@ button:disabled {
   padding: 3px 0;
   font-size: var(--fs-meta);
   font-weight: 600;
-  letter-spacing: 0.02em;
   cursor: pointer;
   text-align: left;
 }
@@ -1760,7 +1749,6 @@ button:disabled {
   font-size: var(--fs-label);
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.12em;
   color: var(--muted);
   position: sticky; /* keep the role label visible while panning */
   left: 10px;
@@ -2241,7 +2229,6 @@ button:disabled {
   color: var(--muted);
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
 }
 /* Coarse-pointer zoom cluster (− n.n× + reset): the guaranteed zoom path when pinch misfires
    (RESPONSIVE.md #5.4). Same floating shell as the reset chip, always present. */
@@ -2276,7 +2263,6 @@ button:disabled {
   font-size: var(--fs-label);
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
 }
 /* Docked in the phone rail-chip strip (Timeline portals it there): strip chrome, not a floating
    overlay — the fixed cluster used to cover the bottom timeline rows. */
@@ -2393,7 +2379,6 @@ button:disabled {
 .landing-label {
   font-size: var(--fs-meta);
   font-weight: 700;
-  letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--muted);
 }
@@ -2586,7 +2571,6 @@ button:disabled {
   color: var(--muted);
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
 }
 .drawer-meta {
   display: grid;
@@ -2599,7 +2583,6 @@ button:disabled {
   color: var(--muted);
   text-transform: uppercase;
   font-size: var(--fs-label);
-  letter-spacing: 0.06em;
   align-self: center;
 }
 .drawer-meta dd {
@@ -2817,7 +2800,6 @@ button:disabled {
 .dd-prev-label {
   font-size: var(--fs-label);
   text-transform: uppercase;
-  letter-spacing: 0.1em;
   color: var(--muted-dim);
 }
 .dd-prev-val {
@@ -2829,7 +2811,6 @@ button:disabled {
 .dd-section-title {
   font-size: var(--fs-label);
   text-transform: uppercase;
-  letter-spacing: 0.1em;
   color: var(--muted-dim);
   margin-bottom: 7px;
 }
@@ -2868,7 +2849,6 @@ button:disabled {
   display: block;
   font-size: var(--fs-micro);
   text-transform: uppercase;
-  letter-spacing: 0.08em;
   color: var(--muted-dim);
 }
 
@@ -2993,7 +2973,6 @@ button:disabled {
   padding: var(--sp-6) var(--sp-12) 5px;
   font-size: var(--fs-label);
   text-transform: uppercase;
-  letter-spacing: 0.1em;
   color: var(--muted-dim);
   border-bottom: 1px solid var(--border-soft);
   margin-bottom: 4px;
@@ -3143,7 +3122,6 @@ button:disabled {
   color: var(--muted-dim);
   font-size: var(--fs-label);
   text-transform: uppercase;
-  letter-spacing: 0.08em;
 }
 
 /* M3.1 damage-mark tooltip header: the stats block above the spell's Wowhead card. */
@@ -3302,7 +3280,6 @@ button:disabled {
   color: var(--muted);
   font-size: var(--fs-label);
   text-transform: uppercase;
-  letter-spacing: 0.05em;
   white-space: nowrap;
 }
 .bottomnav button.is-active {
@@ -3465,7 +3442,6 @@ button:disabled {
   padding: 0 9px;
   font-size: var(--fs-meta);
   text-transform: uppercase;
-  letter-spacing: 0.06em;
   white-space: nowrap;
 }
 /* Live hidden-count on the opener: the only cue that a closed sheet is filtering the timeline
@@ -3475,7 +3451,6 @@ button:disabled {
   font-weight: 700;
   font-size: var(--fs-label);
   text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 /* Per-view rail action (LayoutShell rail.action): a nav button beside the selector chip on touch
    tiers — carries what desktop puts elsewhere (the PlayerHeader identity link to the player
@@ -3493,7 +3468,6 @@ button:disabled {
   color: var(--muted);
   font-size: var(--fs-meta);
   text-transform: uppercase;
-  letter-spacing: 0.05em;
   white-space: nowrap;
 }
 .rail-action:hover {
@@ -4225,7 +4199,6 @@ button:disabled {
   font-weight: 700;
   font-size: var(--fs-ui);
   text-transform: uppercase;
-  letter-spacing: 0.06em;
 }
 .ps-band-meta {
   color: var(--muted);
@@ -4250,7 +4223,6 @@ button:disabled {
   color: var(--muted-dim);
   font-size: var(--fs-label);
   text-transform: uppercase;
-  letter-spacing: 0.05em;
   font-weight: 700;
 }
 .ps-stat-value {
@@ -4359,7 +4331,6 @@ button:disabled {
   font: inherit;
   font-size: var(--fs-label);
   text-transform: uppercase;
-  letter-spacing: 0.06em;
   font-weight: 700;
   padding: var(--sp-2) var(--sp-8);
   cursor: pointer;
@@ -4451,7 +4422,6 @@ button:disabled {
   color: var(--muted);
   font-size: var(--fs-label);
   text-transform: uppercase;
-  letter-spacing: 0.06em;
   font-weight: 700;
   padding-bottom: var(--sp-6);
 }
@@ -4588,7 +4558,6 @@ button.tt-choice-opt:hover {
   color: var(--muted);
   font-size: var(--fs-micro);
   text-transform: uppercase;
-  letter-spacing: 0.06em;
   font-weight: 700;
 }
 /* Collapsed hero pane: just the tree's choice nodes, stacked (the decisions that vary). */
@@ -4761,7 +4730,6 @@ button.ph-identity {
 .access-gate-title {
   font-size: var(--fs-base);
   font-weight: 700;
-  letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--text);
 }
@@ -4846,7 +4814,6 @@ button.ph-identity {
 .compare-label {
   font-size: var(--fs-meta);
   text-transform: uppercase;
-  letter-spacing: 0.04em;
   color: var(--muted-dim);
 }
 .compare-field select {
@@ -4883,7 +4850,6 @@ button.ph-identity {
   color: var(--muted-dim);
   font: inherit;
   font-size: var(--fs-ui);
-  letter-spacing: 0.03em;
   padding: var(--sp-8) var(--sp-14);
   min-height: var(--touch-target);
   cursor: pointer;
@@ -4947,7 +4913,6 @@ button.ph-identity {
 .compare-result {
   font-size: var(--fs-label);
   text-transform: uppercase;
-  letter-spacing: 0.03em;
   white-space: nowrap;
 }
 .compare-caption {
