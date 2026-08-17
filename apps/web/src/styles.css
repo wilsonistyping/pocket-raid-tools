@@ -1100,8 +1100,11 @@ button:disabled {
   background: transparent;
   padding: 7px var(--sp-14);
 }
+/* Top-lit shade step: the fill runs --surface-4 to --surface-3 down the button, so a tall selection
+   (the full-height context-bar tab) reads as a lit face rather than a flat block. Grayscale only,
+   and the inset hairline still crisps the top edge. */
 .seg button.is-active {
-  background: var(--surface-3);
+  background: linear-gradient(180deg, var(--surface-4), var(--surface-3));
   color: var(--text);
   font-weight: 700;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);

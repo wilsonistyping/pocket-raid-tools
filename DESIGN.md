@@ -91,8 +91,9 @@ rgba(255,255,255,.7)` (selection and hover outlines on media, which must read ov
 ## 4. Component stylings
 
 - **Buttons:** `--bg-elev2` fill, `--border` edge, square; hover → `--border-strong`. Disabled → 50%.
-- **Segmented control (tabs):** active = `--surface-3` fill + `--text` + 700 + faint inset top
-  highlight (a shade step up, *not* a colored fill).
+- **Segmented control (tabs):** active = `--text` + 700 on a top-lit fill (`--surface-4` to
+  `--surface-3`, 180deg) + faint inset top highlight. A grayscale shade step, *not* a colored fill;
+  the gradient is what keeps a full-height bar tab from reading as a flat block.
 - **Inputs:** square, `--bg` fill, focus → `--accent` border + 2px `--accent-dim` ring.
 - **Cards / panels** (player header, filter card, drawer): `--bg-elev`, `--border`, square.
 - **Roster rows:** transparent; hover → `--bg-elev2`; active → `--surface-3` + a 3px left bar in the
@@ -129,7 +130,9 @@ rgba(255,255,255,.7)` (selection and hover outlines on media, which must read ov
 ## 6. Depth & elevation
 
 Flat. Depth reads from **surface shade + 1px borders**, not shadows. Shadows are reserved for true
-overlays (the detail drawer). No glows. Sharp edges do the structural work.
+overlays (the detail drawer). No glows. Sharp edges do the structural work. The one lighting cue is
+a **top-lit vertical gradient across two adjacent grayscale surface tokens** (the top bar, the
+active seg tab): it says "this face is raised" on a tall element without adding a shadow or a hue.
 
 **Stacking is a token ladder, not a guess.** `--z-*` in `:root` holds the whole stack in one place.
 A new overlay picks an existing layer; never invent a number.
