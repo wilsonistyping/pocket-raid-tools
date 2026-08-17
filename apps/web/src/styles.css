@@ -1817,6 +1817,27 @@ button:disabled {
   color: var(--muted);
   font-size: var(--fs-meta);
 }
+/* Rows that carry a sub-label (the by-player pull rows) fold main + sub onto ONE line, the way the
+   phone tier already does. Stacked, the two lines set the row height at ~34px while the cast marker
+   stayed --ic-cast (24px), so the art floated with dead space above and below it. Media defines the
+   row height (DESIGN.md §5); text must not. The identity half keeps its natural width and the
+   time · phase half ellipsizes into what remains. */
+.tl-label:has(> .tl-label-sub) {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--sp-6);
+}
+.tl-label:has(> .tl-label-sub) .tl-label-main {
+  flex: 0 0 auto;
+}
+.tl-label:has(> .tl-label-sub) .tl-label-sub {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .tl-track {
   position: relative;
   flex: 1;
