@@ -94,6 +94,11 @@ rgba(255,255,255,.7)` (selection and hover outlines on media, which must read ov
 - **Segmented control (tabs):** active = `--text` + 700 on a top-lit fill (`--surface-4` to
   `--surface-3`, 180deg) + faint inset top highlight. A grayscale shade step, *not* a colored fill;
   the gradient is what keeps a full-height bar tab from reading as a flat block.
+- **Chrome bars** (context bar, phone top-bar context slot, rail strip): a **strip**, not a tray of
+  buttons. Each cluster fills the bar's full height, drops its own border and fill, and separates
+  from its neighbour with a 1px `--border-soft` hairline; the bar's outer edges carry none, so the
+  end clusters own the bar's insets. Hover → `--bg-elev2` (the shade step replaces the border cue).
+  A bordered button inside a bar is the §7 double-rectangle.
 - **Inputs:** square, `--bg` fill, focus → `--accent` border + 2px `--accent-dim` ring.
 - **Cards / panels** (player header, filter card, drawer): `--bg-elev`, `--border`, square.
 - **Roster rows:** transparent; hover → `--bg-elev2`; active → `--surface-3` + a 3px left bar in the

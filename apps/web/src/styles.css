@@ -517,21 +517,54 @@ button:disabled {
 }
 
 /* ---- Context bar ------------------------------------------------------ */
+/* One strip, not a tray of floating boxes: each cluster fills the bar's height, drops its own
+   border + fill, and separates from its neighbour with a hairline (DESIGN.md §7: never nest a
+   bordered box in a bordered container with a gutter). The phone top bar (.topbar-context) and the
+   phone rail strip carry the same treatment; .rail-action was already built this way. */
 .context-bar {
   position: relative;
   display: flex;
   align-items: center;
-  gap: var(--sp-10);
+  gap: 0;
   height: var(--contextbar-h);
   flex: 0 0 var(--contextbar-h);
-  padding: 0 var(--sp-16);
   background: var(--bg-elev);
   border-bottom: 1px solid var(--border);
 }
-/* "‹ Overview" breadcrumb back to the report's boss panels. */
+.context-bar > * {
+  align-self: stretch;
+}
+.context-bar .ctx-back,
+.context-bar .ctx-tabs,
+.context-bar .enc-switch,
+.context-bar .refresh {
+  border: none;
+  background: none;
+}
+/* Hairlines land between clusters; the bar's own edges carry none. */
+.context-bar .ctx-tabs,
+.context-bar .rail-cluster,
+.context-bar .enc-switch,
+.context-bar .ctx-meta {
+  border-left: 1px solid var(--border-soft);
+}
+/* The removed borders took the hover cue with them; a shade step replaces it (touch tiers never
+   see it, and get the dropdown itself as feedback). */
+.context-bar .enc-switch:not(:disabled):hover,
+.context-bar .refresh:not(:disabled):hover,
+.context-bar .ctx-tabs button:not(.is-active):hover {
+  background: var(--bg-elev2);
+}
+/* "‹ Overview" breadcrumb back to the report's boss panels. Leading cluster, so it carries the
+   bar's left inset: the bar itself has no padding, or the dividers would stop short of its edges. */
 .ctx-back {
-  flex: 0 0 auto;
-  padding: var(--sp-6) 11px;
+  /* Desktop: the cell spans the rail column, so the strip's first hairline continues the rail's
+     right edge instead of cutting the bar at an unrelated x. Tablet/phone drop it back to content
+     width (no rail column there). */
+  flex: 0 0 var(--rail-w);
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--sp-14) 0 var(--sp-16);
   font-weight: 600;
   color: var(--muted);
 }
@@ -544,17 +577,10 @@ button:disabled {
   display: inline-flex;
   align-items: center;
   gap: var(--sp-8);
-  padding: 0 var(--sp-10) 0 0;
+  padding: 0 var(--sp-12);
   font-weight: 700;
   font-size: var(--fs-head);
-  background: var(--bg-elev2);
   max-width: 320px;
-}
-/* The boss portrait fills the trigger's full height, flush left; the button's own border frames
-   it, so the portrait keeps only a right hairline as a separator from the label. */
-.enc-switch-portrait.boss-icon {
-  border: 0;
-  border-right: 1px solid var(--border);
 }
 .enc-switch:disabled {
   opacity: 1; /* a single-encounter report still shows the boss, just isn't clickable */
@@ -569,13 +595,20 @@ button:disabled {
   color: var(--muted);
   font-size: var(--fs-label);
 }
+/* Trailing cluster: pads itself off the divider, and its last child (refresh) carries the bar's
+   right inset through its own padding, so the tap area runs to the bar's edge. */
 .ctx-meta {
   margin-left: auto;
   display: flex;
   align-items: center;
   gap: var(--sp-10);
+  padding: 0 var(--sp-6) 0 var(--sp-14);
   color: var(--muted);
   font-size: var(--fs-ui);
+}
+.context-bar .refresh {
+  align-self: stretch;
+  padding: 0 var(--sp-10);
 }
 .ctx-diff {
   color: var(--accent);
@@ -586,7 +619,7 @@ button:disabled {
   flex: 0 0 auto;
 }
 .ctx-tabs button {
-  padding: var(--sp-6) 13px;
+  padding: 0 13px;
 }
 
 /* ---- Overview (report landing) --------------------------------------- */
@@ -3476,14 +3509,13 @@ button:disabled {
 .rail-action:hover {
   color: var(--text);
 }
-/* Tablet: the chip and its action share one bordered box (LayoutShell's .rail-cluster) so the
-   tight context bar carries one control, not two — the action keeps its flat divider look. */
+/* Tablet: the chip and its action group into one cluster (LayoutShell's .rail-cluster) so the tight
+   context bar reads as one control, not two. The bar's own hairline bounds it; the action divides
+   from the chip with the flat divider it already carried. */
 .rail-cluster {
   display: inline-flex;
   align-items: stretch;
   min-width: 0;
-  border: 1px solid var(--border);
-  background: var(--bg-elev2);
 }
 .rail-cluster .rail-chip {
   border: none;
@@ -3492,6 +3524,8 @@ button:disabled {
 }
 .rail-cluster .rail-action {
   padding: 0 var(--sp-10);
+  /* A divider inside a cluster must not read heavier than the ones bounding it. */
+  border-left-color: var(--border-soft);
 }
 
 /* Trailing tool area of the phone rail-chip strip (LayoutShell's portal target: the FilterSlot
@@ -3741,6 +3775,9 @@ button:disabled {
   .refresh-label {
     display: none;
   }
+  .ctx-back {
+    flex: 0 0 auto;
+  }
   /* When the bar is squeezed, the boss title ellipsizes too instead of the player chip
      absorbing the whole squeeze; the chip keeps a floor so identity never vanishes. */
   .enc-switch {
@@ -3795,6 +3832,40 @@ button:disabled {
     gap: var(--sp-10);
     padding: 0 var(--sp-10);
   }
+  /* Same strip treatment the .context-bar gets at other tiers, applied to the top-bar slot the
+     phone portals its context into: back / switcher / refresh drop their own border + fill,
+     stretch to the bar's full height and separate with a hairline. */
+  .topbar-context {
+    align-self: stretch;
+    gap: 0;
+    border-left: 1px solid var(--border-soft);
+  }
+  /* Home portals nothing here; without this the empty slot still draws its divider beside the
+     centered wordmark. */
+  .topbar-context:empty {
+    border-left: none;
+  }
+  .topbar-context > .ctx-back,
+  .topbar-context .ctx-meta,
+  .topbar-context .enc-switch,
+  .topbar-context .refresh {
+    align-self: stretch;
+    border: none;
+    background: none;
+  }
+  .topbar-context > .ctx-back,
+  .topbar-context .refresh {
+    padding: 0 var(--sp-10);
+  }
+  /* One hairline keeps the switcher (a control) off the meta (status) when a long boss name
+     ellipsizes right up against the difficulty. */
+  .topbar-context .ctx-meta {
+    border-left: 1px solid var(--border-soft);
+    padding: 0 0 0 var(--sp-10);
+  }
+  .topbar-context .enc-switch {
+    padding: 0 var(--sp-8);
+  }
   /* ---- Chrome parity with the dense timeline (#50 follow-up): 18px rows and 16px cast icons
      made full-size chrome (switcher, tabs, bottom nav, openers) read comically large beside the
      data. Chrome steps down to the same scale; tap areas keep their invisible hit expansion or
@@ -3804,7 +3875,7 @@ button:disabled {
     gap: var(--sp-6);
   }
   .ctx-back {
-    padding: var(--sp-4) var(--sp-8);
+    padding: 0 var(--sp-10);
   }
   .ctx-meta {
     font-size: var(--fs-meta);
@@ -3865,10 +3936,6 @@ button:disabled {
     font-size: var(--fs-micro);
   }
   /* Context strip compacts further (meta/refresh already compacted at the touch-tier block). */
-  .context-bar {
-    gap: var(--sp-8);
-    padding: 0 var(--sp-10);
-  }
   .ctx-meta {
     gap: var(--sp-8);
   }
