@@ -14,7 +14,10 @@ read as a purpose-built instrument, not a generic web app.
 Two hard stances define the look:
 
 - **Sharp & angular.** No rounding, anywhere. Corners are square (`border-radius: var(--radius)` = 0).
-  Echoes the WoW in-game UI.
+  Echoes the WoW in-game UI. The one exception in the app is the hero-tree collapse toggle
+  (`.tt-hero-toggle`), a deliberate circle: it copies the in-game eye button that sits on the badge
+  art, so the shape is game grammar, not chrome rounding. Reviewed and kept 2026-08-16. Do not
+  "fix" it, and do not treat it as licence for a second rounded element.
 - **Grayscale chrome; color is data.** All chrome (bars, tabs, buttons, cards, selection, brand) is
   grayscale — hierarchy comes from **shade/elevation**, never a hue accent. Color is *reserved for
   meaning*: class identity, WoW spell-icon art, phase transitions (green), deaths (red), boss-%
@@ -151,7 +154,8 @@ invoked from inside the filter sheet.
   meaning. An expert tool can assume an expert reader.
 
 **Don't**
-- ❌ Round corners (no `border-radius` other than `var(--radius)`).
+- ❌ Round corners (no `border-radius` other than `var(--radius)`; the one approved exception is
+  `.tt-hero-toggle`, §1).
 - ❌ Introduce a hue accent for chrome (no purple/teal/etc. brand color).
 - ❌ Use "pills" or colored category chips/swatches.
 - ❌ Add arbitrary/decorative color where an icon or shade conveys it.
