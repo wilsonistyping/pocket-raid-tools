@@ -47,7 +47,7 @@ WCL v2 GraphQL → server normalizes → REST JSON → web renders.
 
 - `GET /api/reports/:code` — actors, roles, encounters (pulls grouped by boss)
 - `GET /api/reports/:code/encounters/:id/cooldowns` — the M1 timeline payload; `?fresh=1` bypasses cache
-- `GET /api/abilities` — the curated taxonomy (read-only; seeded from `packages/core`) · `GET /api/health`, `GET /api/health/wcl`
+- `GET /api/abilities` — the curated taxonomy (read-only; seeded from `packages/core`) · `GET /health` (liveness; **not** under `/api`, and open even when `PRT_ACCESS_KEY` gates the rest — Railway's healthcheck hits it) · `GET /api/health/wcl`
 
 Caching: `wclRequest` caches **raw GraphQL responses** by `(query, variables)` in SQLite (report data
 is immutable once a log finishes). The cooldown timeline is **rebuilt per request** from cached raw
