@@ -1,10 +1,10 @@
 /**
  * Derive a Boss-row whitelist from a report's own enemy cast table (`docs/SPEC-BOSS-ROW-AUTO.md`).
  *
- * Step 1 of the build sequence: pure, no I/O, so the calibration script and the tests can drive it
- * directly. Nothing here is wired into a request path yet, and nothing here decides thresholds. The
- * threshold is a caller-supplied parameter precisely because it must be calibrated against the
- * archived Season 1 lorrgs whitelists (spec §5) rather than chosen by intuition.
+ * Pure, no I/O, so the calibration script and the tests can drive it directly. The request path
+ * (`services/cooldowns.ts`) calls it for encounters with no curated whitelist. Nothing here decides
+ * thresholds: the threshold is a caller-supplied parameter precisely because it must be calibrated
+ * against the archived Season 1 lorrgs whitelists (spec §5) rather than chosen by intuition.
  */
 import type { BossAbilityDef } from './bossAbilities.js';
 
