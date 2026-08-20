@@ -210,6 +210,14 @@ function deriveBossRow(
 const ENEMY_DEDUPE_MS = 2500;
 
 /**
+ * Same-name dedupe window for the raid Boss row, collapsing the sibling ids one mechanic logs
+ * under. Measured on QxhvCpGFWrPL64Rg: at 1s it removes 27% of the marks across the tier, and
+ * widening it to 2.5s only reaches 31%, so a short window already has the duplicates and the rest
+ * would be real recasts. Blink Nova, whose two ids are 7s apart, survives at any of those.
+ */
+const BOSS_SIBLING_DEDUPE_MS = 1000;
+
+/**
  * Resolve an enemy spellID for a dungeon run's boss/lieutenant row. No curated whitelist
  * exists for dungeons (SPEC-MPLUS: data-driven v1), so any ability WCL itself names is
  * eligible; melee and unnamed internals are dropped. Source scoping happens separately
@@ -469,6 +477,7 @@ export async function buildCooldowns(
       bossResolve,
       affixResolve: (id) => affixMap.get(id),
       enemyDedupeMs: ENEMY_DEDUPE_MS,
+      bossSiblingDedupeMs: BOSS_SIBLING_DEDUPE_MS,
     },
   );
   if (displayIds) {
