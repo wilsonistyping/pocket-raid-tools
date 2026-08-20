@@ -13,9 +13,10 @@ import { liveEncounterID } from './tiers.js';
  * here rather than sourced from the report.
  *
  * Entries for archived tiers stay here permanently so old reports keep their labels (see
- * `tiers.ts`). No entries yet for The Venomous Abyss: an override is only correct once a real log
- * shows WCL's phase numbering disagreeing with the displayed phase, which needs pulls we do not
- * have yet.
+ * `tiers.ts`). An override is only correct once a real log shows WCL's phase numbering disagreeing
+ * with the displayed phase, so each one below cites the report that proved it. The evidence is
+ * WCL's own `report.phases`, which names every phase and flags `isIntermission`; the numbering it
+ * hands back in `phaseTransitions` is what we relabel here.
  */
 export const PHASE_LABELS: Record<number, Record<number, string>> = {
   // L'ura (Midnight Falls / march_on_qualdanas) — WCL counts the Intermission as P2, so the
@@ -27,6 +28,25 @@ export const PHASE_LABELS: Record<number, Record<number, string>> = {
     3: 'P2',
     4: 'P3',
     5: 'P4',
+  },
+
+  // The Venomous Abyss, from QxhvCpGFWrPL64Rg (week 1). Three of the eight encounters declare an
+  // intermission; the other five number cleanly and need no entry.
+
+  // Entombed Sentinels: 1 Stage One, 2 Intermission: Vitriolic Stasis. The fight cycles between
+  // the two, so this id repeats through a pull rather than counting upward.
+  3445: {
+    2: 'I1',
+  },
+  // The Coiled Altar: 1 Stage One, 2 Stage Two, 3 Intermission: The Claimed Vessel, 4 Stage Three.
+  3429: {
+    3: 'I1',
+    4: 'P3',
+  },
+  // Nek'zali the Soulcoiler: 1 Stage One, 2 Intermission: Ritual of Awakening, 3 Stage Two.
+  3470: {
+    2: 'I1',
+    3: 'P2',
   },
 };
 

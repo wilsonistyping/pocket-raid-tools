@@ -70,9 +70,28 @@ describe('curation survives the archive boundary', () => {
     expect(phaseLabel(53183, 2)).toBe(phaseLabel(3183, 2));
   });
 
-  it('falls back to an empty whitelist for encounters with no pulls sampled yet', () => {
-    expect(bossAbilitiesFor(3445)).toEqual([]); // Entombed Sentinels
-    expect(bossAbilitiesFor(3492)).toEqual([]); // Ula'tek
+  it('curates every encounter in the active tier', () => {
+    // 3445 and 3492 were the two gaps: no PTR report sampled a pull, so both fell back to
+    // automatic derivation until week 1 of live raiding supplied one.
+    for (const enc of [3379, 3420, 3421, 3429, 3445, 3455, 3470, 3492, 3497]) {
+      expect(bossAbilitiesFor(enc).length).toBeGreaterThan(0);
+    }
+  });
+
+  it('falls back to an empty whitelist for an uncurated encounter', () => {
+    expect(bossAbilitiesFor(999999)).toEqual([]);
+  });
+
+  it('names the intermission on the active tier, so the stages after it do not read one too high', () => {
+    // WCL counts an intermission as a numbered transition. Nek'zali declares
+    // 1 Stage One / 2 Intermission / 3 Stage Two, so raw ids would show the real P2 as "P3".
+    expect(phaseLabel(3470, 2)).toBe('I1');
+    expect(phaseLabel(3470, 3)).toBe('P2');
+    expect(phaseLabel(3429, 3)).toBe('I1');
+    expect(phaseLabel(3429, 4)).toBe('P3');
+    expect(phaseLabel(3445, 2)).toBe('I1');
+    // Sszorak declares two plain stages and keeps the raw numbering.
+    expect(phaseLabel(3420, 2)).toBe('P2');
   });
 
   it('treats the Nymrissa Lair as a full member of the active tier', () => {
