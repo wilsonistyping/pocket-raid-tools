@@ -22,7 +22,7 @@ const { wclRequest } = await import('../../src/wcl/client.js');
 const { getSeason, resolveSelection } = await import('../../src/services/mplusSeason.js');
 const { scanRankings, fetchRankingPage } = await import('../../src/services/mplusRankings.js');
 const { getRankings } = await import('../../src/services/mplusCompare.js');
-const { MPLUS_SEASON_QUERY, MPLUS_CLASSES_QUERY, DUNGEON_RANKINGS_QUERY, REPORT_QUERY, PLAYER_DETAILS_QUERY } = await import(
+const { MPLUS_SEASON_QUERY, MPLUS_CLASSES_QUERY, DUNGEON_RANKINGS_QUERY, REPORT_QUERY, PLAYER_DETAILS_QUERY, ZONE_ACTIVITY_QUERY } = await import(
   '../../src/wcl/queries.js'
 );
 
@@ -41,17 +41,32 @@ interface Opts {
 }
 const callsTo = (query: string) => mock.mock.calls.filter(([q]) => q === query);
 
-/** Default happy-path stub; individual tests override the zone list. */
-function stub(zones: unknown = seasonZones.zones, page: unknown = rankings) {
-  mock.mockImplementation(async (query: string) => {
+/**
+ * Default happy-path stub; individual tests override the zone list.
+ *
+ * `activity` maps zoneID -> report start times, the tiebreak WCL data for a season rollover. The
+ * default is empty because the happy path has ONE unfrozen zone and must never ask.
+ */
+function stub(
+  zones: unknown = seasonZones.zones,
+  page: unknown = rankings,
+  activity: Record<number, number[]> = {},
+) {
+  mock.mockImplementation(async (query: string, vars?: Record<string, unknown>) => {
     if (query === MPLUS_SEASON_QUERY) return { worldData: { zones } };
     if (query === MPLUS_CLASSES_QUERY) return { gameData: { classes: classes.classes } };
+    if (query === ZONE_ACTIVITY_QUERY) {
+      const times = activity[vars?.zone as number] ?? [];
+      return { reportData: { reports: { data: times.map((startTime) => ({ startTime })) } } };
+    }
     if (query === DUNGEON_RANKINGS_QUERY) {
       return { worldData: { encounter: { id: 10658, name: 'Pit of Saron', characterRankings: page } } };
     }
     throw new Error('unstubbed query');
   });
 }
+
+const DAY = 24 * 60 * 60 * 1000;
 
 beforeEach(() => {
   mock.mockReset();
@@ -70,19 +85,62 @@ describe('getSeason', () => {
     });
   });
 
+  it('asks for no activity data at all when exactly one zone is unfrozen', async () => {
+    // The steady-state path must stay free. The tiebreak is a rollover cost, not a per-call one.
+    await getSeason();
+    expect(callsTo(ZONE_ACTIVITY_QUERY)).toHaveLength(0);
+  });
+
   it('fails LOUDLY when no live season can be identified, rather than guessing', async () => {
     // If WCL renumbers the difficulty or freezes everything, picking a zone anyway would silently
     // serve boards for the wrong season.
     const allFrozen = (seasonZones.zones as Array<{ frozen: boolean }>).map((z) => ({ ...z, frozen: true }));
     stub(allFrozen);
-    await expect(getSeason()).rejects.toThrow(/expected exactly 1 unfrozen zone/i);
+    await expect(getSeason()).rejects.toThrow(/found NO unfrozen zone/i);
   });
 
-  it('fails LOUDLY when the season is ambiguous', async () => {
+  it('picks the zone people are still logging when a rollover leaves two unfrozen', async () => {
+    // Observed live on 2026-08-20: zone 55 (Season 2, logs that morning) and zone 47 (Season 1,
+    // nothing for ten days) were both unfrozen. WCL does not freeze the old zone on rollover day.
     const zones = seasonZones.zones as Array<{ frozen: boolean; difficulties?: Array<{ id: number }> }>;
     const live = zones.find((z) => !z.frozen && (z.difficulties ?? []).some((d) => d.id === 10))!;
-    stub([...zones, { ...live, id: 999 }]); // two live keystone zones
-    await expect(getSeason()).rejects.toThrow(/found 2/i);
+    const now = Date.now();
+    stub([...zones, { ...live, id: 999, name: 'Mythic+ Season 2' }], rankings, {
+      47: [now - 10 * DAY, now - 12 * DAY],
+      999: [now - 2 * 60 * 60 * 1000],
+    });
+    await expect(getSeason()).resolves.toMatchObject({ zoneId: 999 });
+  });
+
+  it('takes the MAX start time, because reports() is not ordered by date', async () => {
+    // Zone 55 really did return 07:02, 12:03, 10:50 in that order. Trusting row order would have
+    // scored it on 07:02 and could hand the season to the dead zone.
+    const zones = seasonZones.zones as Array<{ frozen: boolean; difficulties?: Array<{ id: number }> }>;
+    const live = zones.find((z) => !z.frozen && (z.difficulties ?? []).some((d) => d.id === 10))!;
+    const now = Date.now();
+    stub([...zones, { ...live, id: 999 }], rankings, {
+      47: [now - 3 * DAY],
+      999: [now - 9 * DAY, now - 1 * DAY, now - 5 * DAY], // newest is NOT first
+    });
+    await expect(getSeason()).resolves.toMatchObject({ zoneId: 999 });
+  });
+
+  it('still fails LOUDLY when several zones are unfrozen and none has been logged', async () => {
+    // No evidence means no defensible pick, so this stays a loud failure rather than a zone-id guess.
+    const zones = seasonZones.zones as Array<{ frozen: boolean; difficulties?: Array<{ id: number }> }>;
+    const live = zones.find((z) => !z.frozen && (z.difficulties ?? []).some((d) => d.id === 10))!;
+    stub([...zones, { ...live, id: 999 }], rankings, {});
+    await expect(getSeason()).rejects.toThrow(/none of them has a single logged report/i);
+  });
+
+  it('caches the tiebreak with the same TTL as the rest of season discovery', async () => {
+    const zones = seasonZones.zones as Array<{ frozen: boolean; difficulties?: Array<{ id: number }> }>;
+    const live = zones.find((z) => !z.frozen && (z.difficulties ?? []).some((d) => d.id === 10))!;
+    stub([...zones, { ...live, id: 999 }], rankings, { 999: [Date.now()] });
+    await getSeason();
+    const [, , opts] = callsTo(ZONE_ACTIVITY_QUERY)[0] as [string, unknown, Opts];
+    expect(opts.ttlMs).toBeGreaterThan(0);
+    expect(opts.ttlMs).toBeLessThanOrEqual(24 * 60 * 60 * 1000);
   });
 
   it('rejects non-keystone zones, which the fixture deliberately contains', async () => {

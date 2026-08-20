@@ -87,8 +87,20 @@ worse, not better.
 - Downstream, pass the **selected zone's own difficulty value** (`season.difficulties[0].id`) rather
   than re-hardcoding 10 at each call site. Every M+ zone had exactly one difficulty: `{id: 10, name:
   "Dungeon"}`.
-- If the constant ever breaks, discovery yields 0 or >1 unfrozen zones. **Fail loudly** with that
-  count; never guess.
+- **`[VERIFIED 2026-08-20]` "Exactly one unfrozen" is a steady-state rule, not a permanent one.**
+  WCL does not freeze a season's zone when the next season opens: zone **55 "Mythic+ Season 2"** and
+  zone **47 "Mythic+ Season 1"** were both unfrozen for at least the first days of Season 2. So the
+  rollover window is a normal state that discovery must survive, not an anomaly.
+  - **>1 unfrozen: break the tie on evidence.** Fetch `reportData { reports(zoneID:) { data {
+    startTime } } }` per candidate and take the zone logged most recently. On 2026-08-20 zone 55 had
+    logs from that morning and zone 47 nothing newer than 2026-08-10. Prefer this over "highest zone
+    id", which is an assumption about WCL's id allocation rather than an answer to the question.
+  - `reports()` is **NOT ordered by start time** (zone 55 returned 07:02, 12:03, 10:50). Take the
+    **max** of the page, never the first row.
+  - The tiebreak costs one cheap query per candidate and **only during a rollover**; the
+    single-unfrozen-zone path short-circuits before it and stays free.
+- If the constant itself ever breaks, discovery yields **0** unfrozen zones, or >1 with **none
+  logged**. **Fail loudly** with that count; never guess.
 - Dungeon `encounterID`s are synthetic and non-contiguous (10658 Pit of Saron, 112526 Algeth'ar
   Academy, 361753 Seat of the Triumvirate). Always discover.
 - **`[VERIFIED]` Pickers:** `gameData { classes(zone_id: <seasonZone>) { id name slug specs { id name
@@ -739,8 +751,9 @@ Atomic commits per step.
 - [x] **Building a board row issues NO `playerDetails` request at all** (base metadata path, §5),
       asserted against a stubbed `wclRequest` that records query families. Existing views still
       hydrate player scope exactly as today.
-- [x] Season discovery yields **exactly one** unfrozen zone containing difficulty 10 and **fails
-      loudly** on 0 or >1; the selected zone's own difficulty value is used downstream.
+- [x] Season discovery finds the unfrozen zone containing difficulty 10, **fails loudly** on 0 and
+      on >1-with-no-logged-reports, and resolves an ordinary rollover (>1 unfrozen) to the zone
+      logged most recently; the selected zone's own difficulty value is used downstream.
 - [x] Rankings and season data expire; completed report data stays immutable; existing call sites
       byte-identical.
 - [x] `/compare` accepts **no client run list** and enforces max n = 25. The **weighted**
@@ -813,7 +826,8 @@ Atomic commits per step.
   runs desync, so one x is not one game moment. §6's jump semantics is where it holds or fails.
   **Fallback (ready, deferred):** cross-run boss snapping via `SegmentMarker.encounterID`.
 - **Difficulty 10 is a constant.** No WCL field identifies an M+ zone. If it changes, discovery
-  returns 0 or >1 unfrozen zones and we fail loudly rather than guess.
+  returns 0 unfrozen zones and we fail loudly rather than guess. More than one unfrozen zone is the
+  ordinary season-rollover window and is resolved on logging activity (§3), not guessed.
 - **The (character, bracket) inference is inductive** (one dungeon, one spec, 300 rows). If WCL emits
   same-bracket duplicates elsewhere, the board shows a visible duplicate and telemetry fires. The
   failure mode is deliberately a duplicate, never deleted data.
@@ -933,7 +947,9 @@ Atomic commits per step.
      is **not free or already loaded** merely because a damage table was fetched. Doc corrected.
   4. **"Never hardcode difficulty 10" was false** (the probe discovers M+ zones *by* id 10). Now an
      honest contract: **10 is a verified discovery constant**; the selected zone's value is used
-     downstream; 0 or >1 unfrozen zones fails loudly.
+     downstream; 0 unfrozen zones fails loudly. (**Corrected 2026-08-20:** >1 unfrozen was also a
+     loud failure, which broke the whole M+ surface for the length of the Season 2 rollover. It is
+     now resolved on logging activity, per §3.)
   5. **Own-run spec resolution was missing.** `ReportMeta` drops spec for spec-swappers
      (report.ts:184), the exact case. Now **two-stage**, with fight-scoped spec from **CombatantInfo
      events** (verified: 5/5 players, `specID` + `talentTree`, 1 pt / ~88ms). `/pinned-run` validates
