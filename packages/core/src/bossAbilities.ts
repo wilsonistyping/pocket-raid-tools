@@ -162,12 +162,13 @@ const MIDNIGHT_S1_ABILITIES: Record<number, BossAbilityDef[]> = {
  * Keyed by LIVE encounterID even though it was seeded from PTR logs: `liveEncounterID` folds the
  * PTR ids (live + 50,000) back onto these, so the seed survives the tier going live.
  *
- * FIRST PASS, expect churn. Sources: MyHmVwLj8ncbpxvW (Nek'zali f10, The Lost Explorers f17,
- * Vashnik f23, The Coiled Altar f30), 8yDbgRFz9NnQktTx (Sszorak f9, The Twin Fangs f35). Two
- * encounters have no entry yet because no sampled PTR report contained a pull: 3445 Entombed
- * Sentinels and 3492 Ula'tek. `durationSec` is omitted throughout rather than guessed, since cast
- * tables give counts, not effect windows; it is cosmetic (a faint window behind the icon) and can be
- * filled in from real logs once the tier opens.
+ * EXPECT CHURN. Seeded from PTR: MyHmVwLj8ncbpxvW (Nek'zali f10, The Lost Explorers f17, Vashnik
+ * f23, The Coiled Altar f30), 8yDbgRFz9NnQktTx (Sszorak f9, The Twin Fangs f35). Reconciled against
+ * the first week of live raiding from QxhvCpGFWrPL64Rg, which also supplied the two encounters no
+ * PTR report covered (3445 Entombed Sentinels, 3492 Ula'tek). The live pulls there are Normal
+ * except Nek'zali, which is also Heroic, so difficulty-gated mechanics may still be missing.
+ * `durationSec` is omitted throughout rather than guessed, since cast tables give counts, not effect
+ * windows; it is cosmetic (a faint window behind the icon).
  */
 const VENOMOUS_ABYSS_ABILITIES: Record<number, BossAbilityDef[]> = {
   // Nymrissa Wavecaller. Seeded from LIVE logs, not PTR: the Lair is already open. Two independent
@@ -219,6 +220,21 @@ const VENOMOUS_ABYSS_ABILITIES: Record<number, BossAbilityDef[]> = {
     { spellId: 1285911, name: 'Unnerving Fixation', icon: 'ability_fixated_state_purple' },
     { spellId: 1286399, name: 'Wail of Terror', icon: 'spell_shadow_coneofsilence' },
   ],
+  // Entombed Sentinels (Blood of Ula'tek + Breath of Ula'tek). Seeded from the week-1 live kill in
+  // QxhvCpGFWrPL64Rg (f12, Normal), the first sampled report to contain a pull. The whole enemy cast
+  // table for that kill is nine rows and every one of them is a mechanic, so nothing is excluded
+  // here. Vitriolic Stasis is the intermission and logs one id per sentinel.
+  3445: [
+    { spellId: 1284588, name: 'Vitriolic Stasis', icon: 'inv_10_enchanting2_magicswirl_red' },
+    { spellId: 1284606, name: 'Vitriolic Stasis', icon: 'inv_10_enchanting2_magicswirl_green' },
+    { spellId: 1284483, name: 'Blighted Blood', icon: 'spell_shadow_lifedrain' },
+    { spellId: 1284487, name: 'Bloodvenom Injection', icon: 'ability_warrior_bloodbath' },
+    { spellId: 1288232, name: 'Unstable Miasma', icon: 'ability_deathwing_bloodcorruption_death' },
+    { spellId: 1284251, name: 'Venom Coagulation', icon: 'inv_ability_poison_nova' },
+    { spellId: 1284257, name: 'Contaminate', icon: 'ability_rogue_venomouswounds' },
+    { spellId: 1284434, name: 'Toxic Droplets', icon: 'inv_ability_poison_orb' },
+    { spellId: 1284458, name: 'Empowering Slam', icon: 'inv_mace_1h_pvppandarias3_c_01' },
+  ],
   // Vashnik the Malignant.
   3455: [
     { spellId: 1280935, name: 'Dripping Fangs', icon: 'ability_creature_poison_01' },
@@ -239,6 +255,36 @@ const VENOMOUS_ABYSS_ABILITIES: Record<number, BossAbilityDef[]> = {
     { spellId: 1294742, name: 'Hungering Pyre', icon: 'ability_mage_livingbomb' },
     { spellId: 1289855, name: 'Hungering Pyre', icon: 'ability_mage_livingbomb' },
     { spellId: 1287533, name: 'Gravebound Advance', icon: 'spell_necro_undyingrelentlessness' },
+  ],
+  // Ula'tek. Seeded from the week-1 live pulls in QxhvCpGFWrPL64Rg (f41-f44, Normal:
+  // three wipes plus the kill), the first sampled report to contain a pull. Excluded: `Defect: Weakened`, an internal state
+  // flag on the Weakened Doomscale add rather than a cast the raid reacts to, and Anti-Magic Zone,
+  // a player effect WCL sources to Environment. Caustic Waves, Spectral Coils, Writhing Gestation
+  // and Call of the Serpent each log under sibling ids, all whitelisted.
+  3492: [
+    { spellId: 1298367, name: "Mother's Wrath", icon: 'inv_misc_monsterfang_02' },
+    { spellId: 1286860, name: 'Rage of the Shackled', icon: 'inv_121_raid_achievement_ulatek' },
+    { spellId: 1301007, name: 'Unchecked Rage', icon: 'ability_evoker_dragonrage2' },
+    { spellId: 1292211, name: 'Caustic Waves', icon: 'inv_ability_poison_wave' },
+    { spellId: 1308973, name: 'Caustic Waves', icon: 'inv_ability_poison_wave' },
+    { spellId: 1309074, name: 'Caustic Waves', icon: 'inv_ability_poison_wave' },
+    { spellId: 1311807, name: 'Caustic Waves', icon: 'inv_ability_poison_wave' },
+    { spellId: 1300751, name: 'Call of the Serpent', icon: '8125100' },
+    { spellId: 1304012, name: 'Call of the Serpent', icon: '8125100' },
+    { spellId: 1295905, name: "Serpent's Bite", icon: 'inv_121_trinket_raid_ulatek_fang_red' },
+    { spellId: 1315341, name: 'Circling Prey', icon: 'inv_offhand_1h_ulatek_d_01' },
+    { spellId: 1301512, name: 'Submerge', icon: 'inv_ability_poison_orb' },
+    { spellId: 1299526, name: 'Venomous Heart', icon: 'inv_121_trinket_raid_ulatek_heart' },
+    { spellId: 1299010, name: 'Spectral Coils', icon: 'spell_animamaldraxxus_nova' },
+    { spellId: 1308927, name: 'Spectral Coils', icon: 'spell_animamaldraxxus_nova' },
+    { spellId: 1290990, name: 'Writhing Gestation', icon: 'rogue_leeching_poison' },
+    { spellId: 1302950, name: 'Writhing Gestation', icon: 'rogue_leeching_poison' },
+    { spellId: 1301117, name: 'Grasping Fangs', icon: 'inv_121_trinket_raid_ulatek_ulatekclaw' },
+    { spellId: 1301213, name: 'Shadow Molt', icon: 'spell_warlock_demonsoul' },
+    { spellId: 1305709, name: 'Desperate Thrash', icon: 'artifactability_feraldruid_ashamanesbite' },
+    { spellId: 1296301, name: 'Mephitic Thrash', icon: 'ability_creature_poison_04' },
+    { spellId: 1299206, name: 'Rattler Slam', icon: 'spell_shaman_earthquake' },
+    { spellId: 1301800, name: 'Acidic Burst', icon: 'ability_creature_poison_05' },
   ],
   // The Lost Explorers. A multi-NPC encounter, so the whitelist spans the named explorers rather
   // than one boss unit. Evil Eyes / Throw Junk are excluded as per-tick chip damage.
