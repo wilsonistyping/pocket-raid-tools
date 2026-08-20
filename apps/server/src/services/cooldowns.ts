@@ -137,6 +137,11 @@ function makeBossAbilityResolver(
 /** Player spell ids, so a player ability WCL attributes to `Environment` never enters a derived row. */
 const PLAYER_SPELL_IDS: ReadonlySet<number> = new Set(SEED_ABILITIES.map((a) => a.id));
 
+/** The same guard by name, for the effect ids WCL logs instead of the taxonomy's cast id. */
+const PLAYER_SPELL_NAMES: ReadonlySet<string> = new Set(
+  SEED_ABILITIES.map((a) => a.name.toLowerCase()),
+);
+
 /**
  * Derive a Boss row from the encounter's OWN enemy casts, for an encounter nobody has curated
  * (`docs/SPEC-BOSS-ROW-AUTO.md`). Calibrated at recall 1.000 against the archived tier (spec §5.1).
@@ -154,7 +159,8 @@ function deriveBossRow(
   meta: ReportMeta,
 ): BossAbilityDef[] {
   const wclAbility = new Map(meta.abilities.map((a) => [a.gameID, a]));
-  const agg = new Map<number, { casts: number; instances: Set<string> }>();
+  const actorName = new Map(meta.actors.map((a) => [a.id, a.name]));
+  const agg = new Map<number, { casts: number; instances: Set<string>; sources: Set<string> }>();
   for (const e of events) {
     // 'cast' only: counting 'begincast' as well would double every cast that has a cast bar and
     // halve the apparent rate of exactly the slow, telegraphed mechanics worth keeping.
@@ -163,10 +169,11 @@ function deriveBossRow(
     if (id == null || e.sourceID == null) continue;
     let a = agg.get(id);
     if (!a) {
-      a = { casts: 0, instances: new Set() };
+      a = { casts: 0, instances: new Set(), sources: new Set() };
       agg.set(id, a);
     }
     a.casts++;
+    a.sources.add(actorName.get(e.sourceID) ?? '');
     // A single-instance NPC omits sourceInstance entirely, so it collapses to one key.
     a.instances.add(`${e.sourceID}:${e.sourceInstance ?? 0}`);
   }
@@ -178,7 +185,9 @@ function deriveBossRow(
       name: live?.name ?? `Spell ${spellId}`,
       icon: live?.icon ?? undefined,
       casts: a.casts,
-      sourceName: '',
+      // One name only when the spell has one source, which is all the `Environment` guard needs; a
+      // multi-source row is by definition not an unowned player effect.
+      sourceName: a.sources.size === 1 ? [...a.sources][0]! : '',
       sourceInstances: a.instances.size,
     });
   }
@@ -189,6 +198,7 @@ function deriveBossRow(
     maxCastRate: DEFAULT_MAX_CAST_RATE,
     sampledDurationMs,
     playerSpellIds: PLAYER_SPELL_IDS,
+    playerSpellNames: PLAYER_SPELL_NAMES,
   });
 }
 

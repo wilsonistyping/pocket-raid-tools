@@ -58,6 +58,28 @@ describe('hard filters', () => {
     const out = deriveBossAbilities(rows, { ...base, playerSpellIds: new Set([145629]) });
     expect(out.map((a) => a.name)).toEqual(['Caustic Globule']);
   });
+
+  it('drops an Environment player EFFECT id by name, which the id set cannot see', () => {
+    // The real leak: the taxonomy knows Anti-Magic Zone as 51052 (the cast), but WCL logs the
+    // Environment-sourced effect as 145629, so `playerSpellIds` never matched it.
+    const rows = [
+      row({ spellId: 145629, name: 'Anti-Magic Zone', casts: 2, sourceName: 'Environment' }),
+      row({ spellId: 1289201, name: 'Caustic Globule', casts: 2, sourceName: 'Environment' }),
+    ];
+    const out = deriveBossAbilities(rows, {
+      ...base,
+      playerSpellIds: new Set([51052]),
+      playerSpellNames: new Set(['anti-magic zone']),
+    });
+    expect(out.map((a) => a.name)).toEqual(['Caustic Globule']);
+  });
+
+  it('keeps a boss ability that shares a player ability name but has an NPC source', () => {
+    // Zul'jan casts a boss ability literally named Guillotine, which is also a Warlock spell.
+    const rows = [row({ spellId: 1283485, name: 'Guillotine', casts: 5, sourceName: "Zul'jan" })];
+    const out = deriveBossAbilities(rows, { ...base, playerSpellNames: new Set(['guillotine']) });
+    expect(out.map((a) => a.spellId)).toEqual([1283485]);
+  });
 });
 
 describe('deriveBossAbilities', () => {
