@@ -59,6 +59,7 @@
 
   --radius: 0px; /* sharp, angular — no rounding anywhere */
   --tl-label-w: 150px; /* timeline label column; mirrored as TL_LABEL_W in responsive.ts */
+  --tl-grid-line: rgba(255, 255, 255, 0.035); /* timeline gridline hairline (painted, see .tl-track) */
   --tl-axis-h: 24px; /* time-ruler height; also offsets the sticky boss row (.tl-row--sticky) */
   --tl-row-h: 25px; /* timeline row floor; compressed at the phone tier (comments.md #50) */
 
@@ -1761,10 +1762,12 @@ button:disabled {
 }
 .tl-row--sticky .tl-label,
 .tl-row--sticky .tl-track {
-  background: var(--bg); /* opaque, matching the ruler — rows scroll cleanly beneath */
+  /* background-COLOR, never the shorthand: .tl-track carries the gridline background-image and a
+     shorthand here would reset it. Same rule for every track shade below. */
+  background-color: var(--bg); /* opaque, matching the ruler — rows scroll cleanly beneath */
 }
 .tl-row:nth-child(even) .tl-track {
-  background: var(--bg-track-alt);
+  background-color: var(--bg-track-alt);
 }
 .tl-axis {
   min-height: var(--tl-axis-h);
@@ -1846,14 +1849,29 @@ button:disabled {
 .tl-track {
   position: relative;
   flex: 1;
-  background: var(--bg-track);
+  background-color: var(--bg-track);
+  /* Gridlines are PAINTED, not built from DOM. One hairline every --tl-grid-step of the track's own
+     width, offset so the first line lands on the first axis tick. The old markup rendered one div
+     per tick PER ROW, which is ticks x rows nodes: ~3,350 on a focused 26-row board, all of them
+     reconciled again on any state change. A gradient is zero nodes and pans/zooms for free, since
+     it is painted in this element's box and the box is what the pan translates.
+     Ticks are uniformly spaced by construction (Timeline.tsx steps by a fixed tickSec), which is
+     what makes an exact repeat possible. */
+  background-image: repeating-linear-gradient(
+    to right,
+    var(--tl-grid-line) 0 1px,
+    transparent 1px var(--tl-grid-step, 100%)
+  );
+  background-position-x: var(--tl-grid-offset, 0%);
   min-width: 0;
   /* Horizontal pan: shift the (zoom-widened) track content left; the label column is a sibling and
      stays put. Early content slides under the opaque, higher-z label. 0px at 1× = no-op. */
   transform: translateX(calc(-1 * var(--tl-pan, 0px)));
 }
 .tl-axis .tl-track {
-  background: var(--bg);
+  background-color: var(--bg);
+  /* The ruler draws labeled .tl-tick marks of its own; it never carried gridlines. */
+  background-image: none;
 }
 /* Pan-position indicator (zoomed only): a hairline along the sticky ruler's bottom edge showing
    which fragment of the fight the viewport covers. A sibling of .tl-track (never translated by the
@@ -1890,13 +1908,7 @@ button:disabled {
   transform: none;
   padding-left: 3px;
 }
-.tl-grid {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 1px;
-  background: rgba(255, 255, 255, 0.035);
-}
+
 .tl-beyond {
   position: absolute;
   top: 0;
@@ -4790,10 +4802,10 @@ button.ph-identity {
 /* The lanes normally paint opaque track shades; inside the splash wrap they go translucent so
    the art reads through, keeping the zebra contrast between odd/even rows. */
 .tl-splashwrap .tl-track {
-  background: color-mix(in srgb, var(--bg-track) 50%, transparent);
+  background-color: color-mix(in srgb, var(--bg-track) 50%, transparent);
 }
 .tl-splashwrap .tl-row:nth-child(even) .tl-track {
-  background: color-mix(in srgb, var(--bg-track-alt) 50%, transparent);
+  background-color: color-mix(in srgb, var(--bg-track-alt) 50%, transparent);
 }
 /* .timeline paints an opaque panel shade — inside the splash wrap the wrap's ::before IS the
    backdrop, so the panel goes transparent (sticky ruler/boss rows keep their own opaque fills). */
