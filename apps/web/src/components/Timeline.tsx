@@ -8,6 +8,7 @@ import { Sheet } from './Sheet.js';
 import { useLongPress } from '../hooks/useLongPress.js';
 import { useStripActionsTarget } from './LayoutShell.js';
 import { TL_LABEL_W, useBreakpoint, usePointerKind } from '../responsive.js';
+import { ICON } from '../tokens.js';
 
 /**
  * A marker the timeline can draw: a cooldown cast (M1) or a damage-taken instance (M3.1). Both share
@@ -552,8 +553,15 @@ export function Timeline({
     iconFailBump();
   };
 
-  /** One cast marker (icon + time) with the shared interactive Wowhead tooltip. */
-  const renderCast = (u: CooldownUse, idx: number) => {
+  /**
+   * One cast marker (icon + time) with the shared interactive Wowhead tooltip.
+   *
+   * `hideTime` skips the time label outright rather than letting CSS hide it. On a dense board that
+   * is not a micro-optimization: every marker carried a label, and on a 26-row Compare board all
+   * 4,443 of them were `display: none`, which is 22% of the page's nodes built, styled and
+   * reconciled to paint nothing. Same pixels either way, so the branch is free of visual risk.
+   */
+  const renderCast = (u: CooldownUse, idx: number, hideTime: boolean) => {
     const key = useKey(u);
     const selected = selectedUseKey === key;
     const picked = selectedAbilities?.has(u.abilityId) ?? false;
@@ -592,7 +600,7 @@ export function Timeline({
         {...anchorProps(u.variantId ?? u.abilityId)}
       >
         <CastIcon icon={u.icon} onFail={markIconFailed} />
-        <span className="tl-cast-time">{fmtT(u.offsetMs)}</span>
+        {!hideTime && <span className="tl-cast-time">{fmtT(u.offsetMs)}</span>}
       </button>
     );
   };
@@ -603,7 +611,7 @@ export function Timeline({
    * fully-absorbed hit reads dimmed/outlined ("landed but shielded"). Non-interactive (the mechanic
    * bar drives filtering); the faint coalesced-window bar is drawn by the shared duration-window pass.
    */
-  const renderDamage = (m: DamageTakenMark, idx: number) => {
+  const renderDamage = (m: DamageTakenMark, idx: number, hideTime: boolean) => {
     const lethal = (m.overkill ?? 0) > 0;
     const absorbedOnly = m.amount === 0 && (m.absorbed ?? 0) > 0;
     return (
@@ -617,10 +625,12 @@ export function Timeline({
         {...anchorProps(m.abilityId, damageHeader(m))}
       >
         <CastIcon icon={m.icon} onFail={markIconFailed} />
-        <span className="tl-cast-time tl-dmg-amt">
-          {fmtAmount(m.amount)}
-          {m.hitCount > 1 ? `×${m.hitCount}` : ''}
-        </span>
+        {!hideTime && (
+          <span className="tl-cast-time tl-dmg-amt">
+            {fmtAmount(m.amount)}
+            {m.hitCount > 1 ? `×${m.hitCount}` : ''}
+          </span>
+        )}
       </div>
     );
   };
@@ -635,14 +645,16 @@ export function Timeline({
       TICK_STEPS_SEC.find((s) => s * pxPerSec >= MIN_TICK_PX) ?? TICK_STEPS_SEC[TICK_STEPS_SEC.length - 1]!;
     while (durSec / tickSec > 240) tickSec *= 2; // gridline-count cap at deep zooms
   }
+  const tickStepMs = tickSec * 1000;
+  // First tick: 0 normally; in anchored mode the series radiates from the anchor so 0:00 lands
+  // exactly on the phase start, which puts the first tick somewhere in [0, step).
+  const firstTickMs = anchorMs != null ? anchorMs - tickStepMs * Math.floor(anchorMs / tickStepMs) : 0;
   const ticks: number[] = [];
-  if (anchorMs != null) {
-    // Anchored mode: ticks radiate from the anchor so 0:00 lands exactly on the phase start.
-    const step = tickSec * 1000;
-    for (let t = anchorMs - step * Math.floor(anchorMs / step); t <= maxMs; t += step) ticks.push(t);
-  } else {
-    for (let t = 0; t <= maxMs; t += tickSec * 1000) ticks.push(t);
-  }
+  for (let t = firstTickMs; t <= maxMs; t += tickStepMs) ticks.push(t);
+  // The same series expressed as a repeat, for the painted row gridlines. A uniform step is what
+  // makes this exact: every tick above sits at firstTick + k * step.
+  const gridStepPct = maxMs > 0 ? (tickStepMs / maxMs) * 100 : 100;
+  const gridOffsetPct = maxMs > 0 ? (firstTickMs / maxMs) * 100 : 0;
   // When casts average closer than their own icons, the per-cast time labels are pure overlap.
   const dense = pxPerSec > 0 && pxPerSec < DENSE_PX_PER_SEC;
   /** A row whose own casts sit closer than icon+label width hides its labels (boss rows pack far
@@ -718,7 +730,14 @@ export function Timeline({
       <div
         ref={scrollRef}
         className={`timeline${zoom > 1 ? ' is-zoomed' : ''}${dense ? ' tl-dense' : ''}${axisBands?.length ? ' tl-has-bands' : ''}`}
-        style={{ ['--tl-zoom' as string]: zoom, ['--tl-pan' as string]: `${panX}px` }}
+        style={{
+          ['--tl-zoom' as string]: zoom,
+          ['--tl-pan' as string]: `${panX}px`,
+          // Gridlines are a painted repeat on .tl-track rather than a div per tick per row; these
+          // two numbers are the whole geometry. See the .tl-track rule in styles.css.
+          ['--tl-grid-step' as string]: `${gridStepPct}%`,
+          ['--tl-grid-offset' as string]: `${gridOffsetPct}%`,
+        }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={endDrag}
@@ -793,6 +812,10 @@ export function Timeline({
       {rows.map((row, idx) => {
         // Role/group header when the group changes (by-pull view).
         const showGroup = row.group != null && row.group !== rows[idx - 1]?.group;
+        // Matches `.tl-dense .tl-cast-time, .tl-row-dense .tl-cast-time { display: none }` exactly,
+        // so skipping the node changes node count and nothing else.
+        const rowDense = rowIsDense(row.uses);
+        const hideTime = dense || rowDense;
         return (
         <Fragment key={row.id}>
         {showGroup && (
@@ -800,7 +823,7 @@ export function Timeline({
             <span>{row.group}</span>
           </div>
         )}
-        <div className={`tl-row${row.sticky ? ' tl-row--sticky' : ''}${rowIsDense(row.uses) ? ' tl-row-dense' : ''}`}>
+        <div className={`tl-row${row.sticky ? ' tl-row--sticky' : ''}${rowDense ? ' tl-row-dense' : ''}`}>
           <div
             className={`tl-label${row.onLabelClick ? ' tl-label--link' : ''}`}
             style={row.accent ? { borderLeftColor: row.accent } : undefined}
@@ -818,10 +841,7 @@ export function Timeline({
             {row.labelSub != null && <span className="tl-label-sub">{row.labelSub}</span>}
           </div>
           <div className="tl-track">
-            {/* gridlines */}
-            {ticks.map((t) => (
-              <div key={t} className="tl-grid" style={{ left: `${pct(t, maxMs)}%` }} />
-            ))}
+            {/* Gridlines are painted by .tl-track's background, not rendered per row. */}
             {/* marquee bands (dungeon segments): a light wash under everything else — green for
                 bosses, neutral for trash packs; the unshaded gaps between bands are downtime */}
             {row.bands?.map((b) => (
@@ -890,7 +910,9 @@ export function Timeline({
               ),
             )}
             {/* markers — cooldown casts (M1) or damage-taken hits (M3.1) */}
-            {row.uses.map((u, i) => (isDamageMark(u) ? renderDamage(u, i) : renderCast(u, i)))}
+            {row.uses.map((u, i) =>
+              isDamageMark(u) ? renderDamage(u, i, hideTime) : renderCast(u, i, hideTime),
+            )}
             {row.uses.length === 0 && <div className="tl-empty">{emptyLabel ?? 'no tracked casts'}</div>}
           </div>
         </div>
@@ -915,9 +937,9 @@ export function Timeline({
                   {/* The boss segment's namesake gets its journal portrait; everything else
                       uses WCL's curated per-creature icon, badge when WCL has none. */}
                   {!bandTip.band.trash && m.name === bandTip.band.name ? (
-                    <JournalBossIcon name={m.name} size={18} />
+                    <JournalBossIcon name={m.name} size={ICON.sm} />
                   ) : (
-                    <NpcIcon iconSlug={m.icon} displayId={m.displayId} name={m.name} size={18} />
+                    <NpcIcon iconSlug={m.icon} displayId={m.displayId} name={m.name} size={ICON.sm} />
                   )}
                   <span className="tl-band-tip-mob">{m.name}</span>
                   {m.count > 1 && <span className="tl-band-tip-count">×{m.count}</span>}

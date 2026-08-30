@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { iconUrl } from '../wow.js';
+import { COLOR, ICON } from '../tokens.js';
 
 interface Props {
   /** WoW icon slug (e.g. "spell_holy_divineshield"). */
@@ -21,7 +22,13 @@ interface Props {
  * own rounded/beveled border art is cropped away — leaving a clean square edge that suits
  * the angular design (DESIGN.md §1).
  */
-export function SpellIcon({ slug, size = 22, title, fallbackColor = '#3a4150', className }: Props) {
+export function SpellIcon({
+  slug,
+  size = ICON.md,
+  title,
+  fallbackColor = COLOR.iconFallback,
+  className,
+}: Props) {
   const [broken, setBroken] = useState(false);
   const wrapStyle = { width: size, height: size } as const;
 

@@ -3,6 +3,7 @@ import { SpellIcon } from './SpellIcon.js';
 import { SpellFilter } from './SpellFilter.js';
 import { classColor, classLabel, playerIconSlug, specLabel } from '../wow.js';
 import type { RosterMember } from './RosterSidebar.js';
+import { ICON } from '../tokens.js';
 
 export interface TrackedAbility {
   abilityId: number;
@@ -61,7 +62,7 @@ export function PlayerHeader({
   const sub = [member.role ? ROLE_LABEL[member.role] : '', specClass].filter(Boolean).join(' · ');
   const identity = (
     <>
-      <SpellIcon slug={playerIconSlug(member.class, member.spec)} size={40} title={specClass} fallbackColor={color} />
+      <SpellIcon slug={playerIconSlug(member.class, member.spec)} size={ICON.xxl} title={specClass} fallbackColor={color} />
       <div className="ph-name-block">
         <div className="ph-name" style={{ color }}>
           {member.name}

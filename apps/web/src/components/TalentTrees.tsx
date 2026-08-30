@@ -6,6 +6,7 @@ import { Sheet } from './Sheet.js';
 import { SpellIcon } from './SpellIcon.js';
 import { SpellCard } from './SpellTooltip.js';
 import type { SpellTooltipHandle } from './SpellTooltip.js';
+import { ICON } from '../tokens.js';
 
 /**
  * The M4.0 talent panes (class / hero / spec, mirroring the WCL reference order): every node of
@@ -29,7 +30,6 @@ import type { SpellTooltipHandle } from './SpellTooltip.js';
  */
 
 const CELL = 38; // px per dataset grid cell
-const ICON = 26; // node icon edge
 const RING = 2; // shape border thickness (the tt-shape padding; keep in sync with .tt-shape)
 
 /** The collapse toggle glyph, mirroring the in-game pane: open eye = reveal the full tree,
@@ -70,7 +70,7 @@ function choiceHeader(
         const cls = `tt-choice-opt${picked ? ' is-picked' : ''}${shown ? ' is-shown' : ''}`;
         const body = (
           <>
-            <SpellIcon slug={c.icon} size={18} title={c.name} />
+            <SpellIcon slug={c.icon} size={ICON.sm} title={c.name} />
             <span className="tt-choice-opt-name">{c.name}</span>
             {picked && <span className="tt-choice-opt-mark">✓ picked</span>}
           </>
@@ -150,15 +150,15 @@ function NodeIcon({
       <span className="tt-shape">
         <span className="tt-inner">
           {both ? (
-            <span className="tt-choice" style={{ width: ICON, height: ICON }}>
+            <span className="tt-choice" style={{ width: ICON.node, height: ICON.node }}>
               {n.choices!.slice(0, 2).map((c, i) => (
                 <span key={i} className="tt-choice-half">
-                  <SpellIcon slug={c.icon} size={ICON} title={c.name} />
+                  <SpellIcon slug={c.icon} size={ICON.node} title={c.name} />
                 </span>
               ))}
             </span>
           ) : (
-            <SpellIcon slug={n.icon} size={ICON} title={n.name} />
+            <SpellIcon slug={n.icon} size={ICON.node} title={n.name} />
           )}
         </span>
       </span>
@@ -252,8 +252,8 @@ function TreePane({
               onPin={onPin}
               style={{
                 position: 'absolute',
-                left: center(n.x) - ICON / 2 - RING,
-                top: center(n.y) - ICON / 2 - RING,
+                left: center(n.x) - ICON.node / 2 - RING,
+                top: center(n.y) - ICON.node / 2 - RING,
               }}
             />
           ))}

@@ -172,6 +172,36 @@ const compareLimit = rateLimit({ limit: 120, cost: (c) => candidateCap(clampN(c.
 // (the exact isolation v7 requires). Hono runs every matching middleware.
 app.use('/api/mplus/compare', compareLimit);
 app.use('/api/mplus/season', wclLimit);
+/**
+ * Is the Mythic+ surface switched on?
+ *
+ * MIRRORS `SHOW_MPLUS` in `apps/web/src/flags.ts` — turn both on together, or the UI appears and
+ * every call it makes 404s. Read per request rather than captured at module load so a test can
+ * exercise the closed path.
+ *
+ * Open under vitest, exactly like the web flag, because the M+ route suites drive these endpoints
+ * through `app.request()`. Both real builds close it.
+ */
+function mplusEnabled(): boolean {
+  return !!process.env.VITEST;
+}
+
+/**
+ * Close every M+ route while the feature is off (owner's call, 2026-08-16, reaffirmed 2026-08-20).
+ *
+ * Hiding the buttons is not the same as closing the door. These routes are public, nothing in the
+ * web bundle calls them while `SHOW_MPLUS` is off, and each one spends WCL quota — so with the UI
+ * hidden they were a live spend path into a feature nobody is meant to reach, competing with the
+ * raid views for a 3,600 points/hour budget.
+ *
+ * Registered BEFORE `wclLimit` so a blocked request does not even consume a rate-limit token, and
+ * answering 404 rather than 403 because from the outside the feature simply is not there.
+ */
+app.use('/api/mplus/*', async (c, next) => {
+  if (!mplusEnabled()) return c.json({ error: 'not found' }, 404);
+  await next();
+});
+
 app.use('/api/mplus/rankings', wclLimit);
 app.use('/api/mplus/own-run', wclLimit);
 app.use('/api/mplus/own-run/players', wclLimit);

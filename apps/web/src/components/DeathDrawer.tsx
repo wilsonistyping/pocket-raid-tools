@@ -3,6 +3,7 @@ import type { DeathReport } from '@raid/core';
 import { SpellIcon } from './SpellIcon.js';
 import { classColor, classLabel, playerIconSlug, specLabel } from '../wow.js';
 import { mmss } from '../format.js';
+import { ICON } from '../tokens.js';
 
 /**
  * Fault-likelihood verdicts (likely/partly/unlikely/unknown) are computed but hidden for now
@@ -66,7 +67,7 @@ export function DeathDrawer({ death, loading, error, onClose }: Props) {
 
       {/* Identity */}
       <div className="dd-identity">
-        <SpellIcon slug={playerIconSlug(death.class, death.spec)} size={22} title={death.class} fallbackColor={classColor(death.class)} />
+        <SpellIcon slug={playerIconSlug(death.class, death.spec)} size={ICON.md} title={death.class} fallbackColor={classColor(death.class)} />
         <div>
           <div className="dd-name" style={{ color: classColor(death.class) }}>
             {death.name}
@@ -91,7 +92,7 @@ export function DeathDrawer({ death, loading, error, onClose }: Props) {
         <section className="dd-section">
           <div className="dd-section-title">Killing blow</div>
           <div className="dd-kb">
-            <SpellIcon slug={kb.icon} size={34} title={kb.abilityName} />
+            <SpellIcon slug={kb.icon} size={ICON.xl} title={kb.abilityName} />
             <div className="dd-kb-main">
               <a className="dd-kb-name" href={`https://www.wowhead.com/spell=${kb.abilityId}`} data-wowhead={`spell=${kb.abilityId}`} target="_blank" rel="noreferrer">
                 {kb.abilityName}
@@ -132,7 +133,7 @@ export function DeathDrawer({ death, loading, error, onClose }: Props) {
               const isKb = kb && d.abilityId === kb.abilityId && i === death.recentDamage.length - 1;
               return (
                 <span key={i} className={`dd-hit${isKb ? ' is-kb' : ''}`} style={{ left: `${stripX(d.msBeforeDeath)}%` }}>
-                  <SpellIcon slug={d.icon} size={18} title={d.abilityName} />
+                  <SpellIcon slug={d.icon} size={ICON.sm} title={d.abilityName} />
                   <span className="dd-hit-tip" role="tooltip">
                     <b>{d.abilityName}</b>
                     {d.sourceName ? ` · ${d.sourceName}` : ''}
@@ -158,7 +159,7 @@ export function DeathDrawer({ death, loading, error, onClose }: Props) {
             <ul className="dd-defenses">
               {death.defenses.map((d) => (
                 <li key={`${d.abilityId}-${d.state}`} className={`dd-def dd-def--${d.state}`}>
-                  <SpellIcon slug={d.icon} size={20} title={d.name} />
+                  <SpellIcon slug={d.icon} size={ICON.sm} title={d.name} />
                   <span className="dd-def-name" data-wowhead={`spell=${d.abilityId}`}>
                     {d.name}
                   </span>

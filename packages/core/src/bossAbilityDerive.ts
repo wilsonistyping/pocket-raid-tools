@@ -1,10 +1,10 @@
 /**
  * Derive a Boss-row whitelist from a report's own enemy cast table (`docs/SPEC-BOSS-ROW-AUTO.md`).
  *
- * Step 1 of the build sequence: pure, no I/O, so the calibration script and the tests can drive it
- * directly. Nothing here is wired into a request path yet, and nothing here decides thresholds. The
- * threshold is a caller-supplied parameter precisely because it must be calibrated against the
- * archived Season 1 lorrgs whitelists (spec §5) rather than chosen by intuition.
+ * Pure, no I/O, so the calibration script and the tests can drive it directly. The request path
+ * (`services/cooldowns.ts`) calls it for encounters with no curated whitelist. Nothing here decides
+ * thresholds: the threshold is a caller-supplied parameter precisely because it must be calibrated
+ * against the archived Season 1 lorrgs whitelists (spec §5) rather than chosen by intuition.
  */
 import type { BossAbilityDef } from './bossAbilities.js';
 
@@ -32,9 +32,18 @@ export interface DeriveOptions {
   sampledDurationMs: number;
   /**
    * Player-ability spell ids, used to drop player spells that WCL attributes to `Environment`.
-   * Anti-Magic Zone (145629) appeared this way in every encounter sampled while writing the spec.
    */
   playerSpellIds: ReadonlySet<number>;
+  /**
+   * Player-ability NAMES, lowercased. The id set alone is not enough: WCL logs a player effect
+   * under its *effect* id, not the taxonomy's cast id, so Anti-Magic Zone reaches the enemy cast
+   * table as 145629 while the taxonomy knows it as 51052. Every Venomous Abyss encounter in
+   * QxhvCpGFWrPL64Rg carried that row, so the id filter alone never fired.
+   *
+   * Only consulted for `Environment`-sourced rows. Matching on name alone would be wrong: Zul'jan
+   * casts a boss ability literally named `Guillotine`, which is also a Warlock spell.
+   */
+  playerSpellNames?: ReadonlySet<string>;
   /** Cap on returned rows, highest-signal first. Omit for no cap. */
   limit?: number;
 }
@@ -53,6 +62,13 @@ export const DEFAULT_MAX_CAST_RATE = 4;
 
 /** Unshipped developer placeholders. `services/spelldb.ts` filters the same markers. */
 const PLACEHOLDER = /\[(DNT|PH)\]/i;
+
+/**
+ * WCL's source name for effects with no owning unit. A real mechanic source (The Twin Fangs'
+ * Caustic Globule, Sszorak's Raging Crosswinds) as well as the bucket player effects land in, which
+ * is why {@link DeriveOptions.playerSpellNames} narrows by name rather than dropping the source.
+ */
+const ENVIRONMENT = 'Environment';
 
 /**
  * Melee is not a mechanic. WCL logs the swing itself under this exact name, so an exact match is
@@ -102,6 +118,9 @@ export function explainDerivation(
     // Drop by taxonomy match, never by source name: `Environment` also sources real mechanics, such
     // as The Twin Fangs' Caustic Globule, and L'ura's no-fault death logic depends on it.
     if (opts.playerSpellIds.has(row.spellId)) {
+      return { row, rate, kept: false, reason: 'player-spell' };
+    }
+    if (row.sourceName === ENVIRONMENT && opts.playerSpellNames?.has(row.name.toLowerCase())) {
       return { row, rate, kept: false, reason: 'player-spell' };
     }
     if (rate > opts.maxCastRate) return { row, rate, kept: false, reason: 'rate' };

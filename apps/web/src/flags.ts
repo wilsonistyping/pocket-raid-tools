@@ -19,7 +19,9 @@
  * coverage, and it drives the compare route through `App`. Keeping the gate open under vitest keeps
  * that coverage alive while both real builds hide the UI.
  *
- * NOTE: this hides the UI, not the API. The server's `/api/mplus/*` routes stay up; nothing in the
- * web bundle calls them while this is off.
+ * MIRRORED SERVER-SIDE by `mplusEnabled()` in `apps/server/src/index.ts`, which 404s every
+ * `/api/mplus/*` route on the same condition. Turn both on together: this flag alone would show a
+ * UI whose every request 404s. The server half exists because hiding buttons leaves the routes
+ * public, and each one spends WCL quota that the raid views need.
  */
 export const SHOW_MPLUS = import.meta.env.MODE === 'test';

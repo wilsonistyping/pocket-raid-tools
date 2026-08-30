@@ -5,6 +5,7 @@ import { classColor, classLabel, playerIconSlug, qualityColor, specLabel } from 
 import { SpellIcon } from './SpellIcon.js';
 import { useSpellTooltip } from './SpellTooltip.js';
 import { TalentTrees } from './TalentTrees.js';
+import { ICON } from '../tokens.js';
 
 export interface PlayerSummaryViewProps {
   report: ReportMeta;
@@ -73,7 +74,7 @@ function GemIcon({
   }, [id]);
   return (
     <span className="ps-gear-gem" {...anchorProps(id, undefined, { kind: 'item' })}>
-      <SpellIcon slug={info?.icon} size={16} title={info?.name ?? `Item ${id}`} />
+      <SpellIcon slug={info?.icon} size={ICON.xs} title={info?.name ?? `Item ${id}`} />
     </span>
   );
 }
@@ -115,7 +116,7 @@ export function PlayerSummaryView({ report, actorId, onSelectPlayer, onBack }: P
             <header className="ps-head">
               <SpellIcon
                 slug={playerIconSlug(summary.class, summary.spec)}
-                size={42}
+                size={ICON.xxl}
                 title={summary.name}
                 fallbackColor={classColor(summary.class)}
               />
@@ -194,7 +195,7 @@ function PlayerSwitcher({
       >
         {current ? (
           <>
-            <SpellIcon slug={playerIconSlug(current.subType, current.spec)} size={16} title={current.name} />
+            <SpellIcon slug={playerIconSlug(current.subType, current.spec)} size={ICON.xs} title={current.name} />
             <span style={{ color: classColor(current.subType) }}>{current.name}</span>
           </>
         ) : (
@@ -214,7 +215,7 @@ function PlayerSwitcher({
                 if (p.id !== actorId) onSelectPlayer(p.id);
               }}
             >
-              <SpellIcon slug={playerIconSlug(p.subType, p.spec)} size={16} title={p.name} />
+              <SpellIcon slug={playerIconSlug(p.subType, p.spec)} size={ICON.xs} title={p.name} />
               <span style={{ color: classColor(p.subType) }}>{p.name}</span>
             </button>
           ))}
@@ -272,7 +273,7 @@ function LoadoutBand({
                   className="ps-gear-item"
                   {...anchorProps(g.id, undefined, { kind: 'item', bonus: g.bonusIds })}
                 >
-                  <SpellIcon slug={g.icon} size={18} />
+                  <SpellIcon slug={g.icon} size={ICON.sm} />
                   <ItemName id={g.id} quality={g.quality} bonusIds={g.bonusIds} />
                 </td>
                 <td className="ps-gear-extra">

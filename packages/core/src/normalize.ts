@@ -203,6 +203,18 @@ export function normalizeBossCasts(
     resolve: BossAbilityResolver;
     allowedSources?: Set<number>;
     dedupeMs?: number;
+    /**
+     * Collapse marks that share an ability NAME within this window, whatever their spell id or
+     * source. One mechanic routinely logs under several sibling ids that fire on the same cast:
+     * Sszorak's Ravage and Mutilate each log twice at an identical timestamp, and The Lost
+     * Explorers' Mighty Thud logs four times inside 0.7s, so the row drew every telegraph two to
+     * four times over. Dropping a sibling from the whitelist is not the fix, because some casts
+     * only ever log under the id that would be dropped.
+     *
+     * Distinct from {@link dedupeMs}, which collapses one source repeating one spell id. The
+     * window must stay short: The Lost Explorers' two Blink Nova ids are a genuine 7s apart.
+     */
+    siblingDedupeMs?: number;
   },
 ): CooldownUse[] {
   const out: CooldownUse[] = [];
@@ -225,13 +237,23 @@ export function normalizeBossCasts(
     });
   }
   out.sort((a, b) => a.offsetMs - b.offsetMs);
-  if (opts.dedupeMs == null) return out;
+  const deduped = collapse(out, opts.dedupeMs, (u) => `${u.actorId}:${u.abilityId}`);
+  return collapse(deduped, opts.siblingDedupeMs, (u) => u.abilityName);
+}
+
+/** Keep the first mark per key per window. A null window is a no-op, not a zero-width window. */
+function collapse(
+  uses: CooldownUse[],
+  windowMs: number | undefined,
+  key: (u: CooldownUse) => string,
+): CooldownUse[] {
+  if (windowMs == null) return uses;
   const lastAt = new Map<string, number>();
-  return out.filter((u) => {
-    const key = `${u.actorId}:${u.abilityId}`;
-    const prev = lastAt.get(key);
-    if (prev != null && u.offsetMs - prev < opts.dedupeMs!) return false;
-    lastAt.set(key, u.offsetMs);
+  return uses.filter((u) => {
+    const k = key(u);
+    const prev = lastAt.get(k);
+    if (prev != null && u.offsetMs - prev < windowMs) return false;
+    lastAt.set(k, u.offsetMs);
     return true;
   });
 }
@@ -386,6 +408,8 @@ export function buildEncounterCooldownTimeline(
     affixResolve?: (id: number) => AffixRef | undefined;
     /** Same-source-same-spell dedupe window for enemy rows (dungeon runs only). */
     enemyDedupeMs?: number;
+    /** Same-name dedupe window for the raid Boss row; see `normalizeBossCasts`. */
+    bossSiblingDedupeMs?: number;
   } = {},
 ): EncounterCooldownTimeline {
   const actorMap = new Map(actors.map((a) => [a.id, a]));
@@ -409,6 +433,7 @@ export function buildEncounterCooldownTimeline(
             resolve: opts.bossResolve,
             allowedSources,
             dedupeMs: segments ? opts.enemyDedupeMs : undefined,
+            siblingDedupeMs: segments ? undefined : opts.bossSiblingDedupeMs,
           })
         : [];
     const phases = (fight.phaseTransitions ?? [])

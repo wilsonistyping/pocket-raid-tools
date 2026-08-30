@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { SpellIcon } from './SpellIcon.js';
+import { ICON } from '../tokens.js';
 
 /** Option-row icon edge: the square spans the full row height (rows have no vertical padding).
  *  Keep in sync with `.iconselect-noicon` in styles.css. */
-const OPT_ICON = 28;
+const OPT_ICON = ICON.lg;
 /** Smaller icon used in the trigger (closed control). */
-const TRIGGER_ICON = 18;
+const TRIGGER_ICON = ICON.sm;
 /** How many selected icons to show in the trigger before collapsing to a count. */
 const MAX_TRIGGER_ICONS = 4;
 

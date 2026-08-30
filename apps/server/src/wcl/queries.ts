@@ -379,6 +379,25 @@ export const MPLUS_SEASON_QUERY = /* GraphQL */ `
 `;
 
 /**
+ * Most recent logging activity in one zone, used to pick the live season when WCL leaves more than
+ * one keystone zone unfrozen (`services/mplusSeason.ts`).
+ *
+ * `reports()` is NOT ordered by start time, so callers take the max of the page rather than the
+ * first row. A small page is enough: the question is only "is this zone still being played".
+ */
+export const ZONE_ACTIVITY_QUERY = /* GraphQL */ `
+  query ZoneActivity($zone: Int!) {
+    reportData {
+      reports(zoneID: $zone, limit: 10) {
+        data {
+          startTime
+        }
+      }
+    }
+  }
+`;
+
+/**
  * Class/spec picker source. Returns all 13 classes and their specs for the season, including specs
  * with no tracked ability (Devourer), which is why the taxonomy cannot substitute for it.
  *

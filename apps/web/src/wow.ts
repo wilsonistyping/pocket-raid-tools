@@ -33,9 +33,13 @@ export function classColor(cls?: string): string {
  * Item quality index → the game's canonical rarity colors (data, like class colors: identity the
  * whole playerbase reads at a glance). Index order per the game API: poor, common, uncommon,
  * rare, epic, legendary, artifact, heirloom.
+ *
+ * Returns tokens, not hex — the palette is defined once in styles.css `:root` (--q0…--q7) and is
+ * shared with the Wowhead tooltip's own .q0-.q6 classes. Same pattern as `bossPctColor()`.
  */
 const QUALITY_COLORS = [
-  '#9d9d9d', '#ffffff', '#1eff00', '#0070dd', '#a335ee', '#ff8000', '#e6cc80', '#00ccff',
+  'var(--q0)', 'var(--q1)', 'var(--q2)', 'var(--q3)',
+  'var(--q4)', 'var(--q5)', 'var(--q6)', 'var(--q7)',
 ];
 
 export function qualityColor(quality?: number): string | undefined {

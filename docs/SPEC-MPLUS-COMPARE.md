@@ -87,8 +87,20 @@ worse, not better.
 - Downstream, pass the **selected zone's own difficulty value** (`season.difficulties[0].id`) rather
   than re-hardcoding 10 at each call site. Every M+ zone had exactly one difficulty: `{id: 10, name:
   "Dungeon"}`.
-- If the constant ever breaks, discovery yields 0 or >1 unfrozen zones. **Fail loudly** with that
-  count; never guess.
+- **`[VERIFIED 2026-08-20]` "Exactly one unfrozen" is a steady-state rule, not a permanent one.**
+  WCL does not freeze a season's zone when the next season opens: zone **55 "Mythic+ Season 2"** and
+  zone **47 "Mythic+ Season 1"** were both unfrozen for at least the first days of Season 2. So the
+  rollover window is a normal state that discovery must survive, not an anomaly.
+  - **>1 unfrozen: break the tie on evidence.** Fetch `reportData { reports(zoneID:) { data {
+    startTime } } }` per candidate and take the zone logged most recently. On 2026-08-20 zone 55 had
+    logs from that morning and zone 47 nothing newer than 2026-08-10. Prefer this over "highest zone
+    id", which is an assumption about WCL's id allocation rather than an answer to the question.
+  - `reports()` is **NOT ordered by start time** (zone 55 returned 07:02, 12:03, 10:50). Take the
+    **max** of the page, never the first row.
+  - The tiebreak costs one cheap query per candidate and **only during a rollover**; the
+    single-unfrozen-zone path short-circuits before it and stays free.
+- If the constant itself ever breaks, discovery yields **0** unfrozen zones, or >1 with **none
+  logged**. **Fail loudly** with that count; never guess.
 - Dungeon `encounterID`s are synthetic and non-contiguous (10658 Pit of Saron, 112526 Algeth'ar
   Academy, 361753 Seat of the Triumvirate). Always discover.
 - **`[VERIFIED]` Pickers:** `gameData { classes(zone_id: <seasonZone>) { id name slug specs { id name
@@ -739,8 +751,9 @@ Atomic commits per step.
 - [x] **Building a board row issues NO `playerDetails` request at all** (base metadata path, §5),
       asserted against a stubbed `wclRequest` that records query families. Existing views still
       hydrate player scope exactly as today.
-- [x] Season discovery yields **exactly one** unfrozen zone containing difficulty 10 and **fails
-      loudly** on 0 or >1; the selected zone's own difficulty value is used downstream.
+- [x] Season discovery finds the unfrozen zone containing difficulty 10, **fails loudly** on 0 and
+      on >1-with-no-logged-reports, and resolves an ordinary rollover (>1 unfrozen) to the zone
+      logged most recently; the selected zone's own difficulty value is used downstream.
 - [x] Rankings and season data expire; completed report data stays immutable; existing call sites
       byte-identical.
 - [x] `/compare` accepts **no client run list** and enforces max n = 25. The **weighted**
@@ -813,7 +826,8 @@ Atomic commits per step.
   runs desync, so one x is not one game moment. §6's jump semantics is where it holds or fails.
   **Fallback (ready, deferred):** cross-run boss snapping via `SegmentMarker.encounterID`.
 - **Difficulty 10 is a constant.** No WCL field identifies an M+ zone. If it changes, discovery
-  returns 0 or >1 unfrozen zones and we fail loudly rather than guess.
+  returns 0 unfrozen zones and we fail loudly rather than guess. More than one unfrozen zone is the
+  ordinary season-rollover window and is resolved on logging activity (§3), not guessed.
 - **The (character, bracket) inference is inductive** (one dungeon, one spec, 300 rows). If WCL emits
   same-bracket duplicates elsewhere, the board shows a visible duplicate and telemetry fires. The
   failure mode is deliberately a duplicate, never deleted data.
@@ -933,7 +947,9 @@ Atomic commits per step.
      is **not free or already loaded** merely because a damage table was fetched. Doc corrected.
   4. **"Never hardcode difficulty 10" was false** (the probe discovers M+ zones *by* id 10). Now an
      honest contract: **10 is a verified discovery constant**; the selected zone's value is used
-     downstream; 0 or >1 unfrozen zones fails loudly.
+     downstream; 0 unfrozen zones fails loudly. (**Corrected 2026-08-20:** >1 unfrozen was also a
+     loud failure, which broke the whole M+ surface for the length of the Season 2 rollover. It is
+     now resolved on logging activity, per §3.)
   5. **Own-run spec resolution was missing.** `ReportMeta` drops spec for spec-swappers
      (report.ts:184), the exact case. Now **two-stage**, with fight-scoped spec from **CombatantInfo
      events** (verified: 5/5 players, `specID` + `talentTree`, 1 pt / ~88ms). `/pinned-run` validates
@@ -954,10 +970,13 @@ Atomic commits per step.
 
 ## 11. Open follow-up — shared `Timeline` interaction performance (both specs)
 
-**Status: OPEN.** Compare shipped BUILT v1 with the §8 p95 criterion **unchecked**: on the default
-board (n=10), segment focus meets < 100ms but the lane filter **straddles the boundary** (p95
-101–116ms across runs); the **maximum board (n=25) clearly exceeds it** (lane p95 237ms, focus p95
-216ms — §8 has the full reference setup). This is
+**Status: OPEN, narrowed.** The spike ran on 2026-08-20; see **§11.1** for results, which supersede
+the framing below on two points: the default board now passes both interactions, and segment focus
+now passes even at n=25. **The single remaining failure is the lane filter at n=25.** The original
+framing, kept because it is what the hypotheses below were written against: on the default board
+(n=10), segment focus meets < 100ms but the lane filter **straddles the boundary** (p95 101–116ms
+across runs); the **maximum board (n=25) clearly exceeds it** (lane p95 237ms, focus p95 216ms — §8
+has the full reference setup). This is
 a **shared-`Timeline`** characteristic, so `docs/SPEC-MPLUS.md`'s own long-standing "p95 interaction
 budget under formal measurement" follow-up is folded in here. It is **not** a predetermined fix — the
 proposed changes are **hypotheses that require a benchmark spike first**, because CSS hiding of
@@ -989,3 +1008,69 @@ change actually painted, not an early cosmetic paint):
 - **Regressions** across the shared surface: **raid view, single-run M+ view, Compare** — **desktop
   and phone** tiers.
 - p95 **< 100ms for each interaction** on the reference setup before the §8 criterion is checked.
+
+---
+
+### 11.1 Spike results (2026-08-20)
+
+**Tooling, now in the repo** (the original figures came from a throwaway script, which is why they
+could not be re-run): `apps/web/scripts/bench-timeline.mjs` reproduces the §8 protocol,
+`probe-css-hide.mjs` and `probe-lane-groups.mjs` measure the browser's own cost with React removed.
+Same reference machine as §8; Chromium headless shell 1234; board = Blood Death Knight / **Ruby Life
+Pools** (Algeth'ar Academy is last season), 26 rows, **4,443 markers**, within 2% of the §8 board.
+
+**Protocol correction, needed to read any of the numbers.** Segment focus is a toggle whose two
+directions cost about **3x** different amounts, and a run that alternates them reports neither; they
+are now measured separately. Independently, the protocol's **own floor is ~17ms** (rAF quantization
+plus a forced layout), measured with a control that toggles an attribute matching no rule. Sub-40ms
+results are mostly floor and must not be compared as if they were all work.
+
+**Re-baselined on current `main`, and the picture has changed since `9c1308d`:**
+
+| interaction | n=10 | n=25 | §8 recorded (n=25) |
+| --- | --- | --- | --- |
+| lane filter | p95 **84ms**, 0/25 over | p95 **228ms**, 12/25 over | 237ms |
+| segment focus (on) | p95 **40ms** | p95 **86ms**, 0/25 over | 216ms |
+
+- **The default board now passes** on both interactions, so §8's "straddles the boundary" lane result
+  no longer reproduces.
+- **Segment focus now passes even at n=25.** The recorded 216ms does not reproduce; the gridline
+  explosion it blamed is real but smaller here (~425 → ~3,350, not ~450 → ~5,150).
+- **One case fails: the n=25 lane filter.** That is the whole remaining problem.
+
+**Hypothesis 1 (gridlines rendered once) — CONFIRMED, shipped.** Painted as a
+`repeating-linear-gradient` on `.tl-track` rather than `ticks × rows` divs. Exact, because ticks are
+uniformly spaced by construction. Focus p95 **86 → 66ms**; DOM **11,512 → 8,162** focused. Helps the
+lane filter only slightly (228 → 194ms): gridlines are ~9% of an unfocused board's nodes.
+
+**A cheaper win the spec did not list — CONFIRMED, shipped.** Every marker rendered a `.tl-cast-time`
+label, and on this board **all 4,443 were `display: none`**, since 25 of 26 rows are dense. Skipping
+the node when the row is dense is pixel-identical. DOM **20,012 → 15,569**.
+
+**Hypothesis 3 (memoized cast marker) alone — still not worth it, and now with a reason.** Removing
+22% of the DOM moved the lane filter only 194 → 187ms. Node *count* is not what the lane filter is
+paying for. It pays for **unmounting and remounting ~3,554 `<img>` markers**, which is why keeping
+them mounted is the only direction that helps.
+
+**Hypothesis 2 (CSS visibility) — CONFIRMED, but only in a shape the spec did not propose.** Measured
+with React removed entirely, hiding 3,554 of 4,443 markers, above the 17ms floor:
+
+| shape | elements restyled | work above floor (p50) |
+| --- | --- | --- |
+| per-marker `:not([data-lane])`, as §11 proposed | 4,443 | **~40ms** |
+| **per-lane wrapper per row**, hide the wrapper | 125 | **~9ms** |
+| current React reconciliation, for scale | — | ~87ms |
+
+§11's caution was right about the shape it proposed: per-marker matching costs real style and layout
+and leaves almost no headroom under 100ms. **Grouping the markers into one wrapper per lane per row
+is ~4x cheaper**, because a `display: none` subtree is never styled or laid out, so the engine
+restyles ~125 wrappers instead of 4,443 markers.
+
+**Recommended fix, not yet built.** Render every marker always, grouped by lane inside each track,
+and filter by toggling one attribute on the timeline root. Pair it with memoisation so React does not
+re-render the marker subtrees on a lane change — §11 already says these must be measured in
+combination, and this is why: CSS visibility removes the DOM mutations, memoisation removes the
+reconciliation, and neither alone is enough. Projected ~26ms p50 against ~104ms today. Open
+questions for that work: per-row density and the empty-row **non-use finding** (§6) both read the
+*filtered* set, so they need cheap per-lane counts rather than the filtered array; and the change
+lands in a component shared by the raid and single-run M+ views, so both need regression runs.

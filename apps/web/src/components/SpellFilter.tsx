@@ -8,6 +8,7 @@ import { classColor, classLabel, playerIconSlug, specLabel } from '../wow.js';
 import type { TrackedAbility } from './PlayerHeader.js';
 import { useLongPress } from '../hooks/useLongPress.js';
 import { useBreakpoint, usePointerKind } from '../responsive.js';
+import { ICON } from '../tokens.js';
 
 interface Props {
   /** Distinct abilities in scope (a player's kit, or a pull's casts), grouped by lane. */
@@ -70,8 +71,8 @@ export const PULL_TABS: ReadonlyArray<{
   label: string;
   lanes: LaneKind[];
 }> = [
-  { key: 'defensive', label: 'Defensive', lanes: ['defensive'] },
   { key: 'cooldowns', label: 'Cooldowns', lanes: ['healer', 'offensive'] },
+  { key: 'defensive', label: 'Defensive', lanes: ['defensive'] },
   { key: 'consumable', label: 'Consumables', lanes: ['consumable'] },
   { key: 'external_dr', label: 'Externals', lanes: ['external', 'raid_dr'] },
   { key: 'misc', label: 'Misc', lanes: ['interrupt', 'utility'] },
@@ -316,7 +317,7 @@ export function SpellFilter({
   }
 
   /** One ability icon toggle (shared by the inline strip and the sheet). */
-  const renderIcon = (a: TrackedAbility, size = 26) => {
+  const renderIcon = (a: TrackedAbility, size = ICON.lg) => {
     const off = hidden.has(a.abilityId);
     const picked = selected?.has(a.abilityId) ?? false;
     // Consumables are folds of many item variants under one generic identity, so a per-id Wowhead
@@ -353,7 +354,7 @@ export function SpellFilter({
    * The class/spec-grouped detail rows for the touch sheet. Utility groups by tactical sub-type;
    * every other lane by class, with an optional per-spec breakdown (#39).
    */
-  const renderLaneGroups = (kind: LaneKind, label: string, inLane: TrackedAbility[], iconSize = 26) => {
+  const renderLaneGroups = (kind: LaneKind, label: string, inLane: TrackedAbility[], iconSize = ICON.lg) => {
     const bySubtype = kind === 'utility';
     const groups = bySubtype ? groupBySubtype(inLane) : groupByClass(inLane);
     return groups.map((g) => {
@@ -392,7 +393,7 @@ export function SpellFilter({
               }
               title={`${gVisible ? 'Hide' : 'Show'} ${groupName} · right-click to show only these`}
             >
-              {g.icon && <SpellIcon slug={g.icon} size={16} fallbackColor={g.color} />}
+              {g.icon && <SpellIcon slug={g.icon} size={ICON.xs} fallbackColor={g.color} />}
               <span>{g.label}</span>
             </button>
           </div>
@@ -476,13 +477,13 @@ export function SpellFilter({
                   aria-label={`Toggle ${groupName}`}
                 >
                   {g.icon ? (
-                    <SpellIcon slug={g.icon} size={15} fallbackColor={g.color} />
+                    <SpellIcon slug={g.icon} size={ICON.xs} fallbackColor={g.color} />
                   ) : (
                     <span className="ph-inline-head-label">{g.label}</span>
                   )}
                 </button>
               )}
-              {g.abilities.map((a) => renderIcon(a, tier === 'phone' ? 18 : 22))}
+              {g.abilities.map((a) => renderIcon(a, tier === 'phone' ? ICON.sm : ICON.md))}
             </span>
           );
         })}
@@ -518,7 +519,7 @@ export function SpellFilter({
             >
               {t.label}
             </button>
-            <span className="ph-kit-icons">{t.inTab.map((a) => renderIcon(a, tier === 'phone' ? 18 : 22))}</span>
+            <span className="ph-kit-icons">{t.inTab.map((a) => renderIcon(a, tier === 'phone' ? ICON.sm : ICON.md))}</span>
           </span>
         );
       })}
@@ -542,7 +543,7 @@ export function SpellFilter({
     return (
       <div className="ph-lanes is-tabbed is-sheet" ref={rootRef}>
         {active && (
-          <div className="ph-lane-detail">{renderLaneGroups(activeKind!, active.label, active.inTab, 24)}</div>
+          <div className="ph-lane-detail">{renderLaneGroups(activeKind!, active.label, active.inTab, ICON.md)}</div>
         )}
         {tooltip}
       </div>

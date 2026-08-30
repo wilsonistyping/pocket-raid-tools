@@ -1,5 +1,6 @@
 import { useReducer } from 'react';
 import { iconUrl, journalBossPortraitUrls, npcDisplayThumbUrl } from '../wow.js';
+import { ICON } from '../tokens.js';
 
 // URLs whose fetch 404'd (both mob-art CDN schemes have partial coverage). Module-level so the
 // verdict is shared and a remounting hover card doesn't re-fire the failing requests.
@@ -79,7 +80,7 @@ interface NpcProps {
  * The thumb is never keyed by `gameID` — that CDN uses display ids, and a creature-id lookup
  * shows an unrelated mob whenever the numbers collide (verified live 2026-07-19).
  */
-export function NpcIcon({ iconSlug, displayId, name, size = 20, className }: NpcProps) {
+export function NpcIcon({ iconSlug, displayId, name, size = ICON.sm, className }: NpcProps) {
   const srcs = [
     ...(iconSlug ? [iconUrl(iconSlug)] : []),
     ...(displayId ? [npcDisplayThumbUrl(displayId)] : []),
@@ -94,7 +95,7 @@ export function NpcIcon({ iconSlug, displayId, name, size = 20, className }: Npc
  */
 export function JournalBossIcon({
   name,
-  size = 20,
+  size = ICON.sm,
   className,
 }: {
   name: string;
