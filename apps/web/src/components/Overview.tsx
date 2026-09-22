@@ -3,13 +3,12 @@ import type { EncounterGroup, Fight, KeystoneResult, ReportMeta } from '@raid/co
 import { keystoneResult, reachedPhaseId, phaseLabel } from '@raid/core';
 import { BossIcon } from './BossIcon.js';
 import { SiteFooter } from './SiteFooter.js';
-import { healthPct, mmss, wallClock } from '../format.js';
+import { healthPct, mmss, pct2sf, wallClock } from '../format.js';
 import {
   bossPctColor,
   difficultyLabel,
   keystoneResultColor,
   keystoneResultLabel,
-  LANDING_SPLASH_URL,
 } from '../wow.js';
 import { ICON } from '../tokens.js';
 
@@ -112,12 +111,7 @@ export function Overview({ report, onOpenEncounter, onRefresh, refreshing }: Ove
   }
 
   return (
-    <div
-      className="overview"
-      style={{ '--landing-splash': `url(${LANDING_SPLASH_URL})` } as React.CSSProperties}
-    >
-      {/* Centered, width-capped column — the dense card grid is easier to scan than full-bleed
-          content on a wide monitor. */}
+    <div className="overview">
       <div className="ov-inner">
         <div className="ov-head">
           <a
@@ -141,9 +135,12 @@ export function Overview({ report, onOpenEncounter, onRefresh, refreshing }: Ove
               .filter(Boolean)
               .join(' · ')}
           </div>
+        </div>
+        <div className="ov-toolbar">
           <button
             type="button"
             className={`ov-phase-toggle${byPhase ? ' is-active' : ''}`}
+            aria-pressed={byPhase}
             onClick={() => setByPhase((v) => !v)}
             title="Group each boss's wipes by the phase they reached"
           >
@@ -151,7 +148,7 @@ export function Overview({ report, onOpenEncounter, onRefresh, refreshing }: Ove
           </button>
           <div className="seg ov-sort" title="Order pulls chronologically or longest first">
             <button className={sortBy === 'time' ? 'is-active' : ''} onClick={() => setSortBy('time')}>
-              Time
+              Date
             </button>
             <button
               className={sortBy === 'duration' ? 'is-active' : ''}
@@ -175,6 +172,7 @@ export function Overview({ report, onOpenEncounter, onRefresh, refreshing }: Ove
           <EncounterPanel
             key={enc.encounterID}
             enc={enc}
+            zoneName={report.zoneName}
             cards={toCards(enc, report.startTime)}
             collapsed={collapsed.has(enc.encounterID)}
             byPhase={byPhase}
@@ -191,6 +189,7 @@ export function Overview({ report, onOpenEncounter, onRefresh, refreshing }: Ove
 
 function EncounterPanel({
   enc,
+  zoneName,
   cards,
   collapsed,
   byPhase,
@@ -199,6 +198,7 @@ function EncounterPanel({
   onOpenEncounter,
 }: {
   enc: EncounterGroup;
+  zoneName?: string;
   cards: PullCard[];
   collapsed: boolean;
   byPhase: boolean;
@@ -217,6 +217,7 @@ function EncounterPanel({
   }, null);
   // Highest difficulty pulled (re-pulls can mix difficulties).
   const difficulty = enc.pulls.reduce<number | null>((m, p) => Math.max(m ?? 0, p.difficulty ?? 0) || null, null);
+  const last = cards.at(-1);
 
   // Dungeon panels summarize by run result; raid panels by kills/wipes.
   const resultCount = (r: KeystoneResult) => cards.filter((c) => c.keystone?.result === r).length;
@@ -238,30 +239,49 @@ function EncounterPanel({
   return (
     <section className="ov-panel">
       <header className="ov-panel-head">
-        <button className="ov-collapse" onClick={onToggle} title={collapsed ? 'Expand' : 'Collapse'}>
-          {collapsed ? '▸' : '▾'}
-        </button>
         <button
           className="ov-panel-open"
           onClick={() => onOpenEncounter(enc.encounterID, dungeon ? 'byPull' : 'byPlayer')}
           title={`Open ${enc.name}`}
         >
-          <BossIcon encounterID={enc.encounterID} name={enc.name} size={ICON.xl} />
+          <BossIcon encounterID={enc.encounterID} name={enc.name} size={ICON.xxl} />
           <span className="ov-boss-name">{enc.name}</span>
           {difficulty != null && <span className="ov-diff">{difficultyLabel(difficulty)}</span>}
-          <span className="ov-summary ov-pull-summary" title={summary}>
-            {summary}
-          </span>
         </button>
-        {!dungeon && kills === 0 && bestPct != null && (
-          <span className="ov-best" style={{ color: bossPctColor(bestPct, false) }} title="Best pull">
-            {bestPct}%
+        {!dungeon && last && (
+          <span className="ov-last">
+            <span>Last pull</span>
+            <span style={{ color: bossPctColor(last.pct, last.kill) }}>
+              {last.kill ? 'Kill' : 'Wipe'} {last.pullNumber} ({mmss(last.durationMs)})
+              {last.pct != null && !last.kill ? ` · ${pct2sf(last.pct)}%` : ''}
+            </span>
+            <span>{phaseLabel(last.encounterID, last.phase)}</span>
+            <span>{last.clock}</span>
           </span>
         )}
+        {!dungeon && zoneName && <span className="ov-zone">{zoneName}</span>}
+        <button
+          className="ov-collapse"
+          onClick={onToggle}
+          aria-expanded={!collapsed}
+          aria-label={`${collapsed ? 'Expand' : 'Collapse'} ${enc.name}`}
+        >
+          {collapsed ? 'Show' : 'Hide'} <span aria-hidden="true">{collapsed ? '▸' : '▾'}</span>
+        </button>
       </header>
 
       {!collapsed && (
-        <PullGrid cards={cards} byPhase={byPhase} sortBy={sortBy} onOpenPull={(pullId) => onOpenEncounter(enc.encounterID, 'byPull', pullId)} />
+        <>
+          <div className="ov-panel-summary">
+            <span className="ov-summary">{summary}</span>
+            {!dungeon && kills === 0 && bestPct != null && (
+              <span className="ov-best" style={{ color: bossPctColor(bestPct, false) }} title={`Best pull: ${bestPct}% progress remaining`}>
+                Best {pct2sf(bestPct)}%
+              </span>
+            )}
+          </div>
+          <PullGrid cards={cards} byPhase={byPhase} sortBy={sortBy} onOpenPull={(pullId) => onOpenEncounter(enc.encounterID, 'byPull', pullId)} />
+        </>
       )}
     </section>
   );
@@ -348,14 +368,6 @@ function PullGroup({
   );
 }
 
-/** Boss-% to ≤2 significant figures so the lead number stays narrow: 70.68 → 70, 9.98 → 10,
- *  2.2 → 2.2, 0.62 → 0.62. ≥10 floors (not rounds) to match how the WCL site prints boss HP,
- *  so the card never reads 1% higher than WCL. The card's title keeps the full-precision value. */
-function fmtPct(pct: number): string {
-  if (pct >= 10) return String(Math.floor(pct));
-  return String(Number(pct.toPrecision(2)));
-}
-
 function PullCardEl({ card, onOpen }: { card: PullCard; onOpen: () => void }) {
   if (card.keystone) return <RunCardEl card={card} keystone={card.keystone} onOpen={onOpen} />;
   const color = bossPctColor(card.pct, card.kill);
@@ -375,7 +387,7 @@ function PullCardEl({ card, onOpen }: { card: PullCard; onOpen: () => void }) {
             {card.kill ? (
               <span className="ov-card-check" aria-label="Kill">✓</span>
             ) : card.pct != null ? (
-              `${fmtPct(card.pct)}%`
+              `${pct2sf(card.pct)}%`
             ) : (
               '—'
             )}
