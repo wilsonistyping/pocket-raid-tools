@@ -5,6 +5,7 @@
  */
 
 import { liveEncounterID } from '@raid/core';
+import { pct2sf } from './format.js';
 
 /** Official class colors (spec §9). Keyed by WCL subType token. */
 export const CLASS_COLORS: Record<string, string> = {
@@ -252,6 +253,8 @@ export function journalBossPortraitUrls(name: string): string[] {
  */
 export function bossPctColor(pct: number | null, kill: boolean | null): string {
   if (kill || pct == null || pct <= 0) return 'var(--green)';
+  // Match the visible HP: a 10.75% wipe displays as 10% and belongs in purple.
+  pct = Number(pct2sf(pct));
   if (pct > 70) return 'var(--pct-gray)';
   if (pct > 50) return 'var(--pct-green)';
   if (pct > 10) return 'var(--pct-blue)';

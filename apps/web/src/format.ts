@@ -11,12 +11,15 @@ export function relMmss(ms: number): string {
   return ms < 0 ? `-${mmss(-ms)}` : mmss(ms);
 }
 
-/** Boss % folded to 2 significant figures, e.g. 92.84 -> "92", 7.46 -> "7.5" (dense phone labels).
- *  ≥10 floors rather than rounds — the WCL site floors boss HP, and matching it keeps our compact
- *  numbers from ever reading 1% higher than the same pull on WCL. */
+/** Compact boss HP, always rounded down: 92.84 -> "92", 7.46 -> "7.4", 0.629 -> "0.62".
+ * Keep two significant figures below 10%; use the same value for progress color buckets. */
 export function pct2sf(p: number): string {
   if (p >= 10) return `${Math.floor(p)}`;
-  return `${Number(p.toPrecision(2))}`;
+  if (p <= 0 || !Number.isFinite(p)) return `${p}`;
+  const scale = 10 ** (1 - Math.floor(Math.log10(p)));
+  const scaled = p * scale;
+  // Absorb floating-point noise (e.g. 0.29 * 100 is just below 29).
+  return `${Number((Math.floor(scaled + Number.EPSILON * scaled) / scale).toPrecision(2))}`;
 }
 
 /**
