@@ -55,8 +55,24 @@ export function isCached(
   return getCache(cacheKey(query, variables), ttlMs) !== undefined;
 }
 
+/**
+ * Upstream call tracing, off unless `PRT_TRACE_WCL` is set.
+ *
+ * Only cache MISSES reach {@link execute}, so the trace is exactly the list of calls a request paid
+ * for. That is the question worth asking: page latency on a cold report is dominated by WCL's own
+ * response time, and without this you cannot tell a slow upstream from a fan-out of our own making.
+ * Timing here rather than around `wclRequest` keeps cache hits out of the numbers.
+ */
+const TRACE = !!process.env.PRT_TRACE_WCL;
+
+/** The operation name from the query text, for a readable trace line. */
+function operationName(query: string): string {
+  return /query\s+(\w+)/.exec(query)?.[1] ?? 'anon';
+}
+
 /** The actual network call. Owned by nobody once started; see upstream.ts. */
 async function execute<T>(query: string, variables: Record<string, unknown>): Promise<T> {
+  const startedAt = TRACE ? Date.now() : 0;
   const token = await getAccessToken();
   const client = new GraphQLClient(env.WCL_GRAPHQL_URL, {
     headers: { Authorization: `Bearer ${token}` },
@@ -65,7 +81,12 @@ async function execute<T>(query: string, variables: Record<string, unknown>): Pr
     // signal reaches here, so one caller walking away never cancels a fetch others are awaiting.
     signal: AbortSignal.timeout(30_000),
   });
-  return await client.request<T>(query, variables);
+  const result = await client.request<T>(query, variables);
+  if (TRACE) {
+    const ms = String(Date.now() - startedAt).padStart(6);
+    console.log(`[wcl] ${ms}ms  ${operationName(query)}  ${JSON.stringify(variables).slice(0, 140)}`);
+  }
+  return result;
 }
 
 /**

@@ -634,22 +634,16 @@ button:disabled {
   min-height: 0;
   overflow-y: auto;
   padding: var(--sp-14) var(--sp-16) var(--sp-28);
-  /* Same Silvermoon splash as the landing, under a heavier wash — this screen is data-dense, so
-     the art reads mostly in the side gutters around the width-capped column. Panels/cards sit on
-     opaque elevated surfaces, so content legibility never depends on the wash. */
-  background-image:
-    linear-gradient(180deg, rgba(6, 7, 9, 0.88), rgba(6, 7, 9, 0.74) 45%, rgba(6, 7, 9, 0.94)),
-    var(--landing-splash, none);
-  background-size: cover;
-  background-position: center 30%;
+  background: var(--bg);
 }
-/* Cap the reading width and center it so wide monitors get generous side gutters. */
+/* Use the available report width so a raid night's pulls fit in a few scannable rows. */
 .ov-inner {
-  max-width: 1040px;
+  max-width: 1640px;
   margin: 0 auto;
 }
 .ov-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: var(--sp-14);
   padding: var(--sp-2) var(--sp-2) var(--sp-12);
@@ -673,7 +667,6 @@ button:disabled {
 /* Same grouping affordance as .pull-group-toggle in the pull rail, sized to the
    11px/12px overview-head chrome so it sits flush with the sort seg + refresh. */
 .ov-phase-toggle {
-  margin-left: auto;
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -712,6 +705,16 @@ button:disabled {
   font-size: var(--fs-meta);
   color: var(--muted);
 }
+.ov-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-8);
+  padding-bottom: var(--sp-12);
+}
+.ov-toolbar .refresh {
+  margin-left: auto;
+}
 
 /* ---- Phase-align bar (comments.md #10) -------------------------------- */
 .align-bar {
@@ -743,8 +746,9 @@ button:disabled {
 }
 .ov-panel-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--sp-4);
+  gap: 0;
   border-bottom: 1px solid var(--border-soft);
 }
 .ov-collapse {
@@ -752,16 +756,17 @@ button:disabled {
   background: none;
   border: none;
   color: var(--muted);
-  padding: 0 var(--sp-6) 0 var(--sp-10);
-  font-size: var(--fs-meta);
+  padding: 0 var(--sp-12);
+  font-size: var(--fs-ui);
   align-self: stretch;
+  border-left: 1px solid var(--border-soft);
 }
 .ov-collapse:hover {
   color: var(--text);
   border-color: transparent;
 }
 .ov-panel-open {
-  flex: 1 1 auto;
+  flex: 1 1 280px;
   display: flex;
   align-items: center;
   gap: var(--sp-8);
@@ -770,7 +775,7 @@ button:disabled {
   text-align: left;
   /* No vertical padding: the boss icon sets the row height and sits flush, no dead gap above/below
      it (DESIGN.md §5 — media anchors the row). Horizontal padding only. */
-  padding: 0 var(--sp-8);
+  padding: 0 var(--sp-12) 0 0;
   min-width: 0;
 }
 .ov-panel-open:hover {
@@ -801,19 +806,40 @@ button:disabled {
 }
 .ov-best {
   flex: 0 0 auto;
-  padding: 0 var(--sp-14);
   font-weight: 700;
-  font-size: var(--fs-base);
+  font-size: var(--fs-ui);
   font-variant-numeric: tabular-nums;
+}
+.ov-panel-summary {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-16);
+  padding: var(--sp-12) var(--sp-16) 0;
+}
+.ov-last {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-6);
+  padding: 0 var(--sp-16);
+  font-size: var(--fs-ui);
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.ov-zone {
+  margin-left: auto;
+  padding: 0 var(--sp-16);
+  font-size: var(--fs-ui);
+  color: var(--muted);
 }
 
 .ov-groups {
   display: flex;
   flex-direction: column;
   gap: var(--sp-12);
-  padding: var(--sp-6) var(--sp-8) var(--sp-8);
-  /* Lighter than the panel header so the panel reads as a distinct surface, not page background. */
-  background: var(--bg-elev2);
+  padding: var(--sp-12) var(--sp-16) var(--sp-16);
+  /* Keep grouped and ungrouped pull grids on the same panel surface. */
+  background: var(--bg-elev);
 }
 /* Phase section header — a real divider so P1 / P2 / P3 read as distinct sections, not a faint label. */
 .ov-group-head {
@@ -836,11 +862,11 @@ button:disabled {
   font-variant-numeric: tabular-nums;
 }
 .ov-cards {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  padding: var(--sp-6) var(--sp-8);
-  background: var(--bg-elev2);
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  gap: var(--sp-6);
+  padding: var(--sp-12) var(--sp-16) var(--sp-16);
+  background: var(--bg-elev);
 }
 .ov-groups .ov-cards {
   padding: 0;
@@ -853,30 +879,37 @@ button:disabled {
 .ov-card {
   display: flex;
   flex-direction: column;
-  width: 128px;
+  width: 100%;
+  min-width: 0;
   padding: 0;
-  background: var(--surface-3); /* raised tile, lighter than the --bg-elev2 body */
-  border: 1px solid var(--border);
+  background: var(--bg-elev2);
+  border: 1px solid var(--border-strong);
   text-align: left;
   overflow: hidden;
 }
 .ov-card:hover {
-  background: var(--surface-4);
+  background: var(--surface-3);
+}
+.ov-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 .ov-card-top {
   display: flex;
   align-items: stretch;
+  flex: 1;
 }
 /* The result box — a distinct, recessed cell separating the outcome (%, phase) from the pull meta. */
 .ov-card-left {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 3px;
+  gap: var(--sp-4);
   flex: 0 0 auto;
-  min-width: 56px; /* fits the widest outcome ("0.01%") so the box width is uniform across cards */
-  padding: var(--sp-4) var(--sp-8);
-  background: var(--bg-elev2); /* recessed against the lighter --surface-3 card */
+  width: 52px;
+  padding: var(--sp-6) var(--sp-4);
+  align-items: center;
+  background: var(--bg);
   border-right: 1px solid var(--border);
 }
 .ov-card-right {
@@ -885,10 +918,10 @@ button:disabled {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 3px;
-  padding: var(--sp-4) var(--sp-8);
-  align-items: flex-end;
-  text-align: right;
+  gap: var(--sp-2);
+  padding: var(--sp-6) var(--sp-4);
+  align-items: center;
+  text-align: center;
 }
 .ov-card-pct {
   font-weight: 800;
@@ -902,7 +935,7 @@ button:disabled {
 }
 .ov-card-phase {
   color: var(--muted-dim);
-  font-size: var(--fs-micro);
+  font-size: var(--fs-meta);
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
@@ -919,20 +952,20 @@ button:disabled {
 .ov-card-id {
   color: var(--text);
   font-weight: 600;
-  font-size: var(--fs-label);
+  font-size: var(--fs-base);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 .ov-card-clock {
   color: var(--muted-dim);
-  font-size: var(--fs-micro);
+  font-size: var(--fs-ui);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 /* Spans the full card interior (card has no padding); faint track so the full width reads. */
 .ov-card-bar {
   height: 3px;
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--border-strong);
   overflow: hidden;
 }
 .ov-card-bar-fill {
@@ -3851,10 +3884,35 @@ button:disabled {
     --topbar-h: 40px;
     --contextbar-h: 32px;
   }
-  /* No room for "1 Kill, 14 Wipes" next to the boss name on phone; the pull grid below already
-     tells the story, so the header summary hides instead of abbreviating. */
-  .ov-pull-summary {
-    display: none;
+  .overview {
+    padding: var(--sp-8) var(--sp-8) var(--sp-20);
+  }
+  .ov-panel-open {
+    flex-basis: 0;
+  }
+  .ov-last {
+    order: 3;
+    width: 100%;
+    padding: var(--sp-8);
+    border-top: 1px solid var(--border-soft);
+  }
+  .ov-zone {
+    order: 4;
+    width: 100%;
+    padding: 0 var(--sp-8) var(--sp-8);
+  }
+  .ov-panel-summary {
+    padding: var(--sp-8) var(--sp-8) 0;
+  }
+  .ov-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: var(--sp-8);
+  }
+  .ov-groups {
+    padding: var(--sp-8);
+  }
+  .ov-card-id {
+    font-size: var(--fs-ui);
   }
   /* Selector chip + filter bar rows tighten up (identity rows, not data rows). */
   .rail-strip .rail-chip {
