@@ -558,6 +558,12 @@ if (existsSync(join(webDist, 'index.html'))) {
   console.log(`[prt] serving web app from ${webDist}`);
 }
 
+// In the container node runs as PID 1, which gets no default signal handling: without this,
+// Railway's SIGTERM is ignored and every redeploy waits out the kill timeout.
+if (!process.env.VITEST) {
+  for (const signal of ['SIGTERM', 'SIGINT'] as const) process.on(signal, () => process.exit(0));
+}
+
 // Under vitest we import `app` for route tests via app.request(); don't bind a socket then.
 if (!process.env.VITEST)
 serve({ fetch: app.fetch, port: env.PORT }, (info) => {
