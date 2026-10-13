@@ -23,4 +23,8 @@ RUN pnpm --filter @raid/web build
 
 ENV NODE_ENV=production
 EXPOSE 8787
-CMD ["pnpm", "--filter", "@raid/server", "start"]
+# Run node directly with tsx as a loader rather than `pnpm --filter @raid/server start`: the pnpm
+# and tsx CLI wrappers stay resident as two extra node processes (~200 MB), and Railway bills
+# RAM by the minute. Same cwd the pnpm script used, so paths resolve identically.
+WORKDIR /app/apps/server
+CMD ["node", "--import", "tsx", "src/index.ts"]
