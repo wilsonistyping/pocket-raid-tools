@@ -399,9 +399,73 @@ Deployment architecture decided (always-on Node + embedded SQLite on a volume; s
 
 ---
 
-## 15. What exists today (as of this draft)
+## 15. What exists today (audited 2026-10-16 against `main` @ 0974b35)
 
-- Monorepo scaffolded; server (OAuth token mgr, GraphQL client, SQLite cache, ~76-ability seed),
-  `packages/core` (types, normalizers, taxonomy w/ icons), web (first-pass UI).
-- Endpoints: health, abilities, report meta, encounter cooldowns, **demo (to be retired)**.
-- **Next:** M0 live ingestion (blocked on WCL creds + a report code), then the M1 redesign on real data.
+Audited from the code, not from the feature specs' status lines: the route table in
+`apps/server/src/index.ts`, the component tree in `apps/web/src/components/`, the two build-time
+gates (`apps/web/src/flags.ts` and `SHOW_WIP_SECTIONS` in `EncounterView.tsx`), and the tier
+registry `packages/core/src/tiers.ts`. On that commit `pnpm typecheck` is clean and `pnpm test`
+passes (242 server, 90 web). To re-audit: diff the route list below against `grep "^app.get"` on
+`index.ts`, and check each gate's current value.
+
+**Shipped on the public site** (Railway, root `Dockerfile`, `docs/DEPLOY.md`)
+
+- **M0 live ingestion.** `GET /api/reports/:code`, `GET /api/guilds/lookup`,
+  `GET /api/guilds/:id/reports`; SQLite response cache; `?fresh=1` for in-progress logs; `/health`
+  and `/api/health/wcl`. Web: `Landing`, `GuildBrowser`, `Overview`, browser-local history
+  (`history.ts`). The demo path is gone; no `demo` code path remains in any package.
+- **M1 cross-pull cooldown timeline.** `GET .../encounters/:id/cooldowns`; the **Pull** and
+  **Player** sections of `EncounterView`; `Timeline`, `RosterSidebar`, `PullSidebar`, `PlayerHeader`,
+  `SpellFilter`, `AbilitySelect`. The **Boss row is derived automatically** for uncurated encounters
+  (`docs/SPEC-BOSS-ROW-AUTO.md`, built 2026-08-16, `core/bossAbilityDerive.ts`); the hand-curated
+  `bossAbilities.ts` seed remains as the override. Taxonomy seed: 272 abilities in `taxonomy.ts`,
+  rendered to `docs/TAXONOMY.md` by `pnpm gen:taxonomy`. Hero-talent detection exists in
+  `core/heroTalents.ts` but is **dead in production** (see open items).
+- **Player Summary** (`docs/SPEC-PLAYER-SUMMARY.md`). `GET .../players/:actorId/summary`,
+  `PlayerSummaryView`, `TalentTrees` (WCL talent ids joined to Raidbots `talents.json`,
+  `server/services/talents.ts`), gear enchants from Raidbots (`services/enchants.ts`), and
+  `GET /api/spells/:id`, `/api/spells/:id/tooltip`, `/api/items/:id/tooltip` behind `SpellTooltip`.
+- **Responsive and adaptive layout** (`docs/RESPONSIVE.md` rev 3): `LayoutShell`, `SectionNav`,
+  `FilterSlot`, `Sheet`, `responsive.ts`. Visual system is `DESIGN.md`; tokens in `styles.css` and
+  `tokens.ts`; the one approved rounding exception is `.tt-hero-toggle`.
+- **Tier registry** (`core/tiers.ts`): The Venomous Abyss (zone 53) is `active`; Midnight S1
+  (zones 46/50) is `archived` with its curation intact. `phases.ts`, `bossAbilities.ts`, and the
+  `deaths.ts` no-fault notes are the only encounter-keyed data.
+
+**Built, but hidden from production builds**
+
+- **M2 Deaths** (`docs/SPEC-M2.md`, built 2026-06-28) and **M3 Damage taken** (`docs/SPEC-M3.md`,
+  built 2026-06-29). Server routes are live: `.../deaths`, `.../deaths/:key`, `.../damage-taken`,
+  `.../damage-taken/mechanics`. The web sections (`DeathsView`, `DeathDrawer`, `DamageMechanicBar`,
+  the Deaths and Damage tabs in `EncounterView`) sit behind
+  `SHOW_WIP_SECTIONS = import.meta.env.DEV`, so they render in `pnpm dev` only. Nothing in the
+  specs records a decision to hide them; the gate comment calls them "unfinished work" awaiting
+  polish.
+- **M5 single-run Mythic+** (`docs/SPEC-MPLUS.md`, built 2026-07-09) and **M6 Keystone Compare**
+  (`docs/SPEC-MPLUS-COMPARE.md`, built 2026-07-18). `CompareView`, the dungeon mode of
+  `EncounterView`, `services/mplusCompare.ts`, `mplusRankings.ts`, `mplusSeason.ts`, `mdt.ts`, and
+  every `/api/mplus/*` route exist and are tested (the web test suite drives them). Both halves are
+  **off in dev and prod** since 2026-08-16 by owner decision: `SHOW_MPLUS` in `flags.ts` is open
+  only under vitest, and `mplusEnabled()` in `index.ts` 404s the routes on the same condition.
+  Flip both together to re-ship.
+
+**Not started**
+
+- **M4 tables and events.** No spec, no code. `docs/SPEC-PLAYER-SUMMARY.md` §1 took the "M4.0"
+  gear-table slice on its own; the WCL-parity tables and raw event view remain unbuilt.
+
+**Open follow-ups** (each has a home; none is scheduled)
+
+- Hero-spec detection returns `undefined` in production, so every hero-gated path silently never
+  activates: `docs/BUG-HERO-SPEC-DETECTION.md` (found 2026-07-14).
+- `Timeline` interaction budget: the n=25 Compare board exceeds 100ms after the 2026-08-20 node cut;
+  `docs/SPEC-MPLUS-COMPARE.md` §11 and §11.1 hold the measurements.
+- Damage taken still reads the hand-curated boss seed through `getBossUsesByPull`, not the derived
+  row: `docs/SPEC-BOSS-ROW-AUTO.md` closing note.
+- Avoidable-damage classification (M3.2) was deferred out of M3: `docs/SPEC-M3.md`.
+- Over-timer keystone completions are handled defensively but have never been observed in a log:
+  `docs/SPEC-MPLUS.md` §8.
+
+**Activity.** Commits by month: Aug 40, Sep 2, Oct 3 before this audit (last product change: deploy
+hardening, 2026-10-13).
+`comments.md` is absent, so the feedback queue is empty.
