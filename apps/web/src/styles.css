@@ -81,7 +81,7 @@
      Nine steps, named by ROLE (the tool is dense: sizes 9-13px do most of the work). Pick the
      nearest step; never write a raw px font-size. --fs-base matches the body default. */
   --fs-micro: 9px; /* card micro-labels: pull phase, clock, per-cast time */
-  --fs-label: 10px; /* uppercase group labels (roster groups, lane labels) */
+  --fs-label: 10px; /* small group labels (roster groups, lane labels): sentence case, weight 600+ */
   --fs-meta: 11px; /* sub-labels, counts, timestamps */
   --fs-ui: 12px; /* the dominant control + secondary-text size */
   --fs-base: 13px; /* body default: names, row text */
@@ -2519,10 +2519,36 @@ button:disabled {
   font-weight: 700;
   color: var(--text);
 }
-.patch-notes-lede {
-  margin: 0;
+.patch-section {
+  margin-top: var(--sp-12);
+}
+.patch-section-title {
+  margin: 0 0 var(--sp-6);
+  font-size: var(--fs-head);
+  font-weight: 700;
+  color: var(--text);
+}
+.patch-subsection {
+  margin-top: var(--sp-8);
+}
+.patch-subsection-title {
+  margin: 0 0 var(--sp-4);
   font-size: var(--fs-ui);
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.patch-devnote {
+  margin: var(--sp-4) 0 0;
+  font-size: var(--fs-ui);
+  font-style: italic;
   color: var(--muted-dim);
+}
+.patch-devnote-label {
+  font-weight: 700;
+}
+.patch-note > .patch-devnote {
+  margin-bottom: var(--sp-8);
 }
 .patch-note {
   padding: var(--sp-14) var(--sp-16);

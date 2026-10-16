@@ -1,67 +1,198 @@
 /**
- * Patch notes: what changed in the app, in plain language.
+ * Patch notes: what changed in the app, structured like World of Warcraft patch notes.
  *
- * One entry per game patch or per grouping of shipped changes. Written for a raider on a phone,
- * not for a developer: short sentences, no jargon, no spell ids, no file names. Say what the reader
- * will see differently and why it matters. Newest first. Add an entry whenever a grouping of
- * changes ships (CLAUDE.md "Patch notes" convention); the page is reached from the site footer.
+ * One entry per game patch or per grouping of shipped changes, newest first. Each entry is a list
+ * of SECTIONS named like Blizzard's (Classes, Items, Dungeons and Raids, User Interface), with
+ * optional sub-sections (a class, a raid, a boss) and terse bullets that state the change and
+ * nothing else: "X now appears on the timeline." Not "we checked", not why, not how. A
+ * `devNote` is the one place for context, and it is rare: only when the reader would otherwise
+ * misread the change. No spell ids, no file names. Rules: CLAUDE.md "Patch notes".
  */
+export type PatchItem = string | { text: string; devNote?: string };
+
+export interface PatchSection {
+  /** Blizzard-style area heading: Classes, Items, Dungeons and Raids, User Interface, ... */
+  heading: string;
+  /** Bullets directly under the heading. */
+  items?: PatchItem[];
+  /** Sub-sections: a class, a raid, a boss. */
+  sub?: Array<{ heading: string; items: PatchItem[] }>;
+}
+
 export interface PatchNote {
   /** ISO date the grouping shipped. */
   date: string;
-  /** Short plain-language title. */
+  /** Short title, like a patch-notes headline. */
   title: string;
   /** The game patch this grouping is for, when it is tied to one. */
   patch?: string;
-  /** Plain-language bullets: one change each, worded for the reader. */
-  changes: string[];
+  /** One entry-level developers' note at most, for context the whole entry needs. */
+  devNote?: string;
+  sections: PatchSection[];
 }
+
+const ULATEK = '12.1 Curse of Ula’tek';
 
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: '2026-10-16',
-    title: 'Trinkets show on the timeline',
-    patch: '12.1 Curse of Ula’tek',
-    changes: [
-      'On-use trinkets now show on the cooldown timeline. Before this, a trinket press was invisible, even though it was the most pressed untracked button in current logs.',
-      'Trinkets have their own Trinkets group inside the Cooldowns tab, so you can see whether a trinket lined up with the burst window without switching tabs.',
-      'The five Venomous Abyss trinkets are tracked: Voracious Heart of Ula’tek, Soulcoiler Ritual Vessel, Font of Venomous Rage, Empowering Venom and Hex Lord’s Doom.',
-      'New trinkets from future raids will be added per tier. Old raids keep their list.',
+    title: 'Trinket tracking',
+    patch: ULATEK,
+    sections: [
+      {
+        heading: 'Items',
+        sub: [
+          {
+            heading: 'Trinkets',
+            items: [
+              {
+                text: 'On-use trinkets now appear on the cooldown timeline, in a new Trinkets group under the Cooldowns tab.',
+                devNote:
+                  'A trinket press is judged by whether it lined up with the burst window, and the Cooldowns tab is where that window is. Trinkets share that tab rather than getting one of their own.',
+              },
+              'Tracked for The Venomous Abyss: Voracious Heart of Ula’tek, Soulcoiler Ritual Vessel, Font of Venomous Rage, Empowering Venom, Hex Lord’s Doom.',
+              'Trinket lists are per raid tier. Older raids keep theirs.',
+            ],
+          },
+        ],
+      },
     ],
   },
   {
     date: '2026-10-16',
-    title: 'Updated for patch 12.1 on Heroic and Mythic',
-    patch: '12.1 Curse of Ula’tek',
-    changes: [
-      'We checked the app against real Heroic and Mythic kills of every Venomous Abyss boss, from 31 top-ranked logs.',
-      'Some abilities changed their internal id in 12.1. They had stopped showing on the timeline. Metamorphosis (Havoc), Breath of Sindragosa, Frostwyrm’s Fury, Dark Transformation, Die by the Sword, Heroic Leap, Fel Rush and the Mistweaver Detox show again.',
-      'The new health potion (Concentrated Silvermoon Health Potion) now counts as a health potion. Before this, the Consumables row showed no health potions on current logs.',
-      'Nine abilities that are now pressed on cooldown as part of a rotation moved to the hidden Rotational group, so the Offensive lane shows real decisions again: Empower Rune Weapon, Shadow Dance, Collapsing Star, Eye Beam, Surging Totem, Wake of Ashes, Bestial Wrath, Essence Break and Demon Spikes.',
-      'The timeline now tracks 19 more abilities that raiders use as decisions, such as Lichborne, Touch of Death, Divine Steed, Angelic Feather, Spiritwalker’s Grace, Mirror Image, Sentinel, and the healer dispels (Purify, Nature’s Cure, Cleanse Toxins, Expunge, Poison Cleansing Totem).',
-      'The Boss row knows the Heroic and Mythic mechanics that Normal pulls never showed, for example Vexhul’s Concentrated Spittle, Zul’jan’s Grim Guillotine, Vashnik’s Shifting Protovenom on Entombed Sentinels, and Ula’tek’s Toxic Incubation and Call of the Serpent.',
-      'This check also showed that on-use trinkets were not tracked at all. That is fixed in the next entry.',
+    title: 'Patch 12.1 Heroic and Mythic update',
+    patch: ULATEK,
+    devNote:
+      'Everything below was measured on 31 top-ranked Heroic and Mythic kills across every Venomous Abyss boss. "Moved to Rotational" means the ability is now pressed on cooldown as part of a rotation; the Rotational group is hidden by default and can be turned on in the filter.',
+    sections: [
+      {
+        heading: 'Classes',
+        sub: [
+          {
+            heading: 'Death Knight',
+            items: [
+              'Breath of Sindragosa, Frostwyrm’s Fury and Dark Transformation appear on the timeline again.',
+              'Lichborne and Death Pact are now tracked as defensives.',
+              'Empower Rune Weapon moved to Rotational.',
+            ],
+          },
+          {
+            heading: 'Demon Hunter',
+            items: [
+              'Metamorphosis (Havoc) and Fel Rush appear on the timeline again.',
+              'Eye Beam, Essence Break, Collapsing Star and Demon Spikes moved to Rotational.',
+            ],
+          },
+          {
+            heading: 'Druid',
+            items: ['Wild Charge (all forms) and Nature’s Cure are now tracked.'],
+          },
+          { heading: 'Evoker', items: ['Expunge is now tracked.'] },
+          { heading: 'Hunter', items: ['Bestial Wrath moved to Rotational.'] },
+          { heading: 'Mage', items: ['Mirror Image is now tracked as a defensive.'] },
+          {
+            heading: 'Monk',
+            items: [
+              'Touch of Death and Tiger’s Lust are now tracked.',
+              'Detox (Mistweaver) appears on the timeline again.',
+            ],
+          },
+          {
+            heading: 'Paladin',
+            items: [
+              'Divine Steed, Sentinel (Protection), Blinding Light and Cleanse Toxins are now tracked.',
+              'Wake of Ashes moved to Rotational.',
+            ],
+          },
+          { heading: 'Priest', items: ['Angelic Feather and Purify are now tracked.'] },
+          { heading: 'Rogue', items: ['Shadow Dance moved to Rotational.'] },
+          {
+            heading: 'Shaman',
+            items: [
+              'Spiritwalker’s Grace, Gust of Wind, Spirit Walk (Enhancement) and Poison Cleansing Totem are now tracked.',
+              'Surging Totem moved to Rotational.',
+            ],
+          },
+          {
+            heading: 'Warrior',
+            items: ['Die by the Sword and Heroic Leap appear on the timeline again.'],
+          },
+        ],
+      },
+      {
+        heading: 'Items',
+        sub: [
+          {
+            heading: 'Consumables',
+            items: ['Concentrated Silvermoon Health Potion now counts as a health potion.'],
+          },
+        ],
+      },
+      {
+        heading: 'Dungeons and Raids',
+        sub: [
+          {
+            heading: 'The Venomous Abyss',
+            items: [
+              'Nymrissa Wavecaller: the Boss row now shows Alluring Bubble, Water Jet and Swirling Whirlpools.',
+              'The Twin Fangs: the Boss row now shows Concentrated Spittle.',
+              'The Coiled Altar: Wail of Terror appears on the Boss row again. Grim Guillotine added.',
+              'Entombed Sentinels: Shifting Protovenom and Concealing Shadows added (Mythic).',
+              'Ula’tek: Caustic Waves and Submerge appear on the Boss row again. Call of the Serpent, Toxic Incubation, Toxin Cloud and Fester Burst added.',
+              'The Lost Explorers: Icebound Flames added (Mythic).',
+            ],
+          },
+        ],
+      },
     ],
   },
   {
     date: '2026-09-21',
-    title: 'Report overview reads like Warcraft Logs',
-    changes: [
-      'The report overview page is laid out the way the Warcraft Logs report page is, so it is easier to find your way between the two.',
-      'Pull colors now match the health number you see. A wipe at 10.7% shows the color for 10%, the same way Warcraft Logs rounds it.',
+    title: 'Report overview update',
+    sections: [
+      {
+        heading: 'User Interface',
+        items: [
+          'The report overview now follows the layout of the Warcraft Logs report page.',
+          'Pull colors now match the health percentage shown, rounded down the way Warcraft Logs rounds it.',
+        ],
+      },
     ],
   },
   {
     date: '2026-08-20',
-    title: 'New raid: The Venomous Abyss',
-    patch: '12.1 Curse of Ula’tek',
-    changes: [
-      'The app now knows the new raid, The Venomous Abyss, and the Nymrissa Wavecaller lair. Boss portraits, phase labels and the Boss row work for all nine encounters.',
-      'Old logs from Midnight Season 1 keep every feature they had. Nothing was removed.',
-      'The Boss row builds itself from the log for any boss we have not curated by hand, so a brand-new boss gets a usable Boss row on day one.',
-      'The three bosses with an intermission show it as a labeled phase.',
-      'Mythic+ dungeon views are hidden for now. They are not polished enough to ship.',
-      'The timeline draws faster on large views.',
+    title: 'The Venomous Abyss',
+    patch: ULATEK,
+    sections: [
+      {
+        heading: 'Dungeons and Raids',
+        sub: [
+          {
+            heading: 'The Venomous Abyss',
+            items: [
+              'All eight bosses and the Nymrissa Wavecaller lair are supported: boss portraits, phase labels and the Boss row.',
+              'The Coiled Altar, Entombed Sentinels and Nek’zali the Soulcoiler show their intermission as a labeled phase.',
+              {
+                text: 'Bosses without a hand-made Boss row get one built from the log.',
+                devNote:
+                  'The row keeps the casts that fire at mechanic frequency and drops filler, so a new boss has a usable Boss row on day one.',
+              },
+            ],
+          },
+          {
+            heading: 'Midnight Season 1',
+            items: ['Reports from Midnight Season 1 keep every feature they had.'],
+          },
+        ],
+      },
+      {
+        heading: 'Mythic+',
+        items: ['Mythic+ dungeon views are hidden until they are ready.'],
+      },
+      {
+        heading: 'User Interface',
+        items: ['The timeline draws faster on large views.'],
+      },
     ],
   },
 ];
