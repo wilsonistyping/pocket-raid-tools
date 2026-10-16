@@ -78,7 +78,8 @@ export const SEED_ABILITIES: AbilityDef[] = [
   { id: 31884, name: 'Avenging Wrath', category: 'major_dps', class: 'Paladin', cooldownSec: 120, durationSec: 20, icon: 'spell_holy_avenginewrath' },
   { id: 190319, name: 'Combustion', category: 'major_dps', class: 'Mage', spec: 'Fire', cooldownSec: 120, durationSec: 10, icon: 'spell_fire_sealoffire' },
   // Icy Veins removed in 12.0.x; Ray of Frost is Frost's major CD (#26). See the Mage block below.
-  { id: 191427, name: 'Metamorphosis', category: 'major_dps', class: 'DemonHunter', cooldownSec: 240, durationSec: 20, icon: 'ability_demonhunter_metamorphasisdps' },
+  // 12.1: Havoc's Metamorphosis press logs as 200166 (27 of 27 sampled Havoc casters, 2026-10-16 audit); 191427 never fires.
+  { id: 191427, name: 'Metamorphosis', category: 'major_dps', class: 'DemonHunter', aliases: [200166], cooldownSec: 240, durationSec: 20, icon: 'ability_demonhunter_metamorphasisdps' },
   { id: 13750, name: 'Adrenaline Rush', category: 'major_dps', class: 'Rogue', cooldownSec: 180, durationSec: 20, icon: 'spell_shadow_shadowworddominate' },
   { id: 1856, name: 'Vanish', category: 'utility', class: 'Rogue', cooldownSec: 120, icon: 'ability_vanish' },
   { id: 375087, name: 'Dragonrage', category: 'major_dps', class: 'Evoker', spec: 'Devastation', cooldownSec: 120, durationSec: 18, icon: 'ability_evoker_dragonrage' },
@@ -100,7 +101,7 @@ export const SEED_ABILITIES: AbilityDef[] = [
   { id: 15487, name: 'Silence', category: 'interrupt', class: 'Priest', spec: 'Shadow', cooldownSec: 45, icon: 'ability_priest_silence' },
 
   // ---- Movement / utility ----------------------------------------------
-  { id: 6544, name: 'Heroic Leap', category: 'movement', class: 'Warrior', cooldownSec: 45, icon: 'ability_heroicleap' },
+  { id: 6544, name: 'Heroic Leap', category: 'movement', class: 'Warrior', aliases: [52174], cooldownSec: 45, icon: 'ability_heroicleap' },
   { id: 1953, name: 'Blink', category: 'movement', class: 'Mage', cooldownSec: 15, icon: 'spell_arcane_blink' },
   { id: 109132, name: 'Roll', category: 'movement', class: 'Monk', cooldownSec: 20, icon: 'ability_monk_roll' },
   { id: 358385, name: 'Landslide', category: 'crowd_control', class: 'Evoker', cooldownSec: 90, icon: 'ability_earthen_pillar' },
@@ -121,13 +122,17 @@ export const SEED_ABILITIES: AbilityDef[] = [
   // per class — major CDs, defensives, utility. Spell ids extracted from current
   // Wowhead class guides and validated against Wowhead; never from model memory.
   // ===========================================================================
+  // 12.1 cast-id renames (audit 2026-10-16, 31 ranked Heroic/Mythic Venomous Abyss kills): where the
+  // seed id never fires in live 12.1 logs and a same-named id does, the live id is an alias so the
+  // entry keeps its category and both patches' logs resolve to one marker. Live ids and names were
+  // read from WCL masterData and checked against the Wowhead lookup, not recalled.
   // ---- DeathKnight ----
   { id: 49028, name: 'Dancing Rune Weapon', category: 'major_dps', class: 'DeathKnight', icon: 'inv_sword_07' },
   { id: 194679, name: 'Rune Tap', category: 'defensive_personal', class: 'DeathKnight', icon: 'spell_deathknight_runetap' },
   { id: 42650, name: 'Army of the Dead', category: 'major_dps', class: 'DeathKnight', spec: 'Unholy', icon: 'spell_deathknight_armyofthedead' },
-  { id: 152279, name: 'Breath of Sindragosa', category: 'major_dps', class: 'DeathKnight', spec: 'Frost', icon: 'spell_deathknight_breathofsindragosa' },
+  { id: 152279, name: 'Breath of Sindragosa', category: 'major_dps', class: 'DeathKnight', spec: 'Frost', aliases: [1249658], icon: 'spell_deathknight_breathofsindragosa' },
   { id: 47568, name: 'Empower Rune Weapon', category: 'major_dps', class: 'DeathKnight', spec: 'Frost', icon: 'inv_sword_62' },
-  { id: 279302, name: 'Frostwyrm\'s Fury', category: 'major_dps', class: 'DeathKnight', spec: 'Frost', icon: 'achievement_boss_sindragosa' },
+  { id: 279302, name: 'Frostwyrm\'s Fury', category: 'major_dps', class: 'DeathKnight', spec: 'Frost', aliases: [1265384], icon: 'achievement_boss_sindragosa' },
   { id: 51271, name: 'Pillar of Frost', category: 'major_dps', class: 'DeathKnight', spec: 'Frost', icon: 'ability_deathknight_pillaroffrost' },
   { id: 48265, name: 'Death\'s Advance', category: 'movement', class: 'DeathKnight', icon: 'spell_shadow_demonicempathy' },
   { id: 212552, name: 'Wraith Walk', category: 'movement', class: 'DeathKnight', icon: 'inv_helm_plate_raiddeathknight_p_01' },
@@ -148,7 +153,7 @@ export const SEED_ABILITIES: AbilityDef[] = [
   { id: 370965, name: 'The Hunt', category: 'major_dps', class: 'DemonHunter', excludeSpecs: ['Vengeance'], icon: 'inv_ability_demonhunter_thehunt' },
   { id: 202137, name: 'Sigil of Silence', category: 'interrupt', class: 'DemonHunter', icon: 'ability_demonhunter_sigilofsilence' },
   { id: 278326, name: 'Consume Magic', category: 'dispel', class: 'DemonHunter', icon: 'spell_misc_zandalari_council_soulswap' },
-  { id: 344865, name: 'Fel Rush', category: 'movement', class: 'DemonHunter', icon: 'ability_demonhunter_felrush' },
+  { id: 344865, name: 'Fel Rush', category: 'movement', class: 'DemonHunter', aliases: [195072], icon: 'ability_demonhunter_felrush' },
   { id: 189110, name: 'Infernal Strike', category: 'movement', class: 'DemonHunter', icon: 'ability_demonhunter_infernalstrike1' },
   { id: 198793, name: 'Vengeful Retreat', category: 'movement', class: 'DemonHunter', icon: 'ability_demonhunter_vengefulretreat2' },
   { id: 179057, name: 'Chaos Nova', category: 'crowd_control', class: 'DemonHunter', icon: 'spell_fire_felfirenova' },
@@ -258,7 +263,7 @@ export const SEED_ABILITIES: AbilityDef[] = [
   { id: 132578, name: 'Invoke Niuzao, the Black Ox', category: 'major_dps', class: 'Monk', spec: 'Brewmaster', icon: 'spell_monk_brewmaster_spec' },
   { id: 123904, name: 'Invoke Xuen, the White Tiger', category: 'major_dps', class: 'Monk', spec: 'Windwalker', icon: 'ability_monk_summontigerstatue' },
   { id: 1249625, name: 'Zenith', category: 'major_dps', class: 'Monk', spec: 'Windwalker', icon: 'inv_ability_monk_weaponsoforder' },
-  { id: 218164, name: 'Detox', category: 'dispel', class: 'Monk', icon: 'ability_rogue_imrovedrecuperate' },
+  { id: 218164, name: 'Detox', category: 'dispel', class: 'Monk', aliases: [115450], icon: 'ability_rogue_imrovedrecuperate' },
   { id: 101643, name: 'Transcendence', category: 'movement', class: 'Monk', icon: 'monk_ability_transcendence' },
   { id: 119996, name: 'Transcendence: Transfer', category: 'movement', class: 'Monk', icon: 'spell_shaman_spectraltransformation' },
   { id: 119381, name: 'Leg Sweep', category: 'crowd_control', class: 'Monk', icon: 'ability_monk_legsweep' },
@@ -345,7 +350,7 @@ export const SEED_ABILITIES: AbilityDef[] = [
   { id: 30283, name: 'Shadowfury', category: 'crowd_control', class: 'Warlock', icon: 'ability_warlock_shadowfurytga' },
   // ---- Warrior ----
   { id: 1160, name: 'Demoralizing Shout', category: 'defensive_personal', class: 'Warrior', icon: 'ability_warrior_warcry' },
-  { id: 236385, name: 'Die by the Sword', category: 'defensive_personal', class: 'Warrior', icon: 'ability_warrior_challange' },
+  { id: 236385, name: 'Die by the Sword', category: 'defensive_personal', class: 'Warrior', aliases: [118038], icon: 'ability_warrior_challange' },
   { id: 184364, name: 'Enraged Regeneration', category: 'defensive_personal', class: 'Warrior', icon: 'ability_warrior_focusedrage' },
   { id: 23920, name: 'Spell Reflection', category: 'defensive_personal', class: 'Warrior', icon: 'ability_warrior_shieldreflection' },
   { id: 3411, name: 'Intervene', category: 'defensive_external', class: 'Warrior', icon: 'ability_warrior_victoryrush' },
@@ -363,7 +368,7 @@ export const SEED_ABILITIES: AbilityDef[] = [
   // spell DB (Wowhead via /api/spells), never model memory.
   // ===========================================================================
   { id: 274156, name: 'Consumption', category: 'defensive_personal', class: 'DeathKnight', icon: 'inv_axe_2h_artifactmaw_d_01' },
-  { id: 63560, name: 'Dark Transformation', category: 'major_dps', class: 'DeathKnight', spec: 'Unholy', icon: 'achievement_boss_festergutrotface' },
+  { id: 63560, name: 'Dark Transformation', category: 'major_dps', class: 'DeathKnight', spec: 'Unholy', aliases: [1233448], icon: 'achievement_boss_festergutrotface' },
   // Shadow casts Halo under its own shadow-damage id (120644, icon ability_priest_halo_shadow);
   // Holy/Disc cast 120517. Fold them into one "Halo" filter — the resolver shows each cast's real
   // per-variant icon, so Shadow renders the shadow halo and Holy the standard one. Ids verified
