@@ -60,6 +60,7 @@ const LANE_ORDER: LaneKind[] = [
   'interrupt',
   'utility',
   'consumable',
+  'trinket',
   'custom',
 ];
 

@@ -59,6 +59,6 @@ export function kitLanes(kit: readonly KitAbility[]): LaneKind[] {
   const present = new Set<LaneKind>();
   for (const k of kit) present.add(k.lane);
   // Canonical order mirrors categories.ts LANES; kept here to avoid a web dep in core.
-  const ORDER: LaneKind[] = ['defensive', 'external', 'raid_dr', 'healer', 'offensive', 'consumable', 'interrupt', 'utility', 'custom'];
+  const ORDER: LaneKind[] = ['defensive', 'external', 'raid_dr', 'healer', 'offensive', 'consumable', 'trinket', 'interrupt', 'utility', 'custom'];
   return ORDER.filter((l) => present.has(l));
 }

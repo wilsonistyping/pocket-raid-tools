@@ -1,4 +1,5 @@
 import type { AbilityDef, AbilityCategory } from './types.js';
+import { TRINKET_ABILITIES } from './trinkets.js';
 
 /**
  * Seed ability taxonomy: classifies notable spell IDs as defensive / offensive / utility,
@@ -433,6 +434,10 @@ export const SEED_ABILITIES: AbilityDef[] = [
   // Filter icon = Light's Potential (#user pref); individual cast markers still show each variant's own icon.
   { id: 1236994, name: 'Power Potion', category: 'consumable', aliases: [1236616], cooldownSec: 300, icon: 'inv_12_profession_alchemy_lightpotion_yellow' },
   { id: 1236648, name: 'Mana Potion', category: 'consumable', cooldownSec: 300, icon: 'inv_12_profession_alchemy_lightpotion_blue' },
+
+  // ---- Trinkets — on-use items, per tier, class-less (docs/SPEC-TRINKETS.md) ----
+  // Curated in trinkets.ts (one list per tier, archived tiers kept verbatim) and merged here.
+  ...TRINKET_ABILITIES,
 ];
 
 /** Fast lookup by spellID. */
@@ -449,6 +454,7 @@ export const TRACKED_CATEGORIES: ReadonlySet<AbilityCategory> = new Set<AbilityC
   'healer_cd',
   'major_dps',
   'consumable',
+  'trinket',
   'interrupt',
   'movement',
   'raid_movement',
