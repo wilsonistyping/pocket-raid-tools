@@ -1,0 +1,38 @@
+# TODO
+
+Open work, in suggested order. Each item names where the detail lives. Last audited 2026-10-16
+(same audit as `SPEC.md` §15). `comments.md` stays the feedback queue; this file is the backlog.
+
+## Decide next
+
+1. **Un-hide Deaths and Damage taken.** Both are built and have live server routes, but the web
+   tabs sit behind `SHOW_WIP_SECTIONS = import.meta.env.DEV` in
+   `apps/web/src/components/EncounterView.tsx`, so the public site never shows them. No doc
+   records why. Needs: a polish pass (the visual and console pass `docs/SPEC-M3.md` lists as
+   pending), then drop the gate. Highest value: done, unique to this app, needs polish only.
+2. **Re-ship Mythic+ or leave it shelved.** Off in dev and prod since 2026-08-16 by owner call.
+   To re-ship, flip `SHOW_MPLUS` in `apps/web/src/flags.ts` and `mplusEnabled()` in
+   `apps/server/src/index.ts` together. Specs: `docs/SPEC-MPLUS.md`, `docs/SPEC-MPLUS-COMPARE.md`.
+
+## Bugs
+
+3. **Hero-spec detection is dead in production.** `Actor.heroSpec` is always `undefined`, so every
+   hero-gated path silently never runs. Query-level, not content-level.
+   `docs/BUG-HERO-SPEC-DETECTION.md`.
+
+## Follow-ups on shipped work
+
+4. **Damage taken still reads the hand-curated boss seed.** It goes through `getBossUsesByPull`
+   (`apps/server/src/services/damageTaken.ts`) instead of the derived Boss row that the cooldown
+   timeline uses. `docs/SPEC-BOSS-ROW-AUTO.md`, closing note.
+5. **M3.2 avoidable-damage classification.** Deferred out of M3.1. `docs/SPEC-M3.md`.
+6. **Timeline budget on the n=25 Compare board.** Exceeds 100ms after the 2026-08-20 node cut.
+   Only matters if Mythic+ re-ships. `docs/SPEC-MPLUS-COMPARE.md` §11, §11.1.
+7. **Over-timer keystone completions.** Handled defensively, never seen in a real log. Confirm
+   the shape when one appears. `docs/SPEC-MPLUS.md` §8.
+
+## Not started
+
+8. **M4 tables and events.** WCL-parity tables (damage, healing, casts, buffs, debuffs, threat)
+   plus a raw event view. Needs its own spec before code. Lowest value: WCL already does this
+   well, and wide tables fight the phone-first goal. `docs/SPEC.md` §4.
