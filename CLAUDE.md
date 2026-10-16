@@ -82,7 +82,7 @@ for live, in-progress reports (rate limit is 3,600 pts/hr — lean on the cache)
 - **Tiers are archived, never deleted.** `packages/core/src/tiers.ts` is the registry: which WCL
   zones/encounters belong to which tier, and which tier is `active`. Current tier is **The Venomous
   Abyss** (patch 12.1 "Curse of Ula'tek", zone 53): encounters 3420, 3421, 3429, 3445, 3455, 3470,
-  3492, 3497, plus 3379 Nymrissa Wavecaller, a Lair (one-boss instance) treated as a full tier member.
+  3492, 3497, 3513, plus 3379 Nymrissa Wavecaller, a Lair (one-boss instance) treated as a full tier member.
   **Midnight S1 is `archived`** (zones 46/50): feature work stopped 2026-08-16, but its curated data
   stays in place permanently so old reports keep every feature they had. `status` marks where new work
   goes; it never gates a lookup. Only three things are encounter-keyed at all (`bossAbilities.ts`,
