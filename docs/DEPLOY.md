@@ -29,7 +29,9 @@ The server only serves static files when `apps/web/dist` exists (i.e. inside the
    | `CACHE_DB_PATH` | `/data/cache.sqlite` |
    | `PRT_ACCESS_KEY` | leave unset — the app is deliberately open (see Access control) |
 
-   Do **not** set `PORT`: Railway injects it and the server reads it. Without `CACHE_DB_PATH`
+   Do **not** set `PORT`: Railway injects it and the server reads it (only under the
+   Dockerfile's `NODE_ENV=production`; local dev ignores `PORT` and uses `PRT_PORT`, default
+   8787, so a tool that sets `PORT` for Vite cannot move the API). Without `CACHE_DB_PATH`
    the DB lands on the container's ephemeral disk and resets every deploy.
 
 5. **Expose it**: service -> Settings -> Networking -> Generate Domain (or attach a custom
