@@ -92,6 +92,11 @@ for live, in-progress reports (rate limit is 3,600 pts/hr — lean on the cache)
   New files must match.
 - TS strict in every package. The WCL client secret stays server-side and must never reach the browser.
 - WCL class tokens have **no spaces**: `DeathKnight`, `DemonHunter` — key color/icon maps on these.
+- **Patch notes for every shipped grouping.** `apps/web/src/patchNotes.ts` is the in-app patch
+  history (footer link, `/patch-notes`). When a game patch update or a grouping of related changes
+  ships, add one entry at the top, written for a raider in plain language (short sentences, what
+  they will see differently, no spell ids or file names). This is the user-facing record; commit
+  messages are the developer record.
 - **Commit proactively and atomically.** One logical change per commit, committed as soon as it
   is done, without waiting to be asked. Each commit must be safe to revert on its own, so any
   change can be backed out with a single `git revert`. Never bundle unrelated edits, and never
