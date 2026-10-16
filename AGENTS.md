@@ -91,7 +91,10 @@ for live, in-progress reports (rate limit is 3,600 pts/hr — lean on the cache)
   New files must match.
 - TS strict in every package. The WCL client secret stays server-side and must never reach the browser.
 - WCL class tokens have **no spaces**: `DeathKnight`, `DemonHunter` — key color/icon maps on these.
-- Make **atomic commits**: one logical change per commit (the user cares about this).
+- **Commit proactively and atomically.** One logical change per commit, committed as soon as it
+  is done, without waiting to be asked. Each commit must be safe to revert on its own, so any
+  change can be backed out with a single `git revert`. Never bundle unrelated edits, and never
+  let a working tree pile up several changes before the first commit.
 
 ## UI design direction
 
