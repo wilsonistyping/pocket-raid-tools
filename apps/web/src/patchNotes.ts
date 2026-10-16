@@ -36,6 +36,19 @@ const ULATEK = '12.1 Curse of Ula’tek';
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: '2026-10-16',
+    title: 'Labels in sentence case',
+    sections: [
+      {
+        heading: 'User Interface',
+        items: [
+          'Group labels, section titles and tab names are now in sentence case. No label is shown in all capitals.',
+          'Titles and names no longer use tightened letter spacing.',
+        ],
+      },
+    ],
+  },
+  {
+    date: '2026-10-16',
     title: 'Trinket tracking',
     patch: ULATEK,
     sections: [
