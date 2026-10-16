@@ -70,18 +70,21 @@ timeline region outside a pull, one dial for both its edges).
 - **UI:** `system-ui` neutral sans. No characterful/gamer display fonts (they'd diverge from the
   references). Base 13px; dense.
 - **Numbers & times:** `font-variant-numeric: tabular-nums` for `m:ss`, boss-%, durations.
-- Weights: 600–700 for labels/identity, 400 for secondary. Uppercase (no tracking) for small group
-  labels (roster groups, lane labels).
-- **No positive `letter-spacing`.** Tracked-out small caps read as decoration, not structure; size,
-  weight and `--muted*` already separate a label from its content. The only `letter-spacing` in the
-  app is *negative*, to tighten large type: the wordmark and 15px+ names/titles.
+- Weights: 600–700 for labels/identity, 400 for secondary. Group labels (roster groups, lane
+  labels, section titles) are **sentence case at weight 600+** on a `--muted*` shade.
+- **No eyebrows, no tracking.** An "eyebrow" is a small uppercase label set above or beside its
+  content; "tracking" is any `letter-spacing`, positive or negative. Both are disallowed in
+  `apps/web/**`: `text-transform: uppercase` and `letter-spacing` never appear in the stylesheet,
+  and label text is written in its final case in the TSX. Size, weight and `--muted*` already
+  separate a label from its content; caps and tracking read as decoration, not structure. A
+  vitest lint (`apps/web/test/typography.lint.test.ts`) fails the build if either comes back.
 - **Never write a raw px font-size.** Pick the nearest step of the nine-step scale. Sizes 9-13px do
   most of the work; anything above 15px is a title.
 
 | Token | Size | Role |
 |---|---|---|
 | `--fs-micro` | 9px | card micro-labels: pull phase, clock, per-cast time |
-| `--fs-label` | 10px | uppercase group labels (roster groups, lane labels) |
+| `--fs-label` | 10px | small group labels (roster groups, lane labels), sentence case, 600+ |
 | `--fs-meta` | 11px | sub-labels, counts, timestamps |
 | `--fs-ui` | 12px | the dominant control + secondary-text size |
 | `--fs-base` | 13px | body default: names, row text |
@@ -178,6 +181,8 @@ invoked from inside the filter sheet.
   "double-rectangle" effect). Child panes sit **flush** with their container's edges and separate
   with 1px `--border-soft` dividers, not with gaps + their own borders (#user, talent panes).
 - ❌ Use gamer display fonts or the chunky OS scrollbar (use the thin/implied one).
+- ❌ Eyebrows and tracking: no `text-transform: uppercase`, no `letter-spacing` (positive or
+  negative), no small-caps labels over content. Hierarchy comes from size, weight and shade (§3).
 - ❌ Over-explain. No filler helper/hint text ("How things work", "Click to expand", "Hide") where
   the control already reads for itself. It's noise, not guidance.
 

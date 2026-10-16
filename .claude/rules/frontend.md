@@ -19,6 +19,9 @@ non-negotiables, in short:
   This covers **type (`--fs-*`), space (`--sp-*`), icon size (`--ic-*`) and stacking (`--z-*`)** too:
   a raw px font-size, padding, gap, z-index or icon `size` prop is a bug. Values that reach React as
   props live in `apps/web/src/tokens.ts` (`ICON`, `COLOR`), which mirrors `:root` — edit both.
+- **No eyebrows, no tracking.** Never write `text-transform: uppercase` or `letter-spacing` in
+  `apps/web/**`; never set a small-caps label over content. Labels are sentence case, weight 600+,
+  on a `--muted*` shade. `apps/web/test/typography.lint.test.ts` enforces it.
 - **Match the references** (Lorrgs density + timeline, Consistency organization). Dense, deep-dark,
   restrained motion; honor the <100ms interaction budget.
 - **Responsive: slots + input-awareness (`docs/RESPONSIVE.md`).** New panels declare a slot
