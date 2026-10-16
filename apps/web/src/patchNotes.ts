@@ -36,6 +36,25 @@ const ULATEK = '12.1 Curse of Ula’tek';
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: '2026-10-16',
+    title: 'Kith’ix',
+    patch: ULATEK,
+    sections: [
+      {
+        heading: 'Dungeons and Raids',
+        sub: [
+          {
+            heading: 'The Venomous Abyss',
+            items: [
+              'Kith’ix, the tenth encounter, is now recognized: boss portrait and Boss row.',
+              'Kith’ix Boss row: Eightfold Eclipse, Dark Devastation, Extinguish, Suffocating Darkness, Negation, Venom Roar and Voidweave.',
+            ],
+          },
+        ],
+      },
+    ],
+  },
+  {
+    date: '2026-10-16',
     title: 'Labels in sentence case',
     sections: [
       {

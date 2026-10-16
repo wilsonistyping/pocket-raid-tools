@@ -40,15 +40,9 @@ Open work, in suggested order. Each item names where the detail lives. Last audi
 9. **No-fault death notes for The Venomous Abyss.** `deaths.ts` only curates L'ura. Ranked kill
     logs carry almost no deaths (31 kills, 29 deaths in total), so the audit could not ground
     unsurvivable mechanics; a progression log with wipes is the right input.
-10. **Kith'ix (encounter 3513) has no curation.** Added to the Venomous Abyss registry on
-    2026-10-16 after `worldData.zone(id: 53)` listed it as the tenth encounter and report
-    `FZdJWm3GTL1RBAxj` showed a Heroic kill (`apps/server/scripts/check-zone-encounters.ts`).
-    `bossAbilities.ts` has no row for it, `phases.ts` has no labels, and `deaths.ts` has no
-    no-fault notes. The derived Boss row still works from live casts; the seed needs a
-    calibration pass on real logs (`scripts/calibrate-boss-row.ts`) before a hand row is added.
 
 ## Not started
 
-11. **M4 tables and events.** WCL-parity tables (damage, healing, casts, buffs, debuffs, threat)
+10. **M4 tables and events.** WCL-parity tables (damage, healing, casts, buffs, debuffs, threat)
    plus a raw event view. Needs its own spec before code. Lowest value: WCL already does this
    well, and wide tables fight the phone-first goal. `docs/SPEC.md` §4.
