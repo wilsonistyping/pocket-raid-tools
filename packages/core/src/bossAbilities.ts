@@ -372,6 +372,19 @@ const VENOMOUS_ABYSS_ABILITIES: Record<number, BossAbilityDef[]> = {
     // Mythic-only (audit 2026-10-16): Scrollsage Iku's Icebound Flames, twice a pull.
     { spellId: 1286922, name: 'Icebound Flames', icon: 'ability_mage_frostfirebolt' },
   ],
+  // Kith'ix, the tenth encounter (registered 2026-10-16). Seeded from four ranked live kills, two
+  // Heroic and two Mythic (audit-tier-12-1.ts, 2026-10-16), which agree on the whole kit: seven
+  // rows, every one kept by the deriver. Voidweave is the Voidweaver adds' cast (about one every
+  // two minutes per add) and Venom Roar the Venomous Hulks'; the rest are the boss's own casts.
+  3513: [
+    { spellId: 1301479, name: 'Eightfold Eclipse', icon: 'inv_nullstone_void' },
+    { spellId: 1304930, name: 'Dark Devastation', icon: 'inv_1205_voidforge_fluctuatingvoidcores_midnight' },
+    { spellId: 1304424, name: 'Extinguish', icon: 'inv_elemental_primal_shadow' },
+    { spellId: 1302951, name: 'Suffocating Darkness', icon: 'inv_112_raidtrinkets_blobofswirlingvoid_gold' },
+    { spellId: 1318467, name: 'Negation', icon: 'spell_shadow_seedofdestruction' },
+    { spellId: 1302884, name: 'Venom Roar', icon: 'ability_creature_poison_02' },
+    { spellId: 1302333, name: 'Voidweave', icon: 'inv_cosmicvoid_beam' },
+  ],
 };
 
 /**
