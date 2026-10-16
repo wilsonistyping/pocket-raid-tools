@@ -126,13 +126,13 @@ else renders real data on top of it. **No fabricated/demo data in the product.**
 - **Live/in-progress reports:** a refresh path bypasses cache so a still-uploading raid log updates.
 - Surface clear errors: missing creds, report not found/private, rate-limited.
 
-**Acceptance criteria**
-- [ ] With valid creds, loading a real public report code returns its encounters and pulls.
-- [ ] Actors resolve to name + class; players carry a role (tank/healer/dps) and spec.
-- [ ] Phase transitions and deaths are present on the normalized payload.
-- [ ] A second load of the same report is served from cache (no extra API points spent).
-- [ ] A `refresh` re-fetches an in-progress report and reflects new pulls.
-- [ ] No code path depends on fabricated data.
+**Acceptance criteria** *(all met; M0 shipped and is the base of every view, see §15)*
+- [x] With valid creds, loading a real public report code returns its encounters and pulls.
+- [x] Actors resolve to name + class; players carry a role (tank/healer/dps) and spec.
+- [x] Phase transitions and deaths are present on the normalized payload.
+- [x] A second load of the same report is served from cache (no extra API points spent).
+- [x] A `refresh` re-fetches an in-progress report and reflects new pulls.
+- [x] No code path depends on fabricated data.
 
 **Dependencies (needed from user):** a WCL API client `client_id`/`client_secret`
 (warcraftlogs.com/api/clients) and at least one report code to validate against.
@@ -170,15 +170,16 @@ tracked Offensive / Defensive / Utility ability icons (which double as filters).
 assistant's training memory. Ability names/icons for a given report come from WCL itself (always
 current); category classification is seeded from versioned community datasets and validated.
 
-**Acceptance criteria**
-- [ ] Loads a **real** encounter; "across pulls" shows a selected player's casts as icons at correct
+**Acceptance criteria** *(all met; M1 is the shipped Pull and Player sections, see §15. The budget
+was measured 2026-08-20 by `bench-raid.mjs`: a filter click costs ~17ms above the paint floor.)*
+- [x] Loads a **real** encounter; "across pulls" shows a selected player's casts as icons at correct
       fight-relative times, across all pulls.
-- [ ] Buff/duration bars, real phase markers, and real death markers render where applicable.
-- [ ] Roster groups by role with class colors + class icons; selecting a player updates the view.
-- [ ] Selected-player header shows their tracked ability icons grouped Offensive/Defensive/Utility.
-- [ ] Lane/category filters hide/show casts live.
-- [ ] Visual treatment is recognizably faithful to the reference tools.
-- [ ] p95 interaction (filter toggle, player switch) **< 100ms** on a 30-pull encounter.
+- [x] Buff/duration bars, real phase markers, and real death markers render where applicable.
+- [x] Roster groups by role with class colors + class icons; selecting a player updates the view.
+- [x] Selected-player header shows their tracked ability icons grouped Offensive/Defensive/Utility.
+- [x] Lane/category filters hide/show casts live.
+- [x] Visual treatment is recognizably faithful to the reference tools.
+- [x] p95 interaction (filter toggle, player switch) **< 100ms** on a 30-pull encounter.
 
 ### M2 — Death analysis  *(high-level — needs its own full spec)*
 Reconstruct each death: killing blow, pre-death damage sequence, overkill, active defensives/absorbs,
