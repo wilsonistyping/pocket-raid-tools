@@ -4,7 +4,7 @@ The source-of-truth list of which spells the analyzer tracks and **what category
 
 **Sourcing rule (CLAUDE.md):** ability *names/icons* come from WCL `masterData` at request time; *category* is curated from versioned community datasets (LibPlayerSpells-1.0 / WeakAuras / Wowhead), never from model memory. Cooldown/duration seconds drift per patch — treat them as a bootstrap, not gospel.
 
-_272 spells tracked across 17 categories._
+_290 spells tracked across 17 categories._
 
 ## Lanes & categories
 
@@ -41,17 +41,18 @@ _4 spells._
 
 > Self-cast survival cooldown (Shield Wall, Barkskin, Icebound Fortitude). Also the shared consumables Healthstone + health potion.
 
-_43 spells._
+_46 spells._
 
 | Spell | ID | Class | Spec | Cooldown | Duration | Icon |
 |---|---|---|---|---|---|---|
 | Anti-Magic Shell | 48707 | DeathKnight | — | 60s | 5s | `spell_shadow_antimagicshell` |
 | Consumption | 274156 | DeathKnight | — | — | — | `inv_axe_2h_artifactmaw_d_01` |
+| Death Pact | 48743 | DeathKnight | — | — | — | `spell_shadow_deathpact` |
 | Icebound Fortitude | 48792 | DeathKnight | — | 180s | 8s | `spell_deathknight_iceboundfortitude` |
+| Lichborne | 49039 | DeathKnight | — | — | — | `spell_shadow_raisedead` |
 | Rune Tap | 194679 | DeathKnight | — | — | — | `spell_deathknight_runetap` |
 | Vampiric Blood | 55233 | DeathKnight | — | 90s | 10s | `spell_deathknight_vampiricblood` |
 | Blur | 198589 | DemonHunter | — | 60s | 10s | `ability_demonhunter_blur` |
-| Demon Spikes | 203720 | DemonHunter | — | — | — | `ability_demonhunter_demonspikes` |
 | Fiery Brand | 204021 | DemonHunter | — | — | — | `ability_demonhunter_fierybrand` |
 | Metamorphosis | 187827 | DemonHunter | — | — | — | `ability_demonhunter_metamorphasistank` |
 | Barkskin | 22812 | Druid | — | 60s | 8s | `spell_nature_stoneclawtotem` |
@@ -64,6 +65,7 @@ _43 spells._
 | Blazing Barrier | 235313 | Mage | Fire | — | — | `ability_mage_moltenarmor` |
 | Ice Barrier | 11426 | Mage | — | 25s | 60s | `spell_ice_lament` |
 | Ice Cold | 414658 | Mage | — | 240s | 6s | `spell_fire_bluefire` |
+| Mirror Image | 55342 | Mage | — | — | — | `spell_magic_lesserinvisibilty` |
 | Prismatic Barrier | 235450 | Mage | Arcane | — | — | `spell_magearmor` |
 | Celestial Brew | 322507 | Monk | Brewmaster | — | — | `ability_monk_ironskinbrew` |
 | Fortifying Brew | 115203 | Monk | — | 360s | 15s | `ability_monk_fortifyingale_new` |
@@ -71,6 +73,7 @@ _43 spells._
 | Ardent Defender | 31850 | Paladin | — | — | — | `spell_holy_ardentdefender` |
 | Divine Protection [folds 403876/184662] | 498 | Paladin | — | 60s | 8s | `spell_holy_divineprotection` |
 | Guardian of Ancient Kings | 86659 | Paladin | — | — | — | `spell_holy_heroism` |
+| Sentinel | 389539 | Paladin | Protection | — | — | `spell_holy_holynova` |
 | Desperate Prayer (Holy→healer_cd, Discipline→healer_cd) | 19236 | Priest | — | 90s | 10s | `spell_holy_testoffaith` |
 | Dispersion | 47585 | Priest | Shadow | 120s | 6s | `spell_shadow_dispersion` |
 | Fade | 586 | Priest | — | — | — | `spell_magic_lesserinvisibilty` |
@@ -83,7 +86,7 @@ _43 spells._
 | Demonic Healthstone | 452930 | Warlock | — | 60s | — | `warlock_-bloodstone` |
 | Unending Resolve | 104773 | Warlock | — | 180s | 8s | `spell_shadow_demonictactics` |
 | Demoralizing Shout | 1160 | Warrior | — | — | — | `ability_warrior_warcry` |
-| Die by the Sword | 236385 | Warrior | — | — | — | `ability_warrior_challange` |
+| Die by the Sword [folds 118038] | 236385 | Warrior | — | — | — | `ability_warrior_challange` |
 | Enraged Regeneration | 184364 | Warrior | — | — | — | `ability_warrior_focusedrage` |
 | Last Stand | 12975 | Warrior | — | 180s | 15s | `spell_holy_ashestoashes` |
 | Shield Wall | 871 | Warrior | — | 240s | 8s | `ability_warrior_shieldwall` |
@@ -155,22 +158,18 @@ _18 spells._
 
 > Major offensive throughput cooldown (Combustion, Avatar, Metamorphosis, Ray of Frost).
 
-_71 spells._
+_64 spells._
 
 | Spell | ID | Class | Spec | Cooldown | Duration | Icon |
 |---|---|---|---|---|---|---|
 | Army of the Dead | 42650 | DeathKnight | Unholy | — | — | `spell_deathknight_armyofthedead` |
-| Breath of Sindragosa | 152279 | DeathKnight | Frost | — | — | `spell_deathknight_breathofsindragosa` |
+| Breath of Sindragosa [folds 1249658] | 152279 | DeathKnight | Frost | — | — | `spell_deathknight_breathofsindragosa` |
 | Dancing Rune Weapon | 49028 | DeathKnight | — | — | — | `inv_sword_07` |
-| Dark Transformation | 63560 | DeathKnight | Unholy | — | — | `achievement_boss_festergutrotface` |
-| Empower Rune Weapon | 47568 | DeathKnight | Frost | — | — | `inv_sword_62` |
-| Frostwyrm's Fury | 279302 | DeathKnight | Frost | — | — | `achievement_boss_sindragosa` |
+| Dark Transformation [folds 1233448] | 63560 | DeathKnight | Unholy | — | — | `achievement_boss_festergutrotface` |
+| Frostwyrm's Fury [folds 1265384] | 279302 | DeathKnight | Frost | — | — | `achievement_boss_sindragosa` |
 | Pillar of Frost | 51271 | DeathKnight | Frost | — | — | `ability_deathknight_pillaroffrost` |
-| Collapsing Star | 1221150 | DemonHunter | Devourer | — | — | `inv_12_dh_void_ability_collapsingstar` |
-| Essence Break | 258860 | DemonHunter | Havoc | 40s | — | `spell_shadow_ritualofsacrifice` |
-| Eye Beam | 198013 | DemonHunter | — | — | — | `ability_demonhunter_eyebeam` |
 | Fel Devastation | 212084 | DemonHunter | Vengeance | — | — | `ability_demonhunter_feldevastation` |
-| Metamorphosis | 191427 | DemonHunter | — | 240s | 20s | `ability_demonhunter_metamorphasisdps` |
+| Metamorphosis [folds 200166] | 191427 | DemonHunter | — | 240s | 20s | `ability_demonhunter_metamorphasisdps` |
 | The Hunt | 370965 | DemonHunter | all but Vengeance | — | — | `inv_ability_demonhunter_thehunt` |
 | Berserk | 106951 | Druid | Feral | — | — | `ability_druid_berserk` |
 | Berserk | 50334 | Druid | Guardian | — | — | `ability_druid_berserk` |
@@ -184,7 +183,6 @@ _71 spells._
 | Dragonrage | 375087 | Evoker | Devastation | 120s | 18s | `ability_evoker_dragonrage` |
 | Time Skip | 404977 | Evoker | Augmentation | 180s | 2s | `ability_evoker_timeskip` |
 | Aspect of the Wild | 193530 | Hunter | BeastMastery | — | — | `spell_nature_protectionformnature` |
-| Bestial Wrath | 19574 | Hunter | BeastMastery | — | — | `ability_druid_ferociousbite` |
 | Bloodshed | 321530 | Hunter | BeastMastery | — | — | `ability_druid_primaltenacity` |
 | Call of the Wild | 359844 | Hunter | BeastMastery | — | — | `ability_hunter_callofthewild` |
 | Coordinated Assault | 266779 | Hunter | Survival | — | — | `inv_coordinatedassault` |
@@ -198,11 +196,11 @@ _71 spells._
 | Celestial Conduit (Mistweaver→healer_cd) | 443028 | Monk | all but Brewmaster · hero:ConduitOfTheCelestials | — | — | `inv_ability_conduitofthecelestialsmonk_celestialconduit` |
 | Invoke Niuzao, the Black Ox | 132578 | Monk | Brewmaster | — | — | `spell_monk_brewmaster_spec` |
 | Invoke Xuen, the White Tiger | 123904 | Monk | Windwalker | — | — | `ability_monk_summontigerstatue` |
+| Touch of Death | 322109 | Monk | — | — | — | `ability_monk_touchofdeath` |
 | Zenith | 1249625 | Monk | Windwalker | — | — | `inv_ability_monk_weaponsoforder` |
 | Avenging Wrath | 31884 | Paladin | — | 120s | 20s | `spell_holy_avenginewrath` |
 | Divine Toll (Holy→healer_cd) | 375576 | Paladin | — | — | — | `inv_ability_paladin_divinetoll` |
 | Execution Sentence | 343527 | Paladin | — | — | — | `spell_paladin_executionsentence` |
-| Wake of Ashes | 255937 | Paladin | Retribution | — | — | `inv_sword_2h_artifactashbringerfire_d_03` |
 | Dark Ascension | 391109 | Priest | Shadow | — | — | `ability_priest_darkarchangel` |
 | Halo [folds 120644] | 120517 | Priest | — | — | — | `ability_priest_halo` |
 | Void Torrent | 263165 | Priest | Shadow | — | — | `spell_priest_voidsear` |
@@ -212,12 +210,10 @@ _71 spells._
 | Killing Spree | 51690 | Rogue | — | — | — | `inv_112_rogue_betweentheeyes` |
 | Kingsbane | 385627 | Rogue | — | — | — | `inv_knife_1h_artifactgarona_d_01` |
 | Shadow Blades | 121471 | Rogue | — | — | — | `inv_knife_1h_grimbatolraid_d_03` |
-| Shadow Dance | 185313 | Rogue | — | — | — | `ability_rogue_shadowdance` |
 | Ascendance | 114050 | Shaman | Elemental | — | — | `spell_fire_elementaldevastation` |
 | Ascendance | 114051 | Shaman | Enhancement | — | — | `spell_fire_elementaldevastation` |
 | Doom Winds | 384352 | Shaman | — | — | — | `ability_ironmaidens_swirlingvortex` |
 | Stormkeeper | 191634 | Shaman | — | — | — | `ability_thunderking_lightningwhip` |
-| Surging Totem | 444995 | Shaman | — | — | — | `inv_ability_totemicshaman_surgingtotem` |
 | Dark Harvest | 1257052 | Warlock | Affliction | 60s | — | `inv_ability_warlock_soulrot` |
 | Demonic Strength | 267171 | Warlock | — | — | — | `ability_warlock_demonicempowerment` |
 | Grimoire: Imp Lord | 1276452 | Warlock | Demonology | 120s | — | `inv_imp3_purple` |
@@ -239,7 +235,7 @@ _4 spells._
 
 | Spell | ID | Class | Spec | Cooldown | Duration | Icon |
 |---|---|---|---|---|---|---|
-| Health Potion [folds 1230866/1262857/1236590] | 1234768 | — | — | 300s | — | `inv_potion_49` |
+| Health Potion [folds 1230866/1262857/1236590/1295247] | 1234768 | — | — | 300s | — | `inv_potion_49` |
 | Healthstone (Warlock→defensive_personal) | 6262 | — | — | 60s | — | `warlock_-healthstone` |
 | Mana Potion | 1236648 | — | — | 300s | — | `inv_12_profession_alchemy_lightpotion_blue` |
 | Power Potion [folds 1236616] | 1236994 | — | — | 300s | — | `inv_12_profession_alchemy_lightpotion_yellow` |
@@ -274,7 +270,7 @@ _17 spells._
 
 > CC on enemies — stuns, fears, roots, knockbacks (Leg Sweep, Psychic Scream, Shockwave). A Utility sub-group (#32).
 
-_23 spells._
+_24 spells._
 
 | Spell | ID | Class | Spec | Cooldown | Duration | Icon |
 |---|---|---|---|---|---|---|
@@ -293,6 +289,7 @@ _23 spells._
 | Leg Sweep | 119381 | Monk | — | — | — | `ability_monk_legsweep` |
 | Paralysis | 115078 | Monk | — | — | — | `ability_monk_paralysis` |
 | Ring of Peace | 116844 | Monk | — | — | — | `spell_monk_ringofpeace` |
+| Blinding Light | 115750 | Paladin | — | — | — | `ability_paladin_blindinglight` |
 | Hammer of Justice | 853 | Paladin | — | — | — | `spell_holy_sealofmight` |
 | Psychic Scream | 8122 | Priest | — | — | — | `spell_shadow_psychicscream` |
 | Blind | 2094 | Rogue | — | — | — | `spell_shadow_mindsteal` |
@@ -306,15 +303,16 @@ _23 spells._
 
 > Personal mobility (Blink, Heroic Leap, Roll). A Utility sub-group (#32).
 
-_22 spells._
+_26 spells._
 
 | Spell | ID | Class | Spec | Cooldown | Duration | Icon |
 |---|---|---|---|---|---|---|
 | Death's Advance | 48265 | DeathKnight | — | — | — | `spell_shadow_demonicempathy` |
 | Wraith Walk | 212552 | DeathKnight | — | — | — | `inv_helm_plate_raiddeathknight_p_01` |
-| Fel Rush | 344865 | DemonHunter | — | — | — | `ability_demonhunter_felrush` |
+| Fel Rush [folds 195072] | 344865 | DemonHunter | — | — | — | `ability_demonhunter_felrush` |
 | Infernal Strike | 189110 | DemonHunter | — | — | — | `ability_demonhunter_infernalstrike1` |
 | Vengeful Retreat | 198793 | DemonHunter | — | — | — | `ability_demonhunter_vengefulretreat2` |
+| Wild Charge [folds 16979/49376/102417] | 102383 | Druid | — | — | — | `ability_druid_owlkinfrenzy` |
 | Hover | 358267 | Evoker | — | — | — | `ability_evoker_hover` |
 | Aspect of the Cheetah | 186257 | Hunter | — | — | — | `ability_mount_jungletiger` |
 | Disengage | 781 | Hunter | — | — | — | `ability_rogue_feint` |
@@ -324,45 +322,55 @@ _22 spells._
 | Roll | 109132 | Monk | — | 20s | — | `ability_monk_roll` |
 | Transcendence | 101643 | Monk | — | — | — | `monk_ability_transcendence` |
 | Transcendence: Transfer | 119996 | Monk | — | — | — | `spell_shaman_spectraltransformation` |
+| Divine Steed | 190784 | Paladin | — | — | — | `ability_paladin_divinesteed` |
 | Grappling Hook | 195457 | Rogue | — | — | — | `ability_rogue_grapplinghook` |
 | Shadowstep | 36554 | Rogue | — | — | — | `ability_rogue_shadowstep` |
 | Sprint | 2983 | Rogue | — | — | — | `ability_rogue_sprint` |
+| Gust of Wind | 192063 | Shaman | — | — | — | `inv_misc_volatileair` |
+| Spirit Walk | 58875 | Shaman | Enhancement | — | — | `ability_tracking` |
 | Burning Rush | 111400 | Warlock | — | — | — | `ability_deathwing_sealarmorbreachtga` |
 | Demonic Circle | 48018 | Warlock | — | — | — | `spell_shadow_demoniccirclesummon` |
 | Demonic Gateway | 111771 | Warlock | — | — | — | `spell_warlock_demonicportal_green` |
 | Charge | 100 | Warrior | — | — | — | `ability_warrior_charge` |
-| Heroic Leap | 6544 | Warrior | — | 45s | — | `ability_heroicleap` |
+| Heroic Leap [folds 52174] | 6544 | Warrior | — | 45s | — | `ability_heroicleap` |
 
 ## Raid Movement `raid_movement` · Utility lane
 
 > Group mobility granted to allies (Stampeding Roar, Wind Rush Totem, Time Spiral). A Utility sub-group, sitting next to Movement.
 
-_3 spells._
+_5 spells._
 
 | Spell | ID | Class | Spec | Cooldown | Duration | Icon |
 |---|---|---|---|---|---|---|
 | Stampeding Roar [folds 77761/77764] | 106898 | Druid | — | — | — | `spell_druid_stampedingroar_cat` |
 | Time Spiral | 374968 | Evoker | — | 120s | 10s | `ability_evoker_timespiral` |
+| Tiger's Lust | 116841 | Monk | — | — | — | `ability_monk_tigerslust` |
+| Angelic Feather | 121536 | Priest | — | — | — | `ability_priest_angelicfeather` |
 | Wind Rush Totem | 192077 | Shaman | — | — | — | `ability_shaman_windwalktotem` |
 
 ## Dispel `dispel` · Utility lane
 
 > Offensive or defensive dispel. A Utility sub-group (#32).
 
-_12 spells._
+_17 spells._
 
 | Spell | ID | Class | Spec | Cooldown | Duration | Icon |
 |---|---|---|---|---|---|---|
 | Consume Magic | 278326 | DemonHunter | — | — | — | `spell_misc_zandalari_council_soulswap` |
+| Nature's Cure | 88423 | Druid | Restoration | — | — | `ability_shaman_cleansespirit` |
 | Remove Corruption | 2782 | Druid | — | — | — | `spell_holy_removecurse` |
 | Cauterizing Flame | 374251 | Evoker | — | — | — | `ability_evoker_fontofmagic_red` |
+| Expunge | 365585 | Evoker | — | — | — | `ability_evoker_fontofmagic_green` |
 | Naturalize | 360823 | Evoker | — | — | — | `ability_evoker_fontofmagic_green` |
 | Tranquilizing Shot | 19801 | Hunter | — | — | — | `spell_nature_drowsy` |
 | Remove Curse | 475 | Mage | — | — | — | `spell_nature_removecurse` |
-| Detox | 218164 | Monk | — | — | — | `ability_rogue_imrovedrecuperate` |
+| Detox [folds 115450] | 218164 | Monk | — | — | — | `ability_rogue_imrovedrecuperate` |
 | Cleanse | 4987 | Paladin | — | — | — | `spell_holy_purify` |
+| Cleanse Toxins | 213644 | Paladin | all but Holy | — | — | `spell_holy_renew` |
 | Mass Dispel | 32375 | Priest | — | — | — | `spell_arcane_massdispel` |
+| Purify | 527 | Priest | all but Shadow | — | — | `spell_holy_dispelmagic` |
 | Cleanse Spirit | 51886 | Shaman | — | — | — | `ability_shaman_cleansespirit` |
+| Poison Cleansing Totem | 383013 | Shaman | — | — | — | `spell_nature_poisoncleansingtotem` |
 | Purge | 370 | Shaman | — | — | — | `spell_nature_purge` |
 | Purify Spirit | 77130 | Shaman | — | — | — | `ability_shaman_cleansespirit` |
 
@@ -410,20 +418,29 @@ _5 spells._
 
 > Fires on cooldown as part of a rotation rather than as a decision (Fire Breath, Dream Breath, Thunder Focus Tea). The one category that starts HIDDEN (`DEFAULT_HIDDEN_CATEGORIES`): still listed dimmed in its group, one click from visible. A Utility sub-group.
 
-_4 spells._
+_13 spells._
 
 | Spell | ID | Class | Spec | Cooldown | Duration | Icon |
 |---|---|---|---|---|---|---|
+| Empower Rune Weapon | 47568 | DeathKnight | Frost | — | — | `inv_sword_62` |
+| Collapsing Star | 1221150 | DemonHunter | Devourer | — | — | `inv_12_dh_void_ability_collapsingstar` |
+| Demon Spikes | 203720 | DemonHunter | — | — | — | `ability_demonhunter_demonspikes` |
+| Essence Break | 258860 | DemonHunter | Havoc | 40s | — | `spell_shadow_ritualofsacrifice` |
+| Eye Beam | 198013 | DemonHunter | — | — | — | `ability_demonhunter_eyebeam` |
 | Dream Breath | 355936 | Evoker | Preservation | 30s | — | `ability_evoker_dreambreath` |
 | Fire Breath | 357208 | Evoker | — | — | — | `ability_evoker_firebreath` |
 | Verdant Embrace | 360995 | Evoker | Preservation | 24s | — | `ability_evoker_rescue` |
+| Bestial Wrath | 19574 | Hunter | BeastMastery | — | — | `ability_druid_ferociousbite` |
 | Thunder Focus Tea | 116680 | Monk | — | — | — | `ability_monk_thunderfocustea` |
+| Wake of Ashes | 255937 | Paladin | Retribution | — | — | `inv_sword_2h_artifactashbringerfire_d_03` |
+| Shadow Dance | 185313 | Rogue | — | — | — | `ability_rogue_shadowdance` |
+| Surging Totem | 444995 | Shaman | — | — | — | `inv_ability_totemicshaman_surgingtotem` |
 
 ## Utility (Misc) `utility` · Utility lane
 
 > Everything else worth tracking (Innervate, Power Infusion, Tricks of the Trade). The Utility "Misc" sub-group.
 
-_21 spells._
+_22 spells._
 
 | Spell | ID | Class | Spec | Cooldown | Duration | Icon |
 |---|---|---|---|---|---|---|
@@ -446,6 +463,7 @@ _21 spells._
 | Tricks of the Trade | 57934 | Rogue | — | — | — | `ability_rogue_tricksofthetrade` |
 | Vanish | 1856 | Rogue | — | 120s | — | `ability_vanish` |
 | Mana Tide Totem | 16191 | Shaman | — | — | — | `ability_shaman_manatidetotem` |
+| Spiritwalker's Grace | 79206 | Shaman | — | — | — | `spell_shaman_spiritwalkersgrace` |
 | Tremor Totem | 8143 | Shaman | — | — | — | `spell_nature_tremortotem` |
 | Battle Shout | 6673 | Warrior | — | — | — | `ability_warrior_battleshout` |
 
