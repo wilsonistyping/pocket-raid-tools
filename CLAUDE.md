@@ -10,6 +10,18 @@ Mythic+ dungeon analysis (keystone runs, segments, enemy rows) has its own spec:
 The user also drops async UI/feature feedback into `comments.md` (a queue, not a spec; the file
 may be absent when the queue is empty — that's normal, not a missing doc).
 
+## How to read my first message (the depth filter)
+
+After my first message in a session, interpret the request through this filter before doing
+anything. I want a **deeper** version of the task, not a bigger one. Before rewriting it:
+
+1. Say what a top professional in this field would do here that I am not asking for.
+2. Name the rawest material they would start from instead of what has already been digested for me.
+3. Name the specific methods and tools they would use.
+4. Say what, other than you or me, would show the result is right.
+
+Then rewrite my prompt to ask for exactly that, and work from the rewritten prompt.
+
 ## Commands
 
 - Install: `pnpm install` (pnpm workspaces; Node >= 20)
