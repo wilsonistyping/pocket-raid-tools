@@ -381,6 +381,40 @@ export const SEED_ABILITIES: AbilityDef[] = [
   { id: 61391, name: 'Typhoon', category: 'crowd_control', class: 'Druid', icon: 'ability_druid_typhoon' },
   { id: 22842, name: 'Frenzied Regeneration', category: 'defensive_personal', class: 'Druid', icon: 'ability_bullrush' },
   { id: 102558, name: 'Incarnation: Guardian of Ursoc', category: 'major_dps', class: 'Druid', spec: 'Guardian', icon: 'spell_druid_incarnation' },
+  // ===========================================================================
+  // 12.1 live-log additions (audit 2026-10-16). Each was untracked yet pressed by many sampled
+  // raiders at a decision rate (casts per caster per minute well under the ~1/min cliff) across
+  // 31 ranked Heroic/Mythic Venomous Abyss kills. Names and icons are WCL masterData; category is
+  // the ability's role. Rotational-rate rows (Charge, Chastise, Holy Fire...) were left out.
+  // Cooldown seconds are omitted rather than guessed.
+  // ===========================================================================
+  // ---- DeathKnight ----
+  { id: 49039, name: 'Lichborne', category: 'defensive_personal', class: 'DeathKnight', icon: 'spell_shadow_raisedead' }, // 28 casters, 0.34/min
+  { id: 48743, name: 'Death Pact', category: 'defensive_personal', class: 'DeathKnight', icon: 'spell_shadow_deathpact' }, // 6 casters, 0.26/min
+  // ---- Druid ----
+  // Wild Charge logs under a per-form id; all four fold into the caster-form press.
+  { id: 102383, name: 'Wild Charge', category: 'movement', class: 'Druid', aliases: [16979, 49376, 102417], icon: 'ability_druid_owlkinfrenzy' }, // 35 casters
+  { id: 88423, name: "Nature's Cure", category: 'dispel', class: 'Druid', spec: 'Restoration', icon: 'ability_shaman_cleansespirit' },
+  // ---- Evoker ----
+  { id: 365585, name: 'Expunge', category: 'dispel', class: 'Evoker', icon: 'ability_evoker_fontofmagic_green' },
+  // ---- Mage ----
+  { id: 55342, name: 'Mirror Image', category: 'defensive_personal', class: 'Mage', icon: 'spell_magic_lesserinvisibilty' }, // 17 casters, 0.31/min
+  // ---- Monk ----
+  { id: 322109, name: 'Touch of Death', category: 'major_dps', class: 'Monk', icon: 'ability_monk_touchofdeath' }, // 30 casters, 0.35/min
+  { id: 116841, name: "Tiger's Lust", category: 'raid_movement', class: 'Monk', icon: 'ability_monk_tigerslust' }, // 15 casters
+  // ---- Paladin ----
+  { id: 190784, name: 'Divine Steed', category: 'movement', class: 'Paladin', icon: 'ability_paladin_divinesteed' }, // 56 casters, 0.84/min
+  { id: 389539, name: 'Sentinel', category: 'defensive_personal', class: 'Paladin', spec: 'Protection', icon: 'spell_holy_holynova' }, // 13 casters
+  { id: 115750, name: 'Blinding Light', category: 'crowd_control', class: 'Paladin', icon: 'ability_paladin_blindinglight' },
+  { id: 213644, name: 'Cleanse Toxins', category: 'dispel', class: 'Paladin', excludeSpecs: ['Holy'], icon: 'spell_holy_renew' },
+  // ---- Priest ----
+  { id: 121536, name: 'Angelic Feather', category: 'raid_movement', class: 'Priest', icon: 'ability_priest_angelicfeather' }, // 43 casters, 0.98/min
+  { id: 527, name: 'Purify', category: 'dispel', class: 'Priest', excludeSpecs: ['Shadow'], icon: 'spell_holy_dispelmagic' },
+  // ---- Shaman ----
+  { id: 79206, name: "Spiritwalker's Grace", category: 'utility', class: 'Shaman', icon: 'spell_shaman_spiritwalkersgrace' }, // 46 casters, 0.81/min
+  { id: 192063, name: 'Gust of Wind', category: 'movement', class: 'Shaman', icon: 'inv_misc_volatileair' }, // 36 casters
+  { id: 58875, name: 'Spirit Walk', category: 'movement', class: 'Shaman', spec: 'Enhancement', icon: 'ability_tracking' },
+  { id: 383013, name: 'Poison Cleansing Totem', category: 'dispel', class: 'Shaman', icon: 'spell_nature_poisoncleansingtotem' },
   // ---- Consumables — pots & healthstones, their own section (#30) ------------
   // Class-less so they overlay into every player's Consumables section. Each potion TYPE folds all its
   // rarity/quality variants into ONE entry via `aliases` — function over type, so every variant shares
