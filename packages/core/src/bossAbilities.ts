@@ -180,6 +180,13 @@ const VENOMOUS_ABYSS_ABILITIES: Record<number, BossAbilityDef[]> = {
     { spellId: 1260837, name: 'Abyssal Rain', icon: 'spell_fire_bluerainoffire' },
     { spellId: 1313393, name: 'Chilling Frost', icon: 'spell_fire_blueimmolation' },
     { spellId: 1258894, name: 'Pulsing Tides', icon: 'ability_shawaterelemental_swirl' },
+    // Heroic/Mythic kills (audit 2026-10-16, four ranked kills): the boss's own Alluring Bubble
+    // casts (two sibling ids, 2-3 a pull) are the mechanic, distinct from the Shorerunner adds'
+    // 1260012 tick that stays excluded. Water Jet and Swirling Whirlpools are boss casts too.
+    { spellId: 1257717, name: 'Alluring Bubble', icon: 'inv_elemental_primal_water' },
+    { spellId: 1284015, name: 'Alluring Bubble', icon: 'inv_elemental_primal_water' },
+    { spellId: 1281951, name: 'Water Jet', icon: 'ability_mage_waterjet' },
+    { spellId: 1258673, name: 'Swirling Whirlpools', icon: 'inv_elemental_primal_air' },
   ],
   // Sszorak. Mutilate and Ravage each log under two sibling ids, both whitelisted (same pattern as
   // Vorasius' Shadowclaw Slam last tier). Raging Crosswinds logs under three: only the
@@ -214,6 +221,8 @@ const VENOMOUS_ABYSS_ABILITIES: Record<number, BossAbilityDef[]> = {
     { spellId: 1290516, name: 'Ravenous Feast', icon: 'ability_warrior_bloodnova' },
     { spellId: 1294293, name: 'Vile Flood', icon: 'ability_rogue_deviouspoisons' },
     { spellId: 1291478, name: 'Corrosive Spit', icon: 'spell_deathvortex' },
+    // Vexhul's Concentrated Spittle: 5 casts a Mythic pull, 1 on Heroic (audit 2026-10-16).
+    { spellId: 1295107, name: 'Concentrated Spittle', icon: 'ability_poisonsting' },
   ],
   // The Coiled Altar (Zul'jan + Hex Lord Malacrass). Week 1 dropped two PTR rows that live data
   // shows are filler: Dread Bolt (174 casts a night) and Noxious Ground (77). Also excluded:
@@ -242,6 +251,12 @@ const VENOMOUS_ABYSS_ABILITIES: Record<number, BossAbilityDef[]> = {
     { spellId: 1283832, name: 'Axegrinder', icon: 'ability_warrior_bladestorm' },
     { spellId: 1307292, name: 'Blighted Sever', icon: 'ability_creature_felsunder' },
     { spellId: 1299960, name: 'Toxic Deluge', icon: 'spell_shadow_plaguecloud' },
+    // Live Heroic/Mythic (audit 2026-10-16): Wail of Terror logs as 1308011 from the Spiteful
+    // Soulcoiler adds (the PTR-seeded 1286399 never fires), and Zul'jan's Grim Guillotine logs
+    // under two sibling ids, twice a pull.
+    { spellId: 1308011, name: 'Wail of Terror', icon: 'spell_shadow_coneofsilence' },
+    { spellId: 1299266, name: 'Grim Guillotine', icon: 'inv_polearm_2h_mawnecromancerboss_d_01_darkblue' },
+    { spellId: 1299267, name: 'Grim Guillotine', icon: 'inv_polearm_2h_mawnecromancerboss_d_01_darkblue' },
   ],
   // Entombed Sentinels (Blood of Ula'tek + Breath of Ula'tek). Seeded from the week-1 live kill in
   // QxhvCpGFWrPL64Rg (f12, Normal), the first sampled report to contain a pull. The whole enemy cast
@@ -257,6 +272,10 @@ const VENOMOUS_ABYSS_ABILITIES: Record<number, BossAbilityDef[]> = {
     { spellId: 1284257, name: 'Contaminate', icon: 'ability_rogue_venomouswounds' },
     { spellId: 1284434, name: 'Toxic Droplets', icon: 'inv_ability_poison_orb' },
     { spellId: 1284458, name: 'Empowering Slam', icon: 'inv_mace_1h_pvppandarias3_c_01' },
+    // Mythic-only (audit 2026-10-16, two ranked kills): Vashnik joins the fight and casts
+    // Shifting Protovenom five times and Concealing Shadows three times a pull.
+    { spellId: 1296878, name: 'Shifting Protovenom', icon: 'spell_deathvortex' },
+    { spellId: 1297724, name: 'Concealing Shadows', icon: 'inv_icon_shadowcouncilorb_purple' },
   ],
   // Vashnik the Malignant.
   3455: [
@@ -316,6 +335,16 @@ const VENOMOUS_ABYSS_ABILITIES: Record<number, BossAbilityDef[]> = {
     { spellId: 1296301, name: 'Mephitic Thrash', icon: 'ability_creature_poison_04' },
     { spellId: 1299206, name: 'Rattler Slam', icon: 'spell_shaman_earthquake' },
     { spellId: 1301800, name: 'Acidic Burst', icon: 'ability_creature_poison_05' },
+    // Live Heroic/Mythic (audit 2026-10-16, four ranked kills): Ula'tek's own Caustic Waves and
+    // Submerge casts carry new ids (1319282, 1292566; the seeded 1301512 Submerge still fires on
+    // Mythic), plus Call of the Serpent 1315541 and Toxic Incubation. Toxin Cloud is the stalker's
+    // cloud cast (5-9 a pull); Fester Burst is the Mythic Blightscale Wretch cast (6 a pull).
+    { spellId: 1319282, name: 'Caustic Waves', icon: 'inv_ability_poison_wave' },
+    { spellId: 1292566, name: 'Submerge', icon: 'inv_snake_green' },
+    { spellId: 1315541, name: 'Call of the Serpent', icon: '8125100' },
+    { spellId: 1299759, name: 'Toxic Incubation', icon: 'ability_creature_poison_02' },
+    { spellId: 1295995, name: 'Toxin Cloud', icon: 'spell_shadow_plaguecloud' },
+    { spellId: 1310763, name: 'Fester Burst', icon: 'inv_ability_poison_nova' },
   ],
   // The Lost Explorers. A multi-NPC encounter, so the whitelist spans the named explorers rather
   // than one boss unit. Evil Eyes / Throw Junk are excluded as per-tick chip damage, and week 1 put
@@ -340,6 +369,8 @@ const VENOMOUS_ABYSS_ABILITIES: Record<number, BossAbilityDef[]> = {
     { spellId: 1296975, name: 'Mor’zahi’s Command', icon: 'inv_anguish_missile' },
     { spellId: 1297075, name: 'Final Ascension', icon: 'spell_animarevendreth_nova' },
     { spellId: 1292779, name: 'Final Ascension', icon: 'spell_animarevendreth_nova' },
+    // Mythic-only (audit 2026-10-16): Scrollsage Iku's Icebound Flames, twice a pull.
+    { spellId: 1286922, name: 'Icebound Flames', icon: 'ability_mage_frostfirebolt' },
   ],
 };
 
