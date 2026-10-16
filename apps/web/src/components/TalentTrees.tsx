@@ -72,7 +72,7 @@ function choiceHeader(
           <>
             <SpellIcon slug={c.icon} size={ICON.sm} title={c.name} />
             <span className="tt-choice-opt-name">{c.name}</span>
-            {picked && <span className="tt-choice-opt-mark">✓ picked</span>}
+            {picked && <span className="tt-choice-opt-mark">✓ Picked</span>}
           </>
         );
         return onPick && !shown && c.spellId != null ? (

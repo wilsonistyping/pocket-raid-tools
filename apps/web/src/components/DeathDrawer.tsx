@@ -102,12 +102,12 @@ export function DeathDrawer({ death, loading, error, onClose }: Props) {
             <div className="dd-kb-nums">
               <div>
                 <span className="dd-num death-num">{fmt(kb.amount)}</span>
-                <span className="dd-num-label">hit</span>
+                <span className="dd-num-label">Hit</span>
               </div>
               {kb.overkill != null && kb.overkill > 0 && (
                 <div>
                   <span className="dd-num death-num">{fmt(kb.overkill)}</span>
-                  <span className="dd-num-label">overkill</span>
+                  <span className="dd-num-label">Overkill</span>
                 </div>
               )}
             </div>

@@ -683,7 +683,7 @@ export function Timeline({
       </button>
       {Math.abs(zoom - defaultZoom) > 0.01 && (
         <button type="button" className="tl-zoom-reset-btn" onClick={resetZoom}>
-          reset
+          Reset
         </button>
       )}
     </div>
@@ -722,7 +722,7 @@ export function Timeline({
                   : 'Drag to select a time range to zoom in · scroll to pan'
               }
             >
-              {zoom.toFixed(1)}×{resettable && <span className="tl-zoom-reset-x">reset</span>}
+              {zoom.toFixed(1)}×{resettable && <span className="tl-zoom-reset-x">Reset</span>}
             </button>
           );
         })()
