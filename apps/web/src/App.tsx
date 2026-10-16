@@ -22,8 +22,10 @@ import {
   type CompareRoute,
 } from './format.js';
 import { useBreakpoint } from './responsive.js';
+import { PatchNotesView } from './components/PatchNotesView.js';
+import { PATCH_NOTES_PATH } from './components/SiteFooter.js';
 
-type View = 'overview' | 'encounter' | 'player' | 'compare';
+type View = 'overview' | 'encounter' | 'player' | 'compare' | 'patchNotes';
 type Section = 'byPlayer' | 'byPull';
 
 // A WCL report has no upload-complete flag. Poll only plausible current-session reports; every
@@ -294,6 +296,25 @@ export function App() {
     else window.history.replaceState(null, '', path);
   }
 
+  /**
+   * Patch history page (footer link). Report-independent and read-only: an open report stays
+   * loaded underneath so Back returns to its overview without a refetch.
+   */
+  function openPatchNotes() {
+    setView('patchNotes');
+    if (window.location.pathname !== PATCH_NOTES_PATH) window.history.pushState(null, '', PATCH_NOTES_PATH);
+  }
+
+  /** Patch notes → wherever the reader came from in the app: the open report's overview, or home. */
+  function closePatchNotes() {
+    if (report) {
+      setView('overview');
+      pushRoute({ view: 'overview' });
+    } else {
+      goHome();
+    }
+  }
+
   /** Brand mark → back to the landing page (drops the open report; the field keeps its code). */
   function goHome() {
     loadSeqRef.current++; // supersede any in-flight load so it can't repopulate the landing page
@@ -313,6 +334,8 @@ export function App() {
     if (SHOW_MPLUS && isComparePath(window.location.pathname)) {
       setCompareRoute(parseCompareRoute(window.location.search));
       setView('compare');
+    } else if (window.location.pathname === PATCH_NOTES_PATH) {
+      setView('patchNotes');
     } else {
       const initial = parseAppPath(window.location.pathname);
       if (initial) void loadReport(initial.code, { route: initial });
@@ -323,6 +346,10 @@ export function App() {
         setReport(null);
         setCompareRoute(parseCompareRoute(window.location.search));
         setView('compare');
+        return;
+      }
+      if (window.location.pathname === PATCH_NOTES_PATH) {
+        setView('patchNotes');
         return;
       }
       const parsed = parseAppPath(window.location.pathname);
@@ -460,7 +487,9 @@ export function App() {
           <CompareView route={compareRoute} onRoute={syncCompareRoute} onDrillIn={drillIntoRun} />
         </div>
       )}
+      {view === 'patchNotes' && <PatchNotesView onBack={closePatchNotes} />}
       {!inCompare &&
+        view !== 'patchNotes' &&
         (inEncounter ? (
         <EncounterView
           key={selectedEncounterId}
@@ -499,6 +528,7 @@ export function App() {
           onOpenEncounter={openEncounter}
           onRefresh={() => void loadReport(report.code, { fresh: true })}
           refreshing={loading}
+          onPatchNotes={openPatchNotes}
         />
       ) : (
         <Landing
@@ -507,6 +537,7 @@ export function App() {
           onSubmit={onSubmitReport}
           loading={loading}
           onPick={(code) => void loadReport(code)}
+          onPatchNotes={openPatchNotes}
         />
       ))}
     </div>

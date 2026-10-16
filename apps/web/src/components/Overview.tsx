@@ -20,6 +20,8 @@ export interface OverviewProps {
   onRefresh: () => void;
   /** Whether a refresh is currently in flight (spins the icon, disables the button). */
   refreshing: boolean;
+  /** Footer link to the patch history page. */
+  onPatchNotes: () => void;
 }
 
 /** A pull, decorated with the display facts the overview cards need (computed from the report alone). */
@@ -70,7 +72,7 @@ function toCards(enc: EncounterGroup, reportStart: number): PullCard[] {
  * across-pulls cooldown view) or an individual pull (→ that pull in the by-pull view). Renders
  * entirely from the already-loaded report metadata — no extra network on landing.
  */
-export function Overview({ report, onOpenEncounter, onRefresh, refreshing }: OverviewProps) {
+export function Overview({ report, onOpenEncounter, onRefresh, refreshing, onPatchNotes }: OverviewProps) {
   const [collapsed, setCollapsed] = useState<Set<number>>(new Set());
   // Phase grouping is the default lens — wipe depth reads best bucketed by the phase reached.
   const [byPhase, setByPhase] = useState(true);
@@ -181,7 +183,7 @@ export function Overview({ report, onOpenEncounter, onRefresh, refreshing }: Ove
             onOpenEncounter={onOpenEncounter}
           />
         ))}
-        <SiteFooter />
+        <SiteFooter onPatchNotes={onPatchNotes} />
       </div>
     </div>
   );

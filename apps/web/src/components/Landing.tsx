@@ -16,6 +16,8 @@ interface Props {
   loading: boolean;
   /** Load a report picked from the recent list. */
   onPick: (code: string) => void;
+  /** Footer link to the patch history page. */
+  onPatchNotes: () => void;
 }
 
 /** One recent's secondary line: guild · zone · pulls (whatever is known). */
@@ -84,7 +86,7 @@ function LinkedGuildSection({
  * one — the top bar is the wordmark alone (2026-08-16), so everything that was duplicated up there
  * lives here.
  */
-export function Landing({ code, onCode, onSubmit, loading, onPick }: Props) {
+export function Landing({ code, onCode, onSubmit, loading, onPick, onPatchNotes }: Props) {
   const pointerKind = usePointerKind();
   const inputRef = useRef<HTMLInputElement>(null);
   // Read on mount — the list otherwise only changes by loading a report, which unmounts the landing.
@@ -193,7 +195,7 @@ export function Landing({ code, onCode, onSubmit, loading, onPick }: Props) {
           </div>
         )}
       </div>
-      <SiteFooter />
+      <SiteFooter onPatchNotes={onPatchNotes} />
       {confirmClear && (
         <ConfirmDialog
           label="Clear report history"

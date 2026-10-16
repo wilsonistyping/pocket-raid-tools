@@ -2476,6 +2476,85 @@ button:disabled {
   color: var(--muted);
 }
 
+.site-footer-links {
+  margin-bottom: var(--sp-8);
+}
+
+/* ---- Patch notes page (footer link): a text page in the landing's chrome ---- */
+.patch-notes {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--sp-24) var(--sp-16) var(--sp-28);
+  background: var(--bg);
+}
+.patch-notes-inner {
+  max-width: 640px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-16);
+}
+.patch-notes-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-8);
+}
+.patch-notes-back {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: var(--fs-ui);
+  font-weight: 600;
+  cursor: pointer;
+}
+.patch-notes-back:hover {
+  color: var(--text);
+}
+.patch-notes-title {
+  margin: 0;
+  font-size: var(--fs-hero);
+  font-weight: 700;
+  color: var(--text);
+}
+.patch-notes-lede {
+  margin: 0;
+  font-size: var(--fs-ui);
+  color: var(--muted-dim);
+}
+.patch-note {
+  padding: var(--sp-14) var(--sp-16);
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.patch-note-meta {
+  display: flex;
+  gap: var(--sp-12);
+  font-size: var(--fs-meta);
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--muted-dim);
+}
+.patch-note-title {
+  margin: var(--sp-4) 0 var(--sp-8);
+  font-size: var(--fs-page);
+  font-weight: 700;
+  color: var(--text);
+}
+.patch-note-list {
+  margin: 0;
+  padding-left: var(--sp-16);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-6);
+  font-size: var(--fs-base);
+  line-height: 1.5;
+  color: var(--muted);
+}
+
 .landing-box {
   width: 100%;
   max-width: 460px;
