@@ -9,6 +9,7 @@ acceptance criteria, the WCL API mapping, and the UI design spec (§9). Treat it
 Mythic+ dungeon analysis (keystone runs, segments, enemy rows) has its own spec: `docs/SPEC-MPLUS.md`.
 The user also drops async UI/feature feedback into `comments.md` (a queue, not a spec; the file
 may be absent when the queue is empty — that's normal, not a missing doc).
+The backlog of open work is `docs/TODO.md`; add to it when you spot work that is out of scope.
 
 ## How to read my first message (the depth filter)
 
