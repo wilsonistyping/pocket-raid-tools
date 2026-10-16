@@ -92,11 +92,15 @@ for live, in-progress reports (rate limit is 3,600 pts/hr — lean on the cache)
   New files must match.
 - TS strict in every package. The WCL client secret stays server-side and must never reach the browser.
 - WCL class tokens have **no spaces**: `DeathKnight`, `DemonHunter` — key color/icon maps on these.
-- **Patch notes for every shipped grouping.** `apps/web/src/patchNotes.ts` is the in-app patch
-  history (footer link, `/patch-notes`). When a game patch update or a grouping of related changes
-  ships, add one entry at the top, written for a raider in plain language (short sentences, what
-  they will see differently, no spell ids or file names). This is the user-facing record; commit
-  messages are the developer record.
+- **Patch notes for every shipped grouping, in WoW patch-notes form.** `apps/web/src/patchNotes.ts`
+  is the in-app patch history (footer link, `/patch-notes`). When a game patch update or a grouping
+  of related changes ships, add one entry at the top. Structure it like Blizzard's notes: area
+  sections (`Classes`, `Items`, `Dungeons and Raids`, `User Interface`, `Mythic+`), sub-sections for
+  a class, raid or boss, and terse info-first bullets that state only the change ("Lichborne is now
+  tracked as a defensive." "Eye Beam moved to Rotational."). No preamble, no method, no "we
+  checked", no spell ids or file names. A `devNote` is the one place for context and is rare: use it
+  only when the reader would otherwise misread the change, at most one per entry plus one per bullet
+  that truly needs it. This is the user-facing record; commit messages are the developer record.
 - **Commit proactively and atomically.** One logical change per commit, committed as soon as it
   is done, without waiting to be asked. Each commit must be safe to revert on its own, so any
   change can be backed out with a single `git revert`. Never bundle unrelated edits, and never
