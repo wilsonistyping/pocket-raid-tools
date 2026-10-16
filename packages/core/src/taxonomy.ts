@@ -385,7 +385,9 @@ export const SEED_ABILITIES: AbilityDef[] = [
   // Class-less so they overlay into every player's Consumables section. Each potion TYPE folds all its
   // rarity/quality variants into ONE entry via `aliases` — function over type, so every variant shares
   // a single icon + filter toggle (canonical = the id seen in current reports):
-  //   Health Potion  (1234768; folds Silvermoon other-rarity 1230866, Potent Healing 1262857, Basic Rejuvenation 1236590)
+  //   Health Potion  (1234768; folds Silvermoon other-rarity 1230866, Potent Healing 1262857, Basic Rejuvenation 1236590,
+  //                   and the 12.1 Concentrated Silvermoon Health Potion 1295247: 149 of ~1,100 sampled raiders pressed it
+  //                   in the 2026-10-16 Heroic/Mythic audit, where 1234768 itself no longer appears)
   //   Power Potion   (1236994 Potion of Recklessness; folds Light's Potential 1236616) — the DPS power pots
   //   Mana Potion    (1236648 Lightfused Mana Potion) — current Midnight 12.0 mana pot
   // Healthstone is a consumable for everyone BUT a personal defensive for Warlocks (who make it) via
@@ -393,7 +395,7 @@ export const SEED_ABILITIES: AbilityDef[] = [
   // defensive. Ids/icons verified vs WCL masterData on live reports.
   { id: 6262, name: 'Healthstone', category: 'consumable', classCategory: { Warlock: 'defensive_personal' }, cooldownSec: 60, icon: 'warlock_-healthstone' },
   { id: 452930, name: 'Demonic Healthstone', category: 'defensive_personal', class: 'Warlock', cooldownSec: 60, icon: 'warlock_-bloodstone' },
-  { id: 1234768, name: 'Health Potion', category: 'consumable', aliases: [1230866, 1262857, 1236590], cooldownSec: 300, icon: 'inv_potion_49' },
+  { id: 1234768, name: 'Health Potion', category: 'consumable', aliases: [1230866, 1262857, 1236590, 1295247], cooldownSec: 300, icon: 'inv_potion_49' },
   // Filter icon = Light's Potential (#user pref); individual cast markers still show each variant's own icon.
   { id: 1236994, name: 'Power Potion', category: 'consumable', aliases: [1236616], cooldownSec: 300, icon: 'inv_12_profession_alchemy_lightpotion_yellow' },
   { id: 1236648, name: 'Mana Potion', category: 'consumable', cooldownSec: 300, icon: 'inv_12_profession_alchemy_lightpotion_blue' },
