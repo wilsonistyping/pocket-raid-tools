@@ -131,7 +131,7 @@ export const SEED_ABILITIES: AbilityDef[] = [
   { id: 194679, name: 'Rune Tap', category: 'defensive_personal', class: 'DeathKnight', icon: 'spell_deathknight_runetap' },
   { id: 42650, name: 'Army of the Dead', category: 'major_dps', class: 'DeathKnight', spec: 'Unholy', icon: 'spell_deathknight_armyofthedead' },
   { id: 152279, name: 'Breath of Sindragosa', category: 'major_dps', class: 'DeathKnight', spec: 'Frost', aliases: [1249658], icon: 'spell_deathknight_breathofsindragosa' },
-  { id: 47568, name: 'Empower Rune Weapon', category: 'major_dps', class: 'DeathKnight', spec: 'Frost', icon: 'inv_sword_62' },
+  { id: 47568, name: 'Empower Rune Weapon', category: 'rotational', class: 'DeathKnight', spec: 'Frost', icon: 'inv_sword_62' }, // 12.1: 4.27/min, 20 casters (2026-10-16 audit), rotation by the 1/min cliff
   { id: 279302, name: 'Frostwyrm\'s Fury', category: 'major_dps', class: 'DeathKnight', spec: 'Frost', aliases: [1265384], icon: 'achievement_boss_sindragosa' },
   { id: 51271, name: 'Pillar of Frost', category: 'major_dps', class: 'DeathKnight', spec: 'Frost', icon: 'ability_deathknight_pillaroffrost' },
   { id: 48265, name: 'Death\'s Advance', category: 'movement', class: 'DeathKnight', icon: 'spell_shadow_demonicempathy' },
@@ -139,15 +139,15 @@ export const SEED_ABILITIES: AbilityDef[] = [
   { id: 49576, name: 'Death Grip', category: 'taunt', class: 'DeathKnight', icon: 'spell_deathknight_strangulate' },
   { id: 108199, name: 'Gorefiend\'s Grasp', category: 'crowd_control', class: 'DeathKnight', icon: 'ability_deathknight_aoedeathgrip' },
   // ---- DemonHunter ----
-  { id: 203720, name: 'Demon Spikes', category: 'defensive_personal', class: 'DemonHunter', icon: 'ability_demonhunter_demonspikes' },
+  { id: 203720, name: 'Demon Spikes', category: 'rotational', class: 'DemonHunter', icon: 'ability_demonhunter_demonspikes' }, // 12.1: 7.83/min (2026-10-16 audit), rotation by the 1/min cliff
   { id: 204021, name: 'Fiery Brand', category: 'defensive_personal', class: 'DemonHunter', icon: 'ability_demonhunter_fierybrand' },
   { id: 187827, name: 'Metamorphosis', category: 'defensive_personal', class: 'DemonHunter', icon: 'ability_demonhunter_metamorphasistank' },
-  { id: 198013, name: 'Eye Beam', category: 'major_dps', class: 'DemonHunter', icon: 'ability_demonhunter_eyebeam' },
-  { id: 258860, name: 'Essence Break', category: 'major_dps', class: 'DemonHunter', spec: 'Havoc', cooldownSec: 40, icon: 'spell_shadow_ritualofsacrifice' },
+  { id: 198013, name: 'Eye Beam', category: 'rotational', class: 'DemonHunter', icon: 'ability_demonhunter_eyebeam' }, // 12.1: 2.76/min, 27 casters (2026-10-16 audit), rotation by the 1/min cliff
+  { id: 258860, name: 'Essence Break', category: 'rotational', class: 'DemonHunter', spec: 'Havoc', cooldownSec: 40, icon: 'spell_shadow_ritualofsacrifice' }, // 12.1: 1.80/min, 27 casters (2026-10-16 audit), rotation by the 1/min cliff
   { id: 212084, name: 'Fel Devastation', category: 'major_dps', class: 'DemonHunter', spec: 'Vengeance', icon: 'ability_demonhunter_feldevastation' },
   // Devourer's rotational burst (id + icon observed live 2026-07-19, report rd3aDhBPpZfztLj4:
   // ~65 casts over a 23-min key, Eye Beam cadence — hence no cooldownSec).
-  { id: 1221150, name: 'Collapsing Star', category: 'major_dps', class: 'DemonHunter', spec: 'Devourer', icon: 'inv_12_dh_void_ability_collapsingstar' },
+  { id: 1221150, name: 'Collapsing Star', category: 'rotational', class: 'DemonHunter', spec: 'Devourer', icon: 'inv_12_dh_void_ability_collapsingstar' }, // 12.1: 2.81/min, 16 casters (2026-10-16 audit), rotation by the 1/min cliff
   // The Hunt is a Havoc + Devourer CD (exclude Vengeance). Devourer casts a re-skinned version with a
   // different icon; the per-cast icon still comes from WCL masterData, so the live marker stays correct.
   { id: 370965, name: 'The Hunt', category: 'major_dps', class: 'DemonHunter', excludeSpecs: ['Vengeance'], icon: 'inv_ability_demonhunter_thehunt' },
@@ -215,7 +215,7 @@ export const SEED_ABILITIES: AbilityDef[] = [
   { id: 264735, name: 'Survival of the Fittest', category: 'defensive_personal', class: 'Hunter', icon: 'spell_nature_spiritarmor' },
   { id: 53480, name: 'Roar of Sacrifice', category: 'defensive_external', class: 'Hunter', icon: 'ability_hunter_fervor' },
   { id: 193530, name: 'Aspect of the Wild', category: 'major_dps', class: 'Hunter', spec: 'BeastMastery', icon: 'spell_nature_protectionformnature' },
-  { id: 19574, name: 'Bestial Wrath', category: 'major_dps', class: 'Hunter', spec: 'BeastMastery', icon: 'ability_druid_ferociousbite' },
+  { id: 19574, name: 'Bestial Wrath', category: 'rotational', class: 'Hunter', spec: 'BeastMastery', icon: 'ability_druid_ferociousbite' }, // 12.1: 1.87/min, 22 casters (2026-10-16 audit), rotation by the 1/min cliff
   { id: 321530, name: 'Bloodshed', category: 'major_dps', class: 'Hunter', spec: 'BeastMastery', icon: 'ability_druid_primaltenacity' },
   { id: 359844, name: 'Call of the Wild', category: 'major_dps', class: 'Hunter', spec: 'BeastMastery', icon: 'ability_hunter_callofthewild' },
   // Takedown is a Pack Leader (hero tree) ability shared by BM + Survival; left class-wide (no Hunter
@@ -282,7 +282,7 @@ export const SEED_ABILITIES: AbilityDef[] = [
   { id: 375576, name: 'Divine Toll', category: 'major_dps', class: 'Paladin', specCategory: { Holy: 'healer_cd' }, icon: 'inv_ability_paladin_divinetoll' },
   { id: 200652, name: 'Tyr\'s Deliverance', category: 'healer_cd', class: 'Paladin', spec: 'Holy', icon: 'inv_mace_2h_artifactsilverhand_d_01' },
   { id: 343527, name: 'Execution Sentence', category: 'major_dps', class: 'Paladin', icon: 'spell_paladin_executionsentence' },
-  { id: 255937, name: 'Wake of Ashes', category: 'major_dps', class: 'Paladin', spec: 'Retribution', icon: 'inv_sword_2h_artifactashbringerfire_d_03' },
+  { id: 255937, name: 'Wake of Ashes', category: 'rotational', class: 'Paladin', spec: 'Retribution', icon: 'inv_sword_2h_artifactashbringerfire_d_03' }, // 12.1: 1.96/min, 29 casters (2026-10-16 audit), rotation by the 1/min cliff
   { id: 4987, name: 'Cleanse', category: 'dispel', class: 'Paladin', icon: 'spell_holy_purify' },
   { id: 1044, name: 'Blessing of Freedom', category: 'utility', class: 'Paladin', icon: 'spell_holy_sealofvalor' },
   { id: 853, name: 'Hammer of Justice', category: 'crowd_control', class: 'Paladin', icon: 'spell_holy_sealofmight' },
@@ -307,7 +307,7 @@ export const SEED_ABILITIES: AbilityDef[] = [
   { id: 51690, name: 'Killing Spree', category: 'major_dps', class: 'Rogue', icon: 'inv_112_rogue_betweentheeyes' },
   { id: 385627, name: 'Kingsbane', category: 'major_dps', class: 'Rogue', icon: 'inv_knife_1h_artifactgarona_d_01' },
   { id: 121471, name: 'Shadow Blades', category: 'major_dps', class: 'Rogue', icon: 'inv_knife_1h_grimbatolraid_d_03' },
-  { id: 185313, name: 'Shadow Dance', category: 'major_dps', class: 'Rogue', icon: 'ability_rogue_shadowdance' },
+  { id: 185313, name: 'Shadow Dance', category: 'rotational', class: 'Rogue', icon: 'ability_rogue_shadowdance' }, // 12.1: 3.16/min, 16 casters (2026-10-16 audit), rotation by the 1/min cliff
   { id: 195457, name: 'Grappling Hook', category: 'movement', class: 'Rogue', icon: 'ability_rogue_grapplinghook' },
   { id: 36554, name: 'Shadowstep', category: 'movement', class: 'Rogue', icon: 'ability_rogue_shadowstep' },
   { id: 2983, name: 'Sprint', category: 'movement', class: 'Rogue', icon: 'ability_rogue_sprint' },
@@ -324,7 +324,7 @@ export const SEED_ABILITIES: AbilityDef[] = [
   { id: 108280, name: 'Healing Tide Totem', category: 'healer_cd', class: 'Shaman', spec: 'Restoration', icon: 'ability_shaman_healingtide' },
   { id: 114051, name: 'Ascendance', category: 'major_dps', class: 'Shaman', spec: 'Enhancement', icon: 'spell_fire_elementaldevastation' },
   { id: 384352, name: 'Doom Winds', category: 'major_dps', class: 'Shaman', icon: 'ability_ironmaidens_swirlingvortex' },
-  { id: 444995, name: 'Surging Totem', category: 'major_dps', class: 'Shaman', icon: 'inv_ability_totemicshaman_surgingtotem' },
+  { id: 444995, name: 'Surging Totem', category: 'rotational', class: 'Shaman', icon: 'inv_ability_totemicshaman_surgingtotem' }, // 12.1: 2.16/min, 20 casters (2026-10-16 audit), rotation by the 1/min cliff
   { id: 191634, name: 'Stormkeeper', category: 'major_dps', class: 'Shaman', icon: 'ability_thunderking_lightningwhip' },
   { id: 51886, name: 'Cleanse Spirit', category: 'dispel', class: 'Shaman', icon: 'ability_shaman_cleansespirit' },
   { id: 370, name: 'Purge', category: 'dispel', class: 'Shaman', icon: 'spell_nature_purge' },
