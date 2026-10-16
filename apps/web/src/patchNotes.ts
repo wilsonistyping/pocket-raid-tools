@@ -20,6 +20,17 @@ export interface PatchNote {
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: '2026-10-16',
+    title: 'Trinkets show on the timeline',
+    patch: '12.1 Curse of Ula’tek',
+    changes: [
+      'On-use trinkets now show on the cooldown timeline. Before this, a trinket press was invisible, even though it was the most pressed untracked button in current logs.',
+      'Trinkets have their own Trinkets group inside the Cooldowns tab, so you can see whether a trinket lined up with the burst window without switching tabs.',
+      'The five Venomous Abyss trinkets are tracked: Voracious Heart of Ula’tek, Soulcoiler Ritual Vessel, Font of Venomous Rage, Empowering Venom and Hex Lord’s Doom.',
+      'New trinkets from future raids will be added per tier. Old raids keep their list.',
+    ],
+  },
+  {
+    date: '2026-10-16',
     title: 'Updated for patch 12.1 on Heroic and Mythic',
     patch: '12.1 Curse of Ula’tek',
     changes: [
@@ -29,7 +40,7 @@ export const PATCH_NOTES: PatchNote[] = [
       'Nine abilities that are now pressed on cooldown as part of a rotation moved to the hidden Rotational group, so the Offensive lane shows real decisions again: Empower Rune Weapon, Shadow Dance, Collapsing Star, Eye Beam, Surging Totem, Wake of Ashes, Bestial Wrath, Essence Break and Demon Spikes.',
       'The timeline now tracks 19 more abilities that raiders use as decisions, such as Lichborne, Touch of Death, Divine Steed, Angelic Feather, Spiritwalker’s Grace, Mirror Image, Sentinel, and the healer dispels (Purify, Nature’s Cure, Cleanse Toxins, Expunge, Poison Cleansing Totem).',
       'The Boss row knows the Heroic and Mythic mechanics that Normal pulls never showed, for example Vexhul’s Concentrated Spittle, Zul’jan’s Grim Guillotine, Vashnik’s Shifting Protovenom on Entombed Sentinels, and Ula’tek’s Toxic Incubation and Call of the Serpent.',
-      'Not done yet: on-use trinkets are still not tracked. The most pressed untracked button in these logs was the Voracious Heart of Ula’tek trinket.',
+      'This check also showed that on-use trinkets were not tracked at all. That is fixed in the next entry.',
     ],
   },
   {
