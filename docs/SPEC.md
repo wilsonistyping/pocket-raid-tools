@@ -429,7 +429,7 @@ passes (242 server, 90 web). To re-audit: diff the route list below against `gre
   **Player** sections of `EncounterView`; `Timeline`, `RosterSidebar`, `PullSidebar`, `PlayerHeader`,
   `SpellFilter`, `AbilitySelect`. The **Boss row is derived automatically** for uncurated encounters
   (`docs/SPEC-BOSS-ROW-AUTO.md`, built 2026-08-16, `core/bossAbilityDerive.ts`); the hand-curated
-  `bossAbilities.ts` seed remains as the override. Taxonomy seed: 272 abilities in `taxonomy.ts`,
+  `bossAbilities.ts` seed remains as the override. Taxonomy seed: 290 abilities in `taxonomy.ts` (12.1 live-log pass 2026-10-16),
   rendered to `docs/TAXONOMY.md` by `pnpm gen:taxonomy`. Hero-talent detection exists in
   `core/heroTalents.ts` but is **dead in production** (see open items).
 - **Player Summary** (`docs/SPEC-PLAYER-SUMMARY.md`). `GET .../players/:actorId/summary`,
