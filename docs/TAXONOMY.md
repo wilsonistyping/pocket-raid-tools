@@ -4,7 +4,7 @@ The source-of-truth list of which spells the analyzer tracks and **what category
 
 **Sourcing rule (CLAUDE.md):** ability *names/icons* come from WCL `masterData` at request time; *category* is curated from versioned community datasets (LibPlayerSpells-1.0 / WeakAuras / Wowhead), never from model memory. Cooldown/duration seconds drift per patch — treat them as a bootstrap, not gospel.
 
-_290 spells tracked across 17 categories._
+_295 spells tracked across 18 categories._
 
 ## Lanes & categories
 
@@ -16,6 +16,7 @@ The timeline groups categories into lanes:
 - **Healer CDs** — Healer cooldown (`healer_cd`)
 - **DPS CDs** — DPS cooldown (`major_dps`)
 - **Consumables** — Consumable (`consumable`)
+- **Trinkets** — Trinket (`trinket`)
 - **Kicks** — Kicks (`interrupt`)
 - **Utility** — Crowd Control (`crowd_control`), Movement (`movement`), Raid Movement (`raid_movement`), Dispel (`dispel`), Taunt (`taunt`), Battle Rez (`battle_rez`), Lust (`lust`), Rotational (`rotational`), Utility (Misc) (`utility`), Other (`other`)
 - **Custom** — Custom (`custom`)
@@ -239,6 +240,20 @@ _4 spells._
 | Healthstone (Warlock→defensive_personal) | 6262 | — | — | 60s | — | `warlock_-healthstone` |
 | Mana Potion | 1236648 | — | — | 300s | — | `inv_12_profession_alchemy_lightpotion_blue` |
 | Power Potion [folds 1236616] | 1236994 | — | — | 300s | — | `inv_12_profession_alchemy_lightpotion_yellow` |
+
+## Trinket `trinket` · Trinkets lane
+
+> On-use trinket presses, curated per tier in trinkets.ts (docs/SPEC-TRINKETS.md). Class-less, never overlaid onto a player uncast (owning an item is not derivable from class/spec); only presses render. Shown inside the Cooldowns tab.
+
+_5 spells._
+
+| Spell | ID | Class | Spec | Cooldown | Duration | Icon |
+|---|---|---|---|---|---|---|
+| Empowering Venom | 1293316 | — | — | 120s | 15s | `inv_121_trinket_dungeon_ulatek_vile` |
+| Font of Venomous Rage | 1297908 | — | — | 240s | 2s | `inv_10_dungeonjewelry_dragon_trinket_3djardintrophy_green` |
+| Hex Lord's Doom | 1295885 | — | — | 30s | 30s | `inv_archaeology_orcclans_crackedidol` |
+| Soulcoiler Ritual Vessel | 1291894 | — | — | 120s | 20s | `inv_121_trinket_raid_ulatek_ritualvessel` |
+| Voracious Heart of Ula'tek | 1297761 | — | — | 90s | 20s | `inv_121_trinket_raid_ulatek_heart` |
 
 ## Kicks `interrupt` · Kicks lane
 

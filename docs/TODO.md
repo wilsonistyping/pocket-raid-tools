@@ -31,24 +31,18 @@ Open work, in suggested order. Each item names where the detail lives. Last audi
 7. **Over-timer keystone completions.** Handled defensively, never seen in a real log. Confirm
    the shape when one appears. `docs/SPEC-MPLUS.md` §8.
 
-8. **On-use trinkets have no home in the taxonomy.** The 2026-10-16 live-log audit
-   (`apps/server/scripts/audit-tier-12-1.ts`) found the single most pressed untracked ability in
-   Heroic/Mythic Venomous Abyss logs is a trinket: Voracious Heart of Ula'tek (1297761, 269 of
-   ~1,100 sampled raiders), then Soulcoiler Ritual Vessel (healers), Font of Venomous Rage,
-   Empowering Venom, Hex Lord's Doom. These are cooldown decisions, but there is no `trinket`
-   category or lane, and a per-tier item list would need the same archive treatment as boss rows.
-   Needs a design call first (own section like Consumables? class-less rows?).
-9. **Racials and two unidentified 12.1 consumables.** Berserking, Blood Fury (three ids),
+8. **Racials and two unidentified 12.1 consumables.** Berserking, Blood Fury (three ids),
    Ancestral Call and Arcane Torrent are pressed as offensive cooldowns by many raiders and are
-   untracked (no class, so they would need the class-less treatment potions get). Liquid Luster
+   untracked (no class, so they need the class-less treatment potions and trinkets get; see
+   `docs/SPEC-TRINKETS.md` §6). Liquid Luster
    (1295132, 54 casters, alchemy potion icon) and Freightrunner's Flask (1250533, 71 casters) are
    12.1 consumables of unknown role; classify from Wowhead before adding, not from memory.
-10. **No-fault death notes for The Venomous Abyss.** `deaths.ts` only curates L'ura. Ranked kill
+9. **No-fault death notes for The Venomous Abyss.** `deaths.ts` only curates L'ura. Ranked kill
     logs carry almost no deaths (31 kills, 29 deaths in total), so the audit could not ground
     unsurvivable mechanics; a progression log with wipes is the right input.
 
 ## Not started
 
-11. **M4 tables and events.** WCL-parity tables (damage, healing, casts, buffs, debuffs, threat)
+10. **M4 tables and events.** WCL-parity tables (damage, healing, casts, buffs, debuffs, threat)
    plus a raw event view. Needs its own spec before code. Lowest value: WCL already does this
    well, and wide tables fight the phone-first goal. `docs/SPEC.md` §4.

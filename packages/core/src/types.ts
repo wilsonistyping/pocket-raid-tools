@@ -27,6 +27,7 @@ export type AbilityCategory =
   // Breath, Thunder Focus Tea). Worth having available, too frequent to show by default, so this is
   // the one category that starts hidden (see DEFAULT_HIDDEN_CATEGORIES): a Utility sub-group
   | 'consumable' // pots / healthstones (health pot, power pot, Healthstone) — its own section (#30)
+  | 'trinket' // on-use trinket presses, class-less, per tier (docs/SPEC-TRINKETS.md); never overlaid uncast
   | 'utility' // misc utility worth tracking (Battle Rez, Bloodlust, Innervate) — the Utility "Misc" sub-group
   | 'custom' // user-added via spell search, deliberately left uncategorized for now
   | 'other';
@@ -39,6 +40,7 @@ export type LaneKind =
   | 'healer' // healer cooldowns
   | 'offensive' // DPS cooldowns
   | 'consumable' // pots / healthstones
+  | 'trinket' // on-use trinkets; folded into the Cooldowns tab
   | 'interrupt'
   | 'utility'
   | 'custom';
@@ -51,6 +53,7 @@ export const CATEGORY_TO_LANE: Record<AbilityCategory, LaneKind> = {
   healer_cd: 'healer',
   major_dps: 'offensive',
   consumable: 'consumable',
+  trinket: 'trinket',
   movement: 'utility',
   raid_movement: 'utility',
   interrupt: 'interrupt',

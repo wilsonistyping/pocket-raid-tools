@@ -49,6 +49,12 @@ const LANES: Array<{ lane: string; cats: Array<{ cat: AbilityCategory; label: st
     ],
   },
   {
+    lane: 'Trinkets',
+    cats: [
+      { cat: 'trinket', label: 'Trinket', def: 'On-use trinket presses, curated per tier in trinkets.ts (docs/SPEC-TRINKETS.md). Class-less, never overlaid onto a player uncast (owning an item is not derivable from class/spec); only presses render. Shown inside the Cooldowns tab.' },
+    ],
+  },
+  {
     lane: 'Kicks',
     cats: [{ cat: 'interrupt', label: 'Kicks', def: 'Kick / counterspell / interrupt. Hidden from each class’s healer spec via excludeSpecs (only Resto Shaman keeps one).' }],
   },
