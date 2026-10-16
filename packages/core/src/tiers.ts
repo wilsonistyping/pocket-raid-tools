@@ -100,6 +100,10 @@ export const VENOMOUS_ABYSS: TierDef = {
     3470: 'Nek’zali the Soulcoiler',
     3492: 'Ula’tek',
     3497: 'The Lost Explorers',
+    // Verified 2026-10-16: worldData.zone(id: 53).encounters lists 3513 Kith'ix (tenth entry,
+    // after the nine above), and report FZdJWm3GTL1RBAxj has a Heroic kill of it (fight 23).
+    // Query: apps/server/scripts/check-zone-encounters.ts. No boss-row or phase curation yet.
+    3513: 'Kith’ix',
   },
 };
 
