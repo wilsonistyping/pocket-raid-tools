@@ -390,13 +390,23 @@ Deployment architecture decided (always-on Node + embedded SQLite on a volume; s
 
 ## 14. Milestone sequencing
 
-1. **M0 live ingestion** — *next, #1 priority.* Needs WCL creds + a report code. Retire demo path.
-2. **M1 cooldown timeline** — on real data; Lorrgs/Consistency look; phases/roles/deaths from API.
-3. **M1.5** — taxonomy hardening: seed-authoritative read-only DB (the runtime editor was tried and
-   removed), hero-talent scoping, expand per-class coverage (retail current tier).
-4. **M2 deaths** — *write dedicated spec, then build.*
-5. **M3 avoidable damage** — *dedicated spec, then build.*
-6. **M4 tables/events** — *dedicated spec, then build.*
+Updated 2026-10-16 to match §15. The original order (M0, M1, M1.5, M2, M3, M4) is kept for history;
+the status column is what changed.
+
+| # | Milestone | Status | Where |
+|---|---|---|---|
+| 1 | **M0 live ingestion** | Shipped. Demo path retired. | §15 |
+| 2 | **M1 cooldown timeline** | Shipped, with the automatic Boss row (2026-08-16). | §15, `docs/SPEC-BOSS-ROW-AUTO.md` |
+| 3 | **M1.5 taxonomy hardening** | Partly done. Seed is read-only and authoritative (runtime editor removed). **Open:** hero-talent scoping is dead in production; per-class coverage grows as reports reveal gaps. | `docs/BUG-HERO-SPEC-DETECTION.md` |
+| 4 | **M2 deaths** | Built 2026-06-28. **Hidden** on production builds (dev only). | `docs/SPEC-M2.md`, §15 |
+| 5 | **M3 damage taken** | Built 2026-06-29 as M3.1. **Hidden** on production builds. M3.2 avoidable classification deferred. | `docs/SPEC-M3.md`, §15 |
+| — | **Player Summary** (added, "M4.0") | Shipped 2026-07-03, talents and gear included. | `docs/SPEC-PLAYER-SUMMARY.md` |
+| — | **M5 / M6 Mythic+** (added) | Built 2026-07-09 and 2026-07-18. **Off** in dev and prod since 2026-08-16. | `docs/SPEC-MPLUS.md`, `docs/SPEC-MPLUS-COMPARE.md` |
+| 6 | **M4 tables and events** | Not started. Needs its own spec first. | §4 |
+
+**What is next is an owner decision**, not a queue: the candidates are (a) polish and un-hide M2/M3,
+(b) polish and re-ship Mythic+, (c) fix hero-spec detection, (d) spec M4. Nothing is in flight as
+of the audit date.
 
 ---
 
