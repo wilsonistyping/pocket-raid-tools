@@ -123,8 +123,12 @@ The essentials:
 
 ## Gotchas
 
-- The `tsx watch` server runs SQLite migrations at module load — **restart the server** after editing
+- The dev server runs SQLite migrations at module load — **restart the server** after editing
   `cache/db.ts`, and to be safe after `packages/core` changes.
+- The server's `dev` script is `node --watch --import tsx`, **not `tsx watch`**. `pnpm dev` (pnpm
+  `--parallel`) gives each script a piped stdin, `tsx watch` keeps a blocking read on it, and on
+  Windows the server child then hangs silently, never binding :8787, as soon as any module touches
+  `process.stdin` (`@hono/node-server/serve-static` does, through `import { versions } from "process"`).
 - `.env` at the repo root holds `WCL_CLIENT_ID` / `WCL_CLIENT_SECRET` (OAuth client-credentials, public
   reports only). The SQLite cache is `data/cache.sqlite`. Both are gitignored.
 - The app is deliberately **open** (free site, no login — decided 2026-07-05). Scraper protection is
