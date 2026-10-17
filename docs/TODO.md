@@ -40,9 +40,13 @@ Open work, in suggested order. Each item names where the detail lives. Last audi
 9. **No-fault death notes for The Venomous Abyss.** `deaths.ts` only curates L'ura. Ranked kill
     logs carry almost no deaths (31 kills, 29 deaths in total), so the audit could not ground
     unsurvivable mechanics; a progression log with wipes is the right input.
+10. **Input placeholder color has no token.** The landing report input shows the browser default
+    placeholder grey (`#757575`) because `styles.css` sets no `::placeholder` color, so it sits
+    outside the token system (`DESIGN.md` §2). Pick an existing text tier (likely `--muted-dim`)
+    and style `::placeholder` for every input. Found while mirroring the landing page in Figma.
 
 ## Not started
 
-10. **M4 tables and events.** WCL-parity tables (damage, healing, casts, buffs, debuffs, threat)
+11. **M4 tables and events.** WCL-parity tables (damage, healing, casts, buffs, debuffs, threat)
    plus a raw event view. Needs its own spec before code. Lowest value: WCL already does this
    well, and wide tables fight the phone-first goal. `docs/SPEC.md` §4.
