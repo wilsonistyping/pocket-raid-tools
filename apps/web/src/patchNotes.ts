@@ -36,6 +36,19 @@ const ULATEK = '12.1 Curse of Ula’tek';
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: '2026-10-16',
+    title: 'Role swaps',
+    sections: [
+      {
+        heading: 'User Interface',
+        items: [
+          'A player who changed role during a log now appears under the role they played in most fights.',
+          'A player who changed spec along with their role now shows their class instead of the last spec played.',
+        ],
+      },
+    ],
+  },
+  {
+    date: '2026-10-16',
     title: 'Kith’ix',
     patch: ULATEK,
     sections: [
