@@ -7,8 +7,10 @@ import {
   type EnemyCastRow,
   normalizeBossCasts,
   segmentEnemyNames,
+  resolvePlayerDetails,
 } from '@raid/core';
 import type {
+  RawPlayerDetailsBuckets,
   WclEvent,
   Role,
   AbilityDef,
@@ -254,14 +256,10 @@ interface PlayerDetailsResult {
   reportData: {
     report: {
       playerDetails: {
-        data?: { playerDetails?: { tanks?: RawPlayer[]; healers?: RawPlayer[]; dps?: RawPlayer[] } };
+        data?: { playerDetails?: RawPlayerDetailsBuckets };
       } | null;
     } | null;
   };
-}
-interface RawPlayer {
-  id: number;
-  name: string;
 }
 
 /** Map actorId -> role from WCL playerDetails for a set of fights. */
@@ -277,10 +275,9 @@ export async function getRoleMap(
       { code, fightIDs },
       { refresh: fresh },
     );
-    const pd = res.reportData.report?.playerDetails?.data?.playerDetails;
-    for (const p of pd?.tanks ?? []) map.set(p.id, 'tank');
-    for (const p of pd?.healers ?? []) map.set(p.id, 'healer');
-    for (const p of pd?.dps ?? []) map.set(p.id, 'dps');
+    // A role-swapper comes back once per role bucket; keep the role they played most.
+    const players = resolvePlayerDetails(res.reportData.report?.playerDetails?.data?.playerDetails);
+    for (const [id, { role }] of players) map.set(id, role);
   } catch {
     // roles are best-effort; timeline still renders without them
   }

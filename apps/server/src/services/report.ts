@@ -1,5 +1,5 @@
-import { groupFightsByEncounter, detectHeroSpec } from '@raid/core';
-import type { ReportMeta, Fight, Actor, AffixRef, DungeonPull, RawTalent } from '@raid/core';
+import { groupFightsByEncounter, detectHeroSpec, resolvePlayerDetails } from '@raid/core';
+import type { ReportMeta, Fight, Actor, AffixRef, DungeonPull, RawTalent, RawPlayerDetailsEntry } from '@raid/core';
 import { wclRequest } from '../wcl/client.js';
 import { AFFIXES_QUERY, PLAYER_DETAILS_QUERY, REPORT_QUERY } from '../wcl/queries.js';
 
@@ -94,12 +94,7 @@ interface PlayerDetailsResult {
     } | null;
   };
 }
-interface RawPlayerDetail {
-  id: number;
-  /** WCL "Class-Spec" string, e.g. "DeathKnight-Blood" (or just the class when spec is unknown). */
-  icon?: string;
-  /** Specs the player ran across the queried fights; length > 1 means they swapped. */
-  specs?: Array<string | { spec?: string }>;
+interface RawPlayerDetail extends RawPlayerDetailsEntry {
   /** Selected talent loadout (present on logs with combatant info) — read for hero-spec detection. */
   combatantInfo?: { talents?: RawTalent[] };
 }
@@ -109,13 +104,6 @@ function classFromIcon(icon?: string): string | undefined {
   if (!icon) return undefined;
   const i = icon.indexOf('-');
   return (i >= 0 ? icon.slice(0, i) : icon).replace(/\s+/g, '') || undefined;
-}
-
-/** Spec from a WCL "Class-Spec" icon string ("DeathKnight-Blood" -> "Blood"); spaces stripped. */
-function specFromIcon(icon?: string): string | undefined {
-  if (!icon) return undefined;
-  const i = icon.indexOf('-');
-  return i >= 0 ? icon.slice(i + 1).replace(/\s+/g, '') : undefined;
 }
 
 /** A player's resolved scope: single spec (raid-night) + detected hero-talent tree. */
@@ -138,18 +126,12 @@ async function getPlayerScopeMap(
   const map = new Map<number, PlayerScope>();
   try {
     const res = await wclRequest<PlayerDetailsResult>(PLAYER_DETAILS_QUERY, { code, fightIDs }, { refresh });
-    const pd = res.reportData.report?.playerDetails?.data?.playerDetails;
-    const all = [...(pd?.tanks ?? []), ...(pd?.healers ?? []), ...(pd?.dps ?? [])];
-    for (const p of all) {
-      const distinct = new Set(
-        (p.specs ?? [])
-          .map((s) => (typeof s === 'string' ? s : s?.spec))
-          .filter((s): s is string => !!s)
-          .map((s) => s.replace(/\s+/g, '')),
-      );
-      const spec = distinct.size > 1 ? undefined : distinct.size === 1 ? [...distinct][0] : specFromIcon(p.icon);
-      const heroSpec = detectHeroSpec(p.combatantInfo?.talents, classFromIcon(p.icon));
-      if (spec || heroSpec) map.set(p.id, { spec, heroSpec });
+    // A role-swapper comes back once per role bucket; merge their rows before reading the spec.
+    const players = resolvePlayerDetails(res.reportData.report?.playerDetails?.data?.playerDetails);
+    for (const [id, { spec, entries }] of players) {
+      const withTalents = entries.find((e) => e.combatantInfo?.talents?.length) ?? entries[0]!;
+      const heroSpec = detectHeroSpec(withTalents.combatantInfo?.talents, classFromIcon(withTalents.icon));
+      if (spec || heroSpec) map.set(id, { spec, heroSpec });
     }
   } catch {
     // best-effort; the UI falls back to class icons / class-spec scoping

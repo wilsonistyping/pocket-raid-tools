@@ -13,3 +13,4 @@ export * from './summary.js';
 export * from './talents.js';
 export * from './mplusCompare.js';
 export * from './kit.js';
+export * from './playerDetails.js';
