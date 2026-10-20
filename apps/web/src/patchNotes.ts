@@ -35,6 +35,20 @@ const ULATEK = '12.1 Curse of Ula’tek';
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    date: '2026-10-19',
+    title: 'Mixed difficulties',
+    sections: [
+      {
+        heading: 'User Interface',
+        items: [
+          'A boss pulled on more than one difficulty in a log now has one panel per difficulty, and its pulls are no longer combined.',
+          'Pull numbers, kills, best pull, deaths, damage taken and the player summary now count each difficulty separately.',
+          'The encounter switcher lists each difficulty of a boss as its own entry.',
+        ],
+      },
+    ],
+  },
+  {
     date: '2026-10-16',
     title: 'Role swaps',
     sections: [
