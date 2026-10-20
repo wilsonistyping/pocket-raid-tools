@@ -8,6 +8,7 @@ import {
   normalizeBossCasts,
   segmentEnemyNames,
   resolvePlayerDetails,
+  findEncounterGroup,
 } from '@raid/core';
 import type {
   RawPlayerDetailsBuckets,
@@ -521,12 +522,12 @@ export async function buildCooldowns(
 export async function getEncounterCooldowns(
   code: string,
   encounterID: number,
-  opts: { fresh?: boolean } = {},
+  opts: { fresh?: boolean; difficulty?: number } = {},
 ): Promise<EncounterCooldownTimeline> {
   // For an in-progress (live) report, `fresh` bypasses cached reads so newly-uploaded pulls show.
   const fresh = opts.fresh ?? false;
   const meta = await getReportMeta(code, { fresh });
-  const encounter = meta.encounters.find((e) => e.encounterID === encounterID);
+  const encounter = findEncounterGroup(meta.encounters, encounterID, opts.difficulty);
   if (!encounter) {
     throw new Error(`Encounter ${encounterID} not found in report ${code}`);
   }

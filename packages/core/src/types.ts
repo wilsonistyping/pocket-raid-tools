@@ -330,9 +330,15 @@ export interface Fight {
   dungeonPulls?: DungeonPull[];
 }
 
-/** All pulls of one encounter within a report, in chronological order. */
+/**
+ * All pulls of one encounter AT ONE DIFFICULTY within a report, in chronological order. WCL gives
+ * every difficulty of a boss the same encounterID, so a report that kills Heroic then progs Mythic
+ * holds two groups with one encounterID; `(encounterID, difficulty)` is the group's identity.
+ */
 export interface EncounterGroup {
   encounterID: number;
+  /** WCL difficulty id shared by every pull in the group (null only when WCL omits it). */
+  difficulty: number | null;
   name: string;
   /** 'dungeon' when the pulls are Mythic+ keystone runs (difficulty 10); 'raid' otherwise. */
   kind: 'raid' | 'dungeon';

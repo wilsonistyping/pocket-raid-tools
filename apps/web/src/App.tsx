@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReportMeta } from '@raid/core';
+import { findEncounterGroup } from '@raid/core';
 import { SHOW_MPLUS } from './flags.js';
-import { api, UNAUTHORIZED_EVENT } from './api.js';
+import { api, UNAUTHORIZED_EVENT, type EncounterRef } from './api.js';
 import { recordReport } from './history.js';
 import { AccessGate } from './components/AccessGate.js';
 import { EncounterView, type EncounterRouteNav, type EncounterRouteSub } from './components/EncounterView.js';
@@ -60,7 +61,8 @@ export function App() {
   const [reportCode, setReportCode] = useState('');
   const [report, setReport] = useState<ReportMeta | null>(null);
   const [view, setView] = useState<View>('overview');
-  const [selectedEncounterId, setSelectedEncounterId] = useState<number | null>(null);
+  // The open encounter group: encounterID AND difficulty (WCL shares the id across difficulties).
+  const [selectedEncounter, setSelectedEncounter] = useState<EncounterRef | null>(null);
   // M4.0 Player Summary page: which actor's summary is open (view === 'player').
   const [summaryActorId, setSummaryActorId] = useState<number | null>(null);
   // Encounter entry from the player page: preselect this player in the by-player view.
@@ -100,10 +102,14 @@ export function App() {
   function applyRouteState(route: AppRoute, meta?: ReportMeta) {
     if (route.view === 'encounter' && route.encounterID != null) {
       // A dungeon's primary lens is the run view (SPEC-MPLUS): a bare encounter deep link
-      // lands there; an explicit player link still opens by-player.
-      const kind = (meta ?? reportRef.current)?.encounters.find(
-        (e) => e.encounterID === route.encounterID,
-      )?.kind;
+      // lands there; an explicit player link still opens by-player. A link without a difficulty
+      // resolves to the highest one pulled, so the state always names one concrete group.
+      const group = findEncounterGroup(
+        (meta ?? reportRef.current)?.encounters ?? [],
+        route.encounterID,
+        route.difficulty,
+      );
+      const kind = group?.kind;
       const section: Section =
         route.pullId != null
           ? 'byPull'
@@ -114,7 +120,10 @@ export function App() {
               : 'byPlayer';
       setEntry({ section, pullId: route.pullId ?? null });
       setEntryActorId(route.actorId ?? null);
-      setSelectedEncounterId(route.encounterID);
+      setSelectedEncounter({
+        encounterID: route.encounterID,
+        difficulty: group?.difficulty ?? route.difficulty ?? null,
+      });
       setView('encounter');
       // Steer an already-mounted EncounterView (same encounter) without a remount.
       setRouteNav((r) => ({
@@ -150,7 +159,7 @@ export function App() {
     // encounter must not flash on the new report.
     setView('overview');
     setSummaryActorId(null);
-    setSelectedEncounterId(null);
+    setSelectedEncounter(null);
     try {
       // Revalidate ordinary opens instead of trusting an unbounded cached snapshot. This heals a
       // report first opened mid-upload even if nobody revisited it during the original raid.
@@ -214,14 +223,15 @@ export function App() {
   }
 
   /** Drill from the overview into an encounter (boss panel → across-pulls; pull card → by-pull). */
-  function openEncounter(encounterID: number, section: Section, pullId?: number, actorId?: number) {
+  function openEncounter(enc: EncounterRef, section: Section, pullId?: number, actorId?: number) {
     setEntry({ section, pullId: pullId ?? null });
     setEntryActorId(actorId ?? null);
-    setSelectedEncounterId(encounterID);
+    setSelectedEncounter(enc);
     setView('encounter');
     pushRoute({
       view: 'encounter',
-      encounterID,
+      encounterID: enc.encounterID,
+      difficulty: enc.difficulty ?? undefined,
       pullId: section === 'byPull' ? pullId : undefined,
       actorId: section === 'byPlayer' ? actorId : undefined,
     });
@@ -233,7 +243,7 @@ export function App() {
     setReport(null);
     setLoading(false);
     setError(null);
-    setSelectedEncounterId(null);
+    setSelectedEncounter(null);
     setCompareRoute(route);
     setView('compare');
     const path = compareRoutePath(route);
@@ -283,11 +293,12 @@ export function App() {
    * cross-view jump (by-pull player label → by-player) so the browser Back button retraces it.
    */
   function syncEncounterRoute(sub: EncounterRouteSub, mode: 'push' | 'replace') {
-    if (!report || selectedEncounterId == null) return;
+    if (!report || selectedEncounter == null) return;
     const path = routePath({
       code: report.code,
       view: 'encounter',
-      encounterID: selectedEncounterId,
+      encounterID: selectedEncounter.encounterID,
+      difficulty: selectedEncounter.difficulty ?? undefined,
       actorId: sub.section === 'byPlayer' ? sub.actorId : undefined,
       pullId: sub.section === 'byPull' ? sub.pullId : undefined,
     });
@@ -321,7 +332,7 @@ export function App() {
     setLoading(false);
     setReport(null);
     setView('overview');
-    setSelectedEncounterId(null);
+    setSelectedEncounter(null);
     setCompareRoute(null);
     setError(null);
     // Path-match guard as in loadReport: popstate back to "/" lands here with the path already home.
@@ -386,7 +397,7 @@ export function App() {
     void loadReport(reportCode);
   }
 
-  const inEncounter = view === 'encounter' && report && selectedEncounterId != null;
+  const inEncounter = view === 'encounter' && report && selectedEncounter != null;
   const inCompare = view === 'compare';
 
   if (locked) return <AccessGate />;
@@ -492,19 +503,19 @@ export function App() {
         view !== 'patchNotes' &&
         (inEncounter ? (
         <EncounterView
-          key={selectedEncounterId}
+          key={`${selectedEncounter!.encounterID}:${selectedEncounter!.difficulty ?? ''}`}
           report={report!}
-          encounterID={selectedEncounterId!}
+          encounter={selectedEncounter!}
           initialSection={entry.section}
           initialPullId={entry.pullId}
           initialActorId={entryActorId}
           routeNav={routeNav}
           onRouteSync={syncEncounterRoute}
           onOpenPlayer={openPlayer}
-          onSelectEncounter={(id) =>
+          onSelectEncounter={(enc) =>
             openEncounter(
-              id,
-              report?.encounters.find((e) => e.encounterID === id)?.kind === 'dungeon'
+              enc,
+              findEncounterGroup(report?.encounters ?? [], enc.encounterID, enc.difficulty)?.kind === 'dungeon'
                 ? 'byPull'
                 : 'byPlayer',
             )

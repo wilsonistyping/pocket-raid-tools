@@ -82,6 +82,16 @@ app.use('/api/*', async (c, next) => {
 });
 
 /**
+ * `?difficulty=N` picks one difficulty of an encounter: WCL shares the encounterID across
+ * difficulties, so a report with Heroic and Mythic pulls of one boss holds two groups. Absent or
+ * malformed falls back to the highest difficulty (see `findEncounterGroup`).
+ */
+function difficultyParam(c: Context): number | undefined {
+  const raw = c.req.query('difficulty');
+  return raw != null && /^\d+$/.test(raw) ? Number(raw) : undefined;
+}
+
+/**
  * Map an upstream failure to a real status + phone-readable message instead of a blanket 502.
  * WCL failures arrive as graphql-request ClientErrors: HTTP 429 is the hourly rate limit, and
  * private/nonexistent reports come back as GraphQL error messages on a 200. Everything else
@@ -398,7 +408,7 @@ app.get('/api/reports/:code/encounters/:encounterID/cooldowns', async (c) => {
   const freshParam = c.req.query('fresh');
   const fresh = freshParam === '1' || freshParam === 'true';
   try {
-    return c.json(await getEncounterCooldowns(code, encounterID, { fresh }));
+    return c.json(await getEncounterCooldowns(code, encounterID, { fresh, difficulty: difficultyParam(c) }));
   } catch (err) {
     return fail(c, err);
   }
@@ -432,7 +442,7 @@ app.get('/api/reports/:code/encounters/:encounterID/deaths', async (c) => {
   const freshParam = c.req.query('fresh');
   const fresh = freshParam === '1' || freshParam === 'true';
   try {
-    return c.json(await getEncounterDeaths(code, encounterID, { fresh }));
+    return c.json(await getEncounterDeaths(code, encounterID, { fresh, difficulty: difficultyParam(c) }));
   } catch (err) {
     return fail(c, err);
   }
@@ -450,7 +460,7 @@ app.get('/api/reports/:code/encounters/:encounterID/deaths/:key', async (c) => {
   const freshParam = c.req.query('fresh');
   const fresh = freshParam === '1' || freshParam === 'true';
   try {
-    return c.json(await getDeathDetail(code, encounterID, key, { fresh }));
+    return c.json(await getDeathDetail(code, encounterID, key, { fresh, difficulty: difficultyParam(c) }));
   } catch (err) {
     return fail(c, err);
   }
@@ -466,7 +476,7 @@ app.get('/api/reports/:code/encounters/:encounterID/damage-taken/mechanics', asy
   const freshParam = c.req.query('fresh');
   const fresh = freshParam === '1' || freshParam === 'true';
   try {
-    return c.json(await getDamageMechanics(code, encounterID, { fresh }));
+    return c.json(await getDamageMechanics(code, encounterID, { fresh, difficulty: difficultyParam(c) }));
   } catch (err) {
     return fail(c, err);
   }
@@ -487,7 +497,7 @@ app.get('/api/reports/:code/encounters/:encounterID/damage-taken', async (c) => 
   const freshParam = c.req.query('fresh');
   const fresh = freshParam === '1' || freshParam === 'true';
   try {
-    return c.json(await getDamageTimeline(code, encounterID, abilityIds, { fresh }));
+    return c.json(await getDamageTimeline(code, encounterID, abilityIds, { fresh, difficulty: difficultyParam(c) }));
   } catch (err) {
     return fail(c, err);
   }

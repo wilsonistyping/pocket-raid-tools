@@ -1,5 +1,6 @@
 import { buildPlayerSummary } from '@raid/core';
 import type {
+  EncounterGroup,
   PlayerEncounterInput,
   PlayerGearItem,
   PlayerLoadout,
@@ -129,14 +130,12 @@ function toLoadout(
  */
 async function getLoadout(
   code: string,
-  meta: ReportMeta,
   actorId: number,
-  attendedEncounterIDs: number[],
+  attended: EncounterGroup[],
   fresh: boolean,
 ): Promise<PlayerLoadout | undefined> {
-  for (let i = attendedEncounterIDs.length - 1; i >= 0; i--) {
-    const encounter = meta.encounters.find((e) => e.encounterID === attendedEncounterIDs[i]);
-    if (!encounter) continue;
+  for (let i = attended.length - 1; i >= 0; i--) {
+    const encounter = attended[i]!;
     const fightIDs = encounter.pulls.map((f) => f.id);
     const start = Math.min(...encounter.pulls.map((f) => f.startTime));
     const end = Math.max(...encounter.pulls.map((f) => f.endTime));
@@ -171,13 +170,10 @@ async function getLoadout(
 /** The player's victim entry from the M3 DamageTaken table (cache-shared with the mechanics view). */
 async function getDamageEntry(
   code: string,
-  meta: ReportMeta,
-  encounterID: number,
+  encounter: EncounterGroup,
   actorId: number,
   fresh: boolean,
 ): Promise<WclDamageTakenEntry | undefined> {
-  const encounter = meta.encounters.find((e) => e.encounterID === encounterID);
-  if (!encounter) return undefined;
   const fightIDs = encounter.pulls.map((f) => f.id);
   const start = Math.min(...encounter.pulls.map((f) => f.startTime));
   const end = Math.max(...encounter.pulls.map((f) => f.endTime));
@@ -209,17 +205,17 @@ export async function getPlayerSummary(code: string, actorId: number): Promise<P
   const [roleMap, loadout, encounterInputs] = await Promise.all([
     // Same variables as the report-meta scope fetch, so this is a cache hit.
     getRoleMap(code, allFightIDs, fresh),
-    getLoadout(code, meta, actorId, attended.map((e) => e.encounterID), fresh),
+    getLoadout(code, actorId, attended, fresh),
     Promise.all(
       attended.map(async (enc): Promise<PlayerEncounterInput> => {
         const [timeline, deaths, damageEntry] = await Promise.all([
-          getEncounterCooldowns(code, enc.encounterID),
-          getEncounterDeaths(code, enc.encounterID),
-          getDamageEntry(code, meta, enc.encounterID, actorId, fresh),
+          getEncounterCooldowns(code, enc.encounterID, { difficulty: enc.difficulty ?? undefined }),
+          getEncounterDeaths(code, enc.encounterID, { difficulty: enc.difficulty ?? undefined }),
+          getDamageEntry(code, enc, actorId, fresh),
         ]);
         return {
           timeline,
-          difficulty: enc.pulls[0]?.difficulty ?? undefined,
+          difficulty: enc.difficulty ?? undefined,
           deaths: deaths.deaths,
           damageEntry,
         };

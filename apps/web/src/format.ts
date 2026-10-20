@@ -105,17 +105,29 @@ export interface AppRoute {
   /** Player-summary actor, or the by-player selection inside an encounter. */
   actorId?: number;
   encounterID?: number;
+  /** WCL difficulty of the encounter group; absent on links from before groups split by it. */
+  difficulty?: number;
   /** By-pull selection (WCL fight id) inside an encounter. */
   pullId?: number;
+}
+
+/** URL slugs for the raid difficulties; any other difficulty id is written as its number. */
+const DIFFICULTY_SLUG: Record<number, string> = { 3: 'normal', 4: 'heroic', 5: 'mythic' };
+const SLUG_DIFFICULTY: Record<string, number> = { normal: 3, heroic: 4, mythic: 5 };
+
+function difficultySlug(difficulty: number): string {
+  return DIFFICULTY_SLUG[difficulty] ?? String(difficulty);
 }
 
 /**
  * App deep-link path → route. Shapes:
  *   /<code>                                  → overview
  *   /<code>/player/<actorId>                 → player summary (M4.0)
- *   /<code>/encounter/<encId>                → encounter (by-player default)
- *   /<code>/encounter/<encId>/player/<id>    → encounter by-player, that player selected
- *   /<code>/encounter/<encId>/pull/<fightId> → encounter by-pull, that pull selected
+ *   /<code>/encounter/<encId>/<diff>                → encounter (by-player default)
+ *   /<code>/encounter/<encId>/<diff>/player/<id>    → encounter by-player, that player selected
+ *   /<code>/encounter/<encId>/<diff>/pull/<fightId> → encounter by-pull, that pull selected
+ * `<diff>` is `normal|heroic|mythic` or a WCL difficulty id. It is optional on parse (older
+ * links), and the app then opens the highest difficulty pulled.
  * Null for "/" and anything else.
  */
 export function parseAppPath(pathname: string): AppRoute | null {
@@ -123,14 +135,18 @@ export function parseAppPath(pathname: string): AppRoute | null {
   if (code) return { code, view: 'overview' };
   let m = pathname.match(/^\/([A-Za-z0-9]{10,})\/player\/(\d+)\/?$/);
   if (m) return { code: m[1]!, view: 'player', actorId: Number(m[2]) };
-  m = pathname.match(/^\/([A-Za-z0-9]{10,})\/encounter\/(\d+)(?:\/(player|pull)\/(\d+))?\/?$/);
+  m = pathname.match(
+    /^\/([A-Za-z0-9]{10,})\/encounter\/(\d+)(?:\/(normal|heroic|mythic|\d+))?(?:\/(player|pull)\/(\d+))?\/?$/,
+  );
   if (m) {
+    const diff = m[3];
     return {
       code: m[1]!,
       view: 'encounter',
       encounterID: Number(m[2]),
-      actorId: m[3] === 'player' ? Number(m[4]) : undefined,
-      pullId: m[3] === 'pull' ? Number(m[4]) : undefined,
+      difficulty: diff == null ? undefined : (SLUG_DIFFICULTY[diff] ?? Number(diff)),
+      actorId: m[4] === 'player' ? Number(m[5]) : undefined,
+      pullId: m[4] === 'pull' ? Number(m[5]) : undefined,
     };
   }
   return null;
@@ -233,7 +249,8 @@ export function compareRoutePath(r: CompareRoute): string {
 export function routePath(r: AppRoute): string {
   if (r.view === 'player' && r.actorId != null) return `/${r.code}/player/${r.actorId}`;
   if (r.view === 'encounter' && r.encounterID != null) {
-    const base = `/${r.code}/encounter/${r.encounterID}`;
+    const diff = r.difficulty != null ? `/${difficultySlug(r.difficulty)}` : '';
+    const base = `/${r.code}/encounter/${r.encounterID}${diff}`;
     if (r.pullId != null) return `${base}/pull/${r.pullId}`;
     if (r.actorId != null) return `${base}/player/${r.actorId}`;
     return base;

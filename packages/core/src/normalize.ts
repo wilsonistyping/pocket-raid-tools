@@ -36,27 +36,45 @@ export function isKeystoneFight(fight: Pick<Fight, 'difficulty'>): boolean {
 
 /**
  * Group a report's fights into encounters (encounterID > 0 are real bosses; 0 = trash).
+ * WCL shares one encounterID across difficulties, so the key is `(encounterID, difficulty)`:
+ * a Heroic kill and Mythic prog of the same boss are separate groups, never one pull list.
  * Keystone runs carry a synthetic per-dungeon encounterID (verified live), so runs of one
  * dungeon group exactly like pulls of one boss; the group is marked `kind: 'dungeon'`.
  */
 export function groupFightsByEncounter(fights: Fight[]): EncounterGroup[] {
-  const byId = new Map<number, EncounterGroup>();
+  const byKey = new Map<string, EncounterGroup>();
   for (const f of fights) {
     if (f.encounterID === 0) continue; // skip trash for the encounter view
-    let group = byId.get(f.encounterID);
+    const key = `${f.encounterID}:${f.difficulty ?? ''}`;
+    let group = byKey.get(key);
     if (!group) {
       group = {
         encounterID: f.encounterID,
+        difficulty: f.difficulty ?? null,
         name: f.name,
         kind: isKeystoneFight(f) ? 'dungeon' : 'raid',
         pulls: [],
       };
-      byId.set(f.encounterID, group);
+      byKey.set(key, group);
     }
     group.pulls.push(f);
   }
-  for (const g of byId.values()) g.pulls.sort((a, b) => a.startTime - b.startTime);
-  return [...byId.values()];
+  for (const g of byKey.values()) g.pulls.sort((a, b) => a.startTime - b.startTime);
+  return [...byKey.values()];
+}
+
+/**
+ * The encounter group for `(encounterID, difficulty)`. With no difficulty (a link from before
+ * groups split by difficulty), the highest difficulty pulled wins: the progression one.
+ */
+export function findEncounterGroup<G extends Pick<EncounterGroup, 'encounterID' | 'difficulty'>>(
+  groups: readonly G[],
+  encounterID: number,
+  difficulty?: number | null,
+): G | undefined {
+  const same = groups.filter((g) => g.encounterID === encounterID);
+  if (difficulty != null) return same.find((g) => g.difficulty === difficulty);
+  return same.reduce<G | undefined>((best, g) => (!best || (g.difficulty ?? 0) > (best.difficulty ?? 0) ? g : best), undefined);
 }
 
 /** m:ss for run/segment durations (runs exceed an hour never; keys cap ~45 min). */

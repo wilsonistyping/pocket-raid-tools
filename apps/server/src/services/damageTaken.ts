@@ -3,6 +3,7 @@ import {
   normalizeDamageTaken,
   buildEncounterDamageTimeline,
   bossAbilitiesFor,
+  findEncounterGroup,
 } from '@raid/core';
 import type {
   WclEvent,
@@ -59,11 +60,11 @@ async function loadMechanics(
 export async function getDamageMechanics(
   code: string,
   encounterID: number,
-  opts: { fresh?: boolean } = {},
+  opts: { fresh?: boolean; difficulty?: number } = {},
 ): Promise<{ encounterID: number; encounterName: string; mechanics: DamageMechanic[] }> {
   const fresh = opts.fresh ?? false;
   const meta = await getReportMeta(code, { fresh });
-  const encounter = meta.encounters.find((e) => e.encounterID === encounterID);
+  const encounter = findEncounterGroup(meta.encounters, encounterID, opts.difficulty);
   if (!encounter) throw new Error(`Encounter ${encounterID} not found in report ${code}`);
   const mechanics = await loadMechanics(code, encounter, meta, fresh);
   return { encounterID, encounterName: encounter.name, mechanics };
@@ -80,11 +81,11 @@ export async function getDamageTimeline(
   code: string,
   encounterID: number,
   abilityIds: number[],
-  opts: { fresh?: boolean } = {},
+  opts: { fresh?: boolean; difficulty?: number } = {},
 ): Promise<EncounterDamageTimeline> {
   const fresh = opts.fresh ?? false;
   const meta = await getReportMeta(code, { fresh });
-  const encounter = meta.encounters.find((e) => e.encounterID === encounterID);
+  const encounter = findEncounterGroup(meta.encounters, encounterID, opts.difficulty);
   if (!encounter) throw new Error(`Encounter ${encounterID} not found in report ${code}`);
 
   const fightIDs = encounter.pulls.map((f) => f.id);

@@ -4,6 +4,7 @@ import {
   normalizeCasts,
   isDefenseCategory,
   PRE_DEATH_WINDOW_MS,
+  findEncounterGroup,
 } from '@raid/core';
 import type {
   WclEvent,
@@ -126,11 +127,11 @@ async function loadCastsByFight(
 export async function getEncounterDeaths(
   code: string,
   encounterID: number,
-  opts: { fresh?: boolean } = {},
+  opts: { fresh?: boolean; difficulty?: number } = {},
 ): Promise<EncounterDeaths> {
   const fresh = opts.fresh ?? false;
   const meta = await getReportMeta(code, { fresh });
-  const encounter = meta.encounters.find((e) => e.encounterID === encounterID);
+  const encounter = findEncounterGroup(meta.encounters, encounterID, opts.difficulty);
   if (!encounter) throw new Error(`Encounter ${encounterID} not found in report ${code}`);
 
   const fightIDs = encounter.pulls.map((f) => f.id);
@@ -165,7 +166,7 @@ export async function getDeathDetail(
   code: string,
   encounterID: number,
   key: string,
-  opts: { fresh?: boolean } = {},
+  opts: { fresh?: boolean; difficulty?: number } = {},
 ): Promise<DeathReport> {
   const fresh = opts.fresh ?? false;
   const list = await getEncounterDeaths(code, encounterID, opts);
@@ -173,7 +174,7 @@ export async function getDeathDetail(
   if (!death) throw new Error(`Death ${key} not found in encounter ${encounterID}`);
 
   const meta = await getReportMeta(code, { fresh });
-  const encounter = meta.encounters.find((e) => e.encounterID === encounterID)!;
+  const encounter = findEncounterGroup(meta.encounters, encounterID, opts.difficulty)!;
   const fight = encounter.pulls.find((f) => f.id === death.pullId);
   if (!fight) throw new Error(`Pull ${death.pullId} not found`);
 

@@ -14,8 +14,8 @@ import type {
   AbilityCategory,
   TimelinePull,
 } from '@raid/core';
-import { CATEGORY_TO_LANE, DEFAULT_HIDDEN_CATEGORIES } from '@raid/core';
-import { api } from '../api.js';
+import { CATEGORY_TO_LANE, DEFAULT_HIDDEN_CATEGORIES, findEncounterGroup } from '@raid/core';
+import { api, type EncounterRef } from '../api.js';
 import { RosterSidebar, type RosterMember } from './RosterSidebar.js';
 import { PullSidebar } from './PullSidebar.js';
 import { PlayerHeader, type TrackedAbility } from './PlayerHeader.js';
@@ -102,11 +102,12 @@ export interface EncounterRouteSub {
 
 export interface EncounterViewProps {
   report: ReportMeta;
-  /** The encounter being viewed. EncounterView is keyed on this by its parent, so a switch
-      remounts it — every selection/filter/death cache resets without manual bookkeeping. */
-  encounterID: number;
-  /** Switch to another encounter (parent re-keys → remount). */
-  onSelectEncounter: (encounterID: number) => void;
+  /** The encounter group being viewed (id + difficulty). EncounterView is keyed on this by its
+      parent, so a switch remounts it — every selection/filter/death cache resets without manual
+      bookkeeping. */
+  encounter: EncounterRef;
+  /** Switch to another encounter group (parent re-keys → remount). */
+  onSelectEncounter: (encounter: EncounterRef) => void;
   /** Section to open on mount (e.g. 'byPull' when a specific pull was clicked in the overview). */
   initialSection?: Section;
   /** Pull (fight id) to preselect once the timeline loads — for the by-pull deep link. */
@@ -131,7 +132,7 @@ export interface EncounterViewProps {
  */
 export function EncounterView({
   report,
-  encounterID,
+  encounter,
   onSelectEncounter,
   initialSection,
   initialPullId,
@@ -141,6 +142,8 @@ export function EncounterView({
   onOpenPlayer,
   onBack,
 }: EncounterViewProps) {
+  const { encounterID } = encounter;
+  const group = findEncounterGroup(report.encounters, encounterID, encounter.difficulty);
   const [timeline, setTimeline] = useState<EncounterCooldownTimeline | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -148,8 +151,7 @@ export function EncounterView({
 
   // Keystone runs (SPEC-MPLUS): the group's kind branches labels (run vs pull), the result
   // color channel, segment bands, and the by-run default section.
-  const isDungeon =
-    report.encounters.find((e) => e.encounterID === encounterID)?.kind === 'dungeon';
+  const isDungeon = group?.kind === 'dungeon';
 
   const [section, setSection] = useState<Section>(() => {
     // A dungeon's primary lens is the run itself (rows = the 5 players); across-runs is secondary.
@@ -244,7 +246,7 @@ export function EncounterView({
   async function loadTimeline(fresh: boolean): Promise<void> {
     setError(null);
     try {
-      const tl = await api.encounterCooldowns(report.code, encounterID, { fresh });
+      const tl = await api.encounterCooldowns(report.code, encounter, { fresh });
       setTimeline(tl);
       // Deaths are loaded lazily per encounter; reset so they refetch on demand.
       detailCache.current.clear();
@@ -290,7 +292,7 @@ export function EncounterView({
     setDeathsLoading(true);
     setDeathsError(null);
     try {
-      const d = await api.encounterDeaths(report.code, encounterID, { fresh: opts.fresh });
+      const d = await api.encounterDeaths(report.code, encounter, { fresh: opts.fresh });
       setDeaths(d);
       return d;
     } catch (e) {
@@ -315,7 +317,7 @@ export function EncounterView({
     setDetailLoading(true);
     setDetailError(null);
     try {
-      const full = await api.deathDetail(report.code, encounterID, d.key);
+      const full = await api.deathDetail(report.code, encounter, d.key);
       detailCache.current.set(d.key, full);
       // Only apply if this death is still the selected one (avoid races on fast clicks).
       setSelectedDeathKey((cur) => {
@@ -354,13 +356,13 @@ export function EncounterView({
     setDamageLoading(true);
     setDamageError(null);
     try {
-      const res = await api.damageMechanics(report.code, encounterID, { fresh });
+      const res = await api.damageMechanics(report.code, encounter, { fresh });
       setMechanics(res.mechanics);
       const marquee = res.mechanics.filter((m) => m.marquee).map((m) => m.abilityId);
       // Always show something: fall back to the single top mechanic if nothing is marquee.
       const ids = marquee.length ? marquee : res.mechanics.slice(0, 1).map((m) => m.abilityId);
       setSelectedDmg(new Set(ids));
-      const tl = await api.damageTimeline(report.code, encounterID, ids, { fresh });
+      const tl = await api.damageTimeline(report.code, encounter, ids, { fresh });
       setDamageTimeline(tl);
       loadedDmg.current = new Set(ids);
       mechanicsLoaded.current = true;
@@ -503,7 +505,7 @@ export function EncounterView({
     const union = new Set<number>([...loadedDmg.current, ...selectedDmg]);
     setDamageLoading(true);
     api
-      .damageTimeline(report.code, encounterID, [...union])
+      .damageTimeline(report.code, encounter, [...union])
       .then((tl) => {
         setDamageTimeline(tl);
         loadedDmg.current = union;
@@ -1256,9 +1258,7 @@ export function EncounterView({
     }
   }
 
-  const difficulty = report.encounters
-    .find((e) => e.encounterID === encounterID)
-    ?.pulls[0]?.difficulty;
+  const difficulty = group?.difficulty;
 
   // ---- Layout shell inputs (RESPONSIVE.md #2) ------------------------------
   /** Route section switches (the nav slot); entering Deaths seeds its player filter. */
@@ -1426,7 +1426,7 @@ export function EncounterView({
           <>
             <EncounterSwitcher
               report={report}
-              encounterID={encounterID}
+              encounter={encounter}
               name={timeline?.encounterName ?? report.title}
               onSelect={onSelectEncounter}
             />
@@ -1800,25 +1800,31 @@ function AlignBar({
 // ---------------------------------------------------------------------------
 function EncounterSwitcher({
   report,
-  encounterID,
+  encounter,
   name,
   onSelect,
 }: {
   report: ReportMeta;
-  encounterID: number;
+  encounter: EncounterRef;
   name: string;
-  onSelect: (id: number) => void;
+  onSelect: (encounter: EncounterRef) => void;
 }) {
+  const { encounterID } = encounter;
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   // The portrait sets the trigger's height: 28px matches the desktop context bar; the compact
   // phone top bar steps it down with the rest of the chrome (dense-timeline parity).
   const tier = useBreakpoint();
   const many = report.encounters.length > 1;
-  const items: MenuItem[] = report.encounters.map((enc) => ({
-    label: `${enc.name}  (${enc.pulls.length})`,
-    icon: <BossIcon encounterID={enc.encounterID} name={enc.name} size={ICON.xl} />,
-    onClick: () => onSelect(enc.encounterID),
-  }));
+  // A boss pulled on two difficulties lists twice; the difficulty tells the rows apart.
+  const items: MenuItem[] = report.encounters.map((enc) => {
+    const split = report.encounters.some((o) => o !== enc && o.encounterID === enc.encounterID);
+    const diff = split && enc.difficulty != null ? ` ${difficultyLabel(enc.difficulty)}` : '';
+    return {
+      label: `${enc.name}${diff}  (${enc.pulls.length})`,
+      icon: <BossIcon encounterID={enc.encounterID} name={enc.name} size={ICON.xl} />,
+      onClick: () => onSelect({ encounterID: enc.encounterID, difficulty: enc.difficulty }),
+    };
+  });
 
   return (
     <>

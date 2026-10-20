@@ -125,6 +125,29 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 const get = <T>(path: string, signal?: AbortSignal) => request<T>(path, signal ? { signal } : undefined);
 
+/**
+ * One encounter AT ONE DIFFICULTY. WCL shares the encounterID across difficulties, so the id
+ * alone would pool a Heroic kill with Mythic prog; every per-encounter call carries both.
+ */
+export interface EncounterRef {
+  encounterID: number;
+  difficulty: number | null;
+}
+
+function encounterPath(
+  code: string,
+  enc: EncounterRef,
+  tail: string,
+  opts: { fresh?: boolean; abilityIds?: number[] },
+): string {
+  const params = new URLSearchParams();
+  if (enc.difficulty != null) params.set('difficulty', String(enc.difficulty));
+  if (opts.abilityIds?.length) params.set('abilities', opts.abilityIds.join(','));
+  if (opts.fresh) params.set('fresh', '1');
+  const qs = params.toString();
+  return `/api/reports/${encodeURIComponent(code)}/encounters/${enc.encounterID}/${tail}${qs ? `?${qs}` : ''}`;
+}
+
 export const api = {
   report: (code: string, opts: { fresh?: boolean; revalidate?: boolean } = {}) => {
     const params = new URLSearchParams();
@@ -133,46 +156,22 @@ export const api = {
     const qs = params.toString();
     return get<ReportMeta>(`/api/reports/${encodeURIComponent(code)}${qs ? `?${qs}` : ''}`);
   },
-  encounterCooldowns: (code: string, encounterID: number, opts: { fresh?: boolean } = {}) =>
-    get<EncounterCooldownTimeline>(
-      `/api/reports/${encodeURIComponent(code)}/encounters/${encounterID}/cooldowns${
-        opts.fresh ? '?fresh=1' : ''
-      }`,
-    ),
+  encounterCooldowns: (code: string, enc: EncounterRef, opts: { fresh?: boolean } = {}) =>
+    get<EncounterCooldownTimeline>(encounterPath(code, enc, 'cooldowns', opts)),
   // M2 deaths — list tier (all deaths) and detail tier (one death, by key).
-  encounterDeaths: (code: string, encounterID: number, opts: { fresh?: boolean } = {}) =>
-    get<EncounterDeaths>(
-      `/api/reports/${encodeURIComponent(code)}/encounters/${encounterID}/deaths${
-        opts.fresh ? '?fresh=1' : ''
-      }`,
-    ),
-  deathDetail: (code: string, encounterID: number, key: string, opts: { fresh?: boolean } = {}) =>
-    get<DeathReport>(
-      `/api/reports/${encodeURIComponent(code)}/encounters/${encounterID}/deaths/${encodeURIComponent(
-        key,
-      )}${opts.fresh ? '?fresh=1' : ''}`,
-    ),
+  encounterDeaths: (code: string, enc: EncounterRef, opts: { fresh?: boolean } = {}) =>
+    get<EncounterDeaths>(encounterPath(code, enc, 'deaths', opts)),
+  deathDetail: (code: string, enc: EncounterRef, key: string, opts: { fresh?: boolean } = {}) =>
+    get<DeathReport>(encounterPath(code, enc, `deaths/${encodeURIComponent(key)}`, opts)),
   // M3.1 damage-taken — Tier 1 (mechanic picker) and Tier 2 (per-pull marks for the chosen ids).
-  damageMechanics: (code: string, encounterID: number, opts: { fresh?: boolean } = {}) =>
-    get<DamageMechanicsResponse>(
-      `/api/reports/${encodeURIComponent(code)}/encounters/${encounterID}/damage-taken/mechanics${
-        opts.fresh ? '?fresh=1' : ''
-      }`,
-    ),
+  damageMechanics: (code: string, enc: EncounterRef, opts: { fresh?: boolean } = {}) =>
+    get<DamageMechanicsResponse>(encounterPath(code, enc, 'damage-taken/mechanics', opts)),
   damageTimeline: (
     code: string,
-    encounterID: number,
+    enc: EncounterRef,
     abilityIds: number[],
     opts: { fresh?: boolean } = {},
-  ) => {
-    const params = new URLSearchParams();
-    if (abilityIds.length) params.set('abilities', abilityIds.join(','));
-    if (opts.fresh) params.set('fresh', '1');
-    const qs = params.toString();
-    return get<EncounterDamageTimeline>(
-      `/api/reports/${encodeURIComponent(code)}/encounters/${encounterID}/damage-taken${qs ? `?${qs}` : ''}`,
-    );
-  },
+  ) => get<EncounterDamageTimeline>(encounterPath(code, enc, 'damage-taken', { ...opts, abilityIds })),
   // A guild's public reports (paginated). Report/guild HISTORY is browser-local: see history.ts.
   guildReports: (id: number, page = 1) =>
     get<GuildReportsPage>(`/api/guilds/${id}/reports?page=${page}`),

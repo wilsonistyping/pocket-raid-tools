@@ -3,6 +3,7 @@ import type { EncounterGroup, Fight, KeystoneResult, ReportMeta } from '@raid/co
 import { keystoneResult, reachedPhaseId, phaseLabel } from '@raid/core';
 import { BossIcon } from './BossIcon.js';
 import { SiteFooter } from './SiteFooter.js';
+import type { EncounterRef } from '../api.js';
 import { healthPct, mmss, pct2sf, wallClock } from '../format.js';
 import {
   bossPctColor,
@@ -15,7 +16,7 @@ import { ICON } from '../tokens.js';
 export interface OverviewProps {
   report: ReportMeta;
   /** Drill into an encounter: a boss panel opens the across-pulls view, a pull card opens by-pull. */
-  onOpenEncounter: (encounterID: number, section: 'byPlayer' | 'byPull', pullId?: number) => void;
+  onOpenEncounter: (encounter: EncounterRef, section: 'byPlayer' | 'byPull', pullId?: number) => void;
   /** Re-pull the report from WCL, bypassing the cache (for a live, in-progress report). */
   onRefresh: () => void;
   /** Whether a refresh is currently in flight (spins the icon, disables the button). */
@@ -73,7 +74,8 @@ function toCards(enc: EncounterGroup, reportStart: number): PullCard[] {
  * entirely from the already-loaded report metadata — no extra network on landing.
  */
 export function Overview({ report, onOpenEncounter, onRefresh, refreshing, onPatchNotes }: OverviewProps) {
-  const [collapsed, setCollapsed] = useState<Set<number>>(new Set());
+  // Keyed per group (`encounterID:difficulty`): Heroic and Mythic panels of one boss collapse apart.
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   // Phase grouping is the default lens — wipe depth reads best bucketed by the phase reached.
   const [byPhase, setByPhase] = useState(true);
   // Card order within a panel/group: chronological (default) or longest pull first (comments.md #25).
@@ -85,25 +87,26 @@ export function Overview({ report, onOpenEncounter, onRefresh, refreshing, onPat
     let runs = 0;
     let timed = 0;
     let dungeons = 0;
-    let bosses = 0;
+    // A boss pulled on two difficulties has two panels but is still one boss.
+    const bossIds = new Set<number>();
     for (const enc of report.encounters) {
       if (enc.kind === 'dungeon') {
         dungeons++;
         runs += enc.pulls.length;
         timed += enc.pulls.filter((p) => keystoneResult(p) === 'timed').length;
       } else {
-        bosses++;
+        bossIds.add(enc.encounterID);
         pulls += enc.pulls.length;
         kills += enc.pulls.filter((p) => p.kill).length;
       }
     }
-    return { kills, pulls, bosses, dungeons, runs, timed };
+    return { kills, pulls, bosses: bossIds.size, dungeons, runs, timed };
   }, [report]);
 
-  function toggle(encounterID: number) {
+  function toggle(key: string) {
     setCollapsed((prev) => {
       const next = new Set(prev);
-      next.has(encounterID) ? next.delete(encounterID) : next.add(encounterID);
+      next.has(key) ? next.delete(key) : next.add(key);
       return next;
     });
   }
@@ -170,19 +173,22 @@ export function Overview({ report, onOpenEncounter, onRefresh, refreshing, onPat
           </button>
         </div>
 
-        {report.encounters.map((enc) => (
-          <EncounterPanel
-            key={enc.encounterID}
-            enc={enc}
-            zoneName={report.zoneName}
-            cards={toCards(enc, report.startTime)}
-            collapsed={collapsed.has(enc.encounterID)}
-            byPhase={byPhase}
-            sortBy={sortBy}
-            onToggle={() => toggle(enc.encounterID)}
-            onOpenEncounter={onOpenEncounter}
-          />
-        ))}
+        {report.encounters.map((enc) => {
+          const key = `${enc.encounterID}:${enc.difficulty ?? ''}`;
+          return (
+            <EncounterPanel
+              key={key}
+              enc={enc}
+              zoneName={report.zoneName}
+              cards={toCards(enc, report.startTime)}
+              collapsed={collapsed.has(key)}
+              byPhase={byPhase}
+              sortBy={sortBy}
+              onToggle={() => toggle(key)}
+              onOpenEncounter={onOpenEncounter}
+            />
+          );
+        })}
         <SiteFooter onPatchNotes={onPatchNotes} />
       </div>
     </div>
@@ -217,8 +223,8 @@ function EncounterPanel({
     if (c.progressPct == null) return m;
     return m == null ? c.progressPct : Math.min(m, c.progressPct);
   }, null);
-  // Highest difficulty pulled (re-pulls can mix difficulties).
-  const difficulty = enc.pulls.reduce<number | null>((m, p) => Math.max(m ?? 0, p.difficulty ?? 0) || null, null);
+  const { difficulty } = enc;
+  const ref: EncounterRef = { encounterID: enc.encounterID, difficulty };
   const last = cards.at(-1);
 
   // Dungeon panels summarize by run result; raid panels by kills/wipes.
@@ -243,7 +249,7 @@ function EncounterPanel({
       <header className="ov-panel-head">
         <button
           className="ov-panel-open"
-          onClick={() => onOpenEncounter(enc.encounterID, dungeon ? 'byPull' : 'byPlayer')}
+          onClick={() => onOpenEncounter(ref, dungeon ? 'byPull' : 'byPlayer')}
           title={`Open ${enc.name}`}
         >
           <BossIcon encounterID={enc.encounterID} name={enc.name} size={ICON.xxl} />
@@ -282,7 +288,7 @@ function EncounterPanel({
               </span>
             )}
           </div>
-          <PullGrid cards={cards} byPhase={byPhase} sortBy={sortBy} onOpenPull={(pullId) => onOpenEncounter(enc.encounterID, 'byPull', pullId)} />
+          <PullGrid cards={cards} byPhase={byPhase} sortBy={sortBy} onOpenPull={(pullId) => onOpenEncounter(ref, 'byPull', pullId)} />
         </>
       )}
     </section>

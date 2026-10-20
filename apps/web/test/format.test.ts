@@ -6,6 +6,8 @@ import {
   parseReportRef,
   makePin,
   parsePin,
+  parseAppPath,
+  routePath,
   type CompareRoute,
 } from '../src/format.js';
 
@@ -124,5 +126,29 @@ describe('own-run reference + pin codec', () => {
     expect(parsePin('ABC:14:99999999999999999999')).toBeNull(); // overflow ACTOR (symmetric to fight)
     // The clean form still round-trips.
     expect(parsePin('AbC12:14:4')).toEqual({ code: 'AbC12', fightID: 14, actorId: 4 });
+  });
+});
+
+/** WCL shares one encounterID across difficulties, so an encounter link must name the difficulty. */
+describe('encounter route difficulty', () => {
+  const code = 'hM1HVF4qdAZcjaBk';
+
+  it('round-trips the difficulty with every encounter sub-route', () => {
+    for (const r of [
+      { code, view: 'encounter' as const, encounterID: 3429, difficulty: 5 },
+      { code, view: 'encounter' as const, encounterID: 3429, difficulty: 4, pullId: 3 },
+      { code, view: 'encounter' as const, encounterID: 3429, difficulty: 1, actorId: 12 },
+    ]) {
+      expect(parseAppPath(routePath(r))).toEqual({ actorId: undefined, pullId: undefined, ...r });
+    }
+    expect(routePath({ code, view: 'encounter', encounterID: 3429, difficulty: 5, pullId: 7 })).toBe(
+      `/${code}/encounter/3429/mythic/pull/7`,
+    );
+  });
+
+  it('still parses links from before the difficulty segment', () => {
+    expect(parseAppPath(`/${code}/encounter/3429/pull/7`)).toEqual({
+      code, view: 'encounter', encounterID: 3429, difficulty: undefined, actorId: undefined, pullId: 7,
+    });
   });
 });
