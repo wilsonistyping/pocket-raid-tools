@@ -40,11 +40,16 @@ interface PullCard {
   clock: string;
   /** Phase reached (1-based); 1 when the fight had no mid-fight transitions. */
   phase: number;
+  /** WCL's name for that phase without its "Stage One:" prefix, or the short label when unnamed. */
+  phaseName: string;
   /** Keystone identity for a dungeon run card (SPEC-MPLUS); absent on raid pulls. */
   keystone?: { level: number; result: KeystoneResult; bonus?: number };
 }
 
-function toCards(enc: EncounterGroup, reportStart: number): PullCard[] {
+function toCards(enc: EncounterGroup, report: ReportMeta): PullCard[] {
+  const reportStart = report.startTime;
+  const phaseName = (phase: number) =>
+    report.phaseNames?.[enc.encounterID]?.[phase]?.split(': ').at(-1) ?? phaseLabel(enc.encounterID, phase);
   return enc.pulls.map((f: Fight, i) => ({
     fightId: f.id,
     encounterID: enc.encounterID,
@@ -55,6 +60,7 @@ function toCards(enc: EncounterGroup, reportStart: number): PullCard[] {
     durationMs: f.endTime - f.startTime,
     clock: wallClock(reportStart + f.startTime),
     phase: reachedPhaseId(f),
+    phaseName: phaseName(reachedPhaseId(f)),
     keystone:
       enc.kind === 'dungeon' && f.keystoneLevel != null
         ? {
@@ -180,7 +186,7 @@ export function Overview({ report, onOpenEncounter, onRefresh, refreshing, onPat
               key={key}
               enc={enc}
               zoneName={report.zoneName}
-              cards={toCards(enc, report.startTime)}
+              cards={toCards(enc, report)}
               collapsed={collapsed.has(key)}
               byPhase={byPhase}
               sortBy={sortBy}
@@ -251,7 +257,7 @@ function EncounterPanel({
               {last.kill ? 'Kill' : 'Wipe'} {last.pullNumber} ({mmss(last.durationMs)})
               {last.pct != null && !last.kill ? ` · ${pct2sf(last.pct)}%` : ''}
             </span>
-            <span>{phaseLabel(last.encounterID, last.phase)}</span>
+            <span>{last.phaseName}</span>
             <span>{last.clock}</span>
           </span>
         )}
@@ -314,7 +320,7 @@ function PullGrid({
       {wipeGroups.map(({ ph, items }) => (
         <PullGroup
           key={ph}
-          label={phaseLabel(items[0]?.encounterID, ph)}
+          label={items[0]?.phaseName ?? phaseLabel(items[0]?.encounterID, ph)}
           items={items}
           onOpenPull={onOpenPull}
         />

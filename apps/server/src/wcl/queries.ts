@@ -37,6 +37,13 @@ export const REPORT_QUERY = /* GraphQL */ `
             icon
           }
         }
+        phases {
+          encounterID
+          phases {
+            id
+            name
+          }
+        }
         fights {
           id
           encounterID

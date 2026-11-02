@@ -47,6 +47,7 @@ export const PATCH_NOTES: PatchNote[] = [
           'Pull progress bars now follow progress through the whole fight.',
           'Pull cards are narrower.',
           'Report overview borders now have higher contrast.',
+          'Report overview phase headings and the last pull now use the phase name from the encounter.',
         ],
       },
     ],

@@ -407,6 +407,11 @@ export interface ReportMeta {
    * server-side from WCL gameData (SPEC-MPLUS §5). Absent when the report has no M+ runs.
    */
   affixes?: AffixRef[];
+  /**
+   * WCL's name for each phase, by encounterID then phase transition id
+   * (e.g. "Stage One: Serpent's Bargain"). Absent phases fall back to `phaseLabel`.
+   */
+  phaseNames?: Record<number, Record<number, string>>;
 }
 
 // ---------------------------------------------------------------------------

@@ -27,6 +27,7 @@ interface ReportQueryResult {
       zone?: { id: number; name: string } | null;
       guild?: { id: number; name: string; server?: { slug?: string; region?: { slug?: string } | null } | null } | null;
       masterData: { actors: Array<Actor & { icon?: string | null }>; abilities?: RawAbility[] };
+      phases?: Array<{ encounterID: number; phases?: Array<{ id: number; name?: string | null }> | null }> | null;
       fights: RawFight[];
     } | null;
   };
@@ -210,6 +211,13 @@ export async function getReportMeta(code: string, opts: ReportMetaOptions = {}):
   const affixIds = new Set(fights.flatMap((f) => f.keystoneAffixes ?? []));
   const affixes = await getAffixRefs(affixIds);
 
+  const phaseNames: NonNullable<ReportMeta['phaseNames']> = {};
+  for (const enc of report.phases ?? []) {
+    const names: Record<number, string> = {};
+    for (const p of enc.phases ?? []) if (p.name) names[p.id] = p.name;
+    phaseNames[enc.encounterID] = names;
+  }
+
   return {
     code: report.code,
     title: report.title,
@@ -225,5 +233,6 @@ export async function getReportMeta(code: string, opts: ReportMetaOptions = {}):
     guild,
     zoneName: report.zone?.name ?? undefined,
     affixes,
+    phaseNames,
   };
 }
