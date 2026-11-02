@@ -45,6 +45,7 @@ export const PATCH_NOTES: PatchNote[] = [
           'The kill and wipe counts and best pull were removed from boss panels.',
           'Pull colors now follow progress through the whole fight instead of the boss health shown on the pull.',
           'Pull progress bars now follow progress through the whole fight.',
+          'Pull cards are narrower.',
         ],
       },
     ],

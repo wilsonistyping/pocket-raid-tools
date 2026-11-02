@@ -846,7 +846,7 @@ button:disabled {
 }
 .ov-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  grid-template-columns: repeat(auto-fill, 143px);
   gap: var(--sp-6);
   padding: var(--sp-12) var(--sp-16) var(--sp-16);
   background: var(--bg-elev);
