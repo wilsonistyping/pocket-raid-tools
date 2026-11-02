@@ -52,10 +52,10 @@
      climbs the spectrum: barely-started gray → almost-dead pink. See bossPctColor() in wow.ts. */
   --pct-gray: #868d99; /* 75–100% : barely scratched */
   --pct-green: #48d17a; /* 50–75%  */
-  --pct-blue: #4ea3f5; /* 10–50%  */
-  --pct-purple: #b06cf0; /* 5–10%   */
-  --pct-amber: #f0a23a; /* 2–5%    */
-  --pct-pink: #ff6cae; /* 0–2%    : on the brink */
+  --pct-blue: #4ea3f5; /* 25–50%  */
+  --pct-purple: #b06cf0; /* 10–25%  */
+  --pct-amber: #f0a23a; /* 1–10%   */
+  --pct-pink: #ff6cae; /* 0–1%    : on the brink */
 
   --radius: 0px; /* sharp, angular — no rounding anywhere */
   --tl-label-w: 150px; /* timeline label column; mirrored as TL_LABEL_W in responsive.ts */
