@@ -9,6 +9,10 @@
   --border: #1c1f24;
   --border-soft: #141619;
   --border-strong: #2f343c;
+  /* High-contrast border tiers (report overview). */
+  --border-hc-soft: #3d424b;
+  --border-hc: #565c67;
+  --border-hc-strong: #7a818d;
   --text: #e7eaf0;
   --muted: #c2c7d0; /* secondary text — brightened toward white, sits just under --text */
   --muted-dim: #a3a9b4; /* dimmest text tier — brightened; still a step below --muted */
@@ -633,6 +637,10 @@ button:disabled {
   overflow-y: auto;
   padding: var(--sp-14) var(--sp-12) var(--sp-28);
   background: var(--bg);
+  /* High-contrast chrome: remap the border tiers for everything inside the overview. */
+  --border-soft: var(--border-hc-soft);
+  --border: var(--border-hc);
+  --border-strong: var(--border-hc-strong);
 }
 /* Wide enough that a raid night's pulls fit in a few scannable rows, with room at both sides. */
 .ov-inner {
@@ -947,7 +955,7 @@ button:disabled {
 /* Spans the full card interior (card has no padding); faint track so the full width reads. */
 .ov-card-bar {
   height: 3px;
-  background: var(--border-strong);
+  background: var(--border-soft);
   overflow: hidden;
 }
 .ov-card-bar-fill {

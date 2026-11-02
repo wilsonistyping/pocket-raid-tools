@@ -46,6 +46,7 @@ export const PATCH_NOTES: PatchNote[] = [
           'Pull colors now follow progress through the whole fight instead of the boss health shown on the pull.',
           'Pull progress bars now follow progress through the whole fight.',
           'Pull cards are narrower.',
+          'Report overview borders now have higher contrast.',
         ],
       },
     ],
