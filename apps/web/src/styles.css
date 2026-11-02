@@ -50,8 +50,8 @@
 
   /* Boss-% progress buckets (wipe depth) — DATA color, discrete not a gradient. Deeper progress
      climbs the spectrum: barely-started gray → almost-dead pink. See bossPctColor() in wow.ts. */
-  --pct-gray: #868d99; /* 70–100% : barely scratched */
-  --pct-green: #48d17a; /* 50–70%  */
+  --pct-gray: #868d99; /* 75–100% : barely scratched */
+  --pct-green: #48d17a; /* 50–75%  */
   --pct-blue: #4ea3f5; /* 10–50%  */
   --pct-purple: #b06cf0; /* 5–10%   */
   --pct-amber: #f0a23a; /* 2–5%    */

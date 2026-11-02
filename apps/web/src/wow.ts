@@ -247,15 +247,15 @@ export function journalBossPortraitUrls(name: string): string[] {
 
 /**
  * Fight progress % (see `progressPct`, not boss HP) → bucketed color (wipe depth, not a continuous gradient). Buckets read high→low,
- * each [high, low): 70–100 gray · 50–70 green · 10–50 blue · 5–10 purple · 2–5 amber · 0–2 pink.
- * So a threshold belongs to the lower-progress bucket (70% = green, 71% = gray). A kill (or 0%) is
+ * each [high, low): 75–100 gray · 50–75 green · 10–50 blue · 5–10 purple · 2–5 amber · 0–2 pink.
+ * So a threshold belongs to the lower-progress bucket (75% = green, 76% = gray). A kill (or 0%) is
  * green. Returns a token so the palette stays the single source of truth (see :root --pct-*).
  */
 export function bossPctColor(pct: number | null, kill: boolean | null): string {
   if (kill || pct == null || pct <= 0) return 'var(--green)';
   // Match the visible HP: a 10.75% wipe displays as 10% and belongs in purple.
   pct = Number(pct2sf(pct));
-  if (pct > 70) return 'var(--pct-gray)';
+  if (pct > 75) return 'var(--pct-gray)';
   if (pct > 50) return 'var(--pct-green)';
   if (pct > 10) return 'var(--pct-blue)';
   if (pct > 5) return 'var(--pct-purple)';

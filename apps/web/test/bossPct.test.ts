@@ -6,8 +6,10 @@ describe('boss HP display and color agree', () => {
   it.each([
     [10.75, '10', 'purple'], // Report KxCWmzjbZFc2Y8wT, fight 23 (pull 18).
     [11, '11', 'blue'],
-    [70.99, '70', 'green'],
-    [71, '71', 'gray'],
+    [71.15, '71', 'green'], // Report bva2QFxtyrNpDcnB, pull 5: green on WCL.
+    [75.99, '75', 'green'],
+    [76, '76', 'gray'],
+    [79.22, '79', 'gray'], // Report bva2QFxtyrNpDcnB, pull 20: gray on WCL.
     [50.99, '50', 'blue'],
     [51, '51', 'green'],
     [10, '10', 'purple'],
