@@ -246,7 +246,7 @@ export function journalBossPortraitUrls(name: string): string[] {
 }
 
 /**
- * Boss-% → bucketed progress color (wipe depth, not a continuous gradient). Buckets read high→low,
+ * Fight progress % (see `progressPct`, not boss HP) → bucketed color (wipe depth, not a continuous gradient). Buckets read high→low,
  * each [high, low): 70–100 gray · 50–70 green · 10–50 blue · 5–10 purple · 2–5 amber · 0–2 pink.
  * So a threshold belongs to the lower-progress bucket (70% = green, 71% = gray). A kill (or 0%) is
  * green. Returns a token so the palette stays the single source of truth (see :root --pct-*).

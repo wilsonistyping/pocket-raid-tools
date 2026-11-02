@@ -43,6 +43,7 @@ export const PATCH_NOTES: PatchNote[] = [
         items: [
           'The pull count now appears in the boss panel header.',
           'The kill and wipe counts and best pull were removed from boss panels.',
+          'Pull colors now follow progress through the whole fight instead of the boss health shown on the pull.',
         ],
       },
     ],

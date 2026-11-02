@@ -4,7 +4,7 @@ import { keystoneResult, reachedPhaseId, phaseLabel } from '@raid/core';
 import { BossIcon } from './BossIcon.js';
 import { SiteFooter } from './SiteFooter.js';
 import type { EncounterRef } from '../api.js';
-import { healthPct, mmss, pct2sf, wallClock } from '../format.js';
+import { healthPct, mmss, pct2sf, progressPct, wallClock } from '../format.js';
 import {
   bossPctColor,
   difficultyLabel,
@@ -51,7 +51,7 @@ function toCards(enc: EncounterGroup, reportStart: number): PullCard[] {
     pullNumber: i + 1,
     kill: !!f.kill,
     pct: healthPct(f),
-    progressPct: f.fightPercentage,
+    progressPct: progressPct(f),
     durationMs: f.endTime - f.startTime,
     clock: wallClock(reportStart + f.startTime),
     phase: reachedPhaseId(f),
@@ -247,7 +247,7 @@ function EncounterPanel({
         {!dungeon && last && (
           <span className="ov-last">
             <span>Last pull</span>
-            <span style={{ color: bossPctColor(last.pct, last.kill) }}>
+            <span style={{ color: bossPctColor(last.progressPct, last.kill) }}>
               {last.kill ? 'Kill' : 'Wipe'} {last.pullNumber} ({mmss(last.durationMs)})
               {last.pct != null && !last.kill ? ` · ${pct2sf(last.pct)}%` : ''}
             </span>
@@ -356,7 +356,7 @@ function PullGroup({
 
 function PullCardEl({ card, onOpen }: { card: PullCard; onOpen: () => void }) {
   if (card.keystone) return <RunCardEl card={card} keystone={card.keystone} onOpen={onOpen} />;
-  const color = bossPctColor(card.pct, card.kill);
+  const color = bossPctColor(card.progressPct, card.kill);
   // Progress fill: how far into the fight the raid got (kill = full).
   const fill = card.kill ? 100 : card.pct == null ? 0 : Math.max(0, Math.min(100, 100 - card.pct));
   return (

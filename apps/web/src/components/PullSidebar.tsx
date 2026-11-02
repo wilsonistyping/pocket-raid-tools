@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { SegmentMarker, TimelinePull } from '@raid/core';
 import { bossPctColor, keystoneResultColor, keystoneResultLabel } from '../wow.js';
-import { healthPct, mmss, pct2sf } from '../format.js';
+import { healthPct, mmss, pct2sf, progressPct } from '../format.js';
 import { useBreakpoint } from '../responsive.js';
 
 /**
@@ -107,7 +107,7 @@ export function PullSidebar({
           {g.items.map(({ p, i }) => {
             const ks = p.keystone;
             const pct = healthPct(p);
-            const color = ks ? keystoneResultColor(ks.result) : bossPctColor(pct, p.kill);
+            const color = ks ? keystoneResultColor(ks.result) : bossPctColor(progressPct(p), p.kill);
             const active = i === selectedPullIdx;
             return (
               <button

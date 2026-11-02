@@ -31,7 +31,7 @@ import { FilterSlot } from './FilterSlot.js';
 import type { SectionDef } from './SectionNav.js';
 import { useBreakpoint, usePointerKind } from '../responsive.js';
 import { BossIcon } from './BossIcon.js';
-import { healthPct, mmss, pct2sf } from '../format.js';
+import { healthPct, mmss, pct2sf, progressPct } from '../format.js';
 import { alignToPhase, phaseOptions, type Alignment, type PhaseOption } from '../align.js';
 import { atlasUrl, bossPctColor, classColor, classOrder, difficultyLabel, keystoneResultColor, keystoneResultLabel, playerIconSlug, talentBackgroundAtlas } from '../wow.js';
 import { ICON, COLOR } from '../tokens.js';
@@ -794,7 +794,7 @@ export function EncounterView({
     const playerRows: TimelineRow[] = pulls.map((pull) => {
       const player = pull.players.find((p) => p.actorId === selectedActorId);
       const ks = pull.keystone;
-      const col = ks ? keystoneResultColor(ks.result) : bossPctColor(healthPct(pull), pull.kill);
+      const col = ks ? keystoneResultColor(ks.result) : bossPctColor(progressPct(pull), pull.kill);
       const maxPhase = pull.phases.length ? pull.phases[pull.phases.length - 1]!.name : 'P1';
       const d = shift(pull);
       return {
@@ -987,7 +987,7 @@ export function EncounterView({
     const shift = (pull: PullDamageTimeline) => dmgAlignment?.deltas.get(pull.pullId) ?? 0;
     const playerRows: TimelineRow[] = pulls.map((pull) => {
       const player = pull.players.find((p) => p.actorId === selectedActorId);
-      const col = bossPctColor(healthPct(pull), pull.kill);
+      const col = bossPctColor(progressPct(pull), pull.kill);
       const maxPhase = pull.phases.length ? pull.phases[pull.phases.length - 1]!.name : 'P1';
       const d = shift(pull);
       return {
@@ -1325,7 +1325,7 @@ export function EncounterView({
             +{chipKeystone.level}
           </span>
         ) : (
-          <span className="pull-pct" style={{ color: bossPctColor(healthPct(chipPull), chipPull.kill) }}>
+          <span className="pull-pct" style={{ color: bossPctColor(progressPct(chipPull), chipPull.kill) }}>
             {pullPct(chipPull.kill, healthPct(chipPull))}
           </span>
         )}
@@ -1567,7 +1567,7 @@ export function EncounterView({
                   ) : (
                     <span
                       className="bypull-pct"
-                      style={{ color: bossPctColor(healthPct(selectedPull), selectedPull.kill) }}
+                      style={{ color: bossPctColor(progressPct(selectedPull), selectedPull.kill) }}
                     >
                       {selectedPull.kill
                         ? 'Kill'
@@ -1674,7 +1674,7 @@ export function EncounterView({
                     <span className="bypull-title">{damageSelectedPull.label}</span>
                     <span
                       className="bypull-pct"
-                      style={{ color: bossPctColor(healthPct(damageSelectedPull), damageSelectedPull.kill) }}
+                      style={{ color: bossPctColor(progressPct(damageSelectedPull), damageSelectedPull.kill) }}
                     >
                       {damageSelectedPull.kill
                         ? 'Kill'

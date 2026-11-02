@@ -32,6 +32,14 @@ export function healthPct(p: { bossPercentage?: number | null; fightPercentage: 
   return p.bossPercentage ?? p.fightPercentage;
 }
 
+/**
+ * The % that sets a pull's color: WCL's phase-weighted `fightPercentage` (how much of the whole
+ * fight remained), so a low boss HP in an early phase does not read as a near-kill.
+ */
+export function progressPct(p: { bossPercentage?: number | null; fightPercentage: number | null }): number | null {
+  return p.fightPercentage ?? p.bossPercentage ?? null;
+}
+
 /** Compact damage/number formatting, e.g. 2_959_571 -> "3.0M", 249_018 -> "249k" (M3.1 marks). */
 export function fmtAmount(n: number): string {
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
