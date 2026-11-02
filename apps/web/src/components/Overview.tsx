@@ -358,7 +358,7 @@ function PullCardEl({ card, onOpen }: { card: PullCard; onOpen: () => void }) {
   if (card.keystone) return <RunCardEl card={card} keystone={card.keystone} onOpen={onOpen} />;
   const color = bossPctColor(card.progressPct, card.kill);
   // Progress fill: how far into the fight the raid got (kill = full).
-  const fill = card.kill ? 100 : card.pct == null ? 0 : Math.max(0, Math.min(100, 100 - card.pct));
+  const fill = card.kill ? 100 : card.progressPct == null ? 0 : Math.max(0, Math.min(100, 100 - card.progressPct));
   return (
     <button
       className={`ov-card${card.kill ? ' is-kill' : ''}`}
