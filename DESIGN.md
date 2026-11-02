@@ -55,9 +55,10 @@ timeline region outside a pull, one dial for both its edges).
 - **Spell icons** — real WoW art from the Wowhead CDN (the colorful elements in rows).
 - `--green #48d17a` — phase markers, kills. `--green-pale #a8d8b0` — item level.
   `--danger #ff5c6c` — deaths. `--gold #d9a83c` — picked talent nodes (mirrors the in-game gold).
-- **Boss-% progress** — six discrete buckets, not a gradient, via `bossPctColor()` in `wow.ts`:
-  `--pct-gray` 70-100% · `--pct-green` 50-70% · `--pct-blue` 10-50% · `--pct-purple` 5-10% ·
-  `--pct-amber` 2-5% · `--pct-pink` 0-2%. Deeper progress climbs the spectrum. A kill is `--green`.
+- **Fight progress** — six discrete buckets, not a gradient, via `bossPctColor()` in `wow.ts`, fed
+  WCL's `fightPercentage` (not boss HP), matching WCL's own pull colors:
+  `--pct-gray` 75-100% · `--pct-green` 50-75% · `--pct-blue` 25-50% · `--pct-purple` 10-25% ·
+  `--pct-amber` 1-10% · `--pct-pink` 0-1%. Deeper progress climbs the spectrum. A kill is `--green`.
   `keystoneResultColor()` reuses the same buckets for M+ (timed / over timer / depleted).
 - **Item quality** — `--q0`…`--q7`, the game's canonical rarity colors. Defined once in `:root`;
   `qualityColor()` in `wow.ts` returns the token, and the Wowhead tooltip's `.q0`-`.q6` classes
