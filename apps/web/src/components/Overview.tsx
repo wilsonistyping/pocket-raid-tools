@@ -40,7 +40,7 @@ interface PullCard {
   clock: string;
   /** Phase reached (1-based); 1 when the fight had no mid-fight transitions. */
   phase: number;
-  /** WCL's name for that phase without its "Stage One:" prefix, or the short label when unnamed. */
+  /** WCL's name for that phase ("Stage One: Serpent's Bargain"), or the short label when unnamed. */
   phaseName: string;
   /** Keystone identity for a dungeon run card (SPEC-MPLUS); absent on raid pulls. */
   keystone?: { level: number; result: KeystoneResult; bonus?: number };
@@ -49,7 +49,7 @@ interface PullCard {
 function toCards(enc: EncounterGroup, report: ReportMeta): PullCard[] {
   const reportStart = report.startTime;
   const phaseName = (phase: number) =>
-    report.phaseNames?.[enc.encounterID]?.[phase]?.split(': ').at(-1) ?? phaseLabel(enc.encounterID, phase);
+    report.phaseNames?.[enc.encounterID]?.[phase] ?? phaseLabel(enc.encounterID, phase);
   return enc.pulls.map((f: Fight, i) => ({
     fightId: f.id,
     encounterID: enc.encounterID,
