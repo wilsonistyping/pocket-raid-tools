@@ -634,9 +634,9 @@ button:disabled {
   padding: var(--sp-14) var(--sp-12) var(--sp-28);
   background: var(--bg);
 }
-/* Use the available report width so a raid night's pulls fit in a few scannable rows. */
+/* Wide enough that a raid night's pulls fit in a few scannable rows, with room at both sides. */
 .ov-inner {
-  max-width: 1640px;
+  max-width: 1320px;
   margin: 0 auto;
 }
 .ov-head {
