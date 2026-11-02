@@ -833,14 +833,13 @@ button:disabled {
   /* Keep grouped and ungrouped pull grids on the same panel surface. */
   background: var(--bg-elev);
 }
-/* Phase section header — a real divider so P1 / P2 / P3 read as distinct sections, not a faint label. */
+/* Phase section header. */
 .ov-group-head {
   display: flex;
   align-items: baseline;
   gap: var(--sp-10);
   padding: 0 var(--sp-2) 5px;
   margin-bottom: 7px;
-  border-bottom: 1px solid var(--border-strong);
 }
 .ov-group-name {
   font-size: var(--fs-ui);
