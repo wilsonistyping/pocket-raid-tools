@@ -631,7 +631,7 @@ button:disabled {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: var(--sp-14) var(--sp-16) var(--sp-28);
+  padding: var(--sp-14) var(--sp-12) var(--sp-28);
   background: var(--bg);
 }
 /* Use the available report width so a raid night's pulls fit in a few scannable rows. */
