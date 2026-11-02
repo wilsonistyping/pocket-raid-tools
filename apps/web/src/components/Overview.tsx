@@ -215,19 +215,11 @@ function EncounterPanel({
   onOpenEncounter: OverviewProps['onOpenEncounter'];
 }) {
   const dungeon = enc.kind === 'dungeon';
-  const kills = cards.filter((c) => c.kill).length;
-  const wipes = cards.length - kills;
-  // Best result: a kill clears it; otherwise the lowest phase-weighted progress % any pull
-  // reached (WCL's "best pull" metric — NOT boss HP, which can reset between phases).
-  const bestPct = kills > 0 ? 0 : cards.reduce<number | null>((m, c) => {
-    if (c.progressPct == null) return m;
-    return m == null ? c.progressPct : Math.min(m, c.progressPct);
-  }, null);
   const { difficulty } = enc;
   const ref: EncounterRef = { encounterID: enc.encounterID, difficulty };
   const last = cards.at(-1);
 
-  // Dungeon panels summarize by run result; raid panels by kills/wipes.
+  // Dungeon panels summarize by run result; raid panels by pull count.
   const resultCount = (r: KeystoneResult) => cards.filter((c) => c.keystone?.result === r).length;
   const summary = dungeon
     ? [
@@ -237,12 +229,7 @@ function EncounterPanel({
       ]
         .filter(Boolean)
         .join(', ')
-    : [
-        kills > 0 ? `${kills} ${kills === 1 ? 'Kill' : 'Kills'}` : null,
-        wipes > 0 ? `${wipes} ${wipes === 1 ? 'Wipe' : 'Wipes'}` : null,
-      ]
-        .filter(Boolean)
-        .join(', ');
+    : `${cards.length} ${cards.length === 1 ? 'pull' : 'pulls'}`;
 
   return (
     <section className="ov-panel">
@@ -255,6 +242,7 @@ function EncounterPanel({
           <BossIcon encounterID={enc.encounterID} name={enc.name} size={ICON.xxl} />
           <span className="ov-boss-name">{enc.name}</span>
           {difficulty != null && <span className="ov-diff">{difficultyLabel(difficulty)}</span>}
+          {summary && <span className="ov-summary">{summary}</span>}
         </button>
         {!dungeon && last && (
           <span className="ov-last">
@@ -279,17 +267,7 @@ function EncounterPanel({
       </header>
 
       {!collapsed && (
-        <>
-          <div className="ov-panel-summary">
-            <span className="ov-summary">{summary}</span>
-            {!dungeon && kills === 0 && bestPct != null && (
-              <span className="ov-best" style={{ color: bossPctColor(bestPct, false) }} title={`Best pull: ${bestPct}% progress remaining`}>
-                Best {pct2sf(bestPct)}%
-              </span>
-            )}
-          </div>
-          <PullGrid cards={cards} byPhase={byPhase} sortBy={sortBy} onOpenPull={(pullId) => onOpenEncounter(ref, 'byPull', pullId)} />
-        </>
+        <PullGrid cards={cards} byPhase={byPhase} sortBy={sortBy} onOpenPull={(pullId) => onOpenEncounter(ref, 'byPull', pullId)} />
       )}
     </section>
   );

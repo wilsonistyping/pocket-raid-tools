@@ -35,6 +35,19 @@ const ULATEK = '12.1 Curse of Ula’tek';
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    date: '2026-11-01',
+    title: 'Report overview',
+    sections: [
+      {
+        heading: 'User Interface',
+        items: [
+          'The pull count now appears in the boss panel header.',
+          'The kill and wipe counts and best pull were removed from boss panels.',
+        ],
+      },
+    ],
+  },
+  {
     date: '2026-10-19',
     title: 'Mixed difficulties',
     sections: [
