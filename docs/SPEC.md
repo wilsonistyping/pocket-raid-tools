@@ -44,7 +44,7 @@ This is an **analyst / troubleshooting tool**, not a performance-ranking tool. T
 
 **Non-goals**
 - **No parse/ranking comparison.** Not "how am I performing relative to others." Analyst view only.
-- **No positional replay.** (Descoped — see §1.1.) 
+- **No general positional replay.** (Descoped, see §1.1. Fight-specific review windows are the one exception.)
 - Not a public multi-tenant SaaS competitor to WCL. Single analyst / small team.
 - Not a sub-second real-time streaming engine — but it **does** support in-progress (live) reports
   with refresh (see M0), for phone / second-monitor use during raid night.
@@ -55,6 +55,12 @@ WCL's replay overlays player positions on a boss map. Reconstructing this from t
 `x/y` event stamps (plus sourcing/aligning map images ourselves, and authoring "expected" positions
 by hand) is high implementation overhead for limited analytical payoff. **Cut.** May revisit far in
 the future if a low-effort path appears; not a planned milestone.
+
+**Amended 2026-11-23: fight-specific review windows are in scope.** A probe of Mythic Ula'tek logs
+found the `x/y` stamps are not sparse (7 to 10 samples per player per second), and a short window
+on a blank scaled floor needs no map image and no authored positions. So a tool may plot one short,
+server-chosen window of one pull to answer one assignment question. A whole-fight replay stays cut.
+First use: `docs/SPEC-ULATEK-REVIEW.md`.
 
 ---
 
@@ -357,7 +363,7 @@ tooltip), `DetailDrawer`.
 | Game flavor | Retail, current tier | Your call |
 | Access | Public reports only | Simplest auth; sufficient for now |
 | Design | Match references closely | Familiar mental model = the feature |
-| Replay | **Descoped** | Overhead ≫ payoff |
+| Replay | **Descoped**, except fight-specific review windows (§1.1) | Overhead ≫ payoff for a whole-fight replay |
 
 ---
 
@@ -380,7 +386,7 @@ tooltip), `DetailDrawer`.
 3. **Design fidelity:** ✅ Match the references closely; neutral typography.
 4. **After M1:** ✅ Death analysis (M2).
 5. **Live data:** ✅ **M0 live ingestion is the #1 priority; real data only; retire demo.**
-6. **Replay:** ✅ Descoped.
+6. **Replay:** ✅ Descoped. Fight-specific review windows allowed since 2026-11-23 (§1.1).
 7. **Live/second-monitor use:** ✅ In-scope via in-progress report refresh.
 
 Deployment architecture decided (always-on Node + embedded SQLite on a volume; see
@@ -441,7 +447,8 @@ passes (242 server, 90 web). To re-audit: diff the route list below against `gre
   `tokens.ts`; the one approved rounding exception is `.tt-hero-toggle`.
 - **Tier registry** (`core/tiers.ts`): The Venomous Abyss (zone 53) is `active`; Midnight S1
   (zones 46/50) is `archived` with its curation intact. `phases.ts`, `bossAbilities.ts`, and the
-  `deaths.ts` no-fault notes are the only encounter-keyed data.
+  `deaths.ts` no-fault notes are the only encounter-keyed data, plus `reviewTools.ts` once the
+  Ula'tek review tools land.
 
 **Built, but hidden from production builds**
 
