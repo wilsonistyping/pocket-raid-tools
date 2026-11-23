@@ -14,3 +14,5 @@ export * from './talents.js';
 export * from './mplusCompare.js';
 export * from './kit.js';
 export * from './playerDetails.js';
+export * from './reviewTools.js';
+export * from './positions.js';

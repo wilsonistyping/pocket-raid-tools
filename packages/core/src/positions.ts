@@ -1,0 +1,512 @@
+import type {
+  Actor,
+  ReviewEggLoss,
+  ReviewLossCause,
+  ReviewMark,
+  ReviewMarkKind,
+  ReviewSample,
+  ReviewTrack,
+  WclEvent,
+} from './types.js';
+import type { ReviewToolDef } from './reviewTools.js';
+
+/**
+ * Pure position normalizer and classifiers for the review tools (docs/SPEC-ULATEK-REVIEW.md).
+ *
+ * What the log carries (verified, findings "Data completeness" and "Claim 4"):
+ *  - Position and health exist only on rows fetched with `includeResources: true`, and belong to ONE
+ *    unit per row: `resourceActor: 1` is the source, `2` the target. Rows without it give no sample.
+ *  - Units are 1/100 yard. Heading is `-facing / 100` radians, read as atan2(dy, dx). It is passed
+ *    through unwrapped (raw facing spans -786 to -158, so headings run about 1.58 to 7.86).
+ *  - One NPC spans several actor ids, so NPCs are keyed by (gameID, instance), never by actor id.
+ *
+ * Nothing here interpolates: a track is the samples the log holds, broken where it cannot be
+ * trusted to be continuous.
+ */
+
+export const UNITS_PER_YARD = 100;
+/** A track breaks when two samples of one unit are further apart than this. */
+export const TRACK_GAP_MS = 2000;
+
+export const toYards = (units: number): number => units / UNITS_PER_YARD;
+export const headingFromFacing = (facing: number): number => -facing / 100;
+
+const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
+
+/** The unit whose position and health a row carries, or undefined when it carries none. */
+export interface ResourceUnit {
+  actorId: number;
+  /** WCL omits the instance on players and single-instance units. */
+  instance?: number;
+}
+
+export function resourceUnit(e: WclEvent): ResourceUnit | undefined {
+  const ra = e.resourceActor;
+  let actorId: number | undefined;
+  let instance: number | undefined;
+  if (ra === 1) {
+    actorId = num(e.sourceID);
+    instance = num(e.sourceInstance);
+  } else if (ra === 2) {
+    actorId = num(e.targetID);
+    instance = num(e.targetInstance);
+  } else {
+    return undefined;
+  }
+  if (actorId == null || actorId < 0) return undefined;
+  return instance == null ? { actorId } : { actorId, instance };
+}
+
+/**
+ * Identity of a unit across actor ids. Players and pets are their actor id. NPCs are their gameID
+ * plus instance, because WCL splits one NPC over several actor ids (findings: Blightscale Spawn
+ * 265644 is actors 55 and 56).
+ */
+export function unitKey(actorId: number, instance: number | undefined, actors: ReadonlyMap<number, Actor>): string {
+  const actor = actors.get(actorId);
+  if (actor && actor.type !== 'Player' && actor.type !== 'Pet' && actor.gameID != null) {
+    return `n:${actor.gameID}:${instance ?? 1}`;
+  }
+  return `a:${actorId}`;
+}
+
+/** The positioned sample a row carries, in yards and ms from pull start, or undefined. */
+export function rowSample(e: WclEvent, fightStart: number): (ReviewSample & { mapID?: number }) | undefined {
+  if (!resourceUnit(e)) return undefined;
+  const x = num(e.x);
+  const y = num(e.y);
+  if (x == null || y == null) return undefined;
+  const s: ReviewSample & { mapID?: number } = { t: e.timestamp - fightStart, x: toYards(x), y: toYards(y) };
+  const hp = num(e.hitPoints);
+  const maxHp = num(e.maxHitPoints);
+  if (hp != null) s.hp = hp;
+  if (maxHp != null) s.maxHp = maxHp;
+  const mapID = num(e.mapID);
+  if (mapID != null) s.mapID = mapID;
+  return s;
+}
+
+export interface BuildTracksOptions {
+  fightStart: number;
+  actors: ReadonlyMap<number, Actor>;
+  /** Which units get a track. Called with the actor behind the unit's first sample. */
+  include: (actor: Actor | undefined, unit: ResourceUnit) => boolean;
+  gapMs?: number;
+}
+
+/**
+ * Tracks from every positioned row. A segment breaks at a gap over `gapMs`, at the unit's death
+ * (a `death` row naming it as target between two samples) and at a mapID change. Samples sharing a
+ * timestamp keep the first. Nothing is interpolated.
+ */
+export function buildTracks(rows: readonly WclEvent[], opts: BuildTracksOptions): ReviewTrack[] {
+  const gapMs = opts.gapMs ?? TRACK_GAP_MS;
+  interface Acc {
+    actorId: number;
+    instance?: number;
+    actor?: Actor;
+    samples: Array<ReviewSample & { mapID?: number }>;
+  }
+  const byKey = new Map<string, Acc>();
+  const excluded = new Set<string>();
+  const deathsByKey = new Map<string, number[]>();
+
+  for (const e of rows) {
+    if (e.type === 'death') {
+      const id = num(e.targetID);
+      if (id != null && id >= 0) {
+        const key = unitKey(id, num(e.targetInstance), opts.actors);
+        const list = deathsByKey.get(key) ?? [];
+        list.push(e.timestamp - opts.fightStart);
+        deathsByKey.set(key, list);
+      }
+      continue;
+    }
+    const unit = resourceUnit(e);
+    if (!unit) continue;
+    const sample = rowSample(e, opts.fightStart);
+    if (!sample) continue;
+    const key = unitKey(unit.actorId, unit.instance, opts.actors);
+    if (excluded.has(key)) continue;
+    let acc = byKey.get(key);
+    if (!acc) {
+      const actor = opts.actors.get(unit.actorId);
+      if (!opts.include(actor, unit)) {
+        excluded.add(key);
+        continue;
+      }
+      acc = { actorId: unit.actorId, instance: unit.instance, actor, samples: [] };
+      byKey.set(key, acc);
+    }
+    acc.samples.push(sample);
+  }
+
+  const tracks: ReviewTrack[] = [];
+  for (const [key, acc] of byKey) {
+    const samples = [...acc.samples].sort((a, b) => a.t - b.t);
+    const deaths = (deathsByKey.get(key) ?? []).sort((a, b) => a - b);
+    const segments: ReviewSample[][] = [];
+    let current: ReviewSample[] = [];
+    let prev: (ReviewSample & { mapID?: number }) | undefined;
+    for (const s of samples) {
+      if (prev && s.t === prev.t) continue;
+      const brk =
+        prev != null &&
+        (s.t - prev.t > gapMs ||
+          (s.mapID != null && prev.mapID != null && s.mapID !== prev.mapID) ||
+          deaths.some((d) => d >= prev!.t && d < s.t));
+      if (brk && current.length) {
+        segments.push(current);
+        current = [];
+      }
+      const { mapID: _mapID, ...plain } = s;
+      current.push(plain);
+      prev = s;
+    }
+    if (current.length) segments.push(current);
+
+    const actor = acc.actor;
+    const isPlayer = actor?.type === 'Player';
+    const track: ReviewTrack = {
+      kind: isPlayer ? 'player' : 'npc',
+      actorId: acc.actorId,
+      name: actor?.name ?? `Unit ${acc.actorId}`,
+      segments,
+    };
+    if (isPlayer) {
+      if (actor?.subType) track.class = actor.subType;
+    } else {
+      if (acc.instance != null) track.instance = acc.instance;
+      if (actor?.gameID != null) track.gameID = actor.gameID;
+    }
+    tracks.push(track);
+  }
+  return tracks;
+}
+
+/** Yard bounds over tracks and positioned marks. All zero when nothing is positioned. */
+export function reviewBounds(
+  tracks: readonly ReviewTrack[],
+  marks: readonly ReviewMark[],
+): { minX: number; maxX: number; minY: number; maxY: number } {
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  const add = (x: number, y: number) => {
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (y < minY) minY = y;
+    if (y > maxY) maxY = y;
+  };
+  for (const t of tracks) for (const seg of t.segments) for (const s of seg) add(s.x, s.y);
+  for (const m of marks) if (m.x != null && m.y != null) add(m.x, m.y);
+  if (minX === Infinity) return { minX: 0, maxX: 0, minY: 0, maxY: 0 };
+  return { minX, maxX, minY, maxY };
+}
+
+// ---- Marks ------------------------------------------------------------------------------------
+
+/**
+ * A mark at the row's own resource unit position (source on a cast, target on a damage row).
+ * `heading` is set for emitter casts only.
+ */
+export function markFromRow(kind: ReviewMarkKind, e: WclEvent, fightStart: number): ReviewMark {
+  const unit = resourceUnit(e);
+  const mark: ReviewMark = { kind, t: e.timestamp - fightStart, abilityId: num(e.abilityGameID) ?? 0 };
+  // The actor a mark names: the caster for casts, the unit hit for damage, the victim for deaths.
+  const actorId = kind === 'emitterCast' || kind === 'soak' ? num(e.sourceID) : num(e.targetID);
+  const instance = kind === 'emitterCast' || kind === 'soak' ? num(e.sourceInstance) : num(e.targetInstance);
+  if (actorId != null && actorId >= 0) mark.actorId = actorId;
+  if (instance != null) mark.instance = instance;
+  const x = num(e.x);
+  const y = num(e.y);
+  if (unit && x != null && y != null) {
+    mark.x = toYards(x);
+    mark.y = toYards(y);
+    const facing = num(e.facing);
+    if (kind === 'emitterCast' && facing != null) mark.heading = headingFromFacing(facing);
+  }
+  return mark;
+}
+
+// ---- Wave bursts and layouts -------------------------------------------------------------------
+
+/** Group casts (any order) into bursts: a cast within `gapMs` of the previous one joins its burst. */
+export function groupBursts<T extends { timestamp: number }>(casts: readonly T[], gapMs: number): T[][] {
+  const sorted = [...casts].sort((a, b) => a.timestamp - b.timestamp);
+  const bursts: T[][] = [];
+  for (const c of sorted) {
+    const last = bursts[bursts.length - 1];
+    if (last && c.timestamp - last[last.length - 1]!.timestamp <= gapMs) last.push(c);
+    else bursts.push([c]);
+  }
+  return bursts;
+}
+
+const isType = (e: WclEvent, type: string, ability: number) => e.type === type && e.abilityGameID === ability;
+
+/** Where the waves window sits in one pull, resolved from anchor events only. */
+export interface WavesWindowResolution {
+  /** Absolute report ms. */
+  startAbs: number;
+  endAbs: number;
+  /** Up to three bursts of emitter `cast` rows (fewer when the pull ended first). */
+  bursts: WclEvent[][];
+  /** The Coil `cast` rows of the set that closes the window (fewer than coilsPerSet when cut short). */
+  coils: WclEvent[];
+  /** False when the pull ended before the window closed. */
+  complete: boolean;
+}
+
+export const WAVES_WINDOW_BURSTS = 3;
+
+/**
+ * Resolve the waves window (spec Tool 2) from a pull's anchor rows, or undefined when the pull never
+ * reaches it. The window starts at the emitter `begincast` of the first burst after the Nth boss or
+ * tail wave cast, holds the next three bursts, and ends `windowTailMs` after the last Coil impact of
+ * the first Coils set whose setup cast follows the window start. No clock times are assumed.
+ */
+export function resolveWavesWindow(
+  rows: readonly WclEvent[],
+  def: ReviewToolDef,
+  fight: { startTime: number; endTime: number },
+): WavesWindowResolution | undefined {
+  const a = def.anchors;
+  const sorted = [...rows].sort((x, y) => x.timestamp - y.timestamp);
+  const waveCasts = sorted.filter((e) => e.type === 'cast' && a.waveCasts.includes(e.abilityGameID ?? -1));
+  const nth = waveCasts[a.waveCastsBeforeWindow - 1];
+  if (!nth) return undefined;
+  const begin = sorted.find((e) => isType(e, 'begincast', a.emitterCast) && e.timestamp > nth.timestamp);
+  if (!begin) return undefined;
+  const startAbs = begin.timestamp;
+
+  const casts = sorted.filter((e) => isType(e, 'cast', a.emitterCast) && e.timestamp >= startAbs);
+  const bursts = groupBursts(casts, def.timing.burstGapMs).slice(0, WAVES_WINDOW_BURSTS);
+
+  const setup = sorted.find((e) => isType(e, 'cast', a.coilSetup) && e.timestamp > startAbs);
+  const nextSetup = setup
+    ? sorted.find((e) => isType(e, 'cast', a.coilSetup) && e.timestamp > setup.timestamp)
+    : undefined;
+  const coils = setup
+    ? sorted
+        .filter(
+          (e) =>
+            isType(e, 'cast', a.coilCast) &&
+            e.timestamp > setup.timestamp &&
+            (nextSetup == null || e.timestamp < nextSetup.timestamp),
+        )
+        .slice(0, a.coilsPerSet)
+    : [];
+
+  const closed = coils.length === a.coilsPerSet && bursts.length === WAVES_WINDOW_BURSTS;
+  const wantedEnd = closed ? coils[coils.length - 1]!.timestamp + def.timing.windowTailMs : fight.endTime;
+  const endAbs = Math.min(wantedEnd, fight.endTime);
+  return { startAbs, endAbs, bursts, coils, complete: closed && wantedEnd <= fight.endTime };
+}
+
+/** Whole degrees in [0, 360) for a heading in radians. */
+function headingDegrees(heading: number): number {
+  const d = Math.round((heading * 180) / Math.PI);
+  return ((d % 360) + 360) % 360;
+}
+
+/**
+ * The layout signature of a set of bursts: each cast as its position rounded to the yard and its
+ * heading rounded to the degree, sorted within a burst so instance order does not matter, bursts
+ * kept in time order. Equal signatures mean the same layout. A cast without a position reads "?".
+ */
+export function layoutSignature(bursts: readonly (readonly ReviewMark[])[]): string {
+  return bursts
+    .map((b) =>
+      b
+        .map((m) =>
+          m.x != null && m.y != null && m.heading != null
+            ? `${Math.round(m.x)},${Math.round(m.y)},${headingDegrees(m.heading)}`
+            : '?',
+        )
+        .sort()
+        .join(';'),
+    )
+    .join('|');
+}
+
+/** Letter for the i-th distinct layout: A..Z, then A2, B2, ... */
+export function layoutLetter(i: number): string {
+  const letter = String.fromCharCode(65 + (i % 26));
+  return i < 26 ? letter : `${letter}${Math.floor(i / 26) + 1}`;
+}
+
+/**
+ * Letters for signatures in pull order: equal signatures share a letter, letters are handed out in
+ * order of first appearance, and an empty signature (the pull never reached the window) stays ''.
+ */
+export function assignLayoutLetters(signatures: readonly string[]): string[] {
+  const seen = new Map<string, string>();
+  return signatures.map((sig) => {
+    if (!sig) return '';
+    let letter = seen.get(sig);
+    if (!letter) {
+      letter = layoutLetter(seen.size);
+      seen.set(sig, letter);
+    }
+    return letter;
+  });
+}
+
+// ---- Egg losses --------------------------------------------------------------------------------
+
+export interface ClassifyEggLossesOptions {
+  fightStart: number;
+  fightEnd: number;
+  /** Absolute [start, end) of the phase where a Yolk-only loss is a hand-in. Absent: never. */
+  handInRange?: readonly [number, number];
+}
+
+/**
+ * One egg loss per Noxious Shell `removedebuff`, its cause read from the carrier's own rows within
+ * `lossWindowMs` after the removal (spec Tool 1 table):
+ *
+ *   bump    non-tick Noxious Splash damage
+ *   wave    non-tick Caustic Waves damage
+ *   death   a `death` row
+ *   soak    Soul Constrictor and Spectral Coils damage, both
+ *   handIn  Rancid Yolk and nothing above, inside the hand-in phase
+ *   unknown anything else
+ *
+ * The spec gives no order for rows that match two causes. The order above is a choice, fixed by the
+ * real rows: a wave hit that killed (pull 5, 134.35 s) is listed as a wave loss in the findings, and
+ * a death at a Coil impact (pull 7, 350.44 s, with both soak rows) is listed as a death, not a soak.
+ *
+ * Bump partner: the other Splash victim within `partnerWindowMs` of this victim's Splash row, either
+ * side, nearest in time. Failing that, the nearest other carrier holding a Shell during the
+ * `carrierLookbackMs` before the Splash, placed by its latest Shell tick (at most
+ * `carrierSampleMaxAgeMs` old), flagged `derived`. Failing that, no partner.
+ */
+export function classifyEggLosses(
+  rows: readonly WclEvent[],
+  def: ReviewToolDef,
+  opts: ClassifyEggLossesOptions,
+): ReviewEggLoss[] {
+  const a = def.anchors;
+  const tm = def.timing;
+  const sorted = [...rows].sort((x, y) => x.timestamp - y.timestamp);
+
+  const byTarget = new Map<number, WclEvent[]>();
+  for (const e of sorted) {
+    const id = num(e.targetID);
+    if (id == null) continue;
+    const list = byTarget.get(id) ?? [];
+    list.push(e);
+    byTarget.set(id, list);
+  }
+
+  // Carry intervals per player, from Shell apply/remove (open carries run to the pull end).
+  const carries = new Map<number, Array<[number, number]>>();
+  const open = new Map<number, number>();
+  for (const e of sorted) {
+    if (e.abilityGameID !== a.shell) continue;
+    const id = num(e.targetID);
+    if (id == null) continue;
+    if (e.type === 'applydebuff') open.set(id, e.timestamp);
+    else if (e.type === 'removedebuff') {
+      const start = open.get(id) ?? opts.fightStart;
+      open.delete(id);
+      const list = carries.get(id) ?? [];
+      list.push([start, e.timestamp]);
+      carries.set(id, list);
+    }
+  }
+  for (const [id, start] of open) {
+    const list = carries.get(id) ?? [];
+    list.push([start, opts.fightEnd]);
+    carries.set(id, list);
+  }
+
+  const splashes = sorted.filter((e) => isType(e, 'damage', a.splash) && !e.tick);
+  const ticks = sorted.filter((e) => isType(e, 'damage', a.shellTick) && e.resourceActor === 2);
+
+  const losses: ReviewEggLoss[] = [];
+  for (const r of sorted) {
+    if (!isType(r, 'removedebuff', a.shell)) continue;
+    const p = num(r.targetID);
+    if (p == null) continue;
+    const near = (byTarget.get(p) ?? []).filter(
+      (e) => e !== r && e.timestamp >= r.timestamp && e.timestamp <= r.timestamp + tm.lossWindowMs,
+    );
+    const has = (pred: (e: WclEvent) => boolean) => near.find(pred);
+
+    const splash = has((e) => isType(e, 'damage', a.splash) && !e.tick);
+    let cause: ReviewLossCause;
+    if (splash) cause = 'bump';
+    else if (has((e) => isType(e, 'damage', a.waveDamage) && !e.tick)) cause = 'wave';
+    else if (has((e) => e.type === 'death')) cause = 'death';
+    else if (has((e) => e.abilityGameID === a.soulConstrictor) && has((e) => isType(e, 'damage', a.coilDamage)))
+      cause = 'soak';
+    else if (
+      has((e) => isType(e, 'applydebuff', a.yolk)) &&
+      opts.handInRange != null &&
+      r.timestamp >= opts.handInRange[0] &&
+      r.timestamp < opts.handInRange[1]
+    )
+      cause = 'handIn';
+    else cause = 'unknown';
+
+    const loss: ReviewEggLoss = { t: r.timestamp - opts.fightStart, actorId: p, cause };
+    if (splash) {
+      const partner = bumpPartner(splash, p, { splashes, ticks, carries, def });
+      if (partner) {
+        loss.partnerId = partner.actorId;
+        if (partner.derived) loss.derived = true;
+      }
+    }
+    losses.push(loss);
+  }
+  return losses;
+}
+
+function bumpPartner(
+  splash: WclEvent,
+  victim: number,
+  ctx: {
+    splashes: readonly WclEvent[];
+    ticks: readonly WclEvent[];
+    carries: ReadonlyMap<number, Array<[number, number]>>;
+    def: ReviewToolDef;
+  },
+): { actorId: number; derived: boolean } | undefined {
+  const tm = ctx.def.timing;
+  const ts = splash.timestamp;
+
+  let best: { id: number; dt: number } | undefined;
+  for (const s of ctx.splashes) {
+    const id = num(s.targetID);
+    if (id == null || id === victim) continue;
+    const dt = Math.abs(s.timestamp - ts);
+    if (dt <= tm.partnerWindowMs && (!best || dt < best.dt)) best = { id, dt };
+  }
+  if (best) return { actorId: best.id, derived: false };
+
+  // Fallback (an assumption): the nearest carrier, placed by its latest 1 Hz Shell tick.
+  const vx = num(splash.x);
+  const vy = num(splash.y);
+  if (splash.resourceActor !== 2 || vx == null || vy == null) return undefined;
+  let nearest: { id: number; d: number } | undefined;
+  for (const [id, intervals] of ctx.carries) {
+    if (id === victim) continue;
+    const held = intervals.some(([s, e]) => s <= ts && e >= ts - tm.carrierLookbackMs);
+    if (!held) continue;
+    let last: WclEvent | undefined;
+    for (const t of ctx.ticks) {
+      if (t.targetID !== id || t.timestamp > ts) continue;
+      if (!last || t.timestamp > last.timestamp) last = t;
+    }
+    if (!last || ts - last.timestamp > tm.carrierSampleMaxAgeMs) continue;
+    const x = num(last.x);
+    const y = num(last.y);
+    if (x == null || y == null) continue;
+    const d = Math.hypot(x - vx, y - vy);
+    if (!nearest || d < nearest.d) nearest = { id, d };
+  }
+  return nearest ? { actorId: nearest.id, derived: true } : undefined;
+}

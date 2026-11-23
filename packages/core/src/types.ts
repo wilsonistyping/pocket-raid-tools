@@ -1173,3 +1173,102 @@ export interface CompareBoard {
     stoppedBy: ScanStop;
   };
 }
+
+// ---- Mythic Ula'tek review tools (docs/SPEC-ULATEK-REVIEW.md, "API") --------------------------
+
+export type ReviewToolKey = 'eggLosses' | 'waves' | 'stageTwo';
+
+/** t is ms from pull start. x, y are yards in the fight frame. */
+export interface ReviewSample {
+  t: number;
+  x: number;
+  y: number;
+  hp?: number;
+  maxHp?: number;
+}
+
+export interface ReviewTrack {
+  kind: 'player' | 'npc';
+  actorId: number;
+  instance?: number;
+  gameID?: number;
+  name: string;
+  class?: string;
+  /** Broken at gaps over 2 s, deaths and map changes. Never interpolated. */
+  segments: ReviewSample[][];
+}
+
+export type ReviewMarkKind =
+  | 'emitterCast'
+  | 'soak'
+  | 'waveHit'
+  | 'bump'
+  | 'shellOn'
+  | 'shellOff'
+  | 'death'
+  | 'eggShield';
+
+export interface ReviewMark {
+  kind: ReviewMarkKind;
+  t: number;
+  abilityId: number;
+  actorId?: number;
+  instance?: number;
+  x?: number;
+  y?: number;
+  /** Radians, atan2(dy, dx). Emitters only. */
+  heading?: number;
+  /** eggLosses: 'bump' | 'wave' | 'soak' | 'death' | 'handIn' | 'unknown'. */
+  cause?: string;
+  /** True when the value rests on an assumption (partner guess, egg link). */
+  derived?: boolean;
+}
+
+export interface ReviewWindow {
+  tool: ReviewToolKey;
+  pullId: number;
+  startMs: number;
+  endMs: number;
+  /** False when the pull ended inside the window or a page cap was hit. */
+  complete: boolean;
+  bounds: { minX: number; maxX: number; minY: number; maxY: number };
+  tracks: ReviewTrack[];
+  marks: ReviewMark[];
+}
+
+export type ReviewLossCause = 'bump' | 'wave' | 'soak' | 'death' | 'handIn' | 'unknown';
+
+export interface ReviewEggLoss {
+  t: number;
+  actorId: number;
+  cause: ReviewLossCause;
+  partnerId?: number;
+  derived?: boolean;
+}
+
+export interface ReviewWaveBurst {
+  index: number;
+  t: number;
+  layout: string;
+  casts: ReviewMark[];
+}
+
+export interface ReviewPullSummary {
+  pullId: number;
+  kill: boolean;
+  durationMs: number;
+  phases: { id: number; name: string; offsetMs: number }[];
+  eggLosses: ReviewEggLoss[];
+  waveBursts: ReviewWaveBurst[];
+  /**
+   * Added beyond the spec's API block: false when this pull's event fetch hit its page cap, so its
+   * egg losses and bursts may be missing rows. Never silently true.
+   */
+  complete: boolean;
+}
+
+export interface ReviewIndex {
+  encounterID: number;
+  tools: ReviewToolKey[];
+  pulls: ReviewPullSummary[];
+}
