@@ -24,7 +24,7 @@ import { createHash } from 'node:crypto';
 import Database from 'better-sqlite3';
 import { bumpClusters, resolveWavesWindow, ULATEK_REVIEW } from '@raid/core';
 import { REVIEW_EVENTS_QUERY } from '../src/wcl/queries.js';
-import { reviewIndexFilter } from '../src/services/review.js';
+import { reviewIndexFilter, stageTwoFilter } from '../src/services/review.js';
 
 const RAW = fileURLToPath(new URL('../../../data/probe-ulatek/', import.meta.url));
 const OUT = fileURLToPath(new URL('../test/fixtures/wcl/ulatek/', import.meta.url));
@@ -70,6 +70,8 @@ const KEEP = [
 function trim(e: Row): Row {
   const out: Record<string, unknown> = {};
   for (const k of KEEP) if (e[k] !== undefined) out[k] = e[k];
+  // An absorbed row's amount is the shield progress (Hardened): kept there, dropped elsewhere.
+  if (e.type === 'absorbed' && e.amount !== undefined) out.amount = e.amount;
   return out as Row;
 }
 const byTime = (a: Row, b: Row) => a.timestamp - b.timestamp;
@@ -268,6 +270,84 @@ for (const fid of [2, 5]) {
     .map(trim);
 }
 
+// ---- Stage Two (pull 7): the cached live filtered response, cut to a small slice ----------------
+// Kept: every player at most one row per 8 s over the whole phase; every player at the service's
+// own rate (first row per 250 ms) from 200 to 206 s and within 1 s of each Noxious Shell pickup;
+// Doomscale Shell rows; egg rows at most one per 500 ms per egg plus each egg's HP bracket rows;
+// Hardened absorbed rows for eggs 14 and 16 only; every Hardened removebuff. Other absorbed rows
+// are dropped (3,330 in all), so shield marks exist only for those two eggs.
+
+const STAGE_TWO_KEPT_SHIELDS = new Set([14, 16]);
+const stageTwo: Row[] = (() => {
+  const fight = fights.find((f) => f.id === 7)!;
+  const pts = fight.phaseTransitions;
+  const i = pts.findIndex((p) => p.id === ULATEK_REVIEW.anchors.stageTwoPhaseId);
+  const start = pts[i]!.startTime;
+  const end = pts[i + 1]?.startTime ?? fight.endTime;
+  const eggNames = actors.filter((a) => a.gameID != null && ULATEK_REVIEW.anchors.eggNpcs.includes(a.gameID)).map((a) => a.name);
+  const raw = cachedRows(7, start, end, stageTwoFilter(ULATEK_REVIEW, eggNames)).sort(byTime);
+  const t0 = fight.startTime;
+  const pickups = indexRows['7']!
+    .filter((e) => e.abilityGameID === ULATEK_REVIEW.anchors.shell && e.type === 'applydebuff' && e.timestamp >= start && e.timestamp < end)
+    .map((e) => ({ t: e.timestamp, id: e.targetID as number }));
+  const eggGame = new Map(actors.filter((a) => a.gameID != null).map((a) => [a.id, a.gameID!]));
+  const isEgg = (id: number | undefined) => id != null && ULATEK_REVIEW.anchors.eggNpcs.includes(eggGame.get(id) ?? -1);
+
+  // Each egg's bracket rows: the last row with HP above 1 and the first at HP 1.
+  const bracketRows = new Set<Row>();
+  const lastAbove = new Map<string, Row>();
+  const bracketDone = new Set<string>();
+  for (const e of raw) {
+    const id = resourceId(e);
+    if (!isEgg(id) || typeof e.hitPoints !== 'number') continue;
+    const k = `${id}:${e.targetInstance}`;
+    if (bracketDone.has(k)) continue;
+    if (e.hitPoints > 1) lastAbove.set(k, e);
+    else if (e.hitPoints === 1 && lastAbove.has(k)) {
+      bracketRows.add(lastAbove.get(k)!);
+      bracketRows.add(e);
+      bracketDone.add(k);
+    }
+  }
+
+  const sparse = new Map<string, number>();
+  const bucketSeen = new Set<string>();
+  return raw
+    .filter((e) => {
+      const a = ULATEK_REVIEW.anchors;
+      if (e.abilityGameID === a.doomscaleShell) return true;
+      if (e.abilityGameID === a.hardened) {
+        return e.type === 'removebuff' || STAGE_TWO_KEPT_SHIELDS.has(e.targetInstance as number);
+      }
+      const id = resourceId(e);
+      if (id == null) return false;
+      if (isEgg(id)) {
+        if (bracketRows.has(e)) return true;
+        const k = `${id}:${e.targetInstance}:${Math.floor((e.timestamp - t0) / 500)}`;
+        if (bucketSeen.has(k)) return false;
+        bucketSeen.add(k);
+        return true;
+      }
+      if (actorType.get(id) !== 'Player') return false;
+      const bucket = `${id}:${Math.floor((e.timestamp - t0) / 250)}`;
+      const dense =
+        (e.timestamp >= t0 + 200_000 && e.timestamp < t0 + 206_000) ||
+        pickups.some((p) => p.id === id && Math.abs(p.t - e.timestamp) <= 1000);
+      if (dense) {
+        if (bucketSeen.has(bucket)) return false;
+        bucketSeen.add(bucket);
+        return true;
+      }
+      const last = sparse.get(String(id));
+      if (last != null && e.timestamp - last < 8000) return false;
+      if (bucketSeen.has(bucket)) return false;
+      bucketSeen.add(bucket);
+      sparse.set(String(id), e.timestamp);
+      return true;
+    })
+    .map(trim);
+})();
+
 // ---- A single-victim bump from another report (the derived-partner path) ------------------------
 
 const egg9H7 = readJson<{ pulls: Array<{ id: number; startTime: number; endTime: number }> }>(`verify/egg-${OTHER_REPORT}.json`);
@@ -290,6 +370,7 @@ const files: Record<string, string> = {
   'window-bumps.json': `{\n${Object.entries(bumpWindows)
     .map(([fid, rows]) => `"${fid}": ${rowsText(rows)}`)
     .join(',\n')}\n}`,
+  'stage-two-f7.json': rowsText(stageTwo),
   'bump-single-victim.json': `{\n"_provenance": ${JSON.stringify(singleVictim._provenance)},\n"fight": ${JSON.stringify(singleVictim.fight)},\n"rows": ${rowsText(singleVictim.rows)}\n}`,
 };
 
@@ -311,4 +392,4 @@ for (const [name, text] of Object.entries(files)) {
 }
 console.log(`total ${(total / 1024).toFixed(1)} KB`);
 for (const [fid, rows] of Object.entries(indexRows)) console.log(`index f${fid}: ${rows.length} rows`);
-console.log(`window f7: ${windowF7.length} rows; single victim: ${singleVictim.rows.length} rows`);
+console.log(`window f7: ${windowF7.length} rows; single victim: ${singleVictim.rows.length} rows; stage two f7: ${stageTwo.length} rows`);

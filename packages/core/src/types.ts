@@ -1224,6 +1224,15 @@ export interface ReviewMark {
   cause?: string;
   /** True when the value rests on an assumption (partner guess, egg link). */
   derived?: boolean;
+  /** NPC gameID of the unit the mark names (eggShield). */
+  gameID?: number;
+  /** eggShield: the running Hardened absorbed total of that egg instance. */
+  value?: number;
+  /** eggShield: the shield's full size, when the data shows it (every broken shield summed the same). */
+  max?: number;
+  /** shellOn (Noxious Shell): the egg the carrier picked up, linked by proximity only (`derived`). */
+  eggInstance?: number;
+  eggGameID?: number;
 }
 
 /** Closest approach of two players over a window, interpolated within each player's own segments. */

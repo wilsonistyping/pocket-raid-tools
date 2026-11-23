@@ -657,3 +657,170 @@ export function carryMarks(
   }
   return marks.sort((x, y) => x.t - y.t);
 }
+
+// ---- Eggs (Tool 3) -----------------------------------------------------------------------------
+
+/** What the log says about one egg NPC instance. Times are absolute report ms. */
+export interface EggState {
+  actorId: number;
+  gameID: number;
+  instance: number;
+  /** Yards; the egg is static, so its first positioned sample. */
+  x?: number;
+  y?: number;
+  /** Last sample with HP above 1 and first sample at HP 1 (the pickup bracket), when both exist. */
+  bracket?: [number, number];
+  /** When its Hardened shield came off. */
+  shieldBrokenAbs?: number;
+  /** Running Hardened absorbed total, one entry per absorbed row. */
+  absorbed: Array<{ t: number; total: number }>;
+}
+
+/** Egg instances of the given gameIDs, from rows that position them, Hardened absorbed and removebuff rows. */
+export function eggStates(
+  rows: readonly WclEvent[],
+  eggGameIds: readonly number[],
+  hardened: number,
+  actors: ReadonlyMap<number, Actor>,
+): EggState[] {
+  const byKey = new Map<string, EggState & { lastAbove1?: number }>();
+  const get = (actorId: number, instance: number | undefined) => {
+    const gameID = actors.get(actorId)?.gameID;
+    if (gameID == null || !eggGameIds.includes(gameID)) return undefined;
+    const key = unitKey(actorId, instance, actors);
+    let s = byKey.get(key);
+    if (!s) {
+      s = { actorId, gameID, instance: instance ?? 1, absorbed: [] };
+      byKey.set(key, s);
+    }
+    return s;
+  };
+  for (const e of [...rows].sort((x, y) => x.timestamp - y.timestamp)) {
+    if (e.abilityGameID === hardened && (e.type === 'absorbed' || e.type === 'removebuff')) {
+      const egg = get(num(e.targetID) ?? -1, num(e.targetInstance));
+      if (!egg) continue;
+      if (e.type === 'absorbed') {
+        const prev = egg.absorbed[egg.absorbed.length - 1]?.total ?? 0;
+        egg.absorbed.push({ t: e.timestamp, total: prev + (num(e.amount) ?? 0) });
+      } else if (egg.shieldBrokenAbs == null) egg.shieldBrokenAbs = e.timestamp;
+      continue;
+    }
+    const unit = resourceUnit(e);
+    if (!unit) continue;
+    const egg = get(unit.actorId, unit.instance);
+    if (!egg) continue;
+    const x = num(e.x);
+    const y = num(e.y);
+    if (egg.x == null && x != null && y != null) {
+      egg.x = toYards(x);
+      egg.y = toYards(y);
+    }
+    const hp = num(e.hitPoints);
+    if (hp == null || egg.bracket) continue;
+    if (hp > 1) egg.lastAbove1 = e.timestamp;
+    else if (hp === 1 && egg.lastAbove1 != null) egg.bracket = [egg.lastAbove1, e.timestamp];
+  }
+  return [...byKey.values()].map(({ lastAbove1: _drop, ...s }) => s);
+}
+
+/**
+ * The shield's full size, when the data pins it: every egg whose shield broke, and whose absorbs
+ * were seen, had absorbed the same total. Undefined when no such egg exists or the totals disagree.
+ */
+export function shieldMax(eggs: readonly EggState[]): number | undefined {
+  const totals = new Set<number>();
+  for (const egg of eggs) {
+    if (egg.shieldBrokenAbs == null || egg.absorbed.length === 0) continue;
+    const before = egg.absorbed.filter((a) => a.t <= egg.shieldBrokenAbs!);
+    totals.add(before[before.length - 1]?.total ?? 0);
+  }
+  return totals.size === 1 ? [...totals][0] : undefined;
+}
+
+/**
+ * `eggShield` marks: each egg's running Hardened total, at most one mark per `bucketMs` (the last
+ * total in the bucket), inside [startAbs, endAbs]. Positioned at the egg when known.
+ */
+export function eggShieldMarks(
+  eggs: readonly EggState[],
+  hardened: number,
+  range: { startAbs: number; endAbs: number; fightStart: number },
+  bucketMs: number,
+  max?: number,
+): ReviewMark[] {
+  const marks: ReviewMark[] = [];
+  for (const egg of eggs) {
+    const inRange = egg.absorbed.filter((a) => a.t >= range.startAbs && a.t <= range.endAbs);
+    for (let i = 0; i < inRange.length; i++) {
+      const cur = inRange[i]!;
+      const next = inRange[i + 1];
+      const bucket = Math.floor((cur.t - range.fightStart) / bucketMs);
+      if (next && Math.floor((next.t - range.fightStart) / bucketMs) === bucket) continue;
+      const mark: ReviewMark = {
+        kind: 'eggShield',
+        t: cur.t - range.fightStart,
+        abilityId: hardened,
+        actorId: egg.actorId,
+        instance: egg.instance,
+        gameID: egg.gameID,
+        value: cur.total,
+      };
+      if (max != null) mark.max = max;
+      if (egg.x != null && egg.y != null) {
+        mark.x = egg.x;
+        mark.y = egg.y;
+      }
+      marks.push(mark);
+    }
+  }
+  return marks.sort((x, y) => x.t - y.t);
+}
+
+/** Options for linking pickups to eggs. */
+export interface EggLinkOptions {
+  /** Farthest an egg may be from the carrier at pickup. */
+  maxYards: number;
+  /** The carrier's position must come from a sample this close to the pickup. */
+  maxSampleAgeMs: number;
+}
+
+/**
+ * Link each pickup (a Noxious Shell `applydebuff`, ms from pull start) to the egg it came from, by
+ * proximity only, so every link is an assumption. An egg is eligible when it is positioned, within
+ * `maxYards` of the carrier's nearest-in-time sample, not already linked, and either its HP
+ * bracket contains the pickup or its shield broke before it. The link is made only when exactly one
+ * egg is eligible; otherwise the pickup stays unlinked (ambiguous). Pickups are taken in time order.
+ */
+export function linkEggPickups(
+  pickups: ReadonlyArray<{ t: number; actorId: number }>,
+  eggs: readonly EggState[],
+  players: readonly ReviewTrack[],
+  fightStart: number,
+  opts: EggLinkOptions,
+): Array<{ gameID: number; instance: number } | undefined> {
+  const linked = new Set<EggState>();
+  const order = pickups.map((p, i) => ({ p, i })).sort((x, y) => x.p.t - y.p.t);
+  const out: Array<{ gameID: number; instance: number } | undefined> = new Array(pickups.length).fill(undefined);
+  for (const { p, i } of order) {
+    const track = players.find((t) => t.actorId === p.actorId);
+    let near: ReviewSample | undefined;
+    for (const seg of track?.segments ?? []) {
+      for (const s of seg) if (!near || Math.abs(s.t - p.t) < Math.abs(near.t - p.t)) near = s;
+    }
+    if (!near || Math.abs(near.t - p.t) > opts.maxSampleAgeMs) continue;
+    const abs = p.t + fightStart;
+    const eligible = eggs.filter(
+      (egg) =>
+        !linked.has(egg) &&
+        egg.x != null &&
+        egg.y != null &&
+        Math.hypot(egg.x - near!.x, egg.y - near!.y) <= opts.maxYards &&
+        ((egg.bracket != null && egg.bracket[0] <= abs && abs <= egg.bracket[1]) ||
+          (egg.shieldBrokenAbs != null && egg.shieldBrokenAbs <= abs)),
+    );
+    if (eligible.length !== 1) continue;
+    linked.add(eligible[0]!);
+    out[i] = { gameID: eligible[0]!.gameID, instance: eligible[0]!.instance };
+  }
+  return out;
+}

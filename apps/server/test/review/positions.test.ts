@@ -5,12 +5,15 @@ import {
   carryMarks,
   classifyEggLosses,
   closestApproach,
+  eggStates,
   groupBursts,
   headingFromFacing,
+  linkEggPickups,
   markFromRow,
   resourceUnit,
   reviewBounds,
   reviewToolsFor,
+  shieldMax,
   toYards,
   unitKey,
   ULATEK_REVIEW,
@@ -208,6 +211,53 @@ describe('bump clusters and carries', () => {
       ['shellOff', 2, 700, 'soak'],
       ['shellOn', 3, 800, undefined], // ends after the window
     ]);
+  });
+});
+
+describe('stage two helpers', () => {
+  const eggActors = new Map<number, Actor>([
+    ...actors,
+    [25, { id: 25, name: 'Blightscale Spawn', type: 'NPC', gameID: 268121 }],
+  ]);
+  const eggAt = (t: number, instance: number, x: number, y: number, hp: number): WclEvent => ({
+    timestamp: t, type: 'damage', sourceID: 1, targetID: 25, targetInstance: instance, resourceActor: 2, x, y, hitPoints: hp, maxHitPoints: 100,
+  });
+  const absorbed = (t: number, instance: number, amount: number): WclEvent => ({
+    timestamp: t, type: 'absorbed', sourceID: 25, targetID: 25, targetInstance: instance, abilityGameID: 1299650, amount,
+  });
+  const broke = (t: number, instance: number): WclEvent => ({
+    timestamp: t, type: 'removebuff', sourceID: 25, targetID: 25, targetInstance: instance, abilityGameID: 1299650,
+  });
+
+  it('thins a track to the first sample of each bucket, never moving one', () => {
+    const [t] = buildTracks([at(1000, 1, 0, 0), at(1100, 1, 100, 0), at(1260, 1, 200, 0), at(1490, 1, 300, 0)], {
+      fightStart: 1000, actors, include: () => true, bucketMs: 250,
+    });
+    expect(t!.segments.flat().map((s) => [s.t, s.x])).toEqual([[0, 0], [260, 2]]);
+  });
+
+  it('reads egg position, HP bracket, shield break and running absorbs per instance', () => {
+    const eggs = eggStates(
+      [eggAt(100, 1, 500, 500, 80), eggAt(200, 1, 500, 500, 1), absorbed(50, 1, 10), absorbed(60, 1, 5), broke(70, 1), eggAt(100, 2, 900, 900, 50)],
+      [268121], 1299650, eggActors,
+    );
+    const one = eggs.find((e) => e.instance === 1)!;
+    expect(one).toMatchObject({ gameID: 268121, x: 5, y: 5, bracket: [100, 200], shieldBrokenAbs: 70 });
+    expect(one.absorbed.map((a) => a.total)).toEqual([10, 15]);
+    expect(shieldMax(eggs)).toBe(15);
+    // A second broken egg with a different total makes the max unknown.
+    expect(shieldMax(eggStates([absorbed(50, 1, 10), broke(70, 1), absorbed(50, 2, 12), broke(70, 2)], [268121], 1299650, eggActors))).toBeUndefined();
+  });
+
+  it('links a pickup only when exactly one egg is eligible', () => {
+    const eggs = eggStates([eggAt(10, 1, 0, 0, 50), broke(20, 1), eggAt(10, 2, 300, 0, 50), broke(20, 2)], [268121], 1299650, eggActors);
+    const players = buildTracks([at(1000, 1, 100, 0), at(1000, 2, 150, 0)], { fightStart: 0, actors, include: () => true });
+    // Player 1 at 1 yd from egg 1 and 2 yd from egg 2 (both within 6 yd): ambiguous.
+    // Player 2 at 1.5 yd from each: ambiguous too.
+    const links = linkEggPickups([{ t: 1000, actorId: 1 }, { t: 1000, actorId: 2 }], eggs, players, 0, { maxYards: 6, maxSampleAgeMs: 500 });
+    expect(links).toEqual([undefined, undefined]);
+    const one = linkEggPickups([{ t: 1000, actorId: 1 }], eggs, players, 0, { maxYards: 1.5, maxSampleAgeMs: 500 });
+    expect(one).toEqual([{ gameID: 268121, instance: 1 }]);
   });
 });
 

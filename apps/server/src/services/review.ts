@@ -5,13 +5,17 @@ import {
   classifyEggLosses,
   closestApproach,
   dominantMapID,
+  eggShieldMarks,
+  eggStates,
   findEncounterGroup,
   groupBursts,
+  linkEggPickups,
   markFromRow,
   phaseLabel,
   resolveWavesWindow,
   reviewBounds,
   reviewToolsFor,
+  shieldMax,
   TRACK_GAP_MS,
   waveLayout,
 } from '@raid/core';
@@ -35,8 +39,9 @@ import { REVIEW_EVENTS_QUERY } from '../wcl/queries.js';
 import { getReportMeta } from './report.js';
 
 /**
- * Mythic Ula'tek review tools (docs/SPEC-ULATEK-REVIEW.md), slice 1: the index and the `waves`
- * window. All position logic is the pure code in @raid/core `positions.ts`; this file only fetches.
+ * Mythic Ula'tek review tools (docs/SPEC-ULATEK-REVIEW.md): the index and the `waves`, `eggLosses`
+ * and `stageTwo` windows. All position logic is the pure code in @raid/core `positions.ts`; this
+ * file only fetches and assembles.
  */
 
 /** The encounter, difficulty, pull or window has no review data. Mapped to 404. */
@@ -59,8 +64,8 @@ const TOOL_KEYS: readonly ReviewToolKey[] = ['eggLosses', 'waves', 'stageTwo'];
 export const isReviewToolKey = (s: string): s is ReviewToolKey => (TOOL_KEYS as readonly string[]).includes(s);
 
 /**
- * Page caps. A filtered pull is one page in practice (about 1,500 rows) and a 25 s window about
- * three (about 24,000 rows). Hitting a cap is never silent: the pull or window reports
+ * Page caps. A filtered pull is one page in practice (about 1,500 rows), a 33 s waves window about
+ * four, a 6 s bump window one, and pull 7's Stage Two about four (about 30,000 rows). Hitting a cap is never silent: the pull or window reports
  * `complete: false`.
  */
 export const REVIEW_INDEX_MAX_PAGES = 10;
@@ -540,8 +545,106 @@ async function eggLossesWindow(ctx: WindowContext, n: number): Promise<ReviewWin
 
 // ---- stageTwo ----------------------------------------------------------------------------------
 
+/** Player tracks keep at most one sample per this many ms (4 per second). */
+const STAGE_TWO_PLAYER_BUCKET_MS = 250;
+/** Egg tracks and egg shield marks keep at most one per this many ms. */
+const STAGE_TWO_EGG_BUCKET_MS = 500;
+/** Linking a pickup to an egg (findings: carriers sat 0.6 to 4.1 yd from the egg). */
+const EGG_LINK = { maxYards: 6, maxSampleAgeMs: 500 };
+
+/**
+ * The Stage Two filter. Fetching every positioned row of Stage Two costs about 16 points per pull,
+ * so this asks only for rows that position players often enough (heals, player casts, damage taken:
+ * about 7 per second), the Doomscale Shell carries, and the egg rows (damage on an egg positions it;
+ * Hardened `absorbed` rows give its shield).
+ *
+ * Eggs are selected by NAME, taken from the report's masterData for the registry's egg gameIDs:
+ * probed live 2026-11-23 on pull 7, `target.id in (...)`, `target.id = 25` and `target.gameID = ...`
+ * all returned no rows, while `target.name = "..."` returned exactly the dump's egg rows (2,179
+ * damage, 837 absorbed in 10 s). The text is stable per report, so it is a stable cache key.
+ */
+export function stageTwoFilter(def: ReviewToolDef, eggNames: readonly string[]): string {
+  const a = def.anchors;
+  const parts = [
+    '(type = "heal")',
+    '(type = "cast" and source.type = "player")',
+    '(type = "damage" and target.type = "player")',
+    `(ability.id = ${a.doomscaleShell})`,
+  ];
+  const names = [...new Set(eggNames)].filter((n) => n && !n.includes('"')).sort();
+  if (names.length) {
+    const byName = names.map((n) => `target.name = "${n}"`).join(' or ');
+    parts.push(`((${byName}) and (type = "damage" or ability.id = ${a.hardened}))`);
+  }
+  return parts.join(' or ');
+}
+
 async function stageTwoWindow(ctx: WindowContext): Promise<ReviewWindow> {
-  throw new ReviewNotImplementedError(`stageTwo for pull ${ctx.fight.id}`);
+  const { fight, def, actors } = ctx;
+  const a = def.anchors;
+  const range = phaseRange(fight, a.stageTwoPhaseId);
+  if (!range) throw new ReviewUnavailableError(`Pull ${fight.id} never reached Stage Two`);
+  const [startAbs, endAbs] = range;
+  const t0 = fight.startTime;
+
+  const eggNames = [...actors.values()].filter((x) => x.gameID != null && a.eggNpcs.includes(x.gameID)).map((x) => x.name);
+  const fetched = await fetchReviewEvents(ctx.code, fight.id, startAbs, endAbs, stageTwoFilter(def, eggNames), ctx.fresh, ctx.maxPages);
+  const inWindow = between(startAbs, endAbs);
+  // The filter returns no death rows; the index's deaths break the tracks at a death.
+  const deaths = ctx.anchors.rows.filter((e) => e.type === 'death' && inWindow(e));
+  const rows = [...fetched.rows, ...deaths];
+
+  const players = playerTracks(rows, ctx, STAGE_TWO_PLAYER_BUCKET_MS);
+  const eggTracks = buildTracks(rows, {
+    fightStart: t0,
+    actors,
+    include: (actor) => actor?.gameID != null && a.eggNpcs.includes(actor.gameID),
+    bucketMs: STAGE_TWO_EGG_BUCKET_MS,
+  }).sort((x, y) => (x.gameID ?? 0) - (y.gameID ?? 0) || (x.instance ?? 0) - (y.instance ?? 0));
+
+  const eggs = eggStates(fetched.rows, a.eggNpcs, a.hardened, actors);
+  const max = shieldMax(eggs);
+
+  // Small-egg carries; pickups inside Stage Two are linked to an egg by proximity (derived).
+  const noxious = shellMarks(ctx, startAbs, endAbs);
+  const pickups = noxious.filter((m) => m.kind === 'shellOn' && m.t >= startAbs - t0);
+  const links = linkEggPickups(
+    pickups.map((m) => ({ t: m.t, actorId: m.actorId! })),
+    eggs,
+    players,
+    t0,
+    EGG_LINK,
+  );
+  pickups.forEach((m, i) => {
+    const link = links[i];
+    if (!link) return;
+    m.eggGameID = link.gameID;
+    m.eggInstance = link.instance;
+    m.derived = true;
+  });
+
+  const marks: ReviewMark[] = [
+    ...noxious,
+    ...carryMarks(fetched.rows, a.doomscaleShell, { startAbs, endAbs, fightStart: t0, fightEnd: fight.endTime }),
+    ...eggShieldMarks(eggs, a.hardened, { startAbs, endAbs, fightStart: t0 }, STAGE_TWO_EGG_BUCKET_MS, max),
+    ...deathMarks(ctx, inWindow, players),
+    ...castMarks(ctx, 'emitterCast', inWindow),
+    ...waveHitMarks(ctx, inWindow),
+  ].sort(byTime);
+
+  const tracks = [...players, ...eggTracks];
+  return {
+    tool: 'stageTwo',
+    pullId: fight.id,
+    startMs: startAbs - t0,
+    endMs: endAbs - t0,
+    // A pull that ends in Stage Two ends inside the window.
+    complete: endAbs < fight.endTime && fetched.complete && ctx.anchors.complete,
+    bounds: reviewBounds(tracks, marks),
+    tracks,
+    marks,
+    ...mapField(fetched.rows),
+  };
 }
 
 /** A death row has no position: place it at the player's last sample, if one is recent enough. */

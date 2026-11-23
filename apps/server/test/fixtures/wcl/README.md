@@ -129,6 +129,7 @@ Sanitized captures behind the review tools (`docs/SPEC-ULATEK-REVIEW.md`), used 
 | `index-rows.json` | per pull, the rows the filtered `ReviewEvents` index query returns (see "Per pull") |
 | `window-f7-waves.json` | pull 7, 105.866 to 138.485 s (the waves window, opened 1 s before the boss wave begincast): positioned player rows and deaths |
 | `window-bumps.json` | pulls 2 and 5: the cached live unfiltered eggLosses windows of every bump cluster (merged per pull). Victims at full rate, other players one row per second, deaths kept |
+| `stage-two-f7.json` | pull 7, Stage Two (174.019 to 318.929 s): the cached live Stage Two query, cut down (see "Preserved on purpose") |
 | `bump-single-victim.json` | `FIXTURECODE11` fight 17 around the Splash at 331.42 s: the only single-victim bump on record |
 
 ### Per pull in `index-rows.json`
@@ -147,7 +148,7 @@ Sanitized captures behind the review tools (`docs/SPEC-ULATEK-REVIEW.md`), used 
 - **Event rows** carry only numeric ids and need no renaming.
 - **Dropped on event rows:** the resource stat block no review code reads (`classResources`,
   `attackPower`, `spellPower`, `armor`, `absorb`, `versatility`, `avoidance`, `itemLevel`) and the
-  damage amounts. **Kept untouched:** `timestamp`, ids, instances, `type`, `tick`, `stack`,
+  damage amounts (an `absorbed` row keeps its `amount`: it is the shield progress). **Kept untouched:** `timestamp`, ids, instances, `type`, `tick`, `stack`,
   `resourceActor`, `hitPoints`, `maxHitPoints`, `x`, `y`, `facing`, `mapID`, `killerID`,
   `killingAbilityGameID`.
 - **`masterData.abilities`** keeps only the review ids.
@@ -180,6 +181,16 @@ Sanitized captures behind the review tools (`docs/SPEC-ULATEK-REVIEW.md`), used 
 - **The f7 window is decimated** to at most one positioned row per player per second (raw: about
   6,900 player rows). It proves tracks and bounds, not the gap rule; segment breaks are tested with
   hand-built rows in `positions.test.ts`.
+
+- **`stage-two-f7.json` is a cut of the live response** (about 30,000 rows, 4 pages), to stay small:
+  - every player at most one row per 8 s over the whole phase, and at the service's own rate
+    (first row per 250 ms) from 200 to 206 s and within 1 s of each Noxious Shell pickup, so the
+    egg links reproduce the live result (11 of 15 linked);
+  - Doomscale Shell rows, every Hardened `removebuff`, and each egg's HP bracket rows, all kept;
+  - egg rows at most one per 500 ms per egg;
+  - Hardened `absorbed` rows (with `amount`, kept on absorbed rows only) for eggs 14 and 16 only, so
+    shield marks exist for those two; both broke at 4,618,191, which is the derived max.
+  The whole-phase sample spacing (every player's median at most 296 ms) was measured live, not here.
 
 ## Regenerating
 

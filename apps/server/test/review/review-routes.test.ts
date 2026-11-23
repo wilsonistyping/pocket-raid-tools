@@ -80,18 +80,28 @@ describe('review routes', () => {
     expect((await req(`/api/reports/${CODE}/encounters/3492/review`)).status).toBe(200);
   });
 
-  it('404s the windows not built yet, unknown tools and a pull with no bump', async () => {
-    // Pull 7 has no bump cluster, so every n of eggLosses is a 404.
-    for (const tool of ['eggLosses', 'stageTwo', 'replay']) {
-      const res = await req(`/api/reports/${CODE}/encounters/3492/pulls/7/review/${tool}?difficulty=mythic&n=0`);
-      expect(res.status, tool).toBe(404);
+  it('404s unknown tools, a pull with no bump, and a pull that never reaches Stage Two', async () => {
+    for (const path of [
+      'pulls/7/review/replay', // unknown tool
+      'pulls/7/review/eggLosses?n=0', // pull 7 has no bump cluster
+      'pulls/2/review/eggLosses?n=1', // pull 2 has one cluster
+      'pulls/3/review/stageTwo', // pull 3 never reaches Stage Two
+    ]) {
+      const res = await req(`/api/reports/${CODE}/encounters/3492/${path}`);
+      expect(res.status, path).toBe(404);
     }
+  });
+
+  it('serves the eggLosses and stageTwo windows', async () => {
+    expect((await req(`/api/reports/${CODE}/encounters/3492/pulls/2/review/eggLosses?difficulty=mythic&n=0`)).status).toBe(200);
+    expect((await req(`/api/reports/${CODE}/encounters/3492/pulls/2/review/eggLosses`)).status).toBe(200); // n absent = 0
+    expect((await req(`/api/reports/${CODE}/encounters/3492/pulls/7/review/stageTwo?difficulty=mythic`)).status).toBe(200);
   });
 
   it('serves the index and the waves window', async () => {
     const index = (await (await req(INDEX)).json()) as { pulls: unknown[]; tools: string[] };
     expect(index.pulls).toHaveLength(8);
-    expect(index.tools).toEqual(['waves', 'eggLosses']);
+    expect(index.tools).toEqual(['waves', 'eggLosses', 'stageTwo']);
     const window = (await (await req(WINDOW)).json()) as { tool: string; complete: boolean };
     expect(window).toMatchObject({ tool: 'waves', complete: true });
   });

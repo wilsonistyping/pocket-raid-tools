@@ -59,6 +59,8 @@ export interface ReviewAnchors {
   bossWaveCast: number;
   /** Phase id in which a Yolk-only Shell loss counts as a hand-in (Stage Two). */
   handInPhaseId: number;
+  /** Phase id of the Stage Two window (tool 3). */
+  stageTwoPhaseId: number;
 }
 
 /** Timing rules from the spec. All in ms. */
@@ -112,8 +114,8 @@ export const MYTHIC_DIFFICULTY = 5;
 export const ULATEK_REVIEW: ReviewToolDef = {
   encounterID: 3492,
   difficulty: MYTHIC_DIFFICULTY,
-  // Windows join as they are built: waves (slice 1), eggLosses (slice 2); stageTwo next.
-  tools: ['waves', 'eggLosses'],
+  // All three windows are built: waves (slice 1), eggLosses (slice 2), stageTwo (slice 3).
+  tools: ['waves', 'eggLosses', 'stageTwo'],
   anchors: {
     // findings "Claim 2 > Emitter": actor 74, gameID 267418; cast 1298570 has resourceActor 1.
     emitterNpc: 267418,
@@ -160,6 +162,7 @@ export const ULATEK_REVIEW: ReviewToolDef = {
     bossWaveCast: 1319282,
     // findings "Claim 6": phase id 2 is "Stage Two: Children of the Doomscale".
     handInPhaseId: 2,
+    stageTwoPhaseId: 2,
   },
   // findings "Claim 2 > Speed": each player's first non-tick 1292403 hit per burst, 1 to 8 s after
   // the cast, assigned to the burst emitter with the smaller perpendicular offset: distance along the

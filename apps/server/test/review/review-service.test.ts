@@ -23,7 +23,7 @@ const { wclRequest } = await import('../../src/wcl/client.js');
 const queries = await import('../../src/wcl/queries.js');
 const { REPORT_QUERY, REVIEW_EVENTS_QUERY } = queries;
 const { weightOf } = await import('../../src/wcl/upstream.js');
-const { getReviewIndex, getReviewWindow, reviewIndexFilter, ReviewNotImplementedError, ReviewUnavailableError } =
+const { getReviewIndex, getReviewWindow, reviewIndexFilter, stageTwoFilter, ReviewUnavailableError } =
   await import('../../src/services/review.js');
 const { CODE, ENCOUNTER, MYTHIC, indexRows, loadReport, serveReviewEvents } = await import('./ulatekFixtures.js');
 type FixtureReport = ReturnType<typeof loadReport>;
@@ -198,7 +198,7 @@ describe('review index', () => {
 
   it('lists every pull, complete, with the built tools', async () => {
     const idx = await getReviewIndex(CODE, ENCOUNTER, MYTHIC, false);
-    expect(idx).toMatchObject({ encounterID: 3492, tools: ['waves', 'eggLosses'] });
+    expect(idx).toMatchObject({ encounterID: 3492, tools: ['waves', 'eggLosses', 'stageTwo'] });
     expect(idx.pulls.map((p) => p.pullId)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
     expect(idx.pulls.every((p) => p.complete)).toBe(true);
   });
@@ -326,14 +326,17 @@ describe('waves window', () => {
     expect(full.complete).toBe(true);
   });
 
-  it('404s the tools not built yet and unknown tools', async () => {
+  it('404s unknown tools, missing bumps and pulls that never reach Stage Two', async () => {
     for (const n of [0, 1, undefined]) {
       // Pulls 7 and 8 have no bump: every n is a 404.
       await expect(getReviewWindow(CODE, ENCOUNTER, 7, 'eggLosses', n, MYTHIC, false)).rejects.toBeInstanceOf(ReviewUnavailableError);
       await expect(getReviewWindow(CODE, ENCOUNTER, 8, 'eggLosses', n, MYTHIC, false)).rejects.toBeInstanceOf(ReviewUnavailableError);
     }
     await expect(getReviewWindow(CODE, ENCOUNTER, 2, 'eggLosses', 1, MYTHIC, false)).rejects.toBeInstanceOf(ReviewUnavailableError);
-    await expect(getReviewWindow(CODE, ENCOUNTER, 7, 'stageTwo', undefined, MYTHIC, false)).rejects.toBeInstanceOf(ReviewNotImplementedError);
+    for (const id of [2, 3, 4, 5, 6]) {
+      // These pulls never reach Stage Two.
+      await expect(getReviewWindow(CODE, ENCOUNTER, id, 'stageTwo', undefined, MYTHIC, false)).rejects.toBeInstanceOf(ReviewUnavailableError);
+    }
     await expect(getReviewWindow(CODE, ENCOUNTER, 7, 'replay', undefined, MYTHIC, false)).rejects.toBeInstanceOf(ReviewUnavailableError);
     await expect(getReviewWindow(CODE, ENCOUNTER, 99, 'waves', undefined, MYTHIC, false)).rejects.toBeInstanceOf(ReviewUnavailableError);
   });
@@ -397,6 +400,82 @@ describe('egg losses window', () => {
     expect([second.startMs, second.endMs]).toEqual([129147, 135167]);
     expect(first.pairs).toEqual([{ a: 14, b: 3, t: 133437, yards: 1.14, staleMs: 28, derived: true }]);
     expect(second.pairs).toEqual([{ a: 14, b: 9, t: 133801, yards: 0.68, staleMs: 18, derived: true }]);
+  });
+});
+
+describe('stage two window', () => {
+  const stageTwo = () => getReviewWindow(CODE, ENCOUNTER, 7, 'stageTwo', undefined, MYTHIC, false);
+
+  it('spans phase 2 of pull 7, from one filtered query over exactly that span', async () => {
+    const w = await stageTwo();
+    expect(w).toMatchObject({ tool: 'stageTwo', pullId: 7, startMs: 174019, endMs: 318929, complete: true, mapID: 2610 });
+    const fight = report.fights.find((f) => f.id === 7)!;
+    const calls = mock.mock.calls.filter(([q]) => q === REVIEW_EVENTS_QUERY).map(([, v]) => v as Record<string, unknown>);
+    expect(calls).toContainEqual({
+      code: CODE,
+      start: fight.startTime + 174019,
+      end: fight.startTime + 318929,
+      fightIDs: [7],
+      filter: stageTwoFilter(ULATEK_REVIEW, ['Blightscale Spawn', 'Blightscale Spawn', 'Blightscale Spawn']),
+    });
+  });
+
+  it('carries: 15 Noxious Shell and 4 Doomscale Shell inside the window', async () => {
+    const w = await stageTwo();
+    const n = (kind: string, ability: number) => w.marks.filter((m) => m.kind === kind && m.abilityId === ability).length;
+    expect([n('shellOn', 1307612), n('shellOff', 1307612)]).toEqual([15, 15]);
+    expect([n('shellOn', 1300312), n('shellOff', 1300312)]).toEqual([4, 4]);
+    expect(w.marks.filter((m) => m.kind === 'shellOff' && m.abilityId === 1307612).every((m) => m.cause === 'handIn')).toBe(true);
+  });
+
+  it('every player has a track, thinned to at most one sample per 250 ms, and dense where kept', async () => {
+    const w = await stageTwo();
+    const players = w.tracks.filter((t) => t.kind === 'player');
+    expect(players).toHaveLength(20);
+    const allGaps: number[] = [];
+    for (const t of players) {
+      const samples = t.segments.flat();
+      expect(samples.length, t.name).toBeGreaterThan(0);
+      const buckets = samples.map((s) => Math.floor(s.t / 250));
+      expect(new Set(buckets).size, t.name).toBe(buckets.length);
+      // The fixture keeps the service's own rate from 200 to 206 s (README).
+      const dense = samples.filter((s) => s.t >= 200_000 && s.t < 206_000);
+      allGaps.push(...dense.slice(1).map((s, i) => s.t - dense[i]!.t));
+    }
+    // Over the whole phase, live, every player's median spacing is at most 296 ms; a 6 s slice is
+    // too short to hold each player to that, so the slice is checked across players.
+    allGaps.sort((a, b) => a - b);
+    expect(allGaps[Math.floor(allGaps.length / 2)]!).toBeLessThanOrEqual(300);
+  });
+
+  it('egg tracks keyed by gameID and instance, with shield progress against a max read from the data', async () => {
+    const w = await stageTwo();
+    const eggs = w.tracks.filter((t) => t.kind === 'npc');
+    expect(eggs).toHaveLength(17);
+    expect(eggs.every((t) => t.gameID === 268121 && t.name === 'Blightscale Spawn' && t.instance != null)).toBe(true);
+    expect(new Set(eggs.map((t) => t.instance)).size).toBe(17);
+    expect(eggs.every((t) => t.segments.flat().every((s) => s.hp != null && s.maxHp != null))).toBe(true);
+
+    const shield = w.marks.filter((m) => m.kind === 'eggShield');
+    expect(new Set(shield.map((m) => m.instance))).toEqual(new Set([14, 16])); // the fixture keeps two eggs' absorbs
+    expect(shield.every((m) => m.max === 4_618_191 && m.gameID === 268121)).toBe(true);
+    for (const inst of [14, 16]) {
+      const values = shield.filter((m) => m.instance === inst).map((m) => m.value!);
+      expect(values).toEqual([...values].sort((a, b) => a - b));
+      expect(values[values.length - 1]).toBe(4_618_191);
+    }
+  });
+
+  it('links a pickup to an egg only when exactly one egg is eligible, flagged derived', async () => {
+    const w = await stageTwo();
+    const ons = w.marks.filter((m) => m.kind === 'shellOn' && m.abilityId === 1307612);
+    expect(ons.map((m) => m.eggInstance ?? null)).toEqual([null, 4, null, null, null, 18, 15, 13, 14, 16, 9, 3, 19, 20, 17]);
+    expect(ons.filter((m) => m.eggInstance != null).every((m) => m.derived === true && m.eggGameID === 268121)).toBe(true);
+  });
+
+  it('pull 1 ends inside Stage Two: the window runs to the pull end and is incomplete', async () => {
+    const w = await getReviewWindow(CODE, ENCOUNTER, 1, 'stageTwo', undefined, MYTHIC, false);
+    expect(w).toMatchObject({ startMs: 174097, endMs: 194485, complete: false });
   });
 });
 
