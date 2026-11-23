@@ -1,77 +1,248 @@
-# Mythic Ula’tek review
+# Mythic Ula'tek review tools
 
-Status: research and local prototype. The app feature is open.
+Status: spec. Build order is in "Build slices". Everything ships behind `SHOW_REVIEW` (web) and
+`reviewEnabled()` (server) until the checks in "Before ungating" pass.
 
-## Goal
+Three assignment-level review tools for one encounter (3492, Mythic only), read from Warcraft Logs
+position and health samples. Each tool shows one short window of one pull on a top-down map, plus a
+cross-pull list so the same moment can be compared across a night. This is not a general replay:
+no scrubbing through a whole fight, no map art, no authored "expected" positions. See
+[SPEC.md §1.1](SPEC.md#11-explicitly-descoped-positional-replay) for the amended decision.
 
-Help the raid lead review a specific assignment at a specific moment. Start with a short timeline
-for Mythic Ula’tek. A tap opens the logged positions and health for that moment, with a link to the
-same pull in Warcraft Logs Replay. Keep the scope to these review windows. The general replay
-feature remains outside the product scope in [SPEC.md](SPEC.md#11-explicitly-descoped-positional-replay).
+All facts below were recomputed from raw events on 2026-11-23 (report `knHDMChY7Rd3JbcQ`, 8 Mythic
+pulls, plus single windows from four other public reports). The full evidence, with raw rows, is in
+gitignored `data/probe-ulatek/verify/findings.txt`; the scripts that produced it sit beside it.
 
-Archon already flags scrambled eggs and provides video jumps. Pocket Raid Tools should show what
-happened in the seconds before the failure, including how the carriers moved through an upcoming
-mechanic. The raid lead can compare the same assignment on another pull.
-[Archon Egg Insight](https://www.archon.gg/wow/articles/news/quickly-find-who-broke-eggs-mythic-ula-tek)
+## What the log carries
 
-## Egg-carrier collision
+- Position and health exist only on rows fetched with `includeResources: true`, and belong to ONE
+  unit per row: `resourceActor: 1` is the source, `2` is the target. Aura rows, `begincast` and
+  `absorbed` rows carry none.
+- Units are 1/100 yard. `heading = -facing / 100` radians as `atan2(dy, dx)`. The mirrored decode
+  fits equally well, so map handedness is unproven (see "Before ungating").
+- One coordinate frame for the whole fight, `mapID` 2610, no jumps between the main platform and
+  the Stage Two side platforms. `fights.boundingBox` is in event units.
+- Players: 7 to 10 samples per second, median gap 56 to 81 ms, worst gap 1 to 1.9 s.
+  `hitPoints` is absolute; percent is `hitPoints / maxHitPoints`.
+- NPCs are identified by `gameID` plus instance, never by actor id (one NPC spans several actors).
+- World markers are not in the v2 API.
 
-- Mark carry windows with Noxious Shell (1307612). Mark a collision at the first logged Noxious
-  Splash (1307635) impact or debuff application. Group the damage and debuff for the same impact.
-  Treat periodic damage as part of that impact. Show death, venom hits and normal soak hatches in
-  the timeline as distinct events.
-- Show the last few seconds of sampled paths for the affected carriers. Use Shell removal timing,
-  nearby Splash impacts and player positions to suggest a pair. If several pairs fit, show the
-  affected players and leave the partner unknown.
-- In pull 2, Deekri and Kiralock were about 1.9 yards apart on samples 1 ms apart at about 2:08.690.
-  Both then lost Shell and took Splash at 2:09.233 and 2:09.270, during the second P1 wave and soak
-  overlap. A wave hit a third player 158 ms before the first Splash. The log shows the convergence
-  and the overlap. Matching footage is needed to tell why the players took those paths.
-  [Pull 2](https://www.warcraftlogs.com/reports/knHDMChY7Rd3JbcQ?fight=2&view=replay)
-- In Might pull 12, Shaken and Cold were 2.05 yards apart on Splash impact samples 1 ms apart at
-  3:50.866 in P2. Shaken had 16.2% HP on the impact sample and Cold died.
-  [Might pull 12](https://www.warcraftlogs.com/reports/VFnGTYbk7K298RNH?fight=12&view=replay)
+| Quantity | Status |
+|---|---|
+| Carrier position, player paths, player health | Logged |
+| Wave emitter position and facing | Logged |
+| Grounded egg health and shield | Logged |
+| Bump partner, carrier distance, wave travel axis | Derived, shown as derived |
+| Carried egg health, Doomscale Egg health | Not in logs |
+| Wave width, wave front position, safe lanes, bump radius | Not in logs. Never drawn. |
 
-## P1 waves before the second soaks
+## Tool 1: egg losses
 
-Use P1 from the report phase data. Find the second Spectral Coils setup (1308927). Start the window
-at the preceding boss and tail Caustic Waves casts (1319282 and 1311807). End after the last Coil
-impact (1299010) in that set. Include wave casts after the setup cue and before the impacts. If the
-pull ends in the window, show the events that occurred and mark the window incomplete.
-[Method’s raid guide](https://www.method.gg/guides/the-venomous-abyss/ulatek#the-hardest-moment-of-phase-1)
+Question: what makes carriers bump into each other.
 
-Plot wave-emitter cast points (1298570, NPC game ID 267418) and the two soak points on the same map.
-The tail also has the display name Gore Rattle. Its NPC game ID is 259555. In pulls 7 and 8, six
-emitter cast points and facings match exactly across three bursts. Player wave hits (1292403) can
-show where players were hit. Their source is the boss, so those hits cannot identify which emitter
-sent the wave. Use footage before adding projectile tracks or marking safe lanes.
-[Pull 7](https://www.warcraftlogs.com/reports/knHDMChY7Rd3JbcQ?fight=7&view=replay) ·
-[Pull 8](https://www.warcraftlogs.com/reports/knHDMChY7Rd3JbcQ?fight=8&view=replay)
+- Carry: debuff Noxious Shell `1307612` on a player. Its damage tick `1307617` lands every 1.00 s
+  and carries the carrier's position, so every carrier has at least a 1 Hz track.
+- Every Shell `removedebuff` is one egg loss. Cause, from rows on the same player within 100 ms
+  after it (priority: bump, wave, death, soak, hand-in, unknown):
 
-## P2 movement and health
+  | Cause | Signature |
+  |---|---|
+  | Bump | non-tick `damage` Noxious Splash `1307635` on the same player |
+  | Wave | `damage` Caustic Waves `1292403` |
+  | Soak (the intended hatch) | Soul Constrictor `1300685` and Spectral Coils `1287265` |
+  | Death | `death` |
+  | Stage Two hand-in | only Rancid Yolk `1312150`, on a side platform. Reason not logged. |
 
-- Read the Stage Two boundaries from the report. Let the analyst select assigned players and
-  scrub places where they pick up eggs, move, take damage or lose the shell.
-- Use `includeResources: true` for position and HP. Read `resourceActor` to tell which actor owns
-  the fields. Show the sample timestamp next to HP. Break paths at missing samples, map changes
-  and known jumps. Keep NPC actor and instance IDs together.
-  [Warcraft Logs position and resource fields](https://www.warcraftlogs.com/help/pins)
-- Pulls 7 and 8 had a median of about nine player position and HP samples per second during P2.
-  Grounded small eggs have HP where sampled. Once a player picks up an egg, show the shell state.
-  Neither pull had a carried egg HP stream or a large Doomscale Egg HP sample. Show missing values
-  as unavailable. Distance alone cannot reliably link a player to a specific egg.
+- Bump partner: the other Splash victim within 120 ms. If there is none, the nearest carrier over
+  the prior 0.5 s, labelled as a guess. One cluster in five has a single victim, and a victim is
+  not always a carrier, so "partner unknown" is a real outcome.
+- The contact is 140 to 460 ms BEFORE the Splash row (closest approach 0.4 to 1.1 yd; 2 to 3.9 yd
+  on the row itself). The window is 5 s before the first Splash to 1 s after.
+- No bump radius can be stated: one carrier passed another at 1.1 yd and kept its egg. Draw no
+  radius ring and flag no near misses.
+- Context drawn in the same window, because it is the likely cause: emitter casts and their axes
+  (tool 2), Coil soak points, and wave hits on anyone. In the test report all three bumps came 1.9
+  to 3.5 s after an emitter burst, in the wave and soak overlap before the second soaks.
+- Views: per pull, a list of egg losses grouped by cause with time and phase. Tapping a bump opens
+  the map (all carriers' paths, the victims emphasised) and a distance-over-time strip for the
+  pair. Across pulls, a table of bumps: pull, time, the burst it followed, victims.
 
-## First build and checks
+## Tool 2: waves before the second soaks
 
-1. Add a Mythic-only review entry to the Ula’tek encounter. Use one selected pull, a timeline and
-   an evidence panel. Use the server cache for finished reports and measure the cost of filtered,
-   paged queries before loading more than one pull.
-2. Use pulls 2 and 5 and Might pull 12 for positive Splash checks. Use pulls 7 and 8 for negative
-   checks. In pull 7 two carriers were 4.79 yards apart at 3:45.579 with no Splash. Confirm the
-   tool leaves that as a close pass.
-3. Verify that pulls 7 and 8 show the same six wave points at different times. Test an early wipe
-   for missing casts or soaks. The anchor comes from the events, since tuning and timings can change.
-   [Blizzard hotfix notes](https://worldofwarcraft.blizzard.com/en-us/news/24307310/hotfixes-23-de-octubre-de-2026)
-4. Check the map orientation, projectile paths and carrier route decisions against footage from
-   the same pull. No matching footage was checked for these public logs. Then check the review
-   flow on a phone against one of the guild’s own progression pulls.
+Question: where waves come from in the set before the second Stage One soaks.
+
+- Emitter: NPC gameID `267418`, named "Gore Rattle" like the tail boss (`259555`), which is a
+  different unit. Its `cast` of `1298570` carries the emitter's position and facing. The
+  `begincast` about 2.4 s earlier has no position. Casts come in pairs (two instances).
+- Stage One has 8 bursts of 2 casts. The window is bursts 4, 5 and 6 (about 1:56, 2:06, 2:12),
+  which end as the second Spectral Coils set lands (Coil NPC `267679`, cast `1299010`, about 2:14.5
+  and 2:17.5; tail setup cast `1308927` at 2:06.9). Anchor on events, not clock times: the window
+  starts at the emitter `begincast` of the first burst after the fourth boss or tail wave cast and
+  ends 1 s after the last Coil impact of that set. If the pull ends first, mark it incomplete.
+- Every cast sits on a ring of about 55.5 yd radius around (-50, 155345), at 8 points 45 degrees
+  apart. Each facing aims at the ring centre plus a fixed offset.
+- The layout is NOT fixed across pulls: there are two, and the boss's side predicts which. See
+  "Wave layouts".
+- Wave damage `1292403` is credited to the boss, never the emitter. Hits are plotted where they
+  landed and are not linked to an emitter.
+- Drawn: the ring points used, a short axis line from each in its heading (labelled "emitter
+  facing"), the two soak points, player positions at each cast, and wave hits. Not drawn: wave
+  fronts, widths, lanes.
+- Views: per pull, three steps (one per burst). Across pulls, small multiples grouped by layout,
+  with wave-hit and egg-loss counts per layout.
+
+### Wave layouts
+
+Checked on 21 Mythic pulls from 6 reports: all 155 Stage One bursts match one of the sets below
+exactly (position and facing). Burst times vary by at most 1.1 s between pulls.
+
+**The boss's side decides the set.** Ula'tek submerges at about 79 s and resurfaces at about 81.5 s
+on one of two sides. The emitters of bursts 4 to 8 then spawn on the ring side opposite the boss.
+The raid can read the layout about 32 s before burst 4. In the log, the boss's `1319282` cast row at
+about 112.9 s carries the position (20 of 20 pulls).
+
+| Boss resurfaces at | Layout | Burst 4 | Burst 5 | Burst 6 |
+|---|---|---|---|---|
+| (4595, 155327) | A | (-3972, 151380, -672), (-3954, 159287, -585) | (-9, 160976, -540), (-7, 149757, -717) | (-5585, 155360, -565), (3960, 159316, -426) |
+| (-4554, 155283) | B | (5483, 155329, -315), (3960, 159316, -359) | (3850, 151439, -272), (-9, 160976, -404) | (-3954, 159287, -517), (-5585, 155360, -565) |
+
+Values are raw (x, y, facing). Bursts 7 and 8 repeat bursts 4 and 5. A is not a mirror image of B.
+Layout A was seen in 9 pulls and B in 11; kills occur in both.
+
+- Bursts 2 and 3 are the same in every pull.
+- Burst 1 has two variants, 180 degrees apart, and follows the tail (`259555`) the same way: the
+  emitters spawn opposite the tail (21 of 21 pulls). The tail's `1308927` cast at about 33 s carries
+  its position. The first soak pair follows the same side.
+- The second soak pair is the same in every pull: (-1745, 151008) at about 134.5 s, then
+  (1989, 150956) at about 137.5 s. So layout A sends burst 6 across the second soaks from a
+  different side than layout B does; the cross-pull view groups by layout for that reason.
+- The burst-1 variant and the burst 4 to 8 layout look independent (X/A 5, X/B 7, Y/A 4, Y/B 4).
+
+The index labels the layout from the data (burst 4's side), never from this table, and carries the
+boss and tail casts as `anchors` so the tell is on the map.
+
+## Tool 3: Stage Two paths and health
+
+Question: what movement looks like in Stage Two, with egg and player health at those moments.
+
+- Window: Stage Two from `phaseTransitions` (phase id 2; 174.0 to 318.9 s in the test pulls).
+- Player paths and health from every positioned row. Paths break at gaps over 2 s and at death.
+- Carry windows: Noxious Shell `1307612` (small eggs) and Doomscale Shell `1300312` (4 per pull,
+  12 to 18 s each).
+- Eggs: Blightscale Spawn `268121` (Stage Two) and `265644` (Stage One and Intermission) are
+  static NPCs. Health comes from player damage rows on the egg. Shield progress is the running sum
+  of `absorbed` rows for Hardened `1299650` against 4,618,191 per egg. After pickup the egg NPC
+  stays on the ground at 1 HP and stops logging: carried egg health is shown as unavailable. The
+  Doomscale Egg (`268164`) logs no health at all.
+- A carrier is linked to an egg only by proximity at pickup (0.6 to 4.1 yd), labelled as derived.
+- Views: a player picker (default: the pull's carriers), the map with a time scrubber, a health
+  strip per selected player with carry windows marked, and egg rows (shield, health, picked up).
+- Cost is the constraint: all positioned events for Stage Two are about 157,000 rows, 16 points
+  and about 48 MB cached per pull. Fetch `type = "heal"` plus NPC-to-player damage instead (about
+  7 samples per second, 3 to 5 points), and egg rows by target gameID.
+
+## API
+
+Both routes 404 when `reviewEnabled()` is false, before the rate limiter, and 404 for any
+encounter or difficulty without a registered tool.
+
+- `GET /api/reports/:code/encounters/:id/review?difficulty=mythic` returns `ReviewIndex`: per pull,
+  phases, egg losses, and wave bursts with layout. Filtered queries only (no resources beyond the
+  emitter casts and Splash rows).
+- `GET /api/reports/:code/encounters/:id/pulls/:pullId/review/:tool?n=<index>` returns one
+  `ReviewWindow`. The window bounds are resolved on the server from anchor events; the client never
+  sends times. `n` selects the incident for `eggLosses`.
+
+```ts
+type ReviewToolKey = 'eggLosses' | 'waves' | 'stageTwo';
+
+/** t is ms from pull start. x, y are yards in the fight frame. */
+interface ReviewSample { t: number; x: number; y: number; hp?: number; maxHp?: number }
+
+interface ReviewTrack {
+  kind: 'player' | 'npc';
+  actorId: number;
+  instance?: number;
+  gameID?: number;
+  name: string;
+  class?: string;
+  /** Broken at gaps over 2 s, deaths and map changes. Never interpolated. */
+  segments: ReviewSample[][];
+}
+
+type ReviewMarkKind =
+  | 'emitterCast' | 'bossCast' | 'tailCast' | 'soak' | 'waveHit' | 'bump' | 'shellOn' | 'shellOff'
+  | 'death' | 'eggShield';
+
+interface ReviewMark {
+  kind: ReviewMarkKind;
+  t: number;
+  abilityId: number;
+  actorId?: number;
+  instance?: number;
+  x?: number;
+  y?: number;
+  /** Radians, atan2(dy, dx). Emitter, boss and tail casts. */
+  heading?: number;
+  /** eggLosses: 'bump' | 'wave' | 'soak' | 'death' | 'handIn' | 'unknown'. */
+  cause?: string;
+  /** True when the value rests on an assumption (partner guess, egg link). */
+  derived?: boolean;
+}
+
+interface ReviewWindow {
+  tool: ReviewToolKey;
+  pullId: number;
+  startMs: number;
+  endMs: number;
+  /** False when the pull ended inside the window or a page cap was hit. */
+  complete: boolean;
+  bounds: { minX: number; maxX: number; minY: number; maxY: number };
+  tracks: ReviewTrack[];
+  marks: ReviewMark[];
+}
+
+interface ReviewPullSummary {
+  pullId: number;
+  kill: boolean;
+  durationMs: number;
+  /** False when a page cap was hit. */
+  complete: boolean;
+  /** Boss and tail casts with position: the tell for the wave layout. */
+  anchors: ReviewMark[];
+  phases: { id: number; name: string; offsetMs: number }[];
+  eggLosses: { t: number; actorId: number; cause: string; partnerId?: number; derived?: boolean }[];
+  waveBursts: { index: number; t: number; layout: string; casts: ReviewMark[] }[];
+}
+
+interface ReviewIndex { encounterID: number; tools: ReviewToolKey[]; pulls: ReviewPullSummary[] }
+```
+
+Code: `packages/core/src/reviewTools.ts` (anchor ids keyed by live encounter id) and
+`positions.ts` (pure normalizer); `apps/server/src/services/review.ts`; new query constants only
+(existing query text is cache identity). The web section is `review` in `EncounterView`, listed
+only for 3492 Mythic with the flag on, drawing with SVG (`PositionMap.tsx`). Square markers, class
+colors for players, grayscale for NPCs, `--danger` for deaths.
+
+## Build slices
+
+1. Waves (about 1 point per pull): index route, `waves` window, map component, cross-pull multiples.
+2. Egg losses: loss classification in the index, `eggLosses` window, distance strip.
+3. Stage Two: track fetch, scrubber, health strips, egg rows.
+
+Acceptance, against report `knHDMChY7Rd3JbcQ`:
+
+- Pull 2 lists one bump at 129.23 s with two victims 37 ms apart, and four wave losses.
+- Pull 5 lists bumps at 133.74 s and 134.15 s.
+- Pulls 7 and 8 list 39 carries each and no bump. No close pass is flagged.
+- Pulls 2, 4, 7 and 8 are layout B and pulls 1, 3, 5 and 6 layout A, with the cast points in "Wave
+  layouts", the boss cast on the matching side, and soak impacts at about 134.5 and 137.3 s.
+- Stage Two is 174.0 to 318.9 s in pull 7. Pulls 2 to 6 return an empty, complete Stage Two list.
+- A page cap sets `complete: false`. Both routes 404 with the flag off.
+
+## Before ungating
+
+- Handedness: draw x right, y up, then confirm against one known layout (the first Coil pair should
+  plot on the side the raid actually soaks). Flip one axis if it is mirrored.
+- Run all three tools on a progression night with pulls that reach Stage Two and die there.
+- Phone check at 390 px wide.
