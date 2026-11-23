@@ -1,4 +1,5 @@
 import {
+  carryMarks,
   buildTracks,
   classifyEggLosses,
   dominantMapID,
@@ -234,6 +235,14 @@ function analyseWaves(
   return { bursts, win, layout };
 }
 
+/** A pull's egg losses: the index list, and the causes on the windows' `shellOff` marks. */
+const pullEggLosses = (rows: readonly WclEvent[], def: ReviewToolDef, fight: Fight) =>
+  classifyEggLosses(rows, def, {
+    fightStart: fight.startTime,
+    fightEnd: fight.endTime,
+    handInRange: phaseRange(fight, def.anchors.handInPhaseId),
+  });
+
 /**
  * The review index: per Mythic pull, phases, egg losses and wave bursts with a computed layout.
  * One filtered, positioned query per pull.
@@ -270,11 +279,7 @@ export async function getReviewIndex(
       kill: fight.kill === true,
       durationMs: fight.endTime - fight.startTime,
       phases: pullPhases(meta, group.encounterID, fight),
-      eggLosses: classifyEggLosses(rows, def, {
-        fightStart: fight.startTime,
-        fightEnd: fight.endTime,
-        handInRange: phaseRange(fight, def.anchors.handInPhaseId),
-      }),
+      eggLosses: pullEggLosses(rows, def, fight),
       waveBursts: bursts.map((b, i) => ({
         index: i + 1,
         t: b[0]!.timestamp - fight.startTime,
@@ -345,6 +350,13 @@ export async function getReviewWindow(
 
   const a = def.anchors;
   const marks: ReviewMark[] = [
+    // Who carries an egg: every Noxious Shell carry overlapping the window (true start kept).
+    ...carryMarks(
+      anchors.rows,
+      a.shell,
+      { startAbs: win.startAbs, endAbs: win.endAbs, fightStart: t0, fightEnd: fight.endTime },
+      lossCauses(anchors.rows, def, fight),
+    ),
     ...anchorMarks(anchors.rows.filter(inWindow), def, t0),
     ...win.bursts.flatMap((b) => emitterMarks(b, t0)),
     ...win.coils.map((e) => markFromRow('soak', e, t0)),
@@ -366,7 +378,17 @@ export async function getReviewWindow(
     tracks,
     marks,
     ...mapField(positioned.rows),
+    ...(def.waveModel ? { waveModel: { ...def.waveModel, derived: true as const } } : {}),
   };
+}
+
+/**
+ * Cause of the Shell loss of `actorId` at `tMs`, from the same classification the index lists, for
+ * the `cause` on `shellOff` marks.
+ */
+function lossCauses(rows: readonly WclEvent[], def: ReviewToolDef, fight: Fight): (actorId: number, tMs: number) => string | undefined {
+  const losses = pullEggLosses(rows, def, fight);
+  return (actorId, tMs) => losses.find((l) => l.actorId === actorId && l.t === tMs)?.cause;
 }
 
 const mapField = (rows: readonly WclEvent[]): { mapID?: number } => {

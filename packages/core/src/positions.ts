@@ -517,3 +517,48 @@ function bumpPartner(
   }
   return nearest ? { actorId: nearest.id, derived: true } : undefined;
 }
+
+// ---- Carries -----------------------------------------------------------------------------------
+
+/**
+ * `shellOn` / `shellOff` marks for every carry of `ability` that overlaps [startAbs, endAbs]. A carry
+ * that began earlier keeps its true start (so the client knows who carries at the window start); a
+ * `shellOff` is emitted only when the carry ends inside the window, with `cause` from `causeAt`, so
+ * a carry still active at the window end has none. Marks carry no position: aura rows have none.
+ */
+export function carryMarks(
+  rows: readonly WclEvent[],
+  ability: number,
+  range: { startAbs: number; endAbs: number; fightStart: number; fightEnd: number },
+  causeAt?: (actorId: number, tMs: number) => string | undefined,
+): ReviewMark[] {
+  const open = new Map<number, number>();
+  const carries: Array<{ id: number; on?: number; off?: number }> = [];
+  for (const e of [...rows].sort((x, y) => x.timestamp - y.timestamp)) {
+    if (e.abilityGameID !== ability) continue;
+    const id = num(e.targetID);
+    if (id == null) continue;
+    if (e.type === 'applydebuff') open.set(id, e.timestamp);
+    else if (e.type === 'removedebuff') {
+      carries.push({ id, on: open.get(id), off: e.timestamp });
+      open.delete(id);
+    }
+  }
+  for (const [id, on] of open) carries.push({ id, on });
+
+  const marks: ReviewMark[] = [];
+  for (const c of carries) {
+    const start = c.on ?? range.fightStart;
+    const end = c.off ?? range.fightEnd;
+    if (start > range.endAbs || end < range.startAbs) continue;
+    if (c.on != null) marks.push({ kind: 'shellOn', t: c.on - range.fightStart, abilityId: ability, actorId: c.id });
+    if (c.off != null && c.off <= range.endAbs) {
+      const t = c.off - range.fightStart;
+      const mark: ReviewMark = { kind: 'shellOff', t, abilityId: ability, actorId: c.id };
+      const cause = causeAt?.(c.id, t);
+      if (cause) mark.cause = cause;
+      marks.push(mark);
+    }
+  }
+  return marks.sort((x, y) => x.t - y.t);
+}

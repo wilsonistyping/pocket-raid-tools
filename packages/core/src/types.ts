@@ -1238,6 +1238,11 @@ export interface ReviewWindow {
   marks: ReviewMark[];
   /** The map of the window's positioned rows (the most common `mapID`); absent when none carry one. */
   mapID?: number;
+  /**
+   * waves: a MEASURED model of the wave front, not logged positions: the front is `leadYards +
+   * speedYps * (t - cast)` along the emitter's facing axis, up to `maxYards`. Width is unknown.
+   */
+  waveModel?: { speedYps: number; leadYards: number; maxYards: number; derived: true };
 }
 
 export type ReviewLossCause = 'bump' | 'wave' | 'soak' | 'death' | 'handIn' | 'unknown';

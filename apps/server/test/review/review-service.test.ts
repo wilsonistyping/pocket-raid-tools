@@ -272,6 +272,29 @@ describe('waves window', () => {
     }
   });
 
+  it('says who carries an egg: 9 carriers at burst 4 (115.6 s) in pull 7, earlier starts kept', async () => {
+    const w = await getReviewWindow(CODE, ENCOUNTER, 7, 'waves', undefined, MYTHIC, false);
+    const shell = w.marks.filter((m) => m.kind === 'shellOn' || m.kind === 'shellOff');
+    expect(shell.every((m) => m.abilityId === 1307612)).toBe(true);
+    const carryingAt = (t: number) => {
+      const on = new Set<number>();
+      for (const m of shell) if (m.t <= t) (m.kind === 'shellOn' ? on.add(m.actorId!) : on.delete(m.actorId!));
+      return [...on].sort((a, b) => a - b);
+    };
+    expect(carryingAt(115_595)).toEqual([1, 3, 5, 9, 11, 14, 17, 19, 21]);
+    // Carries that began before the window keep their true time.
+    expect(shell.some((m) => m.kind === 'shellOn' && m.t < w.startMs)).toBe(true);
+    // Every loss inside the window carries the index's cause; the Coils at 134.6 s hatch eggs.
+    const offs = shell.filter((m) => m.kind === 'shellOff');
+    expect(offs.length).toBeGreaterThan(0);
+    expect(offs.every((m) => m.cause === 'soak' && m.t >= w.startMs && m.t <= w.endMs)).toBe(true);
+  });
+
+  it('labels the wave-front model as measured', async () => {
+    const w = await getReviewWindow(CODE, ENCOUNTER, 7, 'waves', undefined, MYTHIC, false);
+    expect(w.waveModel).toEqual({ speedYps: 9.57, leadYards: 14.9, maxYards: 87, derived: true });
+  });
+
   it('asks WCL for the window only: unfiltered, bounded by the resolved start and end', async () => {
     await getReviewWindow(CODE, ENCOUNTER, 7, 'waves', undefined, MYTHIC, false);
     const fight = report.fights.find((f) => f.id === 7)!;

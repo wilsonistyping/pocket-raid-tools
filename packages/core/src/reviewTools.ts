@@ -79,6 +79,19 @@ export interface ReviewTiming {
   bossCastLeadMs: number;
 }
 
+/**
+ * A measured model of the Caustic Waves front. Wave positions are NOT in the log; this is a fit of
+ * where players were hit, so anything drawn from it is labelled as a model.
+ */
+export interface WaveModel {
+  /** Front speed along the emitter's facing axis. */
+  speedYps: number;
+  /** Front distance from the emitter at the `cast` row (t = cast). */
+  leadYards: number;
+  /** No hit was logged farther than this along the axis: the trail stops here. */
+  maxYards: number;
+}
+
 export interface ReviewToolDef {
   /** Live encounter id. */
   encounterID: number;
@@ -88,6 +101,8 @@ export interface ReviewToolDef {
   tools: ReviewToolKey[];
   anchors: ReviewAnchors;
   timing: ReviewTiming;
+  /** Measured wave-front model, when the encounter has one. */
+  waveModel?: WaveModel;
 }
 
 /** WCL raid difficulty id for Mythic. */
@@ -146,6 +161,14 @@ export const ULATEK_REVIEW: ReviewToolDef = {
     // findings "Claim 6": phase id 2 is "Stage Two: Children of the Doomscale".
     handInPhaseId: 2,
   },
+  // findings "Claim 2 > Speed": each player's first non-tick 1292403 hit per burst, 1 to 8 s after
+  // the cast, assigned to the burst emitter with the smaller perpendicular offset: distance along the
+  // facing axis = 9.57 yd/s x (t - cast) + 14.9 yd, R2 0.70, n 76 (8 pulls of knHDMChY7Rd3JbcQ).
+  // Re-fit 2026-11-23 from the cached index rows: n 76, 9.58 yd/s, 14.8 yd, R2 0.701 (not a material
+  // difference, so the findings' values stand). maxYards: the farthest hit along the axis, 86.7 yd
+  // (91 positioned hits 0 to 15 s after a burst; p95 83.4 yd). Width is not pinned (p90 19 yd off
+  // axis), so no width is given.
+  waveModel: { speedYps: 9.57, leadYards: 14.9, maxYards: 87 },
   timing: {
     burstGapMs: 1500,
     // The spec said 50 ms; widened to 100 ms because pull 6 of knHDMChY7Rd3JbcQ has Soul Constrictor
