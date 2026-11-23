@@ -50,6 +50,9 @@ describe('bump table rows', () => {
       [5, 1, 6, 2347],
     ]);
     expect(burstBefore(INDEX.pulls[0]!, 100_000)).toBeUndefined();
+    // Long after the last burst (a Stage Two bump): no burst, not "Burst 6 +74 s".
+    expect(burstBefore(INDEX.pulls[0]!, 131_800 + 74_000)).toBeUndefined();
+    expect(burstBefore(INDEX.pulls[0]!, 131_800 + 10_000)).toEqual({ index: 6, afterMs: 10_000 });
   });
 });
 

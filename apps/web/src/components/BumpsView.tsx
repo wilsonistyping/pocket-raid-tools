@@ -20,11 +20,17 @@ const STRIP_STEP_MS = 50;
 /** Opening time without a closest approach: just before the first Splash. */
 const OPEN_BEFORE_SPLASH_MS = 500;
 
-/** The latest wave burst at or before `t` in a pull, and how long before. */
+/** A bump counts as following a burst only this soon after its cast. */
+export const AFTER_BURST_MAX_MS = 10_000;
+
+/**
+ * The latest wave burst at or before `t` in a pull and how long before, when it is within
+ * AFTER_BURST_MAX_MS; a bump long after any burst (Stage Two, Intermission) follows none.
+ */
 export function burstBefore(pull: ReviewPullSummary, t: number): { index: number; afterMs: number } | undefined {
   let best: ReviewWaveBurst | undefined;
   for (const b of pull.waveBursts) if (b.t <= t && (!best || b.t > best.t)) best = b;
-  return best ? { index: best.index, afterMs: t - best.t } : undefined;
+  return best && t - best.t <= AFTER_BURST_MAX_MS ? { index: best.index, afterMs: t - best.t } : undefined;
 }
 
 export interface BumpRow {
