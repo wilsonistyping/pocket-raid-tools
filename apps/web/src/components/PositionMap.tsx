@@ -34,7 +34,17 @@ export interface MapBounds {
  * `hit` is an egg lost to a wave, `bump` to a bump, `soaked` to a soak (the intended hatch), `death`
  * a death; all four sit where the carrier was when the Shell came off.
  */
-export type MarkerStyle = 'player' | 'hit' | 'bump' | 'soaked' | 'death' | 'emitter' | 'boss' | 'tail' | 'soak';
+export type MarkerStyle =
+  | 'player'
+  | 'hit'
+  | 'bump'
+  | 'soaked'
+  | 'death'
+  | 'emitter'
+  | 'boss'
+  | 'tail'
+  | 'soak'
+  | 'egg';
 
 export interface MapMarker {
   id: string;
@@ -47,8 +57,12 @@ export interface MapMarker {
   icon?: string;
   /** Emitter: radians, atan2(dy, dx) in the fight frame; the triangle points this way. */
   heading?: number;
-  /** Player: drawn over the others (hit or died in the step). */
+  /** Player: drawn over the others, larger and with a heavier ring (a bump's victims). */
   emphasis?: boolean;
+  /** Player: what they carry, shown as a badge on the icon. */
+  badge?: 'egg' | 'doom';
+  /** Egg: what the log shows of it at the shown time, and how much of that is left (0 to 1). */
+  egg?: { state: 'shield' | 'health' | 'taken'; level: number };
   /** Short text drawn beside the marker. */
   label?: string;
   /** Accessible title and the tap or hover readout. */
@@ -188,15 +202,18 @@ const SIZE: Record<Exclude<MarkerStyle, 'player'>, [number, number]> = {
   death: [11, 5],
   bump: [14, 5],
   soaked: [14, 5],
+  egg: [10, 5],
 };
 /** Player icon diameter: about a 18th of the map's width, 18 to 24 px. */
 const playerSize = (width: number, compact: boolean) =>
   compact ? 4 : Math.min(24, Math.max(18, Math.round(width / 18)));
 /** Draw order, back to front. */
 // Hits are hollow and sit over the players, so a hit is never hidden under a stack of icons.
-const LAYER: MarkerStyle[] = ['soak', 'boss', 'tail', 'emitter', 'player', 'soaked', 'bump', 'hit', 'death'];
+const LAYER: MarkerStyle[] = ['egg', 'soak', 'boss', 'tail', 'emitter', 'player', 'soaked', 'bump', 'hit', 'death'];
 /** Icon art is zoomed past the clip so its own bevel is cropped away (as SpellIcon does). */
 const ICON_ZOOM = 1.2;
+/** An emphasised player's icon is this much larger. */
+const EMPHASIS_SCALE = 1.35;
 
 const PAD = { full: 14, compact: 6 };
 const DEFAULT_WIDTH = 320;
@@ -252,7 +269,8 @@ export function PositionMap({ bounds, markers, axes = [], tracks = [], waves = [
         .filter((m) => Number.isFinite(m.x) && Number.isFinite(m.y))
         .map((m) => {
           const [sx, sy] = proj.toScreen(m.x, m.y);
-          const size = m.style === 'player' ? pSize : SIZE[m.style][compact ? 1 : 0];
+          const size =
+            m.style === 'player' ? Math.round(pSize * (m.emphasis ? EMPHASIS_SCALE : 1)) : SIZE[m.style][compact ? 1 : 0];
           // Screen angle of the facing: project a point a yard ahead, so any flip or rotation in
           // the projection is honoured.
           let angle = 0;
@@ -326,7 +344,45 @@ export function PositionMap({ bounds, markers, axes = [], tracks = [], waves = [
             ) : (
               <circle className="pm-player-fill" cx={sx} cy={sy} r={h} fill={m.color} />
             )}
-            <circle className="pm-player-ring" cx={sx} cy={sy} r={h - 0.75} stroke={m.color} />
+            <circle
+              className={`pm-player-ring${m.emphasis ? ' pm-player-ring--em' : ''}`}
+              cx={sx}
+              cy={sy}
+              r={h - 0.75}
+              stroke={m.color}
+            />
+            {m.badge && (
+              // A carried egg: a small square for a Noxious Shell egg, a diamond for the Doomscale
+              // egg, at the icon's upper right.
+              <path
+                className={`pm-badge pm-badge--${m.badge}`}
+                d={
+                  m.badge === 'doom'
+                    ? `M${sx + h * 0.75} ${sy - h - 1}l5 5-5 5-5-5Z`
+                    : `M${sx + h * 0.75 - 3.5} ${sy - h * 0.75 - 3.5}h7v7h-7Z`
+                }
+              />
+            )}
+          </>
+        );
+      }
+      case 'egg': {
+        // An egg: a small square whose fill shows what is left of what the log shows (shield, then
+        // health). A picked-up egg is a hollow dashed square: carried egg health is not logged.
+        const lvl = Math.max(0, Math.min(1, m.egg?.level ?? 0));
+        const state = m.egg?.state ?? 'health';
+        return (
+          <>
+            <rect className={`pm-egg pm-egg--${state}`} x={sx - h} y={sy - h} width={size} height={size} />
+            {state !== 'taken' && lvl > 0 && (
+              <rect
+                className={`pm-egg-fill pm-egg-fill--${state}`}
+                x={sx - h + 1.5}
+                y={sy + h - 1.5 - (size - 3) * lvl}
+                width={size - 3}
+                height={(size - 3) * lvl}
+              />
+            )}
           </>
         );
       }

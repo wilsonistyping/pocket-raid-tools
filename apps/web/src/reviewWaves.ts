@@ -31,10 +31,15 @@ export interface Carry {
  * closes the latest open carry of the same player; a shellOff with no open carry (the carry began
  * before any shellOn the window holds) opens at -Infinity.
  */
-export function carriesByPlayer(marks: readonly ReviewMark[]): Map<number, Carry[]> {
+export function carriesByPlayer(marks: readonly ReviewMark[], abilityId?: number): Map<number, Carry[]> {
   const out = new Map<number, Carry[]>();
   const sorted = marks
-    .filter((m) => (m.kind === 'shellOn' || m.kind === 'shellOff') && m.actorId != null)
+    .filter(
+      (m) =>
+        (m.kind === 'shellOn' || m.kind === 'shellOff') &&
+        m.actorId != null &&
+        (abilityId == null || m.abilityId === abilityId),
+    )
     .sort((a, b) => a.t - b.t || (a.kind === 'shellOn' ? -1 : 1));
   for (const m of sorted) {
     const list = out.get(m.actorId!) ?? [];
@@ -63,10 +68,12 @@ export interface SampleIndex {
   x: number[];
   y: number[];
   seg: number[];
+  /** Health fraction (hp / maxHp) per sample, NaN where the sample has none. */
+  hp: number[];
 }
 
 export function indexTrack(track: ReviewTrack): SampleIndex {
-  const idx: SampleIndex = { t: [], x: [], y: [], seg: [] };
+  const idx: SampleIndex = { t: [], x: [], y: [], seg: [], hp: [] };
   const flat = track.segments.flatMap((s, si) => s.map((p) => ({ ...p, si })));
   flat.sort((a, b) => a.t - b.t);
   for (const p of flat) {
@@ -74,8 +81,67 @@ export function indexTrack(track: ReviewTrack): SampleIndex {
     idx.x.push(p.x);
     idx.y.push(p.y);
     idx.seg.push(p.si);
+    idx.hp.push(p.hp != null && p.maxHp ? p.hp / p.maxHp : NaN);
   }
   return idx;
+}
+
+/** Index of the last sample at or before `t`, or -1. */
+export function sampleAtOrBefore(idx: SampleIndex, t: number): number {
+  let lo = 0;
+  let hi = idx.t.length - 1;
+  let ans = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (idx.t[mid]! <= t) {
+      ans = mid;
+      lo = mid + 1;
+    } else hi = mid - 1;
+  }
+  return ans;
+}
+
+/**
+ * Position at `t`, interpolated only between two samples of the same segment (the server's
+ * closest-approach rule): undefined in a gap, before the first sample or after the last.
+ */
+export function positionAt(idx: SampleIndex, t: number): { x: number; y: number } | undefined {
+  const i = sampleAtOrBefore(idx, t);
+  if (i < 0) return undefined;
+  if (idx.t[i] === t) return { x: idx.x[i]!, y: idx.y[i]! };
+  const j = i + 1;
+  if (j >= idx.t.length || idx.seg[j] !== idx.seg[i]) return undefined;
+  const f = (t - idx.t[i]!) / (idx.t[j]! - idx.t[i]!);
+  return { x: idx.x[i]! + (idx.x[j]! - idx.x[i]!) * f, y: idx.y[i]! + (idx.y[j]! - idx.y[i]!) * f };
+}
+
+/** Distance in yards between two players every `stepMs` over [from, to]; null where either is in a gap. */
+export function distanceSeries(
+  a: SampleIndex,
+  b: SampleIndex,
+  from: number,
+  to: number,
+  stepMs: number,
+): { t: number; d: number | null }[] {
+  const out: { t: number; d: number | null }[] = [];
+  for (let t = from; t <= to; t += stepMs) {
+    const pa = positionAt(a, t);
+    const pb = positionAt(b, t);
+    out.push({ t, d: pa && pb ? Math.hypot(pa.x - pb.x, pa.y - pb.y) : null });
+  }
+  return out;
+}
+
+/** Emitter casts grouped into bursts: a cast within `gapMs` of the previous one joins it. */
+export function burstsFromCasts(casts: readonly ReviewMark[], gapMs = 1500): ReviewMark[][] {
+  const sorted = [...casts].sort((a, b) => a.t - b.t);
+  const out: ReviewMark[][] = [];
+  for (const c of sorted) {
+    const last = out[out.length - 1];
+    if (last && c.t - last[last.length - 1]!.t <= gapMs) last.push(c);
+    else out.push([c]);
+  }
+  return out;
 }
 
 /** Index of the sample nearest `t` within `tolMs`, or -1. Binary search; never interpolates. */

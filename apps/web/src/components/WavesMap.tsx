@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ReviewEggLoss, ReviewMark, ReviewWaveBurst, ReviewWindow } from '@raid/core';
+import { ULATEK_REVIEW } from '@raid/core';
+import { Scrubber } from './Scrubber.js';
 import { PositionMap, crossPath, trianglePath, type MapBounds, type MapMarker, type MapTrack, type MapWave } from './PositionMap.js';
 import type { ReviewMapArt } from '../reviewMaps.js';
 import { classColor, iconUrl, playerIconSlug } from '../wow.js';
@@ -12,6 +14,7 @@ import {
   nearestSample,
   trailTo,
   waveFront,
+  type WaveModel,
 } from '../reviewWaves.js';
 import type { PlayerInfo } from './ReviewView.js';
 
@@ -30,8 +33,6 @@ const SAMPLE_TOL_MS = 500;
 const TRAIL_MS = 3000;
 /** The facing guide's length without a model, yards: past the ring centre, clipped to the map. */
 const GUIDE_YD = 60;
-/** Slider step, ms. Arrow keys move by this. */
-const STEP_MS = 100;
 
 /** Loss cause to its map mark. */
 const LOSS_STYLE: Record<string, MapMarker['style']> = {
@@ -66,6 +67,7 @@ function markAt(marks: readonly ReviewMark[], kind: ReviewMark['kind'], t: numbe
 
 interface Props {
   window: ReviewWindow;
+  /** Emitter bursts on this window, in time order; a cast before the window start draws already travelled. */
   bursts: readonly ReviewWaveBurst[];
   eggLosses: readonly ReviewEggLoss[];
   players: ReadonlyMap<number, PlayerInfo>;
@@ -74,40 +76,48 @@ interface Props {
   art?: ReviewMapArt;
   bounds: MapBounds;
   label: string;
+  /** The wave model when the window itself carries none (the bump window borrows the waves one). */
+  waveModel?: WaveModel;
+  /** Open (and reopen on a new window) at this time; without it a new window keeps the shown time. */
+  startAt?: number;
+  /** Players drawn larger, with a heavier ring (a bump's victims). */
+  emphasis?: ReadonlySet<number>;
+  /** One jump button per burst over the map. */
+  burstButtons?: boolean;
+  /** Drawn under the scrubber with the shown time (the bump distance strip). */
+  below?: (t: number, setT: (t: number) => void) => ReactNode;
 }
 
-export function WavesMap({ window: win, bursts, eggLosses, players, abilityIcons, bossIcon, art, bounds, label }: Props) {
-  const model = win.waveModel;
-  const firstT = bursts[0]?.t ?? win.startMs;
-  const [t, setT] = useState(firstT);
-  const [playing, setPlaying] = useState(false);
+export function WavesMap({
+  window: win,
+  bursts,
+  eggLosses,
+  players,
+  abilityIcons,
+  bossIcon,
+  art,
+  bounds,
+  label,
+  waveModel,
+  startAt,
+  emphasis,
+  burstButtons = true,
+  below,
+}: Props) {
+  const model = win.waveModel ?? waveModel;
+  const openAt = startAt ?? bursts.find((b) => b.t >= win.startMs)?.t ?? win.startMs;
+  const [t, setT] = useState(openAt);
+  const [stopSeq, setStopSeq] = useState(0);
 
-  // A new window (another pull) keeps the shown time when it falls inside, so the same moment can be
-  // compared pull to pull; otherwise it opens on the first burst.
+  // A new window: the bump view reopens at its own start time; the waves view keeps the shown time
+  // when it falls inside, so the same moment can be compared pull to pull.
   const lastWin = useRef(win);
   useEffect(() => {
     if (lastWin.current === win) return;
     lastWin.current = win;
-    setT((cur) => (cur >= win.startMs && cur <= win.endMs ? cur : firstT));
-  }, [win, firstT]);
-
-  // Real-time playback. The ref mirrors t so a frame can tell when it reached the end.
-  const tRef = useRef(t);
-  tRef.current = t;
-  useEffect(() => {
-    if (!playing) return;
-    let raf = 0;
-    let prev = performance.now();
-    const tick = (now: number) => {
-      const next = Math.min(tRef.current + (now - prev), win.endMs);
-      prev = now;
-      setT(next);
-      if (next >= win.endMs) setPlaying(false);
-      else raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [playing, win.endMs]);
+    setStopSeq((n) => n + 1);
+    setT((cur) => (startAt == null && cur >= win.startMs && cur <= win.endMs ? cur : openAt));
+  }, [win, openAt, startAt]);
 
   // ---- Per window, once: sample indexes, carries, losses, wave casts ---------------------------
   const pre = useMemo(() => {
@@ -119,7 +129,7 @@ export function WavesMap({ window: win, bursts, eggLosses, players, abilityIcons
         const slug = playerIconSlug(cls, who?.spec);
         return { tr, idx: indexTrack(tr), color: classColor(cls), icon: slug ? iconUrl(slug) : undefined };
       });
-    const carries = carriesByPlayer(win.marks);
+    const carries = carriesByPlayer(win.marks, ULATEK_REVIEW.anchors.shell);
     const byActor = new Map(tracks.map((p) => [p.tr.actorId, p]));
     const losses = [...carries.entries()].flatMap(([actorId, list]) =>
       list.flatMap((c) => {
@@ -164,7 +174,7 @@ export function WavesMap({ window: win, bursts, eggLosses, players, abilityIcons
         style: 'soak',
         icon: abilityIcons.has(m.abilityId) ? iconUrl(abilityIcons.get(m.abilityId)!) : undefined,
         label: `Soak ${i + 1}`,
-        title: `Soak ${i + 1} · ${mmssTenths(m.t)} · Coil impact`,
+        title: `Soak ${i + 1} · ${mmssTenths(m.t)} · ${m.derived ? 'impact, estimated' : 'Coil impact'}`,
       }),
     );
 
@@ -211,35 +221,38 @@ export function WavesMap({ window: win, bursts, eggLosses, players, abilityIcons
         style: 'player',
         color: p.color,
         icon: p.icon,
+        emphasis: emphasis?.has(p.tr.actorId),
         title: `${p.tr.name} · ${mmssTenths(p.idx.t[i]!)} · carrying`,
       });
       const trail = trailTo(p.idx, i, TRAIL_MS);
       if (trail.length > 1) tracks.push({ id: `trail:${p.tr.actorId}`, color: p.color, segments: [trail] });
     }
     return { markers, tracks, waves };
-  }, [t, pre, bursts, win, model, players, abilityIcons, bossIcon]);
+  }, [t, pre, bursts, win, model, players, abilityIcons, bossIcon, emphasis]);
 
   const activeBurst = [...bursts].reverse().find((b) => b.t <= t)?.index;
 
   return (
     <div className="waves">
-      <div className="seg review-steps" role="group" aria-label="Burst">
-        {bursts.map((b) => (
-          <button
-            key={b.index}
-            type="button"
-            className={activeBurst === b.index ? 'is-active' : ''}
-            aria-pressed={activeBurst === b.index}
-            onClick={() => {
-              setPlaying(false);
-              setT(b.t);
-            }}
-          >
-            Burst {b.index}
-            <span className="review-step-t">{mmssTenths(b.t)}</span>
-          </button>
-        ))}
-      </div>
+      {burstButtons && (
+        <div className="seg review-steps" role="group" aria-label="Burst">
+          {bursts.map((b) => (
+            <button
+              key={b.index}
+              type="button"
+              className={activeBurst === b.index ? 'is-active' : ''}
+              aria-pressed={activeBurst === b.index}
+              onClick={() => {
+                setStopSeq((n) => n + 1);
+                setT(b.t);
+              }}
+            >
+              Burst {b.index}
+              <span className="review-step-t">{mmssTenths(b.t)}</span>
+            </button>
+          ))}
+        </div>
+      )}
       <PositionMap
         bounds={bounds}
         markers={frame.markers}
@@ -248,42 +261,18 @@ export function WavesMap({ window: win, bursts, eggLosses, players, abilityIcons
         art={art}
         label={`${label}, ${mmssTenths(t)}`}
       />
-      <div className="scrub">
-        <button
-          type="button"
-          className="scrub-play"
-          aria-label={playing ? 'Pause' : 'Play'}
-          onClick={() => {
-            if (!playing && t >= win.endMs) setT(win.startMs);
-            setPlaying((v) => !v);
-          }}
-        >
-          <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden>
-            {playing ? <path d="M2 1h3v10H2ZM7 1h3v10H7Z" /> : <path d="M2 1l9 5-9 5Z" />}
-          </svg>
-        </button>
-        <input
-          className="scrub-range"
-          type="range"
-          aria-label="Time"
-          min={win.startMs}
-          max={win.endMs}
-          step={STEP_MS}
-          value={t}
-          onChange={(e) => {
-            setPlaying(false);
-            setT(Number(e.currentTarget.value));
-          }}
-        />
-        <span className="scrub-t">{mmssTenths(t)}</span>
-      </div>
-      <Legend estimated={model != null} />
+      <Scrubber startMs={win.startMs} endMs={win.endMs} t={t} onChange={setT} stopSeq={stopSeq} />
+      {below?.(t, (next) => {
+        setStopSeq((n) => n + 1);
+        setT(next);
+      })}
+      <Legend estimated={model != null} soakEstimated={pre.soaks.some((m) => m.derived)} />
     </div>
   );
 }
 
 /** Key for what the map's marks mean; carriers and labels read for themselves. */
-function Legend({ estimated }: { estimated: boolean }) {
+function Legend({ estimated, soakEstimated }: { estimated: boolean; soakEstimated: boolean }) {
   const sq = (style: string, extra?: React.ReactNode) => (
     <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden className={`pm-mark pm-mark--${style} legend-mark`}>
       <rect x="1" y="1" width="10" height="10" />
@@ -315,7 +304,15 @@ function Legend({ estimated }: { estimated: boolean }) {
       </span>
       <span>{sq('hit')}Wave loss</span>
       <span>{sq('bump', <rect className="pm-bump-core legend-core" x="4" y="4" width="4" height="4" />)}Bump</span>
-      <span>{sq('soaked')}Soak</span>
+      {soakEstimated && (
+        <span>
+          <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden className="pm-mark pm-mark--soak">
+            <rect className="pm-icon-frame" x="1" y="1" width="10" height="10" />
+          </svg>
+          Soak, estimated
+        </span>
+      )}
+      <span>{sq('soaked')}Soaked</span>
       <span>
         <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden className="pm-mark pm-mark--death">
           <rect x="1" y="1" width="10" height="10" />
