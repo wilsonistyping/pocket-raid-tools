@@ -82,6 +82,7 @@
   --touch-target: 44px; /* min hit size on coarse pointers */
   --review-map-w: 560px; /* review position map: widest it grows beside its side column */
   --review-card-w: 104px; /* review small multiple: narrowest card (three across at 390px) */
+  --map-scrim: rgba(0, 0, 0, 0.45); /* dark wash over review map art so marks keep contrast */
 
   /* ---- Type scale ------------------------------------------------------
      Nine steps, named by ROLE (the tool is dense: sizes 9-13px do most of the work). Pick the
@@ -5488,9 +5489,11 @@ button.ph-identity {
 .pm-mark rect {
   shape-rendering: crispEdges;
 }
-.pm-mark--player rect {
-  stroke: var(--bg);
-  stroke-width: 1;
+/* Players: a circular spec icon in a thin class-colored ring (the ring color is inline). The one
+   rounded mark in the app besides .tt-hero-toggle, owner-approved for the review map (DESIGN.md §1). */
+.pm-player-ring {
+  fill: none;
+  stroke-width: 1.5;
 }
 .pm-mark--hit rect {
   fill: none;
@@ -5506,25 +5509,35 @@ button.ph-identity {
   stroke: var(--bg);
   stroke-width: 1.5;
 }
-.pm-mark--emitter rect {
+/* Emitter: a triangle pointing along its logged facing. */
+.pm-mark--emitter path {
   fill: var(--text);
   stroke: var(--bg);
   stroke-width: 1;
 }
+/* Boss and soak: their portrait or ability art in a square frame; a plain square without art. */
 .pm-mark--boss rect {
   fill: var(--muted-dim);
   stroke: var(--bg);
   stroke-width: 1;
 }
-.pm-mark--tail rect {
-  fill: none;
-  stroke: var(--muted-dim);
-  stroke-width: 2;
-}
 .pm-mark--soak rect {
   fill: none;
   stroke: var(--muted);
   stroke-width: 1.5;
+}
+.pm-mark rect.pm-icon-frame {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1;
+}
+.pm-mark--tail path {
+  fill: var(--bg);
+  stroke: var(--muted);
+  stroke-width: 2;
+}
+.pm-scrim {
+  fill: var(--map-scrim);
 }
 .pm-sel {
   fill: none;

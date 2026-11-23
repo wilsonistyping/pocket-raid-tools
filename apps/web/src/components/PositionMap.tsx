@@ -1,21 +1,25 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { usePointerKind } from '../responsive.js';
+import type { ReviewMapArt } from '../reviewMaps.js';
 
 /**
  * A top-down position map in yards (docs/SPEC-ULATEK-REVIEW.md). Plain SVG, no pan or zoom.
  *
- * The SVG's viewBox is its measured pixel size, and every yard is projected into pixels here, so
- * markers, strokes and type keep their token sizes at any width instead of scaling with the map.
+ * Every point goes through one affine from fight-frame yards to screen pixels. With arena art
+ * (`reviewMaps.ts`) that is the art's measured `toPixel` followed by a crop to `bounds`; without
+ * art it is a plain scaled floor, x right and y up. The SVG's viewBox is its measured pixel size,
+ * so markers, strokes and type keep their token sizes at any width.
  *
- * Draws only logged or plainly derived things: square markers (the design system has no rounding),
- * class-colored player marks, grayscale NPCs and chrome, `--danger` deaths, short dashed axis lines
- * from emitters, optional tracks, and a yard scale bar. Never wave fronts, widths, lanes or rings.
+ * Draws only logged or plainly derived things: circular spec icons for players (the owner-approved
+ * exception to "no rounding", DESIGN.md §1), shaped NPC and mechanic marks, `--danger` deaths, short
+ * dashed facing lines from emitters, optional tracks, and a yard scale bar. Never wave fronts,
+ * widths, lanes or radius rings.
  */
 
 /**
- * Mirror the map left to right. Handedness of the WCL frame is unproven (spec "Before ungating"):
- * the mirrored decode fits the logs equally well. This is the one switch; projection, labels and
- * the boss-side wording all read it.
+ * Mirror the plain floor left to right. Handedness of the WCL frame is unproven (spec "Before
+ * ungating"). Only the no-art fallback reads this: with art, the measured affine carries the
+ * handedness.
  */
 export const FLIP_X = false;
 
@@ -33,8 +37,14 @@ export interface MapMarker {
   x: number;
   y: number;
   style: MarkerStyle;
-  /** Class color for player and hit marks. Everything else is a token. */
+  /** Class color: a player's ring, a hit's outline. Everything else is a token. */
   color?: string;
+  /** Image URL: a player's spec icon, the boss portrait, the soak ability icon. */
+  icon?: string;
+  /** Emitter: radians, atan2(dy, dx) in the fight frame; the triangle points this way. */
+  heading?: number;
+  /** Player: drawn over the others (hit or died in the step). */
+  emphasis?: boolean;
   /** Short text drawn beside the marker. */
   label?: string;
   /** Accessible title and the tap or hover readout. */
@@ -58,25 +68,71 @@ export interface MapTrack {
   segments: { x: number; y: number }[][];
 }
 
-/** Whether a screen x is on the left half of the map for a fight-frame x (honours FLIP_X). */
-export function screenSide(x: number, centreX: number): 'left' | 'right' {
-  return x < centreX !== FLIP_X ? 'left' : 'right';
+type Affine = [number, number, number, number, number, number];
+const apply = (m: Affine, x: number, y: number): [number, number] => [
+  m[0] * x + m[1] * y + m[2],
+  m[3] * x + m[4] * y + m[5],
+];
+
+export interface Projection {
+  /** Screen pixels per yard. */
+  scale: number;
+  height: number;
+  toScreen: (x: number, y: number) => [number, number];
+  /** The arena art placed in screen pixels, when there is art. */
+  image?: { href: string; x: number; y: number; width: number; height: number };
 }
 
 /**
- * Yards to screen pixels: equal aspect, x right and y up (FLIP_X mirrors x). `width` is the full
- * SVG width; the plot keeps `pad` pixels clear on every side.
+ * Yards to screen pixels for a map `width` wide with `pad` pixels clear on each side, cropped to
+ * `bounds`. With `art`, points go through its `toPixel` first (any rotation or flip it carries);
+ * without, x runs right (FLIP_X mirrors it) and y up. Equal aspect either way.
  */
-export function makeProjection(bounds: MapBounds, width: number, pad: number) {
-  const spanX = Math.max(bounds.maxX - bounds.minX, 1);
-  const spanY = Math.max(bounds.maxY - bounds.minY, 1);
-  const scale = Math.max(width - 2 * pad, 1) / spanX;
-  const height = spanY * scale + 2 * pad;
-  const toScreen = (x: number, y: number): [number, number] => [
-    pad + (FLIP_X ? bounds.maxX - x : x - bounds.minX) * scale,
-    pad + (bounds.maxY - y) * scale,
+export function makeProjection(bounds: MapBounds, width: number, pad: number, art?: ReviewMapArt): Projection {
+  const inner = Math.max(width - 2 * pad, 1);
+  // World to "base" pixels (image pixels with art; yards with y flipped without).
+  const base: Affine = art ? [...art.toPixel] : [FLIP_X ? -1 : 1, 0, 0, 0, -1, 0];
+  const corners = [
+    apply(base, bounds.minX, bounds.minY),
+    apply(base, bounds.minX, bounds.maxY),
+    apply(base, bounds.maxX, bounds.minY),
+    apply(base, bounds.maxX, bounds.maxY),
   ];
-  return { scale, height, toScreen };
+  const ox = Math.min(...corners.map((c) => c[0]));
+  const oy = Math.min(...corners.map((c) => c[1]));
+  const cropW = Math.max(Math.max(...corners.map((c) => c[0])) - ox, 1e-6);
+  const cropH = Math.max(Math.max(...corners.map((c) => c[1])) - oy, 1e-6);
+  const s = inner / cropW;
+  const m: Affine = [
+    base[0] * s,
+    base[1] * s,
+    (base[2] - ox) * s + pad,
+    base[3] * s,
+    base[4] * s,
+    (base[5] - oy) * s + pad,
+  ];
+  // Pixels per yard from the linear part's area scale (the art is registered without shear).
+  const scale = Math.sqrt(Math.abs(m[0] * m[4] - m[1] * m[3]));
+  return {
+    scale,
+    height: cropH * s + 2 * pad,
+    toScreen: (x, y) => apply(m, x, y),
+    image: art
+      ? { href: art.src, x: pad - ox * s, y: pad - oy * s, width: art.width * s, height: art.height * s }
+      : undefined,
+  };
+}
+
+/** Which half of the drawn map a fight-frame point falls on, relative to another point. */
+export function screenSide(
+  p: { x: number; y: number },
+  centre: { x: number; y: number },
+  art?: ReviewMapArt,
+): 'left' | 'right' {
+  const dx = p.x - centre.x;
+  const dy = p.y - centre.y;
+  const sx = art ? art.toPixel[0] * dx + art.toPixel[1] * dy : FLIP_X ? -dx : dx;
+  return sx < 0 ? 'left' : 'right';
 }
 
 /** Pad bounds by `margin` yards on every side. */
@@ -84,18 +140,39 @@ export function padBounds(b: MapBounds, margin: number): MapBounds {
   return { minX: b.minX - margin, maxX: b.maxX + margin, minY: b.minY - margin, maxY: b.maxY + margin };
 }
 
-/** Marker edge in px per style: full map, then small multiple. */
-const SIZE: Record<MarkerStyle, [number, number]> = {
-  soak: [15, 7],
-  boss: [13, 7],
-  tail: [11, 6],
-  emitter: [9, 5],
-  player: [7, 3],
-  hit: [11, 5],
+/** An X inside a square of half-edge `h` centred on (x, y). */
+export function crossPath(x: number, y: number, h: number): string {
+  return `M${x - h} ${y - h}L${x + h} ${y + h}M${x - h} ${y + h}L${x + h} ${y - h}`;
+}
+
+/** A triangle centred on (x, y) pointing along screen angle `a` (radians), `r` to its tip. */
+export function trianglePath(x: number, y: number, r: number, a: number): string {
+  const pt = (t: number, k: number) => `${x + k * Math.cos(t)} ${y + k * Math.sin(t)}`;
+  return `M${pt(a, r)}L${pt(a + 2.45, r * 0.85)}L${pt(a - 2.45, r * 0.85)}Z`;
+}
+
+/** A diamond centred on (x, y), `h` from centre to each corner. */
+function diamondPath(x: number, y: number, h: number): string {
+  return `M${x} ${y - h}L${x + h} ${y}L${x} ${y + h}L${x - h} ${y}Z`;
+}
+
+/** Marker edge in px per style: full map, then small multiple. Players size with the map. */
+const SIZE: Record<Exclude<MarkerStyle, 'player'>, [number, number]> = {
+  soak: [18, 7],
+  boss: [22, 9],
+  tail: [14, 7],
+  emitter: [18, 8],
+  hit: [14, 5],
   death: [11, 5],
 };
+/** Player icon diameter: about a 18th of the map's width, 18 to 28 px. */
+const playerSize = (width: number, compact: boolean) =>
+  compact ? 4 : Math.min(28, Math.max(18, Math.round(width / 18)));
 /** Draw order, back to front. */
+// Hits are hollow and sit over the players, so a hit is never hidden under a stack of icons.
 const LAYER: MarkerStyle[] = ['soak', 'boss', 'tail', 'emitter', 'player', 'hit', 'death'];
+/** Icon art is zoomed past the clip so its own bevel is cropped away (as SpellIcon does). */
+const ICON_ZOOM = 1.2;
 
 const PAD = { full: 14, compact: 6 };
 const DEFAULT_WIDTH = 320;
@@ -105,28 +182,27 @@ const SCALE_STEPS = [5, 10, 20, 25, 50];
 /** Rough width of one label glyph at --fs-meta, for choosing the label's side. */
 const LABEL_CHAR_PX = 6.5;
 
-/** An X inside a square of half-edge `h` centred on (x, y). */
-export function crossPath(x: number, y: number, h: number): string {
-  return `M${x - h} ${y - h}L${x + h} ${y + h}M${x - h} ${y + h}L${x + h} ${y - h}`;
-}
-
 interface Props {
   bounds: MapBounds;
   markers: MapMarker[];
   axes?: MapAxis[];
   tracks?: MapTrack[];
+  /** Arena art for this map, when registered; otherwise a plain floor. */
+  art?: ReviewMapArt;
   /** Small multiple: smaller marks, no labels, readout or scale bar, not interactive. */
   compact?: boolean;
   /** Accessible name of the map. */
   label: string;
 }
 
-export function PositionMap({ bounds, markers, axes = [], tracks = [], compact = false, label }: Props) {
+export function PositionMap({ bounds, markers, axes = [], tracks = [], art, compact = false, label }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(DEFAULT_WIDTH);
   const pointer = usePointerKind();
   const [hoverId, setHoverId] = useState<string | null>(null);
   const [pickedId, setPickedId] = useState<string | null>(null);
+  const [brokenIcons, setBrokenIcons] = useState<ReadonlySet<string>>(new Set());
+  const clipId = `pm-clip-${useId().replace(/:/g, '')}`;
 
   useLayoutEffect(() => {
     const el = wrapRef.current;
@@ -142,8 +218,8 @@ export function PositionMap({ bounds, markers, axes = [], tracks = [], compact =
   }, []);
 
   const pad = compact ? PAD.compact : PAD.full;
-  const proj = useMemo(() => makeProjection(bounds, width, pad), [bounds, width, pad]);
-  const sizeIdx = compact ? 1 : 0;
+  const proj = useMemo(() => makeProjection(bounds, width, pad, art), [bounds, width, pad, art]);
+  const pSize = playerSize(width, compact);
 
   const placed = useMemo(
     () =>
@@ -151,32 +227,44 @@ export function PositionMap({ bounds, markers, axes = [], tracks = [], compact =
         .filter((m) => Number.isFinite(m.x) && Number.isFinite(m.y))
         .map((m) => {
           const [sx, sy] = proj.toScreen(m.x, m.y);
-          return { m, sx, sy, size: SIZE[m.style][sizeIdx] };
+          const size = m.style === 'player' ? pSize : SIZE[m.style][compact ? 1 : 0];
+          // Screen angle of the facing: project a point a yard ahead, so any flip or rotation in
+          // the projection is honoured.
+          let angle = 0;
+          if (m.heading != null) {
+            const [hx, hy] = proj.toScreen(m.x + Math.cos(m.heading), m.y + Math.sin(m.heading));
+            angle = Math.atan2(hy - sy, hx - sx);
+          }
+          return { m, sx, sy, size, angle };
         }),
-    [markers, proj, sizeIdx],
+    [markers, proj, pSize, compact],
   );
-  const byLayer = useMemo(
-    () => LAYER.flatMap((style) => placed.filter((p) => p.m.style === style)),
-    [placed],
-  );
+  type Placed = (typeof placed)[number];
+
+  // Back to front: by layer; among players the affected ones, then the picked one, on top.
+  const ordered = useMemo(() => {
+    const rank = (p: Placed) =>
+      LAYER.indexOf(p.m.style) * 4 + (p.m.emphasis ? 1 : 0) + (p.m.id === pickedId ? 2 : 0);
+    return [...placed].sort((a, b) => rank(a) - rank(b));
+  }, [placed, pickedId]);
 
   // A marker that is no longer drawn (step change) cannot stay picked.
   const picked = placed.find((p) => p.m.id === pickedId) ?? null;
   const hovered = placed.find((p) => p.m.id === hoverId) ?? null;
   const shown = hovered ?? picked;
 
-  /** The marker nearest a pointer event, within the pick radius. */
+  /** The marker nearest a pointer event, within the pick radius plus the marker's own half-size. */
   function nearest(e: React.PointerEvent | React.MouseEvent, radius: number) {
     const svg = e.currentTarget as SVGSVGElement;
     const r = svg.getBoundingClientRect();
     const k = r.width > 0 ? width / r.width : 1;
     const px = (e.clientX - r.left) * k;
     const py = (e.clientY - r.top) * k;
-    let best: (typeof placed)[number] | null = null;
-    let bestD = radius;
+    let best: Placed | null = null;
+    let bestD = Infinity;
     for (const p of placed) {
       const d = Math.hypot(p.sx - px, p.sy - py);
-      if (d <= bestD) {
+      if (d <= Math.max(radius, p.size / 2) && d < bestD) {
         best = p;
         bestD = d;
       }
@@ -189,10 +277,78 @@ export function PositionMap({ bounds, markers, axes = [], tracks = [], compact =
     return { yd, px: yd * proj.scale };
   }, [proj.scale]);
 
+  const iconOk = (m: MapMarker) => m.icon != null && !brokenIcons.has(m.icon);
+  const onIconError = (href: string) => setBrokenIcons((cur) => new Set(cur).add(href));
+
+  function shape({ m, sx, sy, size, angle }: Placed) {
+    const h = size / 2;
+    switch (m.style) {
+      case 'player': {
+        const d = size * ICON_ZOOM;
+        return (
+          <>
+            {iconOk(m) ? (
+              <image
+                href={m.icon}
+                x={sx - d / 2}
+                y={sy - d / 2}
+                width={d}
+                height={d}
+                clipPath={`url(#${clipId})`}
+                preserveAspectRatio="xMidYMid slice"
+                onError={() => onIconError(m.icon!)}
+              />
+            ) : (
+              <circle className="pm-player-fill" cx={sx} cy={sy} r={h} fill={m.color} />
+            )}
+            <circle className="pm-player-ring" cx={sx} cy={sy} r={h - 0.75} stroke={m.color} />
+          </>
+        );
+      }
+      case 'emitter':
+        return <path d={trianglePath(sx, sy, h, angle)} />;
+      case 'tail':
+        return <path d={diamondPath(sx, sy, h)} />;
+      case 'death':
+        return (
+          <>
+            <rect x={sx - h} y={sy - h} width={size} height={size} />
+            <path className="pm-death-x" d={crossPath(sx, sy, h - 2)} />
+          </>
+        );
+      case 'boss':
+      case 'soak':
+        return (
+          <>
+            {!compact && iconOk(m) && (
+              <image
+                href={m.icon}
+                x={sx - h}
+                y={sy - h}
+                width={size}
+                height={size}
+                preserveAspectRatio="xMidYMid slice"
+                onError={() => onIconError(m.icon!)}
+              />
+            )}
+            <rect
+              className={!compact && iconOk(m) ? 'pm-icon-frame' : undefined}
+              x={sx - h}
+              y={sy - h}
+              width={size}
+              height={size}
+            />
+          </>
+        );
+      default:
+        return <rect x={sx - h} y={sy - h} width={size} height={size} stroke={m.color} />;
+    }
+  }
+
   const interactive = !compact;
 
   return (
-    <div className={`pm${compact ? ' pm--compact' : ''}`} ref={wrapRef}>
+    <div className={`pm${compact ? ' pm--compact' : ''}${art ? ' pm--art' : ''}`} ref={wrapRef}>
       <svg
         className="pm-svg"
         width={width}
@@ -213,6 +369,27 @@ export function PositionMap({ bounds, markers, axes = [], tracks = [], compact =
             : undefined
         }
       >
+        <defs>
+          {/* Circle clip for player icons, sized inside the zoomed art (objectBoundingBox). */}
+          <clipPath id={clipId} clipPathUnits="objectBoundingBox">
+            <circle cx="0.5" cy="0.5" r={0.5 / ICON_ZOOM} />
+          </clipPath>
+        </defs>
+        {proj.image && (
+          <>
+            <image
+              className="pm-art"
+              href={proj.image.href}
+              x={proj.image.x}
+              y={proj.image.y}
+              width={proj.image.width}
+              height={proj.image.height}
+              preserveAspectRatio="none"
+            />
+            {/* A dark wash so marks and lines keep their contrast over the art. */}
+            <rect className="pm-scrim" x="0" y="0" width={width} height={proj.height} />
+          </>
+        )}
         {tracks.map((t) =>
           t.segments.map((seg, i) => (
             <polyline
@@ -228,19 +405,10 @@ export function PositionMap({ bounds, markers, axes = [], tracks = [], compact =
           const [x2, y2] = proj.toScreen(a.x + a.length * Math.cos(a.heading), a.y + a.length * Math.sin(a.heading));
           return <line key={a.id} className="pm-axis" x1={x1} y1={y1} x2={x2} y2={y2} />;
         })}
-        {byLayer.map(({ m, sx, sy, size }) => (
-          <g key={m.id} className={`pm-mark pm-mark--${m.style}`} data-style={m.style}>
-            <title>{m.title}</title>
-            <rect
-              x={sx - size / 2}
-              y={sy - size / 2}
-              width={size}
-              height={size}
-              fill={m.style === 'player' ? m.color : undefined}
-              stroke={m.style === 'hit' ? m.color : undefined}
-            />
-            {/* A cross inside the death square: the Death Knight class color is red too. */}
-            {m.style === 'death' && <path className="pm-death-x" d={crossPath(sx, sy, size / 2 - 2)} />}
+        {ordered.map((p) => (
+          <g key={p.m.id} className={`pm-mark pm-mark--${p.m.style}`} data-style={p.m.style}>
+            <title>{p.m.title}</title>
+            {shape(p)}
           </g>
         ))}
         {shown && (

@@ -18,6 +18,11 @@ Two hard stances define the look:
   (`.tt-hero-toggle`), a deliberate circle: it copies the in-game eye button that sits on the badge
   art, so the shape is game grammar, not chrome rounding. Reviewed and kept 2026-08-16. Do not
   "fix" it, and do not treat it as licence for a second rounded element.
+  The second, owner-approved 2026-11-23: on the review position map (`PositionMap.tsx`) a player is
+  their spec icon clipped to a circle inside a thin class-colored ring, so 20 overlapping players
+  read as people and stay apart from the square-cornered NPC and mechanic marks. Scoped to that
+  map's player marker only (`.pm-player-ring`); every other mark there, and all chrome, stays
+  square.
 - **Grayscale chrome; color is data.** All chrome (bars, tabs, buttons, cards, selection, brand) is
   grayscale — hierarchy comes from **shade/elevation**, never a hue accent. Color is *reserved for
   meaning*: class identity, WoW spell-icon art, phase transitions (green), deaths (red), boss-%
@@ -48,7 +53,8 @@ bright: they sit just under `--text`, not far below it, because the tool is read
 rgba(255,255,255,.7)` (selection and hover outlines on media, which must read over any spell art);
 `--icon-fallback #3a4150` (the fill behind a missing-art badge); `--tl-deadzone-line
 rgba(255,255,255,.18)` + `--tl-deadzone-wash rgba(0,0,0,.26)` (the diagonal hatch marking the
-timeline region outside a pull, one dial for both its edges).
+timeline region outside a pull, one dial for both its edges); `--map-scrim rgba(0,0,0,.45)` (the
+dark wash over review-map arena art, so marks and facing lines keep their contrast).
 
 **Data colors (the only chromatic colors allowed):**
 - **Class identity** — `CLASS_COLORS` in `wow.ts` (player names, class icons, selected-row bar).
@@ -175,8 +181,8 @@ invoked from inside the filter sheet.
   meaning. An expert tool can assume an expert reader.
 
 **Don't**
-- ❌ Round corners (no `border-radius` other than `var(--radius)`; the one approved exception is
-  `.tt-hero-toggle`, §1).
+- ❌ Round corners (no `border-radius` other than `var(--radius)`; the two approved exceptions are
+  `.tt-hero-toggle` and the review map's player marker, §1).
 - ❌ Introduce a hue accent for chrome (no purple/teal/etc. brand color).
 - ❌ Use "pills" or colored category chips/swatches.
 - ❌ Add arbitrary/decorative color where an icon or shade conveys it.

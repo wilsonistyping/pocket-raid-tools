@@ -9,9 +9,19 @@ import type {
   ReviewWindow,
   TimelinePull,
 } from '@raid/core';
-import { WAVES_WINDOW_BURSTS } from '@raid/core';
-import { PositionMap, crossPath, padBounds, screenSide, type MapAxis, type MapBounds, type MapMarker } from './PositionMap.js';
-import { bossPctColor, classColor } from '../wow.js';
+import { WAVES_WINDOW_BURSTS, liveEncounterID } from '@raid/core';
+import {
+  PositionMap,
+  crossPath,
+  padBounds,
+  screenSide,
+  trianglePath,
+  type MapAxis,
+  type MapBounds,
+  type MapMarker,
+} from './PositionMap.js';
+import { reviewMapFor, type ReviewMapArt } from '../reviewMaps.js';
+import { bossIconUrls, bossPctColor, classColor, iconUrl, playerIconSlug } from '../wow.js';
 import { healthPct, mmssTenths, pct2sf, progressPct } from '../format.js';
 
 /*
@@ -37,7 +47,15 @@ export type PullInfo = Pick<TimelinePull, 'pullId' | 'pullNumber' | 'kill' | 'fi
 export interface PlayerInfo {
   name: string;
   class?: string;
+  spec?: string;
 }
+
+/**
+ * The game map each review encounter is fought on, for its arena art (`reviewMaps.ts`). The
+ * window payload carries no `mapID` yet; every positioned row of Ula'tek logs `mapID` 2610 (spec
+ * "What the log carries"). Keyed by live encounter id.
+ */
+const REVIEW_MAP_ID: Record<number, number> = { 3492: 2610 };
 type Step = number | 'all';
 
 const CAUSE_ORDER = ['bump', 'wave', 'death', 'soak', 'handIn', 'unknown'] as const;
@@ -120,18 +138,20 @@ function frameOf(index: ReviewIndex, extra?: MapBounds): MapBounds {
   return padBounds(b, FRAME_MARGIN_YD);
 }
 
-/** The ring's centre x: the midpoint of every emitter cast in the index. */
-function ringCentreX(index: ReviewIndex): number {
-  let lo = Infinity;
-  let hi = -Infinity;
+/** The ring's centre: the midpoint of every emitter cast in the index, per axis. */
+function ringCentre(index: ReviewIndex): { x: number; y: number } {
+  const lo = { x: Infinity, y: Infinity };
+  const hi = { x: -Infinity, y: -Infinity };
   for (const p of index.pulls)
     for (const b of p.waveBursts)
       for (const c of b.casts)
-        if (c.x != null) {
-          lo = Math.min(lo, c.x);
-          hi = Math.max(hi, c.x);
+        if (positioned(c)) {
+          lo.x = Math.min(lo.x, c.x);
+          hi.x = Math.max(hi.x, c.x);
+          lo.y = Math.min(lo.y, c.y);
+          hi.y = Math.max(hi.y, c.y);
         }
-  return Number.isFinite(lo) ? (lo + hi) / 2 : 0;
+  return Number.isFinite(lo.x) ? { x: (lo.x + hi.x) / 2, y: (lo.y + hi.y) / 2 } : { x: 0, y: 0 };
 }
 
 function emitterMarks(bursts: readonly ReviewWaveBurst[], labelled: boolean, axisYd: number) {
@@ -146,6 +166,7 @@ function emitterMarks(bursts: readonly ReviewWaveBurst[], labelled: boolean, axi
         x: c.x,
         y: c.y,
         style: 'emitter',
+        heading: c.heading,
         label: labelled ? String(b.index) : undefined,
         title: `Emitter · ${mmssTenths(c.t)} · burst ${b.index}`,
       });
@@ -155,7 +176,12 @@ function emitterMarks(bursts: readonly ReviewWaveBurst[], labelled: boolean, axi
   return { markers, axes };
 }
 
-function npcMarker(m: ReviewMark | undefined, style: 'boss' | 'tail', withLabel: boolean): MapMarker[] {
+function npcMarker(
+  m: ReviewMark | undefined,
+  style: 'boss' | 'tail',
+  withLabel: boolean,
+  icon?: string,
+): MapMarker[] {
   if (!m || !positioned(m)) return [];
   const name = style === 'boss' ? 'Boss' : 'Tail';
   return [
@@ -164,6 +190,7 @@ function npcMarker(m: ReviewMark | undefined, style: 'boss' | 'tail', withLabel:
       x: m.x,
       y: m.y,
       style,
+      icon,
       label: withLabel ? name : undefined,
       title: `${name} · ${mmssTenths(m.t)} · cast position`,
     },
@@ -181,8 +208,10 @@ interface Props {
   windowError: string | null;
   /** Pull identity from the encounter timeline, by pull id. */
   pulls: ReadonlyMap<number, PullInfo>;
-  /** Player names and classes, by actor id. */
+  /** Player names, classes and specs, by actor id. */
   players: ReadonlyMap<number, PlayerInfo>;
+  /** Ability icon slugs from the report's masterData, by ability id. */
+  abilityIcons: ReadonlyMap<number, string>;
 }
 
 export function ReviewView({
@@ -195,13 +224,16 @@ export function ReviewView({
   windowError,
   pulls,
   players,
+  abilityIcons,
 }: Props) {
   // Null until picked: the first burst. A picked burst number carries across pulls, so the same
   // moment can be compared pull to pull.
   const [step, setStep] = useState<Step | null>(null);
   const pull = index.pulls.find((p) => p.pullId === selectedPullId) ?? index.pulls[0];
   const frame = useMemo(() => frameOf(index), [index]);
-  const centreX = useMemo(() => ringCentreX(index), [index]);
+  const centre = useMemo(() => ringCentre(index), [index]);
+  const art = reviewMapFor(REVIEW_MAP_ID[liveEncounterID(index.encounterID)]);
+  const bossIcon = bossIconUrls(index.encounterID)[0];
   const idxWin = useMemo(() => (pull ? indexWindow(pull, def) : null), [pull, def]);
 
   // The window's bursts: the index bursts inside the fetched window's bounds (the server's own
@@ -237,7 +269,7 @@ export function ReviewView({
 
     const em = emitterMarks(shown, activeStep === 'all', AXIS_YD);
     const markers: MapMarker[] = [
-      ...npcMarker(markAt(winForPull.marks, 'bossCast', tRef), 'boss', true),
+      ...npcMarker(markAt(winForPull.marks, 'bossCast', tRef), 'boss', true, bossIcon),
       ...npcMarker(markAt(winForPull.marks, 'tailCast', tRef), 'tail', true),
       ...winForPull.marks
         .filter((m) => m.kind === 'soak' && positioned(m))
@@ -246,30 +278,41 @@ export function ReviewView({
           x: m.x!,
           y: m.y!,
           style: 'soak' as const,
+          icon: abilityIcons.has(m.abilityId) ? iconUrl(abilityIcons.get(m.abilityId)!) : undefined,
           label: `Soak ${i + 1}`,
           title: `Soak ${i + 1} · ${mmssTenths(m.t)} · Coil impact`,
         })),
       ...em.markers,
     ];
 
+    const events = winForPull.marks
+      .filter(positioned)
+      .filter((m) => (m.kind === 'waveHit' || m.kind === 'death') && m.t >= t0 && m.t < t1);
+    // Players hit or killed in this step sit on top of the stack.
+    const affected = new Set(events.map((m) => m.actorId));
+
     if (activeStep !== 'all') {
       for (const tr of winForPull.tracks) {
         if (tr.kind !== 'player') continue;
         const s = sampleNear(tr, burst.t);
         if (!s) continue;
+        const who = nameOf(tr.actorId);
+        const cls = tr.class ?? who?.class;
+        const slug = playerIconSlug(cls, who?.spec);
         markers.push({
           id: `p:${tr.actorId}`,
           x: s.x,
           y: s.y,
           style: 'player',
-          color: classColor(tr.class ?? nameOf(tr.actorId)?.class),
+          color: classColor(cls),
+          icon: slug ? iconUrl(slug) : undefined,
+          emphasis: affected.has(tr.actorId),
           title: `${tr.name} · ${mmssTenths(s.t)} · position`,
         });
       }
     }
 
-    for (const m of winForPull.marks) {
-      if ((m.kind !== 'waveHit' && m.kind !== 'death') || !positioned(m) || m.t < t0 || m.t >= t1) continue;
+    for (const m of events) {
       const who = nameOf(m.actorId) ?? winForPull.tracks.find((t) => t.actorId === m.actorId);
       const name = who?.name ?? 'Unknown';
       markers.push({
@@ -283,7 +326,7 @@ export function ReviewView({
     }
     return { markers, axes: em.axes };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [winForPull, bursts, activeStep, players]);
+  }, [winForPull, bursts, activeStep, players, abilityIcons, bossIcon]);
 
   // The tell: where the boss resurfaced before the first window burst.
   const firstT = bursts[0]?.t;
@@ -305,7 +348,9 @@ export function ReviewView({
       <div className="bypull-head review-head">
         <PullHead pull={pull} info={info} />
         {layout && <span className="review-layout">Layout {layout}</span>}
-        {bossMark?.x != null && <span className="bypull-meta">Boss {screenSide(bossMark.x, centreX)}</span>}
+        {bossMark && positioned(bossMark) && (
+          <span className="bypull-meta">Boss {screenSide(bossMark, centre, art)}</span>
+        )}
         {winForPull && !winForPull.complete && <span className="bypull-meta">Window incomplete</span>}
       </div>
 
@@ -347,6 +392,7 @@ export function ReviewView({
                   bounds={mapBounds}
                   markers={map.markers}
                   axes={map.axes}
+                  art={art}
                   label={`Pull ${info?.pullNumber ?? pull.pullId}, ${activeStep === 'all' ? 'all bursts' : `burst ${activeStep}`}`}
                 />
                 <Legend />
@@ -365,6 +411,7 @@ export function ReviewView({
           selectedPullId={pull.pullId}
           onSelectPull={onSelectPull}
           pulls={pulls}
+          art={art}
         />
       </div>
     </div>
@@ -404,7 +451,12 @@ function Legend() {
   );
   return (
     <div className="review-legend">
-      <span>{sq('emitter')}Emitter</span>
+      <span>
+        <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden className="pm-mark pm-mark--emitter">
+          <path d={trianglePath(6, 6, 5.5, 0)} />
+        </svg>
+        Emitter
+      </span>
       <span>
         <svg width="18" height="11" viewBox="0 0 18 11" aria-hidden>
           <line className="pm-axis" x1="1" y1="5.5" x2="17" y2="5.5" />
@@ -495,6 +547,7 @@ function AcrossPulls({
   selectedPullId,
   onSelectPull,
   pulls,
+  art,
 }: {
   index: ReviewIndex;
   def: ReviewToolDef;
@@ -502,6 +555,7 @@ function AcrossPulls({
   selectedPullId: number;
   onSelectPull: (pullId: number) => void;
   pulls: ReadonlyMap<number, PullInfo>;
+  art: ReviewMapArt | undefined;
 }) {
   const cards = useMemo(
     () =>
@@ -560,7 +614,7 @@ function AcrossPulls({
                     <span className="review-card-head">
                       <PullHead pull={c.pull} info={info} />
                     </span>
-                    <PositionMap bounds={frame} markers={c.markers} axes={c.axes} compact label="" />
+                    <PositionMap bounds={frame} markers={c.markers} axes={c.axes} art={art} compact label="" />
                     <span className="review-card-counts">
                       wave {c.wave} · bump {c.bump}
                     </span>

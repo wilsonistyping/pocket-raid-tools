@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ReviewIndex, ReviewMark, ReviewPullSummary, ReviewWindow } from '@raid/core';
 import { ULATEK_REVIEW } from '@raid/core';
 import { ReviewView, indexWindow, type PlayerInfo, type PullInfo } from '../src/components/ReviewView.js';
-import { classColor } from '../src/wow.js';
+import { classColor, iconUrl, playerIconSlug } from '../src/wow.js';
 
 afterEach(cleanup);
 
@@ -99,9 +99,10 @@ const PULLS = new Map<number, PullInfo>([
   [9, { pullId: 9, pullNumber: 9, kill: false, fightPercentage: 90, bossPercentage: 90 }],
 ]);
 const PLAYERS = new Map<number, PlayerInfo>([
-  [1, { name: 'Synthone', class: 'Warrior' }],
+  [1, { name: 'Synthone', class: 'Warrior', spec: 'Arms' }],
   [2, { name: 'Synthtwo', class: 'Mage' }],
 ]);
+const ABILITY_ICONS = new Map<number, string>([[1299010, 'synthetic_coil_icon']]);
 
 const mainMap = () => document.querySelector('.review-main .pm-svg')!;
 const count = (style: string) => mainMap().querySelectorAll(`.pm-mark--${style}`).length;
@@ -120,6 +121,7 @@ function renderView(onSelectPull = vi.fn()) {
       windowError={null}
       pulls={PULLS}
       players={PLAYERS}
+      abilityIcons={ABILITY_ICONS}
     />,
   );
   return onSelectPull;
@@ -164,7 +166,17 @@ describe('ReviewView waves (synthetic payload)', () => {
     expect(count('hit')).toBe(0);
     expect(count('death')).toBe(0);
 
+    // Players are their spec icon (class icon without a spec), ringed in class color.
+    const icons = [...mainMap().querySelectorAll('.pm-mark--player image')].map((i) => i.getAttribute('href'));
+    expect(icons).toEqual([iconUrl(playerIconSlug('Warrior', 'Arms')!), iconUrl(playerIconSlug('Mage')!)]);
+    // The soak point carries the soak ability's icon; the boss its portrait.
+    expect(mainMap().querySelector('.pm-mark--soak image')?.getAttribute('href')).toBe(iconUrl('synthetic_coil_icon'));
+    expect(mainMap().querySelector('.pm-mark--boss image')).not.toBeNull();
+
     fireEvent.click(steps.getByRole('button', { name: /Burst 5/ }));
+    // The player hit in this burst is drawn over the others.
+    const order = [...mainMap().querySelectorAll('.pm-mark--player title')].map((t) => t.textContent);
+    expect(order[order.length - 1]).toMatch(/^Synthtwo/);
     expect(titles('emitter')).toEqual(['Emitter · 2:05.7 · burst 5', 'Emitter · 2:05.7 · burst 5']);
     expect(titles('hit')).toEqual(['Synthtwo · 2:07.0 · wave hit']);
     expect(count('death')).toBe(0);
@@ -220,6 +232,8 @@ describe('ReviewView waves (synthetic payload)', () => {
         windowError={null}
         pulls={PULLS}
         players={PLAYERS}
+        abilityIcons={ABILITY_ICONS}
+      abilityIcons={ABILITY_ICONS}
       />,
     );
     expect(screen.getByText('Ended before the window')).toBeTruthy();

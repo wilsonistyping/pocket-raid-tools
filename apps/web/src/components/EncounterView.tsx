@@ -507,10 +507,18 @@ export function EncounterView({
   // Review tools resolve actor ids and pull identity through the data this view already has.
   const reviewPlayers = useMemo(() => {
     const m = new Map<number, PlayerInfo>();
-    for (const a of report.actors) if (a.type === 'Player') m.set(a.id, { name: a.name, class: a.subType });
-    for (const r of roster) m.set(r.actorId, { name: r.name, class: r.class ?? m.get(r.actorId)?.class });
+    for (const a of report.actors)
+      if (a.type === 'Player') m.set(a.id, { name: a.name, class: a.subType, spec: a.spec });
+    for (const r of roster) {
+      const prev = m.get(r.actorId);
+      m.set(r.actorId, { name: r.name, class: r.class ?? prev?.class, spec: r.spec ?? prev?.spec });
+    }
     return m;
   }, [report.actors, roster]);
+  const reviewAbilityIcons = useMemo(
+    () => new Map(report.abilities.flatMap((a) => (a.icon ? [[a.gameID, a.icon] as const] : []))),
+    [report.abilities],
+  );
   const reviewPullInfo = useMemo(
     () => new Map<number, PullInfo>((timeline?.pulls ?? []).map((p) => [p.pullId, p])),
     [timeline],
@@ -1768,6 +1776,7 @@ export function EncounterView({
               windowError={reviewWinErrors.get(reviewPullId) ?? null}
               pulls={reviewPullInfo}
               players={reviewPlayers}
+              abilityIcons={reviewAbilityIcons}
             />
           )}
 

@@ -1,18 +1,20 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { FLIP_X, PositionMap, makeProjection, type MapMarker } from '../src/components/PositionMap.js';
+import { FLIP_X, PositionMap, makeProjection, screenSide, type MapMarker } from '../src/components/PositionMap.js';
+import type { ReviewMapArt } from '../src/reviewMaps.js';
 import { classColor } from '../src/wow.js';
 
 const WARRIOR = classColor('Warrior');
+const ICON = 'https://example.invalid/synthetic-spec-icon.jpg';
 
 afterEach(cleanup);
 
 // SYNTHETIC payload: hand-written yards, not a WCL capture. Rendering only.
 const BOUNDS = { minX: -50, maxX: 50, minY: 1500, maxY: 1600 };
 const MARKERS: MapMarker[] = [
-  { id: 'e1', x: 40, y: 1550, style: 'emitter', title: 'Emitter · 1:55.6 · burst 4' },
+  { id: 'e1', x: 40, y: 1550, style: 'emitter', heading: Math.PI, title: 'Emitter · 1:55.6 · burst 4' },
   { id: 'b', x: -40, y: 1550, style: 'boss', label: 'Boss', title: 'Boss · 1:52.9 · cast position' },
-  { id: 'p1', x: 0, y: 1550, style: 'player', color: WARRIOR, title: 'Synthetic · 1:55.6 · position' },
+  { id: 'p1', x: 0, y: 1550, style: 'player', color: WARRIOR, icon: ICON, title: 'Synthetic · 1:55.6 · position' },
   { id: 'h1', x: 10, y: 1560, style: 'hit', color: WARRIOR, title: 'Synthetic · 2:04.3 · wave hit' },
   { id: 'd1', x: -10, y: 1540, style: 'death', title: 'Synthetic · 2:11.6 · death' },
 ];
@@ -22,23 +24,40 @@ const lines = (c: HTMLElement) =>
   [...c.querySelectorAll('line.pm-axis')].map((l) => ['x1', 'y1', 'x2', 'y2'].map((k) => Number(l.getAttribute(k))));
 
 describe('PositionMap (synthetic payload)', () => {
-  it('draws every marker as a square with a title, and nothing round', () => {
+  it('draws players as ringed circular icons and every other mark square-cornered, each with a title', () => {
     const { container } = render(<PositionMap bounds={BOUNDS} markers={MARKERS} label="Synthetic map" />);
     expect(container.querySelectorAll('.pm-mark')).toHaveLength(MARKERS.length);
-    for (const g of container.querySelectorAll('.pm-mark')) {
-      const r = g.querySelector('rect')!;
-      expect(r.getAttribute('width')).toBe(r.getAttribute('height'));
-    }
     // Each marker group carries its own <title> (its accessible name and native hover tip).
     const titles = [...container.querySelectorAll('.pm-mark > title')].map((t) => t.textContent);
     expect(titles.sort()).toEqual(MARKERS.map((m) => m.title).sort());
-    expect(container.querySelector('circle, ellipse')).toBeNull();
+    // The player: the spec icon clipped to a circle, inside a class-colored ring. The owner-approved
+    // rounding exception is the player mark only.
+    const player = container.querySelector('.pm-mark--player')!;
+    expect(player.querySelector('image')?.getAttribute('href')).toBe(ICON);
+    expect(player.querySelector('image')?.getAttribute('clip-path')).toMatch(/^url\(#pm-clip-/);
+    expect(player.querySelector('.pm-player-ring')?.getAttribute('stroke')).toBe(WARRIOR);
+    const round = [...container.querySelectorAll('svg circle, svg ellipse')].filter(
+      (el) => !el.closest('.pm-mark--player') && !el.closest('defs'),
+    );
+    expect(round).toEqual([]);
     expect(container.querySelector('[rx], [ry]')).toBeNull();
-    // Player color is the class color it was given; the boss carries its on-map label.
-    expect(container.querySelector('.pm-mark--player rect')?.getAttribute('fill')).toBe(WARRIOR);
+    // The emitter is a triangle (a path), the hit and death square.
+    expect(container.querySelector('.pm-mark--emitter path')).not.toBeNull();
+    for (const style of ['hit', 'death']) {
+      const r = container.querySelector(`.pm-mark--${style} rect`)!;
+      expect(r.getAttribute('width')).toBe(r.getAttribute('height'));
+    }
     expect(screen.getByText('Boss')).toBeTruthy();
     // A yard scale bar.
     expect(container.querySelector('.pm-scale text')?.textContent).toMatch(/^\d+ yd$/);
+  });
+
+  it('falls back to a filled class-colored circle when a player has no icon', () => {
+    const { container } = render(
+      <PositionMap bounds={BOUNDS} markers={[{ ...MARKERS[2]!, icon: undefined }]} label="Synthetic map" />,
+    );
+    expect(container.querySelector('.pm-mark--player image')).toBeNull();
+    expect(container.querySelector('.pm-player-fill')?.getAttribute('fill')).toBe(WARRIOR);
   });
 
   it('draws x to the right and y up', () => {
@@ -87,6 +106,46 @@ describe('PositionMap (synthetic payload)', () => {
     // A tap on empty ground clears it.
     fireEvent.click(svg, { clientX: 2, clientY: 2 });
     expect(container.querySelector('.pm-readout')?.textContent).toBe('');
+  });
+
+  it('places art and marks through the registered affine, whatever its handedness', () => {
+    // SYNTHETIC art: 2 px per yard, x mirrored and y down the image (a flip the plain floor lacks).
+    const art: ReviewMapArt = {
+      src: '/synthetic-arena.png',
+      width: 400,
+      height: 400,
+      toPixel: [-2, 0, 200, 0, -2, 3300],
+    };
+    const { container } = render(
+      <PositionMap
+        bounds={BOUNDS}
+        markers={[MARKERS[0]!, MARKERS[1]!]}
+        axes={[{ id: 'a', x: 40, y: 1550, heading: 0, length: 10 }]}
+        art={art}
+        label="Synthetic art"
+      />,
+    );
+    const svg = container.querySelector('svg')!;
+    // The art is the first thing drawn, then a scrim.
+    const drawn = [...svg.children].filter((el) => el.tagName !== 'defs');
+    expect(drawn[0]?.getAttribute('href')).toBe('/synthetic-arena.png');
+    expect(drawn[1]?.getAttribute('class')).toBe('pm-scrim');
+    // x mirrored by the affine: the emitter at +40 yd lands left of the boss at -40 yd.
+    const centre = (sel: string) => {
+      const r = svg.querySelector(sel)!;
+      return Number(r.getAttribute('x')) + Number(r.getAttribute('width')) / 2;
+    };
+    const emitterPath = svg.querySelector('.pm-mark--emitter path')!.getAttribute('d')!;
+    const emitterX = Number(emitterPath.slice(1).split(' ')[0]);
+    expect(emitterX).toBeLessThan(centre('.pm-mark--boss rect'));
+    // Heading 0 (toward +x) points left on screen under that affine.
+    const [[x1, , x2]] = lines(container) as [number[]];
+    expect(x2!).toBeLessThan(x1!);
+    // The scale bar still reads yards: pixels per yard from the affine (2 px/yd, cropped and fit).
+    const p = makeProjection(BOUNDS, 320, 14, art);
+    expect(p.scale).toBeCloseTo((320 - 28) / 100);
+    expect(screenSide({ x: 40, y: 1550 }, { x: 0, y: 1550 }, art)).toBe('left');
+    expect(screenSide({ x: 40, y: 1550 }, { x: 0, y: 1550 })).toBe('right');
   });
 
   it('is inert and unlabelled as a small multiple', () => {
