@@ -185,7 +185,7 @@ Sanitized captures behind the review tools (`docs/SPEC-ULATEK-REVIEW.md`), used 
 - **`stage-two-f7.json` is a cut of the live response** (about 30,000 rows, 4 pages), to stay small:
   - every player at most one row per 8 s over the whole phase, and at the service's own rate
     (first row per 250 ms) from 200 to 206 s and within 1 s of each Noxious Shell pickup, so the
-    egg links reproduce the live result (11 of 15 linked);
+    egg links reproduce the live result (6 of 15 linked);
   - Doomscale Shell rows, every Hardened `removebuff`, and each egg's HP bracket rows, all kept;
   - egg rows at most one per 500 ms per egg;
   - Hardened `absorbed` rows (with `amount`, kept on absorbed rows only) for eggs 14 and 16 only, so

@@ -469,7 +469,8 @@ describe('stage two window', () => {
   it('links a pickup to an egg only when exactly one egg is eligible, flagged derived', async () => {
     const w = await stageTwo();
     const ons = w.marks.filter((m) => m.kind === 'shellOn' && m.abilityId === 1307612);
-    expect(ons.map((m) => m.eggInstance ?? null)).toEqual([null, 4, null, null, null, 18, 15, 13, 14, 16, 9, 3, 19, 20, 17]);
+    // Strict: an egg already linked to an earlier pickup still counts, so 6 of 15 link.
+    expect(ons.map((m) => m.eggInstance ?? null)).toEqual([null, 4, null, null, null, 18, 15, null, 14, null, null, 3, null, null, 17]);
     expect(ons.filter((m) => m.eggInstance != null).every((m) => m.derived === true && m.eggGameID === 268121)).toBe(true);
   });
 

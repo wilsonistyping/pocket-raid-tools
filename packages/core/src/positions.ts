@@ -787,9 +787,10 @@ export interface EggLinkOptions {
 /**
  * Link each pickup (a Noxious Shell `applydebuff`, ms from pull start) to the egg it came from, by
  * proximity only, so every link is an assumption. An egg is eligible when it is positioned, within
- * `maxYards` of the carrier's nearest-in-time sample, not already linked, and either its HP
- * bracket contains the pickup or its shield broke before it. The link is made only when exactly one
- * egg is eligible; otherwise the pickup stays unlinked (ambiguous). Pickups are taken in time order.
+ * `maxYards` of the carrier's nearest-in-time sample, and either its HP bracket contains the pickup
+ * or its shield broke before it. The link is made only when exactly one egg is eligible, counting
+ * every egg (an egg linked to an earlier pickup still counts, so links never depend on pickup
+ * order); otherwise the pickup stays unlinked (ambiguous).
  */
 export function linkEggPickups(
   pickups: ReadonlyArray<{ t: number; actorId: number }>,
@@ -798,29 +799,23 @@ export function linkEggPickups(
   fightStart: number,
   opts: EggLinkOptions,
 ): Array<{ gameID: number; instance: number } | undefined> {
-  const linked = new Set<EggState>();
-  const order = pickups.map((p, i) => ({ p, i })).sort((x, y) => x.p.t - y.p.t);
-  const out: Array<{ gameID: number; instance: number } | undefined> = new Array(pickups.length).fill(undefined);
-  for (const { p, i } of order) {
+  return pickups.map((p) => {
     const track = players.find((t) => t.actorId === p.actorId);
     let near: ReviewSample | undefined;
     for (const seg of track?.segments ?? []) {
       for (const s of seg) if (!near || Math.abs(s.t - p.t) < Math.abs(near.t - p.t)) near = s;
     }
-    if (!near || Math.abs(near.t - p.t) > opts.maxSampleAgeMs) continue;
+    if (!near || Math.abs(near.t - p.t) > opts.maxSampleAgeMs) return undefined;
     const abs = p.t + fightStart;
     const eligible = eggs.filter(
       (egg) =>
-        !linked.has(egg) &&
         egg.x != null &&
         egg.y != null &&
         Math.hypot(egg.x - near!.x, egg.y - near!.y) <= opts.maxYards &&
         ((egg.bracket != null && egg.bracket[0] <= abs && abs <= egg.bracket[1]) ||
           (egg.shieldBrokenAbs != null && egg.shieldBrokenAbs <= abs)),
     );
-    if (eligible.length !== 1) continue;
-    linked.add(eligible[0]!);
-    out[i] = { gameID: eligible[0]!.gameID, instance: eligible[0]!.instance };
-  }
-  return out;
+    if (eligible.length !== 1) return undefined;
+    return { gameID: eligible[0]!.gameID, instance: eligible[0]!.instance };
+  });
 }
