@@ -1,6 +1,7 @@
 import {
   buildTracks,
   classifyEggLosses,
+  dominantMapID,
   findEncounterGroup,
   groupBursts,
   markFromRow,
@@ -208,6 +209,32 @@ function anchorMarks(rows: readonly WclEvent[], def: ReviewToolDef, fightStart: 
 }
 
 /**
+ * The waves analysis of one pull, shared by the index and the `waves` window so their bounds cannot
+ * drift: bursts numbered from 1 at the pull start (Stage One's are 1..8; later bursts keep
+ * counting), the resolved waves window, and the layout letter from geometry (burst 4 against
+ * bursts 2 and 3, see `waveLayout`).
+ */
+function analyseWaves(
+  rows: readonly WclEvent[],
+  def: ReviewToolDef,
+  fight: Fight,
+): { bursts: WclEvent[][]; win: ReturnType<typeof resolveWavesWindow>; layout: string } {
+  const casts = rows.filter((e) => e.type === 'cast' && e.abilityGameID === def.anchors.emitterCast);
+  const bursts = groupBursts(casts, def.timing.burstGapMs);
+  const win = resolveWavesWindow(rows, def, fight);
+  const burst4 = win?.bursts[0];
+  const reference = bursts.slice(1, 3).filter((b) => !win || b[0]!.timestamp < win.startAbs);
+  const layout =
+    burst4 && reference.length === 2
+      ? waveLayout(
+          reference.flat().map((e) => markFromRow('emitterCast', e, fight.startTime)),
+          emitterMarks(burst4, fight.startTime),
+        )
+      : '';
+  return { bursts, win, layout };
+}
+
+/**
  * The review index: per Mythic pull, phases, egg losses and wave bursts with a computed layout.
  * One filtered, positioned query per pull.
  */
@@ -228,18 +255,15 @@ export async function getReviewIndex(
   );
 
   const pulls = loaded.map(({ fight, rows, complete }): ReviewPullSummary => {
-    const casts = rows.filter((e) => e.type === 'cast' && e.abilityGameID === def.anchors.emitterCast);
-    // Numbered from 1 at the pull start, so Stage One's bursts are 1..8; later bursts keep counting.
-    const bursts = groupBursts(casts, def.timing.burstGapMs);
-
-    // The layout is a pull property, from geometry: burst 4 against bursts 2 and 3 (positions.ts).
-    const win = resolveWavesWindow(rows, def, fight);
-    const burst4 = win?.bursts[0];
-    const reference = bursts.slice(1, 3).filter((b) => !win || b[0]!.timestamp < win.startAbs);
-    const layout =
-      burst4 && reference.length === 2
-        ? waveLayout(reference.flat().map((e) => markFromRow('emitterCast', e, fight.startTime)), emitterMarks(burst4, fight.startTime))
-        : '';
+    const { bursts, win, layout } = analyseWaves(rows, def, fight);
+    const wavesWindow = win
+      ? {
+          startMs: win.startAbs - fight.startTime,
+          endMs: win.endAbs - fight.startTime,
+          // Window bursts are built from the same row objects, so a burst is found by its first cast.
+          burstIndexes: win.bursts.map((b) => bursts.findIndex((x) => x[0] === b[0]) + 1).filter((i) => i > 0),
+        }
+      : undefined;
 
     return {
       pullId: fight.id,
@@ -258,6 +282,7 @@ export async function getReviewIndex(
         casts: emitterMarks(b, fight.startTime),
       })),
       anchors: anchorMarks(rows, def, fight.startTime),
+      ...(wavesWindow ? { wavesWindow } : {}),
       complete,
     };
   });
@@ -293,7 +318,7 @@ export async function getReviewWindow(
   const actors = new Map(meta.actors.map((a) => [a.id, a]));
   const maxPages = opts.maxPages ?? REVIEW_WINDOW_MAX_PAGES;
   const anchors = await loadPullRows(code, fight, def, actors, fresh, REVIEW_INDEX_MAX_PAGES);
-  const win = resolveWavesWindow(anchors.rows, def, fight);
+  const { win } = analyseWaves(anchors.rows, def, fight);
   if (!win) throw new ReviewUnavailableError(`Pull ${pullId} never reached the waves window`);
 
   const positioned = await fetchReviewEvents(code, fight.id, win.startAbs, win.endAbs, null, fresh, maxPages);
@@ -340,8 +365,14 @@ export async function getReviewWindow(
     bounds: reviewBounds(tracks, marks),
     tracks,
     marks,
+    ...mapField(positioned.rows),
   };
 }
+
+const mapField = (rows: readonly WclEvent[]): { mapID?: number } => {
+  const mapID = dominantMapID(rows);
+  return mapID == null ? {} : { mapID };
+};
 
 /** A death row has no position: place it at the player's last sample, if one is recent enough. */
 function placeDeath(mark: ReviewMark, tracks: readonly ReviewTrack[]): ReviewMark {

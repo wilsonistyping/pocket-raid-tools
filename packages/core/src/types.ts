@@ -1236,6 +1236,8 @@ export interface ReviewWindow {
   bounds: { minX: number; maxX: number; minY: number; maxY: number };
   tracks: ReviewTrack[];
   marks: ReviewMark[];
+  /** The map of the window's positioned rows (the most common `mapID`); absent when none carry one. */
+  mapID?: number;
 }
 
 export type ReviewLossCause = 'bump' | 'wave' | 'soak' | 'death' | 'handIn' | 'unknown';
@@ -1268,6 +1270,11 @@ export interface ReviewPullSummary {
    * the bursts 4 to 6 emitters spawn on.
    */
   anchors: ReviewMark[];
+  /**
+   * The server's own waves window for this pull (the `waves` route resolves it with the same code),
+   * and the 1-based indexes of the bursts inside it. Absent when the pull never reaches it.
+   */
+  wavesWindow?: { startMs: number; endMs: number; burstIndexes: number[] };
   /**
    * Added beyond the spec's API block: false when this pull's event fetch hit its page cap, so its
    * egg losses and bursts may be missing rows. Never silently true.

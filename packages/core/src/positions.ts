@@ -205,6 +205,19 @@ export function reviewBounds(
   return { minX, maxX, minY, maxY };
 }
 
+/** The most common `mapID` over positioned rows (ties: the lowest id), or undefined when none. */
+export function dominantMapID(rows: readonly WclEvent[]): number | undefined {
+  const counts = new Map<number, number>();
+  for (const e of rows) {
+    if (!resourceUnit(e)) continue;
+    const id = num(e.mapID);
+    if (id != null) counts.set(id, (counts.get(id) ?? 0) + 1);
+  }
+  let best: [number, number] | undefined;
+  for (const [id, c] of counts) if (!best || c > best[1] || (c === best[1] && id < best[0])) best = [id, c];
+  return best?.[0];
+}
+
 // ---- Marks ------------------------------------------------------------------------------------
 
 /** Mark kinds that name the caster of a `cast` row. */

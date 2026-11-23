@@ -172,6 +172,19 @@ describe('review index', () => {
     expect(idx.pulls.map((p) => p.waveBursts[0]!.layout)).toEqual(['B', 'B']);
   });
 
+  it('carries the waves window bounds the window route uses, and none for a pull that never reaches it', async () => {
+    // Synthetic: pull 1 cut at 100 s, before the boss wave cast that opens the window.
+    const p1 = report.fights.find((f) => f.id === 1)!;
+    p1.endTime = p1.startTime + 100_000;
+    const idx = await getReviewIndex(CODE, ENCOUNTER, MYTHIC, false);
+    expect(pull(idx.pulls, 7).wavesWindow).toEqual({ startMs: 105866, endMs: 138485, burstIndexes: [4, 5, 6] });
+    expect(pull(idx.pulls, 8).wavesWindow?.burstIndexes).toEqual([4, 5, 6]);
+    expect(pull(idx.pulls, 1).wavesWindow).toBeUndefined();
+    const w = await getReviewWindow(CODE, ENCOUNTER, 7, 'waves', undefined, MYTHIC, false);
+    expect([w.startMs, w.endMs]).toEqual([105866, 138485]);
+    expect(w.mapID).toBe(2610);
+  });
+
   it('Stage Two runs 174.0 to 318.9 s in pull 7, named from the report', async () => {
     const idx = await getReviewIndex(CODE, ENCOUNTER, MYTHIC, false);
     const phases = pull(idx.pulls, 7).phases;
