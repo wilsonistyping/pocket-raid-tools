@@ -54,6 +54,8 @@ const SHOW_WIP_SECTIONS = import.meta.env.DEV;
 // boundaries trail the actual engage/disengage by a beat, so edge casts stay with their pack.
 const SEG_GRACE_MS = 1500;
 const isWipSection = (s: Section) => s === 'deaths' || s === 'damage';
+/** Pause before the one automatic retry of a failed review window fetch. */
+const REVIEW_RETRY_MS = 1500;
 
 const ROLE_ORDER: Record<Role, number> = { tank: 0, healer: 1, dps: 2 };
 const ROLE_LABEL: Record<Role, string> = { tank: 'Tanks', healer: 'Healers', dps: 'DPS' };
@@ -420,7 +422,13 @@ export function EncounterView({
       });
     mark(true);
     try {
-      const w = await api.reviewWindow(report.code, encounter, pullId, 'waves', { fresh });
+      // One quiet retry before an error shows: a single dropped or rate-limited request should
+      // not strand the map until a manual refresh.
+      const fetchWindow = () => api.reviewWindow(report.code, encounter, pullId, 'waves', { fresh });
+      const w = await fetchWindow().catch(async () => {
+        await new Promise((r) => setTimeout(r, REVIEW_RETRY_MS));
+        return fetchWindow();
+      });
       setReviewWindows((cur) => new Map(cur).set(pullId, w));
       setReviewWinErrors((cur) => {
         const next = new Map(cur);

@@ -1,6 +1,7 @@
-import { act, cleanup, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { EncounterCooldownTimeline, ReportMeta, ReviewIndex } from '@raid/core';
+import type { EncounterCooldownTimeline, ReportMeta, ReviewIndex, ReviewMark, ReviewWindow } from '@raid/core';
+import { ULATEK_REVIEW } from '@raid/core';
 
 // The review flag is read at render time, so a getter over this state flips it per test.
 const flags = vi.hoisted(() => ({ review: true }));
@@ -107,5 +108,45 @@ describe('Review section listing', () => {
     await renderEncounter({ encounterID: 3492, difficulty: 4 });
     expect(api.reviewIndex).not.toHaveBeenCalled();
     expect(tabs()).not.toContain('Review');
+  });
+});
+
+describe('Review window fetch', () => {
+  // SYNTHETIC: one pull that reaches the window (four wave casts, then bursts 4 to 6).
+  const [BOSS_WAVE, TAIL_WAVE] = ULATEK_REVIEW.anchors.waveCasts as [number, number];
+  const emitter = (t: number, x: number): ReviewMark => ({
+    kind: 'emitterCast', t, abilityId: ULATEK_REVIEW.anchors.emitterCast, x, y: 1550, heading: Math.PI,
+  });
+  const bursts = [4, 5, 6].map((index, i) => ({
+    index, t: 115_000 + i * 8_000, layout: 'B', casts: [emitter(115_000 + i * 8_000, 50)],
+  }));
+  const index: ReviewIndex = {
+    encounterID: 3492,
+    tools: ['waves'],
+    pulls: [
+      {
+        pullId: 1, kill: false, durationMs: 200_000, complete: true, phases: [], eggLosses: [],
+        anchors: [56_000, 56_000, 113_000, 113_000].map((t, i) => ({
+          kind: i % 2 ? 'tailCast' : 'bossCast', t, abilityId: i % 2 ? TAIL_WAVE : BOSS_WAVE, x: -45, y: 1550,
+        })),
+        waveBursts: bursts,
+      },
+    ],
+  };
+  const win: ReviewWindow = {
+    tool: 'waves', pullId: 1, startMs: 106_000, endMs: 138_000, complete: true,
+    bounds: { minX: -50, maxX: 50, minY: 1500, maxY: 1600 }, tracks: [],
+    marks: bursts.flatMap((b) => b.casts),
+  };
+
+  it('retries a failed window fetch once on its own before any error shows', async () => {
+    vi.mocked(api.reviewIndex).mockResolvedValue(index);
+    vi.mocked(api.reviewWindow).mockRejectedValueOnce(new Error('Too many requests')).mockResolvedValue(win);
+    await renderEncounter();
+    const tab = [...document.querySelectorAll('.ctx-tabs button')].find((b) => b.textContent === 'Review')!;
+    fireEvent.click(tab);
+    await waitFor(() => expect(document.querySelector('.review-main .pm-svg')).not.toBeNull(), { timeout: 4000 });
+    expect(api.reviewWindow).toHaveBeenCalledTimes(2);
+    expect(document.querySelector('.banner.error')).toBeNull();
   });
 });
