@@ -128,6 +128,7 @@ Sanitized captures behind the review tools (`docs/SPEC-ULATEK-REVIEW.md`), used 
 | `report.json` | `REPORT_QUERY` `reportData.report`: all actors, the 3492 phase names, the 8 Mythic pulls with `phaseTransitions` |
 | `index-rows.json` | per pull, the rows the filtered `ReviewEvents` index query returns (see "Per pull") |
 | `window-f7-waves.json` | pull 7, 105.866 to 138.485 s (the waves window, opened 1 s before the boss wave begincast): positioned player rows and deaths |
+| `window-bumps.json` | pulls 2 and 5: the cached live unfiltered eggLosses windows of every bump cluster (merged per pull). Victims at full rate, other players one row per second, deaths kept |
 | `bump-single-victim.json` | `FIXTURECODE11` fight 17 around the Splash at 331.42 s: the only single-victim bump on record |
 
 ### Per pull in `index-rows.json`
@@ -135,9 +136,7 @@ Sanitized captures behind the review tools (`docs/SPEC-ULATEK-REVIEW.md`), used 
 | Pull | Source | Coverage |
 |---|---|---|
 | 1, 3, 4 | all-pulls anchor capture | `cast` and `begincast` rows of the anchor ids only (emitter, boss and tail waves, Coil setup, Coil). No egg, wave-damage or death rows. |
-| 2 | anchors + report ms 462,000 to 474,000 (118.76 to 130.76 s) | egg, wave and death rows in that window only. **Partial: never assert whole-pull totals.** |
-| 5 | anchors + 131 to 135 s | the same, for the two bump clusters |
-| 6 | the app's own cache (`data/cache.sqlite`): the live index response for the pull | whole pull, everything **except** Shell ticks 1307617 |
+| 2, 5, 6 | the app's own cache (`data/cache.sqlite`): the live index response for the pull | whole pull, everything **except** Shell ticks 1307617 (pulls 2 and 5 have two-victim bumps only, so the partner fallback never reads them) |
 | 7, 8 | full-pull dumps, filtered exactly like the index query | everything **except** Shell ticks 1307617 (dropped for size; neither pull has a bump, so the partner fallback never reads them). The live index query returned byte-identical rows for both pulls on 2026-11-23. |
 
 ## Sanitization
@@ -170,9 +169,11 @@ Sanitized captures behind the review tools (`docs/SPEC-ULATEK-REVIEW.md`), used 
   makes the letter test mean anything.
 - **`bump-single-victim.json`:** one victim hit twice 199 ms apart, no second victim, so the
   partner is the nearest carrier (18), flagged `derived`.
-- **Pull 2 is partial on purpose.** Live, the whole pull has a fourth wave loss (actor 17 at
-  118.676 s, wave hit at +12 ms that killed), just before the captured window. Tests assert only the
-  three inside it.
+- **Pull 2's four wave losses** include actor 17 at 118.676 s (wave hit at +12 ms that killed), which
+  the first probe window missed.
+- **Bump victims are kept at full rate** in `window-bumps.json`: closest approach reproduces only
+  from every sample (pull 2: 0.59 yd at 128.806 s; pull 5: 1.14 yd at 133.437 s and 0.68 yd at
+  133.801 s). Thinning them would change the answer.
 - **Pull 6 at 134.11 s:** three Shell losses at a Coil impact whose Soul Constrictor lands 54 to 55
   ms after the removal. This is why the loss window is 100 ms, not the spec's 50. Actor 14 was also
   killed by that Coil hit (death at +89 ms), so it is a death loss, not a soak.

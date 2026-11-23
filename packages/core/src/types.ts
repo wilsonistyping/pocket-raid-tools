@@ -1226,6 +1226,18 @@ export interface ReviewMark {
   derived?: boolean;
 }
 
+/** Closest approach of two players over a window, interpolated within each player's own segments. */
+export interface ReviewPair {
+  a: number;
+  b: number;
+  /** ms from pull start. */
+  t: number;
+  yards: number;
+  /** Age of the older of the two interpolation anchors at `t`: how far the reading leans on a guess. */
+  staleMs: number;
+  derived: true;
+}
+
 export interface ReviewWindow {
   tool: ReviewToolKey;
   pullId: number;
@@ -1238,11 +1250,24 @@ export interface ReviewWindow {
   marks: ReviewMark[];
   /** The map of the window's positioned rows (the most common `mapID`); absent when none carry one. */
   mapID?: number;
+  /** eggLosses: closest approach for each victim pair of the bump cluster. */
+  pairs?: ReviewPair[];
   /**
    * waves: a MEASURED model of the wave front, not logged positions: the front is `leadYards +
    * speedYps * (t - cast)` along the emitter's facing axis, up to `maxYards`. Width is unknown.
    */
   waveModel?: { speedYps: number; leadYards: number; maxYards: number; derived: true };
+}
+
+/** One bump cluster: non-tick Splash victims chained within the partner window, in time order. */
+export interface ReviewBump {
+  /** Index of the cluster within the pull, from 0, in time order: the `n` of the eggLosses route. */
+  n: number;
+  /** ms from pull start of the cluster's first Splash row. */
+  t: number;
+  victims: number[];
+  /** True when the cluster has a single victim, so any partner is a guess. */
+  partnerDerived: boolean;
 }
 
 export type ReviewLossCause = 'bump' | 'wave' | 'soak' | 'death' | 'handIn' | 'unknown';
@@ -1280,6 +1305,8 @@ export interface ReviewPullSummary {
    * and the 1-based indexes of the bursts inside it. Absent when the pull never reaches it.
    */
   wavesWindow?: { startMs: number; endMs: number; burstIndexes: number[] };
+  /** Bump clusters, addressed by `n` in the eggLosses window route. */
+  bumps: ReviewBump[];
   /**
    * Added beyond the spec's API block: false when this pull's event fetch hit its page cap, so its
    * egg losses and bursts may be missing rows. Never silently true.

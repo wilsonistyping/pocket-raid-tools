@@ -63,16 +63,18 @@ describe('review index', () => {
     expect(splash[1]!.timestamp - splash[0]!.timestamp).toBe(37);
   });
 
-  it('pull 2: wave losses at 122.91, 129.36 and 129.79 s inside the captured window', async () => {
-    // The f2 fixture holds egg rows for 118.76 to 130.76 s only, so no whole-pull totals are
-    // asserted. (Live, the whole pull has a fourth wave loss at 118.68 s; see the README.)
+  it('pull 2: four wave losses over the whole pull', async () => {
+    // The spec's "four wave losses": 118.68 s (wave hit 12 ms after the removal, killed) plus the
+    // three the probe window held.
     const idx = await getReviewIndex(CODE, ENCOUNTER, MYTHIC, false);
-    const waves = pull(idx.pulls, 2).eggLosses.filter((l) => l.cause === 'wave');
-    expect(waves.map((l) => [l.t, l.actorId])).toEqual([
+    const losses = pull(idx.pulls, 2).eggLosses;
+    expect(losses.filter((l) => l.cause === 'wave').map((l) => [l.t, l.actorId])).toEqual([
+      [118676, 17],
       [122914, 19],
       [129357, 5],
       [129787, 1],
     ]);
+    expect([count(losses, 'soak'), count(losses, 'wave'), count(losses, 'bump'), count(losses, 'death')]).toEqual([8, 4, 2, 2]);
   });
 
   it('pull 5: bumps at 133.74 s and 134.15 s; a wave hit that killed is a wave loss', async () => {
@@ -83,7 +85,7 @@ describe('review index', () => {
       [133852, 3, 14],
       [134165, 9, 14], // partner had already lost its Shell 409 ms earlier
     ]);
-    expect(losses.find((l) => l.actorId === 19)).toMatchObject({ t: 134352, cause: 'wave' });
+    expect(losses.find((l) => l.actorId === 19 && l.t === 134352)).toMatchObject({ cause: 'wave' });
   });
 
   it('pull 6: a Coil impact with Soul Constrictor 55 ms late reads as two soaks and a Coil death', async () => {
@@ -194,9 +196,9 @@ describe('review index', () => {
     expect(phases.some((p) => p.id === 1)).toBe(false);
   });
 
-  it('lists every pull, complete, with only the waves tool', async () => {
+  it('lists every pull, complete, with the built tools', async () => {
     const idx = await getReviewIndex(CODE, ENCOUNTER, MYTHIC, false);
-    expect(idx).toMatchObject({ encounterID: 3492, tools: ['waves'] });
+    expect(idx).toMatchObject({ encounterID: 3492, tools: ['waves', 'eggLosses'] });
     expect(idx.pulls.map((p) => p.pullId)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
     expect(idx.pulls.every((p) => p.complete)).toBe(true);
   });
@@ -325,10 +327,76 @@ describe('waves window', () => {
   });
 
   it('404s the tools not built yet and unknown tools', async () => {
-    await expect(getReviewWindow(CODE, ENCOUNTER, 7, 'eggLosses', 0, MYTHIC, false)).rejects.toBeInstanceOf(ReviewNotImplementedError);
+    for (const n of [0, 1, undefined]) {
+      // Pulls 7 and 8 have no bump: every n is a 404.
+      await expect(getReviewWindow(CODE, ENCOUNTER, 7, 'eggLosses', n, MYTHIC, false)).rejects.toBeInstanceOf(ReviewUnavailableError);
+      await expect(getReviewWindow(CODE, ENCOUNTER, 8, 'eggLosses', n, MYTHIC, false)).rejects.toBeInstanceOf(ReviewUnavailableError);
+    }
+    await expect(getReviewWindow(CODE, ENCOUNTER, 2, 'eggLosses', 1, MYTHIC, false)).rejects.toBeInstanceOf(ReviewUnavailableError);
     await expect(getReviewWindow(CODE, ENCOUNTER, 7, 'stageTwo', undefined, MYTHIC, false)).rejects.toBeInstanceOf(ReviewNotImplementedError);
     await expect(getReviewWindow(CODE, ENCOUNTER, 7, 'replay', undefined, MYTHIC, false)).rejects.toBeInstanceOf(ReviewUnavailableError);
     await expect(getReviewWindow(CODE, ENCOUNTER, 99, 'waves', undefined, MYTHIC, false)).rejects.toBeInstanceOf(ReviewUnavailableError);
+  });
+});
+
+describe('egg losses window', () => {
+  it('lists bump clusters per pull: one in pull 2, two in pull 5, none in pulls 7 and 8', async () => {
+    const idx = await getReviewIndex(CODE, ENCOUNTER, MYTHIC, false);
+    expect(pull(idx.pulls, 2).bumps).toEqual([{ n: 0, t: 129233, victims: [14, 9], partnerDerived: false }]);
+    expect(pull(idx.pulls, 5).bumps).toEqual([
+      { n: 0, t: 133739, victims: [14, 3], partnerDerived: false },
+      { n: 1, t: 134147, victims: [14, 9], partnerDerived: false },
+    ]);
+    expect(pull(idx.pulls, 7).bumps).toEqual([]);
+    expect(pull(idx.pulls, 8).bumps).toEqual([]);
+  });
+
+  it('pull 2 n=0: 5 s before the first Splash to 1 s after the last, victims 3.9 yd apart on the rows', async () => {
+    const w = await getReviewWindow(CODE, ENCOUNTER, 2, 'eggLosses', 0, MYTHIC, false);
+    expect(w).toMatchObject({ tool: 'eggLosses', pullId: 2, startMs: 124233, endMs: 130270, complete: true, mapID: 2610 });
+    const bumps = w.marks.filter((m) => m.kind === 'bump');
+    expect(bumps.map((m) => [m.t, m.actorId])).toEqual([
+      [129233, 14],
+      [129270, 9],
+    ]);
+    expect(Math.hypot(bumps[0]!.x! - bumps[1]!.x!, bumps[0]!.y! - bumps[1]!.y!)).toBeCloseTo(3.94, 2);
+    // Closest approach before the Splash rows, interpolated within each player's own samples.
+    expect(w.pairs).toEqual([{ a: 14, b: 9, t: 128806, yards: 0.59, staleMs: 105, derived: true }]);
+    expect(w.tracks.every((t) => t.kind === 'player')).toBe(true);
+  });
+
+  it('pull 2 n=0: who carries, with true earlier starts, and the losses with their causes', async () => {
+    const w = await getReviewWindow(CODE, ENCOUNTER, 2, 'eggLosses', 0, MYTHIC, false);
+    const offs = w.marks.filter((m) => m.kind === 'shellOff');
+    expect(offs.map((m) => [m.t, m.actorId, m.cause])).toEqual([
+      [129226, 14, 'bump'],
+      [129256, 9, 'bump'],
+      [129357, 5, 'wave'],
+      [129787, 1, 'wave'],
+    ]);
+    const ons = w.marks.filter((m) => m.kind === 'shellOn');
+    expect(ons.every((m) => m.t < w.startMs)).toBe(true); // every carrier picked up before the window
+    expect(ons.map((m) => m.actorId)).toEqual(expect.arrayContaining([14, 9, 5, 1]));
+  });
+
+  it('pull 2 n=0: draws casts from up to 12 s before the window, other context only inside it', async () => {
+    const w = await getReviewWindow(CODE, ENCOUNTER, 2, 'eggLosses', 0, MYTHIC, false);
+    const emitters = w.marks.filter((m) => m.kind === 'emitterCast');
+    expect(emitters.length).toBeGreaterThan(0);
+    expect(emitters.every((m) => m.t >= w.startMs - 12_000 && m.t <= w.endMs)).toBe(true);
+    expect(emitters.some((m) => m.t < w.startMs)).toBe(true);
+    for (const kind of ['waveHit', 'bump', 'death', 'tailCast', 'bossCast'] as const) {
+      expect(w.marks.filter((m) => m.kind === kind).every((m) => m.t >= w.startMs && m.t <= w.endMs), kind).toBe(true);
+    }
+  });
+
+  it('pull 5: two clusters, each with its own pair', async () => {
+    const first = await getReviewWindow(CODE, ENCOUNTER, 5, 'eggLosses', 0, MYTHIC, false);
+    const second = await getReviewWindow(CODE, ENCOUNTER, 5, 'eggLosses', 1, MYTHIC, false);
+    expect([first.startMs, first.endMs]).toEqual([128739, 134855]);
+    expect([second.startMs, second.endMs]).toEqual([129147, 135167]);
+    expect(first.pairs).toEqual([{ a: 14, b: 3, t: 133437, yards: 1.14, staleMs: 28, derived: true }]);
+    expect(second.pairs).toEqual([{ a: 14, b: 9, t: 133801, yards: 0.68, staleMs: 18, derived: true }]);
   });
 });
 

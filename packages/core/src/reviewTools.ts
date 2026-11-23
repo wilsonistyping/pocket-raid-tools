@@ -112,8 +112,8 @@ export const MYTHIC_DIFFICULTY = 5;
 export const ULATEK_REVIEW: ReviewToolDef = {
   encounterID: 3492,
   difficulty: MYTHIC_DIFFICULTY,
-  // Slice 1 ships the waves window only. eggLosses and stageTwo join as their windows land.
-  tools: ['waves'],
+  // Windows join as they are built: waves (slice 1), eggLosses (slice 2); stageTwo next.
+  tools: ['waves', 'eggLosses'],
   anchors: {
     // findings "Claim 2 > Emitter": actor 74, gameID 267418; cast 1298570 has resourceActor 1.
     emitterNpc: 267418,

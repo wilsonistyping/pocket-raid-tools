@@ -22,7 +22,7 @@ import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
 import Database from 'better-sqlite3';
-import { resolveWavesWindow, ULATEK_REVIEW } from '@raid/core';
+import { bumpClusters, resolveWavesWindow, ULATEK_REVIEW } from '@raid/core';
 import { REVIEW_EVENTS_QUERY } from '../src/wcl/queries.js';
 import { reviewIndexFilter } from '../src/services/review.js';
 
@@ -156,25 +156,37 @@ const report = {
 const anchorsAll = readJson<Row[]>('verify/emit-allpulls.json');
 const anchorRows = (fid: number) => anchorsAll.filter((e) => e.fight === fid && inIndex(e)).map(trim);
 
-const f2Window = readJson<Row[]>('collision-f2.json'); // fight 2, report ms 462000 to 474000
-const f5Window = readJson<Row[]>('verify/win-knH-f5.json'); // fight 5, 131 to 135 s
-/** Anchor ids come from the all-pulls anchor capture; windows contribute the egg and death rows. */
-const INDEX_ANCHOR_IDS = new Set([1298570, 1319282, 1311807, 1308927, 1299010, 1292211]);
-const windowRows = (rows: Row[]) => rows.filter((e) => inIndex(e) && !INDEX_ANCHOR_IDS.has(e.abilityGameID ?? -1)).map(trim);
+const cacheDb = new Database(fileURLToPath(new URL('../../../data/cache.sqlite', import.meta.url)), { readonly: true });
 
-/** The cached live index response for one pull (same key as `wclRequest`: sha256(query NUL vars)). */
+/**
+ * The cached live ReviewEvents response for (fight, span, filter), following `nextPageTimestamp`
+ * through the cache exactly as the service pages it (same variables, so the same cache keys:
+ * sha256(query NUL JSON(variables)), as in `wclRequest`). Throws when a page is missing: load the
+ * route once to fill it. Untrimmed.
+ */
+function cachedRows(fid: number, start: number, end: number, filter: string | null): Row[] {
+  const out: Row[] = [];
+  let cursor = start;
+  for (let page = 0; page < 50; page++) {
+    const variables = { code: REPORT, start: cursor, end, fightIDs: [fid], filter };
+    const key = createHash('sha256').update(REVIEW_EVENTS_QUERY).update('\0').update(JSON.stringify(variables)).digest('hex');
+    const row = cacheDb.prepare('SELECT value FROM cache WHERE key = ?').get(key) as { value: string } | undefined;
+    if (!row) throw new Error(`pull ${fid} ${start}..${end} page from ${cursor}: not cached; load the route for ${REPORT} first`);
+    const events = (JSON.parse(row.value) as { reportData: { report: { events: { data: Row[]; nextPageTimestamp: number | null } } } })
+      .reportData.report.events;
+    out.push(...events.data);
+    if (events.nextPageTimestamp == null) return out;
+    cursor = events.nextPageTimestamp;
+  }
+  throw new Error(`pull ${fid}: more than 50 cached pages`);
+}
+
+/** The cached live index response for one pull, Shell ticks dropped (README). */
 function cachedIndexRows(fid: number): Row[] {
   const fight = fights.find((f) => f.id === fid)!;
-  const variables = { code: REPORT, start: fight.startTime, end: fight.endTime, fightIDs: [fid], filter: reviewIndexFilter(ULATEK_REVIEW) };
-  const key = createHash('sha256').update(REVIEW_EVENTS_QUERY).update('\0').update(JSON.stringify(variables)).digest('hex');
-  const db = new Database(fileURLToPath(new URL('../../../data/cache.sqlite', import.meta.url)), { readonly: true });
-  const row = db.prepare('SELECT value FROM cache WHERE key = ?').get(key) as { value: string } | undefined;
-  db.close();
-  if (!row) throw new Error(`pull ${fid}: live index response not cached; load the review index for ${REPORT} first`);
-  const events = (JSON.parse(row.value) as { reportData: { report: { events: { data: Row[]; nextPageTimestamp: number | null } } } })
-    .reportData.report.events;
-  if (events.nextPageTimestamp != null) throw new Error(`pull ${fid}: cached index response is not a single page`);
-  return events.data.filter((e) => e.abilityGameID !== SHELL_TICK).map(trim);
+  return cachedRows(fid, fight.startTime, fight.endTime, reviewIndexFilter(ULATEK_REVIEW))
+    .filter((e) => e.abilityGameID !== SHELL_TICK)
+    .map(trim);
 }
 
 const full = (fid: number) =>
@@ -184,10 +196,10 @@ const full = (fid: number) =>
 
 const indexRows: Record<string, Row[]> = {
   1: anchorRows(1),
-  2: [...anchorRows(2), ...windowRows(f2Window)].sort(byTime),
+  2: cachedIndexRows(2),
   3: anchorRows(3),
   4: anchorRows(4),
-  5: [...anchorRows(5), ...windowRows(f5Window)].sort(byTime),
+  5: cachedIndexRows(5),
   6: cachedIndexRows(6),
   7: full(7),
   8: full(8),
@@ -217,6 +229,45 @@ const windowF7 = f7All
   })
   .map(trim);
 
+// ---- eggLosses windows: the cached live unfiltered windows of every bump cluster ----------------
+// Victims at full rate (closest approach needs every sample); other players thinned to one row per
+// second; death rows kept. Windows of one pull are merged (they overlap in pull 5).
+
+const resourceId = (e: Row) => (e.resourceActor === 1 ? e.sourceID : e.resourceActor === 2 ? e.targetID : undefined) as number | undefined;
+const bumpWindows: Record<string, Row[]> = {};
+for (const fid of [2, 5]) {
+  const fight = fights.find((f) => f.id === fid)!;
+  const clusters = bumpClusters(indexRows[String(fid)]!, ULATEK_REVIEW);
+  const victims = new Set(clusters.flatMap((c) => c.victims));
+  const seen = new Set<string>();
+  const merged: Row[] = [];
+  for (const c of clusters) {
+    const start = Math.max(fight.startTime, c.firstAbs - 5000);
+    const end = Math.min(fight.endTime, c.lastAbs + 1000);
+    for (const e of cachedRows(fid, start, end, null)) {
+      const k = JSON.stringify(e);
+      if (!seen.has(k)) {
+        seen.add(k);
+        merged.push(e);
+      }
+    }
+  }
+  const kept = new Map<number, number>();
+  bumpWindows[String(fid)] = merged
+    .sort(byTime)
+    .filter((e) => {
+      if (e.type === 'death') return true;
+      const id = resourceId(e);
+      if (id == null || actorType.get(id) !== 'Player') return false;
+      if (victims.has(id)) return true;
+      const last = kept.get(id);
+      if (last != null && e.timestamp - last < 1000) return false;
+      kept.set(id, e.timestamp);
+      return true;
+    })
+    .map(trim);
+}
+
 // ---- A single-victim bump from another report (the derived-partner path) ------------------------
 
 const egg9H7 = readJson<{ pulls: Array<{ id: number; startTime: number; endTime: number }> }>(`verify/egg-${OTHER_REPORT}.json`);
@@ -236,6 +287,9 @@ const files: Record<string, string> = {
     .map(([fid, rows]) => `"${fid}": ${rowsText(rows)}`)
     .join(',\n')}\n}`,
   'window-f7-waves.json': rowsText(windowF7),
+  'window-bumps.json': `{\n${Object.entries(bumpWindows)
+    .map(([fid, rows]) => `"${fid}": ${rowsText(rows)}`)
+    .join(',\n')}\n}`,
   'bump-single-victim.json': `{\n"_provenance": ${JSON.stringify(singleVictim._provenance)},\n"fight": ${JSON.stringify(singleVictim.fight)},\n"rows": ${rowsText(singleVictim.rows)}\n}`,
 };
 

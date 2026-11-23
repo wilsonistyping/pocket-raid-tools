@@ -1,7 +1,9 @@
 import {
-  carryMarks,
+  bumpClusters,
   buildTracks,
+  carryMarks,
   classifyEggLosses,
+  closestApproach,
   dominantMapID,
   findEncounterGroup,
   groupBursts,
@@ -20,6 +22,7 @@ import type {
   ReportMeta,
   ReviewIndex,
   ReviewMark,
+  ReviewPair,
   ReviewPullSummary,
   ReviewToolDef,
   ReviewToolKey,
@@ -280,6 +283,12 @@ export async function getReviewIndex(
       durationMs: fight.endTime - fight.startTime,
       phases: pullPhases(meta, group.encounterID, fight),
       eggLosses: pullEggLosses(rows, def, fight),
+      bumps: bumpClusters(rows, def).map((c) => ({
+        n: c.n,
+        t: c.firstAbs - fight.startTime,
+        victims: c.victims,
+        partnerDerived: c.victims.length < 2,
+      })),
       waveBursts: bursts.map((b, i) => ({
         index: i + 1,
         t: b[0]!.timestamp - fight.startTime,
@@ -295,10 +304,22 @@ export async function getReviewIndex(
   return { encounterID: group.encounterID, tools: [...def.tools], pulls };
 }
 
+/** Everything a window builder needs, resolved once per request. */
+interface WindowContext {
+  code: string;
+  fresh: boolean;
+  maxPages: number;
+  def: ReviewToolDef;
+  fight: Fight;
+  actors: ReadonlyMap<number, Actor>;
+  /** The pull's index rows (a cache hit once the index has loaded). */
+  anchors: { rows: WclEvent[]; complete: boolean };
+}
+
 /**
- * One review window. Only `waves` exists in slice 1. Bounds come from the pull's anchor rows (the
- * index query, normally a cache hit); the tracks come from one unfiltered positioned query limited
- * to the window. `n` selects an incident and is unused by `waves`.
+ * One review window. Bounds are resolved on the server from the pull's anchor rows (the index
+ * query, normally a cache hit); the tracks come from one positioned query limited to the window.
+ * `n` selects the bump cluster for `eggLosses` (absent means 0) and is ignored by the other tools.
  */
 export async function getReviewWindow(
   code: string,
@@ -310,9 +331,7 @@ export async function getReviewWindow(
   fresh: boolean,
   opts: ReviewFetchOptions = {},
 ): Promise<ReviewWindow> {
-  void n;
   if (!isReviewToolKey(tool)) throw new ReviewUnavailableError(`Unknown review tool "${tool}"`);
-  if (tool !== 'waves') throw new ReviewNotImplementedError(tool);
 
   const meta = await getReportMeta(code, { fresh, hydratePlayerScope: false });
   const { group, def } = resolveReview(meta, encounterID, difficulty);
@@ -321,80 +340,209 @@ export async function getReviewWindow(
   if (!fight) throw new ReviewUnavailableError(`Pull ${pullId} is not a pull of this encounter`);
 
   const actors = new Map(meta.actors.map((a) => [a.id, a]));
-  const maxPages = opts.maxPages ?? REVIEW_WINDOW_MAX_PAGES;
-  const anchors = await loadPullRows(code, fight, def, actors, fresh, REVIEW_INDEX_MAX_PAGES);
-  const { win } = analyseWaves(anchors.rows, def, fight);
-  if (!win) throw new ReviewUnavailableError(`Pull ${pullId} never reached the waves window`);
-
-  const positioned = await fetchReviewEvents(code, fight.id, win.startAbs, win.endAbs, null, fresh, maxPages);
-
-  const t0 = fight.startTime;
-  const inWindow = (e: WclEvent) => e.timestamp >= win.startAbs && e.timestamp <= win.endAbs;
-  const isPlayer = (id: number | undefined) => id != null && actors.get(id)?.type === 'Player';
-
-  const tracks = buildTracks(positioned.rows, {
-    fightStart: t0,
+  const ctx: WindowContext = {
+    code,
+    fresh,
+    maxPages: opts.maxPages ?? REVIEW_WINDOW_MAX_PAGES,
+    def,
+    fight,
     actors,
+    anchors: await loadPullRows(code, fight, def, actors, fresh, REVIEW_INDEX_MAX_PAGES),
+  };
+  if (tool === 'eggLosses') return eggLossesWindow(ctx, n ?? 0);
+  if (tool === 'stageTwo') return stageTwoWindow(ctx);
+  return wavesWindow(ctx);
+}
+
+// ---- Shared window pieces ----------------------------------------------------------------------
+
+/** Player tracks from positioned rows, plus an empty track for every pull player never positioned. */
+function playerTracks(rows: readonly WclEvent[], ctx: WindowContext, bucketMs?: number): ReviewTrack[] {
+  const tracks = buildTracks(rows, {
+    fightStart: ctx.fight.startTime,
+    actors: ctx.actors,
     include: (actor) => actor?.type === 'Player',
+    ...(bucketMs ? { bucketMs } : {}),
   });
-  // Players present in the pull but never positioned in the window still get an (empty) track.
   const tracked = new Set(tracks.map((t) => t.actorId));
-  for (const id of fight.friendlyPlayers ?? []) {
-    const actor = actors.get(id);
+  for (const id of ctx.fight.friendlyPlayers ?? []) {
+    const actor = ctx.actors.get(id);
     if (tracked.has(id) || actor?.type !== 'Player') continue;
     const empty: ReviewTrack = { kind: 'player', actorId: id, name: actor.name, segments: [] };
     if (actor.subType) empty.class = actor.subType;
     tracks.push(empty);
   }
-  tracks.sort((a, b) => a.name.localeCompare(b.name) || a.actorId - b.actorId);
+  return tracks.sort((a, b) => a.name.localeCompare(b.name) || a.actorId - b.actorId);
+}
 
-  const a = def.anchors;
-  const marks: ReviewMark[] = [
-    // Who carries an egg: every Noxious Shell carry overlapping the window (true start kept).
-    ...carryMarks(
-      anchors.rows,
-      a.shell,
-      { startAbs: win.startAbs, endAbs: win.endAbs, fightStart: t0, fightEnd: fight.endTime },
-      lossCauses(anchors.rows, def, fight),
-    ),
-    ...anchorMarks(anchors.rows.filter(inWindow), def, t0),
-    ...win.bursts.flatMap((b) => emitterMarks(b, t0)),
-    ...win.coils.map((e) => markFromRow('soak', e, t0)),
-    ...anchors.rows
-      .filter((e) => e.type === 'damage' && e.abilityGameID === a.waveDamage && !e.tick && inWindow(e))
-      .map((e) => markFromRow('waveHit', e, t0)),
-    ...anchors.rows
-      .filter((e) => e.type === 'death' && isPlayer(e.targetID) && inWindow(e))
-      .map((e) => placeDeath(markFromRow('death', e, t0), tracks)),
-  ].sort((x, y) => x.t - y.t);
+const between = (from: number, to: number) => (e: WclEvent) => e.timestamp >= from && e.timestamp <= to;
 
-  return {
-    tool,
-    pullId: fight.id,
-    startMs: win.startAbs - t0,
-    endMs: win.endAbs - t0,
-    complete: win.complete && positioned.complete && anchors.complete,
-    bounds: reviewBounds(tracks, marks),
-    tracks,
-    marks,
-    ...mapField(positioned.rows),
-    ...(def.waveModel ? { waveModel: { ...def.waveModel, derived: true as const } } : {}),
-  };
+function waveHitMarks(ctx: WindowContext, keep: (e: WclEvent) => boolean): ReviewMark[] {
+  return ctx.anchors.rows
+    .filter((e) => e.type === 'damage' && e.abilityGameID === ctx.def.anchors.waveDamage && !e.tick && keep(e))
+    .map((e) => markFromRow('waveHit', e, ctx.fight.startTime));
+}
+
+function deathMarks(ctx: WindowContext, keep: (e: WclEvent) => boolean, tracks: readonly ReviewTrack[]): ReviewMark[] {
+  return ctx.anchors.rows
+    .filter((e) => e.type === 'death' && ctx.actors.get(e.targetID ?? -1)?.type === 'Player' && keep(e))
+    .map((e) => placeDeath(markFromRow('death', e, ctx.fight.startTime), tracks));
+}
+
+function castMarks(ctx: WindowContext, kind: 'emitterCast' | 'soak', keep: (e: WclEvent) => boolean): ReviewMark[] {
+  const ability = kind === 'emitterCast' ? ctx.def.anchors.emitterCast : ctx.def.anchors.coilCast;
+  return ctx.anchors.rows
+    .filter((e) => e.type === 'cast' && e.abilityGameID === ability && keep(e))
+    .map((e) => markFromRow(kind, e, ctx.fight.startTime));
+}
+
+/** Cause of the Shell loss of `actorId` at `tMs`, from the same classification the index lists. */
+function lossCauses(ctx: WindowContext): (actorId: number, tMs: number) => string | undefined {
+  const losses = pullEggLosses(ctx.anchors.rows, ctx.def, ctx.fight);
+  return (actorId, tMs) => losses.find((l) => l.actorId === actorId && l.t === tMs)?.cause;
 }
 
 /**
- * Cause of the Shell loss of `actorId` at `tMs`, from the same classification the index lists, for
- * the `cause` on `shellOff` marks.
+ * Who carries a small egg: `shellOn` / `shellOff` for every Noxious Shell carry overlapping the
+ * window, true start kept, `cause` on `shellOff`. The one helper every window uses.
  */
-function lossCauses(rows: readonly WclEvent[], def: ReviewToolDef, fight: Fight): (actorId: number, tMs: number) => string | undefined {
-  const losses = pullEggLosses(rows, def, fight);
-  return (actorId, tMs) => losses.find((l) => l.actorId === actorId && l.t === tMs)?.cause;
+function shellMarks(ctx: WindowContext, startAbs: number, endAbs: number): ReviewMark[] {
+  return carryMarks(
+    ctx.anchors.rows,
+    ctx.def.anchors.shell,
+    { startAbs, endAbs, fightStart: ctx.fight.startTime, fightEnd: ctx.fight.endTime },
+    lossCauses(ctx),
+  );
 }
 
 const mapField = (rows: readonly WclEvent[]): { mapID?: number } => {
   const mapID = dominantMapID(rows);
   return mapID == null ? {} : { mapID };
 };
+
+const byTime = (x: ReviewMark, y: ReviewMark) => x.t - y.t;
+
+// ---- waves -------------------------------------------------------------------------------------
+
+async function wavesWindow(ctx: WindowContext): Promise<ReviewWindow> {
+  const { fight } = ctx;
+  const { win } = analyseWaves(ctx.anchors.rows, ctx.def, fight);
+  if (!win) throw new ReviewUnavailableError(`Pull ${fight.id} never reached the waves window`);
+
+  const positioned = await fetchReviewEvents(ctx.code, fight.id, win.startAbs, win.endAbs, null, ctx.fresh, ctx.maxPages);
+  const t0 = fight.startTime;
+  const inWindow = between(win.startAbs, win.endAbs);
+  const tracks = playerTracks(positioned.rows, ctx);
+
+  const marks: ReviewMark[] = [
+    ...shellMarks(ctx, win.startAbs, win.endAbs),
+    ...anchorMarks(ctx.anchors.rows.filter(inWindow), ctx.def, t0),
+    ...win.bursts.flatMap((b) => emitterMarks(b, t0)),
+    ...win.coils.map((e) => markFromRow('soak', e, t0)),
+    ...waveHitMarks(ctx, inWindow),
+    ...deathMarks(ctx, inWindow, tracks),
+  ].sort(byTime);
+
+  return {
+    tool: 'waves',
+    pullId: fight.id,
+    startMs: win.startAbs - t0,
+    endMs: win.endAbs - t0,
+    complete: win.complete && positioned.complete && ctx.anchors.complete,
+    bounds: reviewBounds(tracks, marks),
+    tracks,
+    marks,
+    ...mapField(positioned.rows),
+    ...(ctx.def.waveModel ? { waveModel: { ...ctx.def.waveModel, derived: true as const } } : {}),
+  };
+}
+
+// ---- eggLosses ---------------------------------------------------------------------------------
+
+/** Spec Tool 1: the window is 5 s before the first Splash of the cluster to 1 s after the last. */
+const BUMP_LEAD_MS = 5000;
+const BUMP_TAIL_MS = 1000;
+/** Emitter and Coil casts this long before the window start are drawn too (the usual cause). */
+const BUMP_CONTEXT_MS = 12_000;
+
+async function eggLossesWindow(ctx: WindowContext, n: number): Promise<ReviewWindow> {
+  const { fight, def } = ctx;
+  const cluster = bumpClusters(ctx.anchors.rows, def)[n];
+  if (!cluster) throw new ReviewUnavailableError(`Pull ${fight.id} has no bump ${n}`);
+
+  const wantStart = cluster.firstAbs - BUMP_LEAD_MS;
+  const wantEnd = cluster.lastAbs + BUMP_TAIL_MS;
+  const startAbs = Math.max(fight.startTime, wantStart);
+  const endAbs = Math.min(fight.endTime, wantEnd);
+  const positioned = await fetchReviewEvents(ctx.code, fight.id, startAbs, endAbs, null, ctx.fresh, ctx.maxPages);
+
+  const t0 = fight.startTime;
+  const inWindow = between(startAbs, endAbs);
+  const withContext = between(startAbs - BUMP_CONTEXT_MS, endAbs);
+  const tracks = playerTracks(positioned.rows, ctx);
+  const a = def.anchors;
+
+  const marks: ReviewMark[] = [
+    ...shellMarks(ctx, startAbs, endAbs),
+    ...ctx.anchors.rows
+      .filter((e) => e.type === 'damage' && e.abilityGameID === a.splash && !e.tick && inWindow(e))
+      .map((e) => markFromRow('bump', e, t0)),
+    ...waveHitMarks(ctx, inWindow),
+    ...deathMarks(ctx, inWindow, tracks),
+    ...castMarks(ctx, 'emitterCast', withContext),
+    ...castMarks(ctx, 'soak', withContext),
+    ...anchorMarks(ctx.anchors.rows.filter(inWindow), def, t0),
+  ].sort(byTime);
+
+  // Closest approach for each victim pair, from the window start to the cluster's last Splash row;
+  // a lone victim is paired with its guessed partner.
+  const pairIds: Array<[number, number]> = [];
+  const v = cluster.victims;
+  for (let i = 0; i < v.length; i++) for (let j = i + 1; j < v.length; j++) pairIds.push([v[i]!, v[j]!]);
+  if (v.length === 1) {
+    const firstMs = cluster.firstAbs - t0;
+    const loss = pullEggLosses(ctx.anchors.rows, def, fight).find(
+      (l) => l.actorId === v[0] && l.partnerId != null && Math.abs(l.t - firstMs) <= def.timing.lossWindowMs,
+    );
+    if (loss) pairIds.push([v[0]!, loss.partnerId!]);
+  }
+  const pairs: ReviewPair[] = [];
+  for (const [ia, ib] of pairIds) {
+    const ta = tracks.find((t) => t.actorId === ia);
+    const tb = tracks.find((t) => t.actorId === ib);
+    // Up to the last Splash row: the contact comes before it (spec Tool 1), and the pair often stays
+    // close after it (pull 5: 0.10 yd 0.6 s after the Splash, against 1.1 yd before it).
+    const c = ta && tb ? closestApproach(ta, tb, startAbs - t0, cluster.lastAbs - t0) : undefined;
+    if (!c) continue;
+    pairs.push({
+      a: ia,
+      b: ib,
+      t: Math.round(c.t),
+      yards: Math.round(c.yards * 100) / 100,
+      staleMs: Math.round(c.staleMs),
+      derived: true,
+    });
+  }
+
+  return {
+    tool: 'eggLosses',
+    pullId: fight.id,
+    startMs: startAbs - t0,
+    endMs: endAbs - t0,
+    complete: startAbs === wantStart && endAbs === wantEnd && positioned.complete && ctx.anchors.complete,
+    bounds: reviewBounds(tracks, marks),
+    tracks,
+    marks,
+    ...mapField(positioned.rows),
+    pairs,
+  };
+}
+
+// ---- stageTwo ----------------------------------------------------------------------------------
+
+async function stageTwoWindow(ctx: WindowContext): Promise<ReviewWindow> {
+  throw new ReviewNotImplementedError(`stageTwo for pull ${ctx.fight.id}`);
+}
 
 /** A death row has no position: place it at the player's last sample, if one is recent enough. */
 function placeDeath(mark: ReviewMark, tracks: readonly ReviewTrack[]): ReviewMark {

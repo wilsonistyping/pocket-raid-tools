@@ -4,6 +4,7 @@ import type {
   ReviewLossCause,
   ReviewMark,
   ReviewMarkKind,
+  ReviewPair,
   ReviewSample,
   ReviewTrack,
   WclEvent,
@@ -92,6 +93,11 @@ export interface BuildTracksOptions {
   /** Which units get a track. Called with the actor behind the unit's first sample. */
   include: (actor: Actor | undefined, unit: ResourceUnit) => boolean;
   gapMs?: number;
+  /**
+   * Thin to the FIRST sample in each `bucketMs` bucket of pull time, per unit. Samples are kept as
+   * logged, never moved or synthesized. Omitted: every sample is kept.
+   */
+  bucketMs?: number;
 }
 
 /**
@@ -150,6 +156,7 @@ export function buildTracks(rows: readonly WclEvent[], opts: BuildTracksOptions)
     let prev: (ReviewSample & { mapID?: number }) | undefined;
     for (const s of samples) {
       if (prev && s.t === prev.t) continue;
+      if (opts.bucketMs && prev && Math.floor(s.t / opts.bucketMs) === Math.floor(prev.t / opts.bucketMs)) continue;
       const brk =
         prev != null &&
         (s.t - prev.t > gapMs ||
@@ -518,13 +525,101 @@ function bumpPartner(
   return nearest ? { actorId: nearest.id, derived: true } : undefined;
 }
 
+// ---- Bump clusters and closest approach (Tool 1) ------------------------------------------------
+
+/** A bump cluster in absolute report ms. */
+export interface BumpCluster {
+  n: number;
+  /** The first and last Splash row of the cluster. */
+  firstAbs: number;
+  lastAbs: number;
+  /** Victims in Splash order, each once. */
+  victims: number[];
+  /** The non-tick Splash damage rows of the cluster. */
+  splashes: WclEvent[];
+}
+
+/**
+ * Bump clusters of a pull: non-tick Noxious Splash damage rows chained within `partnerWindowMs` of
+ * the previous one, numbered from 0 in time order. Two Splash rows on one victim further apart than
+ * that are two clusters (seen once: 199 ms apart, report 9H7 fight 17).
+ */
+export function bumpClusters(rows: readonly WclEvent[], def: ReviewToolDef): BumpCluster[] {
+  const splashes = rows
+    .filter((e) => isType(e, 'damage', def.anchors.splash) && !e.tick && num(e.targetID) != null)
+    .sort((a, b) => a.timestamp - b.timestamp);
+  const groups = groupBursts(splashes, def.timing.partnerWindowMs);
+  return groups.map((g, n) => ({
+    n,
+    firstAbs: g[0]!.timestamp,
+    lastAbs: g[g.length - 1]!.timestamp,
+    victims: [...new Set(g.map((e) => e.targetID as number))],
+    splashes: g,
+  }));
+}
+
+/**
+ * Closest approach of two tracks between `fromMs` and `toMs` (ms from pull start).
+ *
+ * Each track is read as straight lines between its OWN consecutive samples inside one segment, never
+ * across a segment break, so a gap is never bridged. Within any span where both are on such a line,
+ * the distance is minimised exactly. `staleMs` at the minimum is the larger, over the two tracks, of
+ * the time to the nearer of the two samples the position was interpolated between: 0 on a sample.
+ * Undefined when the tracks never overlap in time inside the range.
+ */
+export function closestApproach(
+  a: ReviewTrack,
+  b: ReviewTrack,
+  fromMs: number,
+  toMs: number,
+): { t: number; yards: number; staleMs: number } | undefined {
+  const pieces = (track: ReviewTrack) => {
+    const out: Array<[ReviewSample, ReviewSample]> = [];
+    for (const seg of track.segments) {
+      if (seg.length === 1) out.push([seg[0]!, seg[0]!]);
+      for (let i = 0; i + 1 < seg.length; i++) out.push([seg[i]!, seg[i + 1]!]);
+    }
+    return out.filter(([p, q]) => q.t >= fromMs && p.t <= toMs).sort((x, y) => x[0].t - y[0].t);
+  };
+  const at = ([p, q]: [ReviewSample, ReviewSample], t: number) => {
+    const f = q.t === p.t ? 0 : (t - p.t) / (q.t - p.t);
+    return { x: p.x + (q.x - p.x) * f, y: p.y + (q.y - p.y) * f, stale: Math.min(t - p.t, q.t - t) };
+  };
+
+  const pa = pieces(a);
+  const pb = pieces(b);
+  let best: { t: number; yards: number; staleMs: number } | undefined;
+  let j0 = 0;
+  for (const A of pa) {
+    while (j0 < pb.length && pb[j0]![1].t < A[0].t) j0++;
+    for (let j = j0; j < pb.length && pb[j]![0].t <= A[1].t; j++) {
+      const B = pb[j]!;
+      const lo = Math.max(A[0].t, B[0].t, fromMs);
+      const hi = Math.min(A[1].t, B[1].t, toMs);
+      if (lo > hi) continue;
+      // Relative position is linear on [lo, hi]: minimise |d0 + (d1 - d0) s| for s in [0, 1].
+      const a0 = at(A, lo), a1 = at(A, hi), b0 = at(B, lo), b1 = at(B, hi);
+      const dx0 = a0.x - b0.x, dy0 = a0.y - b0.y;
+      const vx = a1.x - b1.x - dx0, vy = a1.y - b1.y - dy0;
+      const vv = vx * vx + vy * vy;
+      const s = vv === 0 ? 0 : Math.min(1, Math.max(0, -(dx0 * vx + dy0 * vy) / vv));
+      const t = lo + (hi - lo) * s;
+      const yards = Math.hypot(dx0 + vx * s, dy0 + vy * s);
+      if (!best || yards < best.yards) {
+        best = { t, yards, staleMs: Math.max(at(A, t).stale, at(B, t).stale) };
+      }
+    }
+  }
+  return best;
+}
+
 // ---- Carries -----------------------------------------------------------------------------------
 
 /**
  * `shellOn` / `shellOff` marks for every carry of `ability` that overlaps [startAbs, endAbs]. A carry
  * that began earlier keeps its true start (so the client knows who carries at the window start); a
- * `shellOff` is emitted only when the carry ends inside the window, with `cause` from `causeAt`, so
- * a carry still active at the window end has none. Marks carry no position: aura rows have none.
+ * `shellOff` is emitted only when the carry ends inside the window, with `cause` from `causeAt`.
+ * Marks carry no position: the aura rows have none.
  */
 export function carryMarks(
   rows: readonly WclEvent[],

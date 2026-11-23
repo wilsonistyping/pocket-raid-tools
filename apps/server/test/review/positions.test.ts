@@ -1,7 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import {
+  bumpClusters,
   buildTracks,
+  carryMarks,
   classifyEggLosses,
+  closestApproach,
   groupBursts,
   headingFromFacing,
   markFromRow,
@@ -13,7 +16,7 @@ import {
   ULATEK_REVIEW,
   waveLayout,
 } from '@raid/core';
-import type { Actor, WclEvent } from '@raid/core';
+import type { Actor, ReviewTrack, WclEvent } from '@raid/core';
 import { singleVictim } from './ulatekFixtures.js';
 
 /**
@@ -145,6 +148,66 @@ describe('registry', () => {
     expect(reviewToolsFor(53492, 5)).toBe(ULATEK_REVIEW);
     expect(reviewToolsFor(3492, 4)).toBeUndefined();
     expect(reviewToolsFor(3470, 5)).toBeUndefined();
+  });
+});
+
+describe('closestApproach', () => {
+  const track = (actorId: number, segments: Array<Array<[number, number, number]>>): ReviewTrack => ({
+    kind: 'player',
+    actorId,
+    name: String(actorId),
+    segments: segments.map((s) => s.map(([t, x, y]) => ({ t, x, y }))),
+  });
+
+  it('finds the minimum between samples, by interpolation within each track', () => {
+    // A walks east along y=0, B walks west along y=1; they pass at t=500 at 1 yd.
+    const a = track(1, [[[0, 0, 0], [1000, 10, 0]]]);
+    const b = track(2, [[[0, 10, 1], [1000, 0, 1]]]);
+    expect(closestApproach(a, b, 0, 1000)).toEqual({ t: 500, yards: 1, staleMs: 500 });
+  });
+
+  it('never bridges a gap between segments', () => {
+    // A would pass B at t=500 if its two samples were joined, but they are in separate segments.
+    const a = track(1, [[[0, 0, 0]], [[1000, 10, 0]]]);
+    const b = track(2, [[[0, 5, 0], [1000, 5, 0]]]);
+    expect(closestApproach(a, b, 0, 1000)).toEqual({ t: 0, yards: 5, staleMs: 0 });
+  });
+
+  it('respects the time range and returns undefined when the tracks never overlap', () => {
+    const a = track(1, [[[0, 0, 0], [1000, 10, 0]]]);
+    const b = track(2, [[[0, 10, 1], [1000, 0, 1]]]);
+    expect(closestApproach(a, b, 0, 200)!.t).toBe(200);
+    expect(closestApproach(a, track(2, [[[2000, 0, 0]]]), 0, 3000)).toBeUndefined();
+  });
+});
+
+describe('bump clusters and carries', () => {
+  it('splits one victim hit twice 199 ms apart into two single-victim clusters (real capture)', () => {
+    const clusters = bumpClusters(singleVictim.rows, ULATEK_REVIEW);
+    expect(clusters.map((c) => [c.n, c.victims, c.lastAbs - c.firstAbs])).toEqual([
+      [0, [52], 0],
+      [1, [52], 0],
+    ]);
+    expect(clusters[1]!.firstAbs - clusters[0]!.firstAbs).toBe(199);
+  });
+
+  it('marks carries overlapping a window with their true start, and a shellOff only inside it', () => {
+    const rows: WclEvent[] = [
+      { timestamp: 100, type: 'applydebuff', targetID: 1, abilityGameID: 1307612 },
+      { timestamp: 500, type: 'applydebuff', targetID: 2, abilityGameID: 1307612 },
+      { timestamp: 700, type: 'removedebuff', targetID: 2, abilityGameID: 1307612 },
+      { timestamp: 800, type: 'applydebuff', targetID: 3, abilityGameID: 1307612 },
+      { timestamp: 2500, type: 'removedebuff', targetID: 3, abilityGameID: 1307612 },
+      { timestamp: 50, type: 'applydebuff', targetID: 4, abilityGameID: 1307612 },
+      { timestamp: 300, type: 'removedebuff', targetID: 4, abilityGameID: 1307612 },
+    ];
+    const marks = carryMarks(rows, 1307612, { startAbs: 600, endAbs: 2000, fightStart: 0, fightEnd: 3000 }, () => 'soak');
+    expect(marks.map((m) => [m.kind, m.actorId, m.t, m.cause])).toEqual([
+      ['shellOn', 1, 100, undefined], // still carrying at the end: no shellOff
+      ['shellOn', 2, 500, undefined],
+      ['shellOff', 2, 700, 'soak'],
+      ['shellOn', 3, 800, undefined], // ends after the window
+    ]);
   });
 });
 
