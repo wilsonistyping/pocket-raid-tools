@@ -79,6 +79,8 @@ export interface ReviewTiming {
   windowTailMs: number;
   /** The waves window opens at least this long before the boss wave cast's begincast. */
   bossCastLeadMs: number;
+  /** A Coil's Soul Constrictor and damage rows land within this long after its `cast`. */
+  soakHitWindowMs: number;
 }
 
 /**
@@ -182,6 +184,7 @@ export const ULATEK_REVIEW: ReviewToolDef = {
     carrierSampleMaxAgeMs: 1000,
     windowTailMs: 1000,
     bossCastLeadMs: 1000,
+    soakHitWindowMs: 1000,
   },
 };
 

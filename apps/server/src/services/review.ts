@@ -16,6 +16,7 @@ import {
   reviewBounds,
   reviewToolsFor,
   shieldMax,
+  soakMark,
   TRACK_GAP_MS,
   waveLayout,
 } from '@raid/core';
@@ -398,7 +399,9 @@ function castMarks(ctx: WindowContext, kind: 'emitterCast' | 'soak', keep: (e: W
   const ability = kind === 'emitterCast' ? ctx.def.anchors.emitterCast : ctx.def.anchors.coilCast;
   return ctx.anchors.rows
     .filter((e) => e.type === 'cast' && e.abilityGameID === ability && keep(e))
-    .map((e) => markFromRow(kind, e, ctx.fight.startTime));
+    .map((e) =>
+      kind === 'soak' ? soakMark(ctx.anchors.rows, ctx.def, e, ctx.fight.startTime) : markFromRow(kind, e, ctx.fight.startTime),
+    );
 }
 
 /** Cause of the Shell loss of `actorId` at `tMs`, from the same classification the index lists. */
@@ -447,7 +450,7 @@ async function wavesWindow(ctx: WindowContext): Promise<ReviewWindow> {
     ...shellMarks(ctx, win.startAbs, win.endAbs),
     ...anchorMarks(ctx.anchors.rows.filter(inWindow), ctx.def, t0),
     ...win.bursts.flatMap((b) => emitterMarks(b, t0)),
-    ...win.coils.map((e) => markFromRow('soak', e, t0)),
+    ...win.coils.map((e) => soakMark(ctx.anchors.rows, ctx.def, e, t0)),
     ...waveHitMarks(ctx, inWindow),
     ...deathMarks(ctx, inWindow, tracks),
   ].sort(byTime);

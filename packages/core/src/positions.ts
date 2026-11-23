@@ -258,6 +258,56 @@ export function markFromRow(kind: ReviewMarkKind, e: WclEvent, fightStart: numbe
   return mark;
 }
 
+/**
+ * The `soak` mark for one Coil `cast`, placed at the estimated impact centre.
+ *
+ * The Coil's `cast` row carries the NPC's position, but that is not where the soak lands. Checked
+ * 2026-11-23 on report knHDMChY7Rd3JbcQ, both Stage One sets of pulls 1, 7 and 8:
+ *  - Spectral Coils damage hits the whole raid (19 to 20 players) with one identical unmitigated
+ *    amount per impact, so neither the hit set nor the damage locates the impact.
+ *  - Soul Constrictor lands on a tight group: within 2 to 12 yd of its own centroid, with the
+ *    other players from 1 to 18 yd out (mostly 8 to 16). Every soak egg loss is in that group.
+ *  - That centroid sits 16 to 25 yd from the cast position (second set: about +9, +19 yd and
+ *    -9, +22 yd), and the cast position is the same fixed point in every pull.
+ *  - No other row positions the Coil or the impact (aura rows carry no position).
+ * So the mark is placed at the centroid of the constricted players, read from their own Coils damage
+ * rows of that impact, and flagged `derived`; the NPC's logged position is kept as `npcX`, `npcY`.
+ * When no constricted player is positioned, the mark stays at the cast position, not derived.
+ */
+export function soakMark(rows: readonly WclEvent[], def: ReviewToolDef, cast: WclEvent, fightStart: number): ReviewMark {
+  const base = markFromRow('soak', cast, fightStart);
+  const a = def.anchors;
+  const sameImpact = (e: WclEvent) =>
+    e.sourceID === cast.sourceID &&
+    e.sourceInstance === cast.sourceInstance &&
+    e.timestamp >= cast.timestamp &&
+    e.timestamp <= cast.timestamp + def.timing.soakHitWindowMs;
+  const constricted = new Set(
+    rows.filter((e) => isType(e, 'applydebuff', a.soulConstrictor) && sameImpact(e)).map((e) => e.targetID),
+  );
+  const seen = new Set<unknown>();
+  const points: Array<{ x: number; y: number }> = [];
+  for (const e of rows) {
+    if (!isType(e, 'damage', a.coilDamage) || !sameImpact(e) || !constricted.has(e.targetID) || seen.has(e.targetID)) continue;
+    const s = e.resourceActor === 2 ? rowSample(e, fightStart) : undefined;
+    if (!s) continue;
+    seen.add(e.targetID);
+    points.push(s);
+  }
+  if (!points.length) return base;
+  const mark: ReviewMark = {
+    ...base,
+    x: points.reduce((sum, p) => sum + p.x, 0) / points.length,
+    y: points.reduce((sum, p) => sum + p.y, 0) / points.length,
+    derived: true,
+  };
+  if (base.x != null && base.y != null) {
+    mark.npcX = base.x;
+    mark.npcY = base.y;
+  }
+  return mark;
+}
+
 // ---- Wave bursts and layouts -------------------------------------------------------------------
 
 /** Group casts (any order) into bursts: a cast within `gapMs` of the previous one joins its burst. */

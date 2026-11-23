@@ -1224,6 +1224,12 @@ export interface ReviewMark {
   cause?: string;
   /** True when the value rests on an assumption (partner guess, egg link). */
   derived?: boolean;
+  /**
+   * soak: the Coil NPC's own logged `cast` position (yards). The mark's x, y is the estimated impact
+   * centre (`derived`), which sits about 16 to 25 yd from it; see `soakMark`.
+   */
+  npcX?: number;
+  npcY?: number;
   /** NPC gameID of the unit the mark names (eggShield). */
   gameID?: number;
   /** eggShield: the running Hardened absorbed total of that egg instance. */

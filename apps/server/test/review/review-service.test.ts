@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { resolveWavesWindow, ULATEK_REVIEW } from '@raid/core';
+import { resolveWavesWindow, soakMark, ULATEK_REVIEW } from '@raid/core';
 import type { ReviewEggLoss, ReviewPullSummary } from '@raid/core';
 
 /**
@@ -229,6 +229,38 @@ describe('second Coils set', () => {
   });
 });
 
+describe('soak impact', () => {
+  const marks = (id: number) => {
+    const fight = report.fights.find((f) => f.id === id)!;
+    const rows = indexRows[String(id)]!;
+    return rows
+      .filter((e) => e.type === 'cast' && e.abilityGameID === 1299010)
+      .slice(0, 4)
+      .map((c) => soakMark(rows, ULATEK_REVIEW, c, fight.startTime));
+  };
+  const at = (m: { x?: number; y?: number }) => [Number(m.x!.toFixed(2)), Number(m.y!.toFixed(2))];
+
+  it('places both Stage One sets at the constricted players, 16 to 25 yd from the Coil cast point', () => {
+    // Pull 8 (layout B) and pull 6 (layout A); the cast points are the same fixed spots in both.
+    expect(marks(8).map(at)).toEqual([[27.51, 1543.35], [21.81, 1566.07], [-9.32, 1530.54], [10.48, 1531.82]]);
+    expect(marks(6).slice(0, 3).map(at)).toEqual([[26.96, 1542.97], [20.9, 1564.2], [-11.36, 1527.59]]);
+    for (const m of [...marks(8), ...marks(6).slice(0, 3)]) {
+      expect(m.derived).toBe(true);
+      const d = Math.hypot(m.x! - m.npcX!, m.y! - m.npcY!);
+      expect(d).toBeGreaterThan(15);
+      expect(d).toBeLessThan(26);
+    }
+  });
+
+  it('stays at the logged cast point, not derived, when no constricted player is positioned', () => {
+    // Pull 6, 137.34 s: no Soul Constrictor row follows this cast.
+    const last = marks(6)[3]!;
+    expect(last).toMatchObject({ t: 137342, x: 19.89, y: 1509.56 });
+    expect(last.derived).toBeUndefined();
+    expect(last.npcX).toBeUndefined();
+  });
+});
+
 describe('waves window', () => {
   it('resolves pull 7 from anchor events: three bursts, two soak points, every player tracked', async () => {
     const w = await getReviewWindow(CODE, ENCOUNTER, 7, 'waves', undefined, MYTHIC, false);
@@ -250,10 +282,16 @@ describe('waves window', () => {
 
     const soaks = w.marks.filter((m) => m.kind === 'soak');
     expect(soaks.map((m) => m.t)).toEqual([134623, 137485]);
-    expect(soaks.map((m) => [m.x, m.y])).toEqual([
-      [-17.45, 1510.08],
-      [19.89, 1509.56],
+    // The mark is the estimated impact (centroid of the Soul Constrictor targets), the Coil NPC's
+    // logged cast position rides along as npcX/npcY.
+    expect(soaks.map((m) => [m.npcX, m.npcY, m.derived])).toEqual([
+      [-17.45, 1510.08, true],
+      [19.89, 1509.56, true],
     ]);
+    expect(soaks[0]!.x).toBeCloseTo(-8.14, 2);
+    expect(soaks[0]!.y).toBeCloseTo(1528.37, 2);
+    expect(soaks[1]!.x).toBeCloseTo(10.01, 2);
+    expect(soaks[1]!.y).toBeCloseTo(1531.44, 2);
 
     const hits = w.marks.filter((m) => m.kind === 'waveHit');
     expect(hits.length).toBeGreaterThan(0);
