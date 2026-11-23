@@ -152,3 +152,13 @@ describe('encounter route difficulty', () => {
     });
   });
 });
+
+describe('mmssTenths', () => {
+  it('rounds to the tenth before splitting minutes', async () => {
+    const { mmssTenths } = await import('../src/format.js');
+    expect(mmssTenths(115_640)).toBe('1:55.6');
+    expect(mmssTenths(5_000)).toBe('0:05.0');
+    expect(mmssTenths(59_960)).toBe('1:00.0');
+    expect(mmssTenths(0)).toBe('0:00.0');
+  });
+});
