@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { ReviewBump, ReviewPullSummary, ReviewWaveBurst } from '@raid/core';
 import { WavesMap } from './WavesMap.js';
+import { padBounds } from './PositionMap.js';
 import { DistanceStrip } from './DistanceStrip.js';
 import { PullHead, type PlayerInfo, type ToolContext } from './ReviewView.js';
 import { useReviewWindow } from '../reviewStore.js';
@@ -17,6 +18,8 @@ import { mmssTenths } from '../format.js';
 
 /** The distance strip samples every this many ms. */
 const STRIP_STEP_MS = 50;
+/** Margin around the bump window's own extent, yards. */
+const BOUNDS_MARGIN_YD = 4;
 /** Opening time without a closest approach: just before the first Splash. */
 const OPEN_BEFORE_SPLASH_MS = 500;
 
@@ -87,6 +90,19 @@ export function BumpsView({ ctx }: { ctx: ToolContext }) {
     });
   }, [winForBump, pull]);
 
+  // The ring and platform always, widened to the window's own extent: a Stage Two or Intermission
+  // bump happens on a side platform, outside the ring.
+  const bounds = useMemo(() => {
+    if (!winForBump) return frame;
+    const b = padBounds(winForBump.bounds, BOUNDS_MARGIN_YD);
+    return {
+      minX: Math.min(b.minX, frame.minX),
+      maxX: Math.max(b.maxX, frame.maxX),
+      minY: Math.min(b.minY, frame.minY),
+      maxY: Math.max(b.maxY, frame.maxY),
+    };
+  }, [winForBump, frame]);
+
   const pair = winForBump?.pairs?.[0];
   const victims = pair ? [pair.a, pair.b] : (bump?.victims ?? []);
   const emphasis = useMemo(() => new Set(victims), [victims.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -140,7 +156,7 @@ export function BumpsView({ ctx }: { ctx: ToolContext }) {
                 abilityIcons={abilityIcons}
                 bossIcon={bossIcon}
                 art={ctx.artFor(winForBump.mapID)}
-                bounds={frame}
+                bounds={bounds}
                 label={`Pull ${info?.pullNumber ?? pull.pullId}, bump at ${mmssTenths(bump.t)}`}
                 startAt={pair?.t ?? bump.t - OPEN_BEFORE_SPLASH_MS}
                 emphasis={emphasis}
