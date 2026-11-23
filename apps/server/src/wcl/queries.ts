@@ -459,3 +459,47 @@ export const DUNGEON_RANKINGS_QUERY = /* GraphQL */ `
     }
   }
 `;
+
+// ---- Mythic Ula'tek review tools (docs/SPEC-ULATEK-REVIEW.md) ---------------------------------
+
+/**
+ * Events WITH position and health (`includeResources: true`) for one pull, bounded by time. The only
+ * query in the app that asks for resources: position and HP exist only on rows fetched this way, and
+ * each row carries them for ONE unit (`resourceActor` 1 = source, 2 = target).
+ *
+ * Two callers, one query text, both scoped by variables (query text is cache identity):
+ *  - the review index passes a `filterExpression` over the encounter's anchor ids, one pull at a time
+ *    (measured about 1 to 1.8 points per pull);
+ *  - a review window passes `filter: null` with the window's start and end, so every positioned row
+ *    in a short window comes back (about 1 point per 10,000-row page).
+ *
+ * `dataType: All` ignores `hostilityType` (verified: a Friendlies and an Enemies query of the same
+ * span returned byte-identical rows), so enemy casts such as the wave emitter's come back here too.
+ */
+export const REVIEW_EVENTS_QUERY = /* GraphQL */ `
+  query ReviewEvents(
+    $code: String!
+    $start: Float!
+    $end: Float!
+    $fightIDs: [Int]!
+    $filter: String
+  ) {
+    reportData {
+      report(code: $code) {
+        events(
+          dataType: All
+          hostilityType: Friendlies
+          startTime: $start
+          endTime: $end
+          fightIDs: $fightIDs
+          filterExpression: $filter
+          includeResources: true
+          limit: 10000
+        ) {
+          data
+          nextPageTimestamp
+        }
+      }
+    }
+  }
+`;

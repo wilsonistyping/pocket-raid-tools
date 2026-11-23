@@ -1,0 +1,343 @@
+import {
+  assignLayoutLetters,
+  buildTracks,
+  classifyEggLosses,
+  findEncounterGroup,
+  groupBursts,
+  layoutSignature,
+  markFromRow,
+  phaseLabel,
+  resolveWavesWindow,
+  reviewBounds,
+  reviewToolsFor,
+  TRACK_GAP_MS,
+  WAVES_WINDOW_BURSTS,
+} from '@raid/core';
+import type {
+  Actor,
+  EncounterGroup,
+  Fight,
+  ReportMeta,
+  ReviewIndex,
+  ReviewMark,
+  ReviewPullSummary,
+  ReviewToolDef,
+  ReviewToolKey,
+  ReviewTrack,
+  ReviewWindow,
+  WclEvent,
+} from '@raid/core';
+import { wclRequest } from '../wcl/client.js';
+import { REVIEW_EVENTS_QUERY } from '../wcl/queries.js';
+import { getReportMeta } from './report.js';
+
+/**
+ * Mythic Ula'tek review tools (docs/SPEC-ULATEK-REVIEW.md), slice 1: the index and the `waves`
+ * window. All position logic is the pure code in @raid/core `positions.ts`; this file only fetches.
+ */
+
+/** The encounter, difficulty, pull or window has no review data. Mapped to 404. */
+export class ReviewUnavailableError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ReviewUnavailableError';
+  }
+}
+
+/** A known review tool whose window is not built yet. Mapped to 404. */
+export class ReviewNotImplementedError extends Error {
+  constructor(tool: string) {
+    super(`Review tool "${tool}" is not available yet`);
+    this.name = 'ReviewNotImplementedError';
+  }
+}
+
+const TOOL_KEYS: readonly ReviewToolKey[] = ['eggLosses', 'waves', 'stageTwo'];
+export const isReviewToolKey = (s: string): s is ReviewToolKey => (TOOL_KEYS as readonly string[]).includes(s);
+
+/**
+ * Page caps. A filtered pull is one page in practice (about 1,500 rows) and a 25 s window about
+ * three (about 24,000 rows). Hitting a cap is never silent: the pull or window reports
+ * `complete: false`.
+ */
+export const REVIEW_INDEX_MAX_PAGES = 10;
+export const REVIEW_WINDOW_MAX_PAGES = 10;
+
+export interface ReviewFetchOptions {
+  /** Override the page cap (tests). */
+  maxPages?: number;
+}
+
+interface ReviewEventsResult {
+  reportData: {
+    report: { events: { data: WclEvent[]; nextPageTimestamp: number | null } | null } | null;
+  };
+}
+
+/** Follow pagination up to `maxPages`. `complete` is false when the cap stopped it early. */
+async function fetchReviewEvents(
+  code: string,
+  fightId: number,
+  start: number,
+  end: number,
+  filter: string | null,
+  fresh: boolean,
+  maxPages: number,
+): Promise<{ rows: WclEvent[]; complete: boolean }> {
+  const rows: WclEvent[] = [];
+  let cursor = start;
+  for (let page = 0; page < maxPages; page++) {
+    const res = await wclRequest<ReviewEventsResult>(
+      REVIEW_EVENTS_QUERY,
+      { code, start: cursor, end, fightIDs: [fightId], filter },
+      { refresh: fresh },
+    );
+    const events = res.reportData.report?.events;
+    if (!events) throw new Error(`Report not found or not accessible: ${code}`);
+    rows.push(...events.data);
+    if (events.nextPageTimestamp == null) return { rows, complete: true };
+    cursor = events.nextPageTimestamp;
+  }
+  return { rows, complete: false };
+}
+
+/**
+ * The index filter: every anchor ability of the encounter, plus deaths (a death row's
+ * `abilityGameID` is 0, so it needs its own branch). Built from the registry, so it is stable text
+ * and therefore a stable cache key.
+ */
+export function reviewIndexFilter(def: ReviewToolDef): string {
+  const a = def.anchors;
+  const ids = [
+    a.emitterCast,
+    ...a.waveCasts,
+    a.coilSetup,
+    a.coilCast,
+    a.shell,
+    a.shellTick,
+    a.splash,
+    a.yolk,
+    a.waveDamage,
+    a.soulConstrictor,
+    a.coilDamage,
+  ];
+  return `(ability.id in (${ids.join(', ')})) or (type = "death")`;
+}
+
+function resolveReview(
+  meta: ReportMeta,
+  encounterID: number,
+  difficulty: number | undefined,
+): { group: EncounterGroup; def: ReviewToolDef } {
+  const group = findEncounterGroup(meta.encounters, encounterID, difficulty);
+  const def = group ? reviewToolsFor(group.encounterID, group.difficulty) : undefined;
+  if (!group || !def) {
+    throw new ReviewUnavailableError(`No review tools for encounter ${encounterID} at this difficulty`);
+  }
+  return { group, def };
+}
+
+/**
+ * A pull's anchor rows, with positions. Rows whose ability belongs to the emitter or the Coil but
+ * whose caster is another NPC are dropped: the NPC is identified by gameID (two NPCs share the
+ * emitter's name).
+ */
+async function loadPullRows(
+  code: string,
+  fight: Fight,
+  def: ReviewToolDef,
+  actors: ReadonlyMap<number, Actor>,
+  fresh: boolean,
+  maxPages: number,
+): Promise<{ rows: WclEvent[]; complete: boolean }> {
+  const { rows, complete } = await fetchReviewEvents(
+    code,
+    fight.id,
+    fight.startTime,
+    fight.endTime,
+    reviewIndexFilter(def),
+    fresh,
+    maxPages,
+  );
+  const a = def.anchors;
+  const casterIs = (e: WclEvent, gameID: number) => actors.get(e.sourceID ?? -1)?.gameID === gameID;
+  const kept = rows.filter((e) => {
+    if (e.abilityGameID === a.emitterCast) return casterIs(e, a.emitterNpc);
+    if (e.abilityGameID === a.coilCast) return casterIs(e, a.coilNpc);
+    return true;
+  });
+  kept.sort((x, y) => x.timestamp - y.timestamp);
+  return { rows: kept, complete };
+}
+
+/** Phase transitions after the pull start, named by the report's own phase names when it has them. */
+function pullPhases(meta: ReportMeta, encounterID: number, fight: Fight): ReviewPullSummary['phases'] {
+  return (fight.phaseTransitions ?? [])
+    .filter((pt) => pt.startTime > fight.startTime)
+    .map((pt) => ({
+      id: pt.id,
+      name: meta.phaseNames?.[encounterID]?.[pt.id] ?? phaseLabel(encounterID, pt.id),
+      offsetMs: pt.startTime - fight.startTime,
+    }));
+}
+
+/** Absolute [start, end) of the first span of `phaseId` in a pull. */
+function phaseRange(fight: Fight, phaseId: number): [number, number] | undefined {
+  const pts = [...(fight.phaseTransitions ?? [])].sort((a, b) => a.startTime - b.startTime);
+  const i = pts.findIndex((pt) => pt.id === phaseId);
+  if (i < 0) return undefined;
+  return [pts[i]!.startTime, pts[i + 1]?.startTime ?? fight.endTime];
+}
+
+const emitterMarks = (burst: readonly WclEvent[], fightStart: number): ReviewMark[] =>
+  burst.map((e) => markFromRow('emitterCast', e, fightStart));
+
+/**
+ * The review index: per Mythic pull, phases, egg losses and wave bursts with a computed layout.
+ * One filtered, positioned query per pull.
+ */
+export async function getReviewIndex(
+  code: string,
+  encounterID: number,
+  difficulty: number | undefined,
+  fresh: boolean,
+  opts: ReviewFetchOptions = {},
+): Promise<ReviewIndex> {
+  const meta = await getReportMeta(code, { fresh, hydratePlayerScope: false });
+  const { group, def } = resolveReview(meta, encounterID, difficulty);
+  const actors = new Map(meta.actors.map((a) => [a.id, a]));
+  const maxPages = opts.maxPages ?? REVIEW_INDEX_MAX_PAGES;
+
+  const loaded = await Promise.all(
+    group.pulls.map(async (fight) => ({ fight, ...(await loadPullRows(code, fight, def, actors, fresh, maxPages)) })),
+  );
+
+  const signatures: string[] = [];
+  const pulls = loaded.map(({ fight, rows, complete }): ReviewPullSummary => {
+    const casts = rows.filter((e) => e.type === 'cast' && e.abilityGameID === def.anchors.emitterCast);
+    // Numbered from 1 at the pull start, so Stage One's bursts are 1..8; later bursts keep counting.
+    const bursts = groupBursts(casts, def.timing.burstGapMs);
+
+    const win = resolveWavesWindow(rows, def, fight);
+    signatures.push(
+      win && win.bursts.length === WAVES_WINDOW_BURSTS
+        ? layoutSignature(win.bursts.map((b) => emitterMarks(b, fight.startTime)))
+        : '',
+    );
+
+    return {
+      pullId: fight.id,
+      kill: fight.kill === true,
+      durationMs: fight.endTime - fight.startTime,
+      phases: pullPhases(meta, group.encounterID, fight),
+      eggLosses: classifyEggLosses(rows, def, {
+        fightStart: fight.startTime,
+        fightEnd: fight.endTime,
+        handInRange: phaseRange(fight, def.anchors.handInPhaseId),
+      }),
+      waveBursts: bursts.map((b, i) => ({
+        index: i + 1,
+        t: b[0]!.timestamp - fight.startTime,
+        layout: '',
+        casts: emitterMarks(b, fight.startTime),
+      })),
+      complete,
+    };
+  });
+
+  // The layout is a pull property: every burst of a pull carries its pull's letter.
+  const letters = assignLayoutLetters(signatures);
+  pulls.forEach((p, i) => {
+    for (const b of p.waveBursts) b.layout = letters[i] ?? '';
+  });
+
+  return { encounterID: group.encounterID, tools: [...def.tools], pulls };
+}
+
+/**
+ * One review window. Only `waves` exists in slice 1. Bounds come from the pull's anchor rows (the
+ * index query, normally a cache hit); the tracks come from one unfiltered positioned query limited
+ * to the window. `n` selects an incident and is unused by `waves`.
+ */
+export async function getReviewWindow(
+  code: string,
+  encounterID: number,
+  pullId: number,
+  tool: string,
+  n: number | undefined,
+  difficulty: number | undefined,
+  fresh: boolean,
+  opts: ReviewFetchOptions = {},
+): Promise<ReviewWindow> {
+  void n;
+  if (!isReviewToolKey(tool)) throw new ReviewUnavailableError(`Unknown review tool "${tool}"`);
+  if (tool !== 'waves') throw new ReviewNotImplementedError(tool);
+
+  const meta = await getReportMeta(code, { fresh, hydratePlayerScope: false });
+  const { group, def } = resolveReview(meta, encounterID, difficulty);
+  if (!def.tools.includes(tool)) throw new ReviewNotImplementedError(tool);
+  const fight = group.pulls.find((f) => f.id === pullId);
+  if (!fight) throw new ReviewUnavailableError(`Pull ${pullId} is not a pull of this encounter`);
+
+  const actors = new Map(meta.actors.map((a) => [a.id, a]));
+  const maxPages = opts.maxPages ?? REVIEW_WINDOW_MAX_PAGES;
+  const anchors = await loadPullRows(code, fight, def, actors, fresh, REVIEW_INDEX_MAX_PAGES);
+  const win = resolveWavesWindow(anchors.rows, def, fight);
+  if (!win) throw new ReviewUnavailableError(`Pull ${pullId} never reached the waves window`);
+
+  const positioned = await fetchReviewEvents(code, fight.id, win.startAbs, win.endAbs, null, fresh, maxPages);
+
+  const t0 = fight.startTime;
+  const inWindow = (e: WclEvent) => e.timestamp >= win.startAbs && e.timestamp <= win.endAbs;
+  const isPlayer = (id: number | undefined) => id != null && actors.get(id)?.type === 'Player';
+
+  const tracks = buildTracks(positioned.rows, {
+    fightStart: t0,
+    actors,
+    include: (actor) => actor?.type === 'Player',
+  });
+  // Players present in the pull but never positioned in the window still get an (empty) track.
+  const tracked = new Set(tracks.map((t) => t.actorId));
+  for (const id of fight.friendlyPlayers ?? []) {
+    const actor = actors.get(id);
+    if (tracked.has(id) || actor?.type !== 'Player') continue;
+    const empty: ReviewTrack = { kind: 'player', actorId: id, name: actor.name, segments: [] };
+    if (actor.subType) empty.class = actor.subType;
+    tracks.push(empty);
+  }
+  tracks.sort((a, b) => a.name.localeCompare(b.name) || a.actorId - b.actorId);
+
+  const a = def.anchors;
+  const marks: ReviewMark[] = [
+    ...win.bursts.flatMap((b) => emitterMarks(b, t0)),
+    ...win.coils.map((e) => markFromRow('soak', e, t0)),
+    ...anchors.rows
+      .filter((e) => e.type === 'damage' && e.abilityGameID === a.waveDamage && !e.tick && inWindow(e))
+      .map((e) => markFromRow('waveHit', e, t0)),
+    ...anchors.rows
+      .filter((e) => e.type === 'death' && isPlayer(e.targetID) && inWindow(e))
+      .map((e) => placeDeath(markFromRow('death', e, t0), tracks)),
+  ].sort((x, y) => x.t - y.t);
+
+  return {
+    tool,
+    pullId: fight.id,
+    startMs: win.startAbs - t0,
+    endMs: win.endAbs - t0,
+    complete: win.complete && positioned.complete && anchors.complete,
+    bounds: reviewBounds(tracks, marks),
+    tracks,
+    marks,
+  };
+}
+
+/** A death row has no position: place it at the player's last sample, if one is recent enough. */
+function placeDeath(mark: ReviewMark, tracks: readonly ReviewTrack[]): ReviewMark {
+  const track = tracks.find((t) => t.actorId === mark.actorId);
+  let last: { t: number; x: number; y: number } | undefined;
+  for (const seg of track?.segments ?? []) {
+    for (const s of seg) if (s.t <= mark.t && (!last || s.t > last.t)) last = s;
+  }
+  if (last && mark.t - last.t <= TRACK_GAP_MS) return { ...mark, x: last.x, y: last.y };
+  return mark;
+}

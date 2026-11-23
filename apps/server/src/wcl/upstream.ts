@@ -243,6 +243,10 @@ const FAMILY_WEIGHTS: ReadonlyArray<readonly [RegExp, number]> = [
   [/query Affixes\b/, 2], // patch-static; variables {} = one global cache key
   [/characterRankings/, 1], // measured 1 per 100-row page
   [/query Events\b|query EventsByActor\b|query EnemyCasts\b/, 1], // measured 1 per page
+  // Review events carry resources (position + HP). Measured 2026-11-23 (data/probe-ulatek, ignored):
+  // a filtered pull 1.0 without resources and 1.8 with them; an unfiltered page about 1.0 per
+  // 10,000 rows, 1.0 to 1.8 for a short single page. Rounded up.
+  [/query ReviewEvents\b/, 2],
 ];
 
 /**
