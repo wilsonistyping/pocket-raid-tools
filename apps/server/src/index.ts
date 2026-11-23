@@ -30,6 +30,13 @@ import {
   MAX_N,
 } from './services/mplusCompare.js';
 import { lookupSpell, lookupSpellTooltip, lookupItemTooltip } from './services/spelldb.js';
+import {
+  getReviewIndex,
+  getReviewWindow,
+  ReviewNotImplementedError,
+  ReviewUnavailableError,
+} from './services/review.js';
+import { MYTHIC_DIFFICULTY, reviewToolsFor } from '@raid/core';
 
 export const app = new Hono();
 
@@ -59,6 +66,29 @@ function safeEqual(a: string, b: string): boolean {
 app.use('/api/*', rateLimit({ limit: 300 }));
 const isFresh = (v: string | undefined) => v === '1' || v === 'true';
 const wclLimit = rateLimit({ limit: 60, cost: (c) => (isFresh(c.req.query('fresh')) ? 5 : 1) });
+
+/**
+ * Are the Mythic Ula'tek review tools switched on (docs/SPEC-ULATEK-REVIEW.md)?
+ *
+ * MIRRORS `SHOW_REVIEW` in `apps/web/src/flags.ts`. Open in local dev and under vitest, closed in
+ * production (the Dockerfile sets NODE_ENV=production) until the spec's "Before ungating" checks
+ * pass. Read per request, like `mplusEnabled()`, so a test can exercise the closed path.
+ */
+function reviewEnabled(): boolean {
+  return process.env.NODE_ENV !== 'production';
+}
+
+// The review routes 404 while the feature is off, registered BEFORE `wclLimit` (below) so a blocked
+// request spends no rate-limit token, exactly like the M+ gate.
+const REVIEW_INDEX_PATH = '/api/reports/:code/encounters/:encounterID/review';
+const REVIEW_WINDOW_PATH = '/api/reports/:code/encounters/:encounterID/pulls/:pullId/review/:tool';
+const reviewGate = async (c: Context, next: () => Promise<void>) => {
+  if (!reviewEnabled()) return c.json({ error: 'not found' }, 404);
+  await next();
+};
+app.use(REVIEW_INDEX_PATH, reviewGate);
+app.use(REVIEW_WINDOW_PATH, reviewGate);
+
 app.use('/api/reports/*', wclLimit);
 app.use('/api/guilds/*', wclLimit);
 // Wowhead-proxied lookups: every previously-unseen id costs an outbound Wowhead fetch through
@@ -500,6 +530,70 @@ app.get('/api/reports/:code/encounters/:encounterID/damage-taken', async (c) => 
     return c.json(await getDamageTimeline(code, encounterID, abilityIds, { fresh, difficulty: difficultyParam(c) }));
   } catch (err) {
     return fail(c, err);
+  }
+});
+
+/**
+ * `?difficulty=` for the review routes: `mythic` or a WCL difficulty id. Absent means Mythic, the
+ * only difficulty with review tools. Returns null for anything else, which answers 404.
+ */
+function reviewDifficultyParam(c: Context): number | null {
+  const raw = c.req.query('difficulty');
+  if (raw == null || raw === '') return MYTHIC_DIFFICULTY;
+  if (raw.toLowerCase() === 'mythic') return MYTHIC_DIFFICULTY;
+  return /^\d+$/.test(raw) ? Number(raw) : null;
+}
+
+/** Review errors that mean "nothing here" answer 404; the rest go through the WCL mapper. */
+function reviewFail(c: Context, err: unknown) {
+  if (err instanceof ReviewUnavailableError || err instanceof ReviewNotImplementedError) {
+    return c.json({ error: err.message }, 404);
+  }
+  return fail(c, err);
+}
+
+// Review index (docs/SPEC-ULATEK-REVIEW.md): per pull, phases, egg losses and wave bursts.
+app.get(REVIEW_INDEX_PATH, async (c) => {
+  const code = c.req.param('code');
+  const encounterID = Number(c.req.param('encounterID'));
+  const difficulty = reviewDifficultyParam(c);
+  // 404 before any WCL call for an encounter or difficulty with no registered tools.
+  if (!Number.isInteger(encounterID) || difficulty == null || !reviewToolsFor(encounterID, difficulty)) {
+    return c.json({ error: 'not found' }, 404);
+  }
+  try {
+    return c.json(await getReviewIndex(code, encounterID, difficulty, isFresh(c.req.query('fresh'))));
+  } catch (err) {
+    return reviewFail(c, err);
+  }
+});
+
+// One review window. Bounds are resolved on the server; `n` selects an incident (eggLosses only).
+app.get(REVIEW_WINDOW_PATH, async (c) => {
+  const code = c.req.param('code');
+  const encounterID = Number(c.req.param('encounterID'));
+  const difficulty = reviewDifficultyParam(c);
+  if (!Number.isInteger(encounterID) || difficulty == null || !reviewToolsFor(encounterID, difficulty)) {
+    return c.json({ error: 'not found' }, 404);
+  }
+  const pullRaw = c.req.param('pullId');
+  const nRaw = c.req.query('n');
+  if (!/^[1-9][0-9]*$/.test(pullRaw)) return c.json({ error: 'pullId must be a positive integer' }, 400);
+  if (nRaw != null && !/^[0-9]+$/.test(nRaw)) return c.json({ error: 'n must be a non-negative integer' }, 400);
+  try {
+    return c.json(
+      await getReviewWindow(
+        code,
+        encounterID,
+        Number(pullRaw),
+        c.req.param('tool'),
+        nRaw == null ? undefined : Number(nRaw),
+        difficulty,
+        isFresh(c.req.query('fresh')),
+      ),
+    );
+  } catch (err) {
+    return reviewFail(c, err);
   }
 });
 

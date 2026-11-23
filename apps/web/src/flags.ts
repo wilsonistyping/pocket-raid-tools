@@ -25,3 +25,10 @@
  * public, and each one spends WCL quota that the raid views need.
  */
 export const SHOW_MPLUS = import.meta.env.MODE === 'test';
+
+/**
+ * The Mythic Ula'tek review tools (`docs/SPEC-ULATEK-REVIEW.md`). Open in local dev and tests, hidden
+ * on production builds until the spec's "Before ungating" checks pass. MIRRORED SERVER-SIDE by
+ * `reviewEnabled()` in `apps/server/src/index.ts` (NODE_ENV !== 'production'): turn both on together.
+ */
+export const SHOW_REVIEW = import.meta.env.MODE !== 'production';
