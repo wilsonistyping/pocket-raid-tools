@@ -166,6 +166,12 @@ Sanitized captures behind the review tools (`docs/SPEC-ULATEK-REVIEW.md`), used 
   to 8. Keeping a layout-A pull is what makes "pulls 7 and 8 share a letter" mean anything.
 - **`bump-single-victim.json`:** one victim hit twice 199 ms apart, no second victim, so the
   partner is the nearest carrier (18), flagged `derived`.
+- **Pull 2 is partial on purpose.** Live, the whole pull has a fourth wave loss (actor 17 at
+  118.676 s, wave hit at +12 ms that killed), just before the captured window. Tests assert only the
+  three inside it.
+- **Not in the fixtures, seen live:** pull 6 has three Shell losses at 134.11 s whose Soul
+  Constrictor lands 54 to 55 ms after the removal, past the spec's 50 ms rule, so they classify as
+  `unknown`.
 - **The f7 window is decimated** to at most one positioned row per player per second (raw: about
   6,900 player rows). It proves tracks and bounds, not the gap rule; segment breaks are tested with
   hand-built rows in `positions.test.ts`.

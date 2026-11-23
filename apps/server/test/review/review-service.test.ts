@@ -30,15 +30,15 @@ type FixtureReport = ReturnType<typeof loadReport>;
 
 const mock = vi.mocked(wclRequest);
 let report: FixtureReport;
-let pageSize = 10_000;
+let pages: { index?: number; window?: number } = {};
 
 beforeEach(() => {
   report = loadReport();
-  pageSize = 10_000;
+  pages = {};
   mock.mockReset();
   mock.mockImplementation(async (query: string, variables: Record<string, unknown> = {}) => {
     if (query === REPORT_QUERY) return { reportData: { report } };
-    if (query === REVIEW_EVENTS_QUERY) return serveReviewEvents(variables, pageSize);
+    if (query === REVIEW_EVENTS_QUERY) return serveReviewEvents(variables, pages);
     throw new Error(`unexpected query: ${query.slice(0, 60)}`);
   });
 });
@@ -151,7 +151,7 @@ describe('review index', () => {
   });
 
   it('flags a pull whose fetch hit the page cap instead of truncating it silently', async () => {
-    pageSize = 100;
+    pages = { index: 100 };
     const idx = await getReviewIndex(CODE, ENCOUNTER, MYTHIC, false, { maxPages: 1 });
     expect(pull(idx.pulls, 7).complete).toBe(false); // 918 rows, 100 per page
     expect(pull(idx.pulls, 1).complete).toBe(true); // 50 rows fit in one page
@@ -229,10 +229,15 @@ describe('waves window', () => {
     expect(w.marks.filter((m) => m.kind === 'soak')).toHaveLength(1);
   });
 
-  it('is incomplete when a page cap is hit', async () => {
-    pageSize = 100; // the trimmed window holds 477 rows
-    const w = await getReviewWindow(CODE, ENCOUNTER, 7, 'waves', undefined, MYTHIC, false, { maxPages: 1 });
-    expect(w.complete).toBe(false);
+  it('is incomplete when the window query hits its page cap', async () => {
+    // Only the unfiltered window query pages here (the trimmed window holds 477 rows, 100 per page),
+    // so the flag can only come from the window cap, not from the anchor fetch.
+    pages = { window: 100 };
+    const capped = await getReviewWindow(CODE, ENCOUNTER, 7, 'waves', undefined, MYTHIC, false, { maxPages: 1 });
+    expect(capped.complete).toBe(false);
+    // Control: same page size, default cap, all five pages read.
+    const full = await getReviewWindow(CODE, ENCOUNTER, 7, 'waves', undefined, MYTHIC, false);
+    expect(full.complete).toBe(true);
   });
 
   it('404s the tools not built yet and unknown tools', async () => {

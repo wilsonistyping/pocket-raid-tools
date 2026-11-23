@@ -41,17 +41,20 @@ export const singleVictim = load<{ fight: { id: number; startTime: number; endTi
 
 /**
  * Answer a ReviewEvents call the way WCL does: rows of the requested fight inside [start, end],
- * at most `pageSize` per page, `nextPageTimestamp` set when more remain. A non-null filter gets the
- * pre-filtered index rows; a null filter gets the (trimmed) unfiltered window rows.
+ * at most `pages.index` (filtered) or `pages.window` (unfiltered) rows per page, default 10,000,
+ * with `nextPageTimestamp` set when more remain. A non-null filter gets the pre-filtered index
+ * rows; a null filter gets the (trimmed) unfiltered window rows.
  */
 export function serveReviewEvents(
   variables: Record<string, unknown>,
-  pageSize = 10_000,
+  pages: { index?: number; window?: number } = {},
 ): { reportData: { report: { events: { data: WclEvent[]; nextPageTimestamp: number | null } } } } {
   const fightId = (variables.fightIDs as number[])[0]!;
   const start = variables.start as number;
   const end = variables.end as number;
-  const source = variables.filter == null ? windowF7 : (indexRows[String(fightId)] ?? []);
+  const isWindow = variables.filter == null;
+  const source = isWindow ? windowF7 : (indexRows[String(fightId)] ?? []);
+  const pageSize = (isWindow ? pages.window : pages.index) ?? 10_000;
   const rows = source.filter((e) => e.fight === fightId && e.timestamp >= start && e.timestamp <= end);
   if (rows.length <= pageSize) return wrap(rows, null);
   const next = rows[pageSize]!.timestamp;
