@@ -107,3 +107,71 @@ pnpm --filter @raid/server exec tsx scripts/phase0-make-fixtures.ts   # sanitize
 Rankings are **mutable** and the season rolls over, so a re-capture will not reproduce these rows. If
 you re-capture, re-read "preserved on purpose" and confirm the new sample still covers each case; if
 it does not, keep these files.
+
+# Ula'tek review fixtures (`ulatek/`)
+
+Sanitized captures behind the review tools (`docs/SPEC-ULATEK-REVIEW.md`), used by
+`apps/server/test/review/`.
+
+| Field | Value |
+|---|---|
+| **Captured** | 2026-11-22 and 2026-11-23 (probe passes for the spec) |
+| **Report** | `FIXTURECODE10`: 8 Mythic pulls of Ula'tek (3492), 7 wipes and a kill |
+| **Second report** | `FIXTURECODE11`: one 4.6 s window of fight 17 |
+| **Raw, unsanitized** | `data/probe-ulatek/` (**gitignored**); evidence in `verify/findings.txt` |
+| **Sanitized by** | `apps/server/scripts/ulatek-make-fixtures.ts` (fails if a real player name or report code survives) |
+
+## Files
+
+| File | Covers |
+|---|---|
+| `report.json` | `REPORT_QUERY` `reportData.report`: all actors, the 3492 phase names, the 8 Mythic pulls with `phaseTransitions` |
+| `index-rows.json` | per pull, the rows the filtered `ReviewEvents` index query returns (see "Per pull") |
+| `window-f7-waves.json` | pull 7, 113.194 to 138.485 s (the waves window): positioned player rows and deaths |
+| `bump-single-victim.json` | `FIXTURECODE11` fight 17 around the Splash at 331.42 s: the only single-victim bump on record |
+
+### Per pull in `index-rows.json`
+
+| Pull | Source | Coverage |
+|---|---|---|
+| 1, 3, 4, 6 | all-pulls anchor capture | `cast` and `begincast` rows of the anchor ids only (emitter, boss and tail waves, Coil setup, Coil). No egg, wave-damage or death rows. |
+| 2 | anchors + report ms 462,000 to 474,000 (118.76 to 130.76 s) | egg, wave and death rows in that window only. **Partial: never assert whole-pull totals.** |
+| 5 | anchors + 131 to 135 s | the same, for the two bump clusters |
+| 7, 8 | full-pull dumps, filtered exactly like the index query | everything **except** Shell ticks 1307617 (dropped for size; neither pull has a bump, so the partner fallback never reads them). The live index query returned byte-identical rows for both pulls on 2026-11-23. |
+
+## Sanitization
+
+- **Player names** become pseudonyms in actor-id order (one Unicode). **Pet names** become `Pet <id>`.
+  **Report codes** become `FIXTURECODE10/11`, the title becomes "Fixture report", the guild is
+  null. NPC names are game data and stay.
+- **Event rows** carry only numeric ids and need no renaming.
+- **Dropped on event rows:** the resource stat block no review code reads (`classResources`,
+  `attackPower`, `spellPower`, `armor`, `absorb`, `versatility`, `avoidance`, `itemLevel`) and the
+  damage amounts. **Kept untouched:** `timestamp`, ids, instances, `type`, `tick`, `stack`,
+  `resourceActor`, `hitPoints`, `maxHitPoints`, `x`, `y`, `facing`, `mapID`, `killerID`,
+  `killingAbilityGameID`.
+- **`masterData.abilities`** keeps only the review ids.
+- **`friendlyPlayers`** was captured for pulls 7 and 8 only; pulls 1 to 6 carry `[]`.
+
+## Preserved on purpose (do not "clean up")
+
+- **Pull 2's bump pair:** Splash rows 37 ms apart on actors 14 and 9, each the other's partner.
+- **Pull 5's partner at 116 ms** (actors 14 and 3) proves the 120 ms bound is inclusive. The second
+  cluster's partner (14) had already lost its Shell 409 ms earlier.
+- **Pull 5, actor 19 at 134.35 s:** a wave hit that killed. Both the wave and the death rows fall
+  inside 50 ms; the classifier calls it a wave loss.
+- **Pull 7, actor 21 at 350.44 s:** a death at a Coil impact, with both soak rows present; it is a
+  death loss, not a soak.
+- **Layouts:** pulls 1, 3, 5, 6 and pulls 2, 4, 7, 8 use two different emitter sets for bursts 4
+  to 8. Keeping a layout-A pull is what makes "pulls 7 and 8 share a letter" mean anything.
+- **`bump-single-victim.json`:** one victim hit twice 199 ms apart, no second victim, so the
+  partner is the nearest carrier (18), flagged `derived`.
+- **The f7 window is decimated** to at most one positioned row per player per second (raw: about
+  6,900 player rows). It proves tracks and bounds, not the gap rule; segment breaks are tested with
+  hand-built rows in `positions.test.ts`.
+
+## Regenerating
+
+```
+pnpm --filter @raid/server exec tsx scripts/ulatek-make-fixtures.ts   # data/probe-ulatek -> here, no WCL calls
+```

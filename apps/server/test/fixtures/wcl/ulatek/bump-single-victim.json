@@ -1,0 +1,17 @@
+{
+"_provenance": "report FIXTURECODE11 fight 17, the 4.6 s window around the Splash at 331.42 s, index ids only",
+"fight": {"id":17,"startTime":4843446,"endTime":5409764},
+"rows": [
+{"timestamp":5171990,"type":"applydebuff","sourceID":135,"targetID":18,"abilityGameID":1307612,"fight":17},
+{"timestamp":5172999,"type":"damage","sourceID":135,"targetID":18,"abilityGameID":1307617,"fight":17,"resourceActor":2,"hitPoints":749988,"maxHitPoints":1012342,"x":-792,"y":155856,"facing":-502,"mapID":2610},
+{"timestamp":5173996,"type":"damage","sourceID":135,"targetID":18,"abilityGameID":1307617,"fight":17,"resourceActor":2,"hitPoints":694901,"maxHitPoints":1012342,"x":-1094,"y":155833,"facing":-505,"mapID":2610},
+{"timestamp":5174352,"type":"applydebuff","sourceID":135,"targetID":52,"abilityGameID":1307612,"fight":17},
+{"timestamp":5174859,"type":"removedebuff","sourceID":135,"targetID":52,"abilityGameID":1307612,"fight":17},
+{"timestamp":5174860,"type":"applydebuff","sourceID":-1,"targetID":52,"abilityGameID":1312150,"fight":17},
+{"timestamp":5174861,"type":"damage","sourceID":135,"targetID":52,"abilityGameID":1307635,"fight":17,"resourceActor":2,"hitPoints":1476125,"maxHitPoints":1852726,"x":-1043,"y":155144,"facing":-581,"mapID":2610},
+{"timestamp":5174861,"type":"applydebuff","sourceID":135,"targetID":52,"abilityGameID":1307635,"fight":17},
+{"timestamp":5175000,"type":"damage","sourceID":135,"targetID":18,"abilityGameID":1307617,"fight":17,"resourceActor":2,"hitPoints":602278,"maxHitPoints":1012342,"x":-1387,"y":155156,"facing":-563,"mapID":2610},
+{"timestamp":5175060,"type":"damage","sourceID":135,"targetID":52,"abilityGameID":1307635,"fight":17,"resourceActor":2,"hitPoints":1101601,"maxHitPoints":1852726,"x":-1141,"y":154924,"facing":-570,"mapID":2610},
+{"timestamp":5175060,"type":"applydebuffstack","sourceID":135,"targetID":52,"abilityGameID":1307635,"fight":17,"stack":2}
+]
+}

@@ -1,0 +1,261 @@
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { resolveWavesWindow, ULATEK_REVIEW } from '@raid/core';
+import type { ReviewEggLoss, ReviewPullSummary } from '@raid/core';
+
+/**
+ * The review service against sanitized real captures of report knHDMChY7Rd3JbcQ (8 Mythic pulls;
+ * docs/SPEC-ULATEK-REVIEW.md "Build slices" acceptance). WCL is replaced by a stand-in that answers
+ * from the fixtures and paginates like the real API. Times in comments are seconds from pull start.
+ */
+
+process.env.CACHE_DB_PATH = join(mkdtempSync(join(tmpdir(), 'prt-review-')), 'test.sqlite');
+
+vi.mock('../../src/wcl/client.js', () => ({
+  wclRequest: vi.fn(),
+  isCached: vi.fn(() => false),
+}));
+
+const { wclRequest } = await import('../../src/wcl/client.js');
+const queries = await import('../../src/wcl/queries.js');
+const { REPORT_QUERY, REVIEW_EVENTS_QUERY } = queries;
+const { weightOf } = await import('../../src/wcl/upstream.js');
+const { getReviewIndex, getReviewWindow, reviewIndexFilter, ReviewNotImplementedError, ReviewUnavailableError } =
+  await import('../../src/services/review.js');
+const { CODE, ENCOUNTER, MYTHIC, indexRows, loadReport, serveReviewEvents } = await import('./ulatekFixtures.js');
+type FixtureReport = ReturnType<typeof loadReport>;
+
+const mock = vi.mocked(wclRequest);
+let report: FixtureReport;
+let pageSize = 10_000;
+
+beforeEach(() => {
+  report = loadReport();
+  pageSize = 10_000;
+  mock.mockReset();
+  mock.mockImplementation(async (query: string, variables: Record<string, unknown> = {}) => {
+    if (query === REPORT_QUERY) return { reportData: { report } };
+    if (query === REVIEW_EVENTS_QUERY) return serveReviewEvents(variables, pageSize);
+    throw new Error(`unexpected query: ${query.slice(0, 60)}`);
+  });
+});
+
+const pull = (pulls: ReviewPullSummary[], id: number) => pulls.find((p) => p.pullId === id)!;
+const count = (losses: ReviewEggLoss[], cause: string) => losses.filter((l) => l.cause === cause).length;
+/** Raw (x, y, facing) of a cast mark, back in event units, for comparing with the log. */
+const raw = (m: { x?: number; y?: number; heading?: number }) =>
+  [Math.round(m.x! * 100), Math.round(m.y! * 100), Math.round(-m.heading! * 100)].join(',');
+
+describe('review index', () => {
+  it('pull 2: one bump cluster at 129.23 s, two victims, each the other partner', async () => {
+    const idx = await getReviewIndex(CODE, ENCOUNTER, MYTHIC, false);
+    const bumps = pull(idx.pulls, 2).eggLosses.filter((l) => l.cause === 'bump');
+    expect(bumps.map((b) => [b.t, b.actorId, b.partnerId, b.derived])).toEqual([
+      [129226, 14, 9, undefined],
+      [129256, 9, 14, undefined],
+    ]);
+    // Their Splash rows are 37 ms apart (one cluster).
+    const splash = indexRows['2']!.filter((e) => e.abilityGameID === 1307635 && e.type === 'damage' && !e.tick);
+    expect(splash.map((e) => e.targetID)).toEqual([14, 9]);
+    expect(splash[1]!.timestamp - splash[0]!.timestamp).toBe(37);
+  });
+
+  it('pull 2: wave losses at 122.91, 129.36 and 129.79 s inside the captured window', async () => {
+    // The f2 fixture holds egg rows for 118.76 to 130.76 s only, so no whole-pull totals are
+    // asserted. (Live, the whole pull has a fourth wave loss at 118.68 s; see the README.)
+    const idx = await getReviewIndex(CODE, ENCOUNTER, MYTHIC, false);
+    const waves = pull(idx.pulls, 2).eggLosses.filter((l) => l.cause === 'wave');
+    expect(waves.map((l) => [l.t, l.actorId])).toEqual([
+      [122914, 19],
+      [129357, 5],
+      [129787, 1],
+    ]);
+  });
+
+  it('pull 5: bumps at 133.74 s and 134.15 s; a wave hit that killed is a wave loss', async () => {
+    const idx = await getReviewIndex(CODE, ENCOUNTER, MYTHIC, false);
+    const losses = pull(idx.pulls, 5).eggLosses;
+    expect(losses.filter((l) => l.cause === 'bump').map((l) => [l.t, l.actorId, l.partnerId])).toEqual([
+      [133738, 14, 3], // partner 116 ms away: the 120 ms bound is inclusive
+      [133852, 3, 14],
+      [134165, 9, 14], // partner had already lost its Shell 409 ms earlier
+    ]);
+    expect(losses.find((l) => l.actorId === 19)).toMatchObject({ t: 134352, cause: 'wave' });
+  });
+
+  it('pulls 7 and 8: 39 carries each, no bump; 23 and 24 soaks, 15 hand-ins, one death in f7', async () => {
+    const idx = await getReviewIndex(CODE, ENCOUNTER, MYTHIC, false);
+    for (const [id, soaks, deaths] of [[7, 23, 1], [8, 24, 0]] as const) {
+      const losses = pull(idx.pulls, id).eggLosses;
+      const carries = indexRows[String(id)]!.filter((e) => e.abilityGameID === 1307612 && e.type === 'applydebuff');
+      expect(carries).toHaveLength(39);
+      expect(losses).toHaveLength(39);
+      expect(count(losses, 'bump')).toBe(0);
+      expect(count(losses, 'soak')).toBe(soaks);
+      expect(count(losses, 'handIn')).toBe(15);
+      expect(count(losses, 'death')).toBe(deaths);
+      expect(count(losses, 'unknown')).toBe(0);
+      expect(losses.some((l) => l.partnerId != null)).toBe(false); // no close pass is flagged
+    }
+    expect(pull(idx.pulls, 7).eggLosses.find((l) => l.cause === 'death')).toEqual({ t: 350442, actorId: 21, cause: 'death' });
+  });
+
+  it('Stage One has 8 bursts of 2 casts in pulls 7 and 8, with bursts 4 to 6 at the logged points', async () => {
+    const idx = await getReviewIndex(CODE, ENCOUNTER, MYTHIC, false);
+    const expected = [
+      ['3960,159316,-359', '5483,155329,-315'],
+      ['-9,160976,-404', '3850,151439,-272'],
+      ['-3954,159287,-517', '-5585,155360,-565'],
+    ];
+    const times: Record<number, number[]> = { 7: [115.6, 125.7, 132.2], 8: [115.9, 126.0, 131.6] };
+    for (const id of [7, 8]) {
+      const p = pull(idx.pulls, id);
+      const stageTwo = p.phases.find((ph) => ph.id === 2)!.offsetMs;
+      const stageOne = p.waveBursts.filter((b) => b.t < stageTwo);
+      expect(stageOne.map((b) => b.index)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+      expect(stageOne.every((b) => b.casts.length === 2)).toBe(true);
+      const window = stageOne.slice(3, 6);
+      expect(window.map((b) => b.casts.map(raw).sort())).toEqual(expected.map((e) => [...e].sort()));
+      window.forEach((b, i) => expect(b.t / 1000).toBeCloseTo(times[id]![i]!, 0));
+      for (const c of window.flatMap((b) => b.casts)) expect(c).toMatchObject({ kind: 'emitterCast', abilityId: 1298570 });
+    }
+  });
+
+  it('computes layouts: pulls 7 and 8 share a letter, pulls 1, 3, 5, 6 another', async () => {
+    const idx = await getReviewIndex(CODE, ENCOUNTER, MYTHIC, false);
+    const letter = (id: number) => pull(idx.pulls, id).waveBursts[0]!.layout;
+    expect(letter(1)).toBe('A');
+    expect(letter(2)).toBe('B');
+    expect([3, 5, 6].map(letter)).toEqual(['A', 'A', 'A']);
+    expect([4, 7, 8].map(letter)).toEqual(['B', 'B', 'B']);
+    for (const p of idx.pulls) expect(new Set(p.waveBursts.map((b) => b.layout)).size).toBe(1);
+  });
+
+  it('Stage Two runs 174.0 to 318.9 s in pull 7, named from the report', async () => {
+    const idx = await getReviewIndex(CODE, ENCOUNTER, MYTHIC, false);
+    const phases = pull(idx.pulls, 7).phases;
+    expect(phases.find((p) => p.id === 2)).toEqual({ id: 2, name: 'Stage Two: Children of the Doomscale', offsetMs: 174019 });
+    expect(phases.find((p) => p.id === 3)!.offsetMs).toBe(318929);
+    // Mirrors the timeline: the pull-start transition (Stage One) is not listed.
+    expect(phases.some((p) => p.id === 1)).toBe(false);
+  });
+
+  it('lists every pull, complete, with only the waves tool', async () => {
+    const idx = await getReviewIndex(CODE, ENCOUNTER, MYTHIC, false);
+    expect(idx).toMatchObject({ encounterID: 3492, tools: ['waves'] });
+    expect(idx.pulls.map((p) => p.pullId)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(idx.pulls.every((p) => p.complete)).toBe(true);
+  });
+
+  it('flags a pull whose fetch hit the page cap instead of truncating it silently', async () => {
+    pageSize = 100;
+    const idx = await getReviewIndex(CODE, ENCOUNTER, MYTHIC, false, { maxPages: 1 });
+    expect(pull(idx.pulls, 7).complete).toBe(false); // 918 rows, 100 per page
+    expect(pull(idx.pulls, 1).complete).toBe(true); // 50 rows fit in one page
+  });
+
+  it('refuses a non-Mythic difficulty and a non-review encounter', async () => {
+    await expect(getReviewIndex(CODE, ENCOUNTER, 4, false)).rejects.toBeInstanceOf(ReviewUnavailableError);
+    await expect(getReviewIndex(CODE, 3470, MYTHIC, false)).rejects.toBeInstanceOf(ReviewUnavailableError);
+  });
+});
+
+describe('second Coils set', () => {
+  it('lands at about 134.5 and 137.3 s in pulls 7 and 8', () => {
+    for (const id of [7, 8]) {
+      const fight = report.fights.find((f) => f.id === id)!;
+      const win = resolveWavesWindow(indexRows[String(id)]!, ULATEK_REVIEW, fight)!;
+      const t = win.coils.map((e) => (e.timestamp - fight.startTime) / 1000);
+      expect(t).toHaveLength(2);
+      expect(Math.abs(t[0]! - 134.5)).toBeLessThan(0.3);
+      expect(Math.abs(t[1]! - 137.3)).toBeLessThan(0.3);
+    }
+  });
+});
+
+describe('waves window', () => {
+  it('resolves pull 7 from anchor events: three bursts, two soak points, every player tracked', async () => {
+    const w = await getReviewWindow(CODE, ENCOUNTER, 7, 'waves', undefined, MYTHIC, false);
+    expect(w).toMatchObject({ tool: 'waves', pullId: 7, startMs: 113194, endMs: 138485, complete: true });
+
+    const casts = w.marks.filter((m) => m.kind === 'emitterCast');
+    expect(casts).toHaveLength(6);
+    expect(casts.every((m) => m.x != null && m.y != null && m.heading != null)).toBe(true);
+
+    const soaks = w.marks.filter((m) => m.kind === 'soak');
+    expect(soaks.map((m) => m.t)).toEqual([134623, 137485]);
+    expect(soaks.map((m) => [m.x, m.y])).toEqual([
+      [-17.45, 1510.08],
+      [19.89, 1509.56],
+    ]);
+
+    const hits = w.marks.filter((m) => m.kind === 'waveHit');
+    expect(hits.length).toBeGreaterThan(0);
+    expect(hits.every((m) => m.t >= w.startMs && m.t <= w.endMs && m.x != null)).toBe(true);
+    expect(w.marks.map((m) => m.t)).toEqual([...w.marks.map((m) => m.t)].sort((a, b) => a - b));
+
+    const fight = report.fights.find((f) => f.id === 7)!;
+    expect(w.tracks).toHaveLength(fight.friendlyPlayers.length);
+    expect(w.tracks.every((t) => t.kind === 'player' && t.class)).toBe(true);
+    const samples = w.tracks.flatMap((t) => t.segments.flat());
+    expect(samples.length).toBeGreaterThan(0);
+    expect(samples.every((s) => s.t >= w.startMs && s.t <= w.endMs)).toBe(true);
+    for (const s of samples) {
+      expect(s.x).toBeGreaterThanOrEqual(w.bounds.minX);
+      expect(s.x).toBeLessThanOrEqual(w.bounds.maxX);
+      expect(s.y).toBeGreaterThanOrEqual(w.bounds.minY);
+      expect(s.y).toBeLessThanOrEqual(w.bounds.maxY);
+    }
+  });
+
+  it('asks WCL for the window only: unfiltered, bounded by the resolved start and end', async () => {
+    await getReviewWindow(CODE, ENCOUNTER, 7, 'waves', undefined, MYTHIC, false);
+    const fight = report.fights.find((f) => f.id === 7)!;
+    const calls = mock.mock.calls.filter(([q]) => q === REVIEW_EVENTS_QUERY).map(([, v]) => v as Record<string, unknown>);
+    expect(calls).toContainEqual({ code: CODE, start: fight.startTime, end: fight.endTime, fightIDs: [7], filter: reviewIndexFilter(ULATEK_REVIEW) });
+    expect(calls).toContainEqual({ code: CODE, start: fight.startTime + 113194, end: fight.startTime + 138485, fightIDs: [7], filter: null });
+  });
+
+  it('is incomplete when the pull ends inside the window (synthetic: pull 7 cut at 136 s)', async () => {
+    // No real pull of this report ends inside the window, so the fixture's end time is cut here.
+    const fight = report.fights.find((f) => f.id === 7)!;
+    fight.endTime = fight.startTime + 136_000;
+    const w = await getReviewWindow(CODE, ENCOUNTER, 7, 'waves', undefined, MYTHIC, false);
+    expect(w.complete).toBe(false);
+    expect(w.endMs).toBe(136_000);
+    expect(w.marks.filter((m) => m.kind === 'soak')).toHaveLength(1);
+  });
+
+  it('is incomplete when a page cap is hit', async () => {
+    pageSize = 100; // the trimmed window holds 477 rows
+    const w = await getReviewWindow(CODE, ENCOUNTER, 7, 'waves', undefined, MYTHIC, false, { maxPages: 1 });
+    expect(w.complete).toBe(false);
+  });
+
+  it('404s the tools not built yet and unknown tools', async () => {
+    await expect(getReviewWindow(CODE, ENCOUNTER, 7, 'eggLosses', 0, MYTHIC, false)).rejects.toBeInstanceOf(ReviewNotImplementedError);
+    await expect(getReviewWindow(CODE, ENCOUNTER, 7, 'stageTwo', undefined, MYTHIC, false)).rejects.toBeInstanceOf(ReviewNotImplementedError);
+    await expect(getReviewWindow(CODE, ENCOUNTER, 7, 'replay', undefined, MYTHIC, false)).rejects.toBeInstanceOf(ReviewUnavailableError);
+    await expect(getReviewWindow(CODE, ENCOUNTER, 99, 'waves', undefined, MYTHIC, false)).rejects.toBeInstanceOf(ReviewUnavailableError);
+  });
+});
+
+describe('query shape', () => {
+  it('asks for resources in the review query and nowhere else', () => {
+    const source = readFileSync(fileURLToPath(new URL('../../src/wcl/queries.ts', import.meta.url)), 'utf8');
+    expect(source.match(/includeResources/g)?.length).toBeGreaterThan(0);
+    for (const [name, value] of Object.entries(queries)) {
+      if (typeof value !== 'string') continue;
+      expect(value.includes('includeResources'), name).toBe(name === 'REVIEW_EVENTS_QUERY');
+    }
+    expect(REVIEW_EVENTS_QUERY).toMatch(/filterExpression: \$filter/);
+    expect(REVIEW_EVENTS_QUERY).toMatch(/startTime: \$start/);
+  });
+
+  it('charges the measured weight for the review query', () => {
+    expect(weightOf(REVIEW_EVENTS_QUERY)).toBe(2);
+  });
+});

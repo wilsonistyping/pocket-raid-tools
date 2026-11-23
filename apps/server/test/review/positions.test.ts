@@ -1,0 +1,161 @@
+import { describe, it, expect } from 'vitest';
+import {
+  assignLayoutLetters,
+  buildTracks,
+  classifyEggLosses,
+  groupBursts,
+  headingFromFacing,
+  layoutSignature,
+  markFromRow,
+  resourceUnit,
+  reviewBounds,
+  reviewToolsFor,
+  toYards,
+  unitKey,
+  ULATEK_REVIEW,
+} from '@raid/core';
+import type { Actor, WclEvent } from '@raid/core';
+import { singleVictim } from './ulatekFixtures.js';
+
+/**
+ * The pure position normalizer and classifiers in @raid/core `positions.ts`. Hand-built rows test
+ * the rules the real captures cannot exercise (gaps, deaths, map changes); the single-victim bump is
+ * a real capture.
+ */
+
+const actors = new Map<number, Actor>([
+  [1, { id: 1, name: 'Aeliniel', type: 'Player', subType: 'Priest' }],
+  [2, { id: 2, name: 'Bramblewick', type: 'Player', subType: 'DeathKnight' }],
+  // One NPC (gameID 265644) logged under two actor ids, as WCL does for Blightscale Spawn.
+  [55, { id: 55, name: 'Blightscale Spawn', type: 'NPC', gameID: 265644 }],
+  [56, { id: 56, name: 'Blightscale Spawn', type: 'NPC', gameID: 265644 }],
+]);
+
+/** A positioned row for `id`, in raw units. */
+const at = (t: number, id: number, x: number, y: number, extra: Partial<WclEvent> = {}): WclEvent => ({
+  timestamp: t,
+  type: 'heal',
+  sourceID: id,
+  targetID: id,
+  resourceActor: 1,
+  x,
+  y,
+  mapID: 2610,
+  ...extra,
+});
+
+describe('resource unit and units', () => {
+  it('positions the source on resourceActor 1, the target on 2, and nothing without it', () => {
+    expect(resourceUnit({ timestamp: 0, type: 'damage', sourceID: 24, targetID: 7, resourceActor: 1 })).toEqual({ actorId: 24 });
+    expect(resourceUnit({ timestamp: 0, type: 'damage', sourceID: 24, targetID: 7, targetInstance: 3, resourceActor: 2 })).toEqual({
+      actorId: 7,
+      instance: 3,
+    });
+    expect(resourceUnit({ timestamp: 0, type: 'applydebuff', sourceID: 24, targetID: 7 })).toBeUndefined();
+  });
+
+  it('converts 1/100 yard units and decodes facing as heading = -facing/100', () => {
+    expect(toYards(155329)).toBeCloseTo(1553.29);
+    expect(headingFromFacing(-315)).toBeCloseTo(3.15);
+  });
+
+  it('keys an NPC by gameID and instance, never by actor id', () => {
+    expect(unitKey(55, 2, actors)).toBe(unitKey(56, 2, actors));
+    expect(unitKey(55, 1, actors)).not.toBe(unitKey(55, 2, actors));
+    expect(unitKey(1, undefined, actors)).toBe('a:1');
+  });
+});
+
+describe('buildTracks', () => {
+  const opts = { fightStart: 1000, actors, include: () => true };
+
+  it('breaks at a gap over 2 s, never interpolating across it', () => {
+    const [track] = buildTracks([at(1000, 1, 100, 200), at(3000, 1, 200, 200), at(5001, 1, 300, 200)], opts);
+    expect(track!.segments.map((s) => s.map((p) => p.t))).toEqual([[0, 2000], [4001]]);
+    expect(track!.segments.flat()).toHaveLength(3); // no synthetic samples
+  });
+
+  it('breaks at the unit death and at a mapID change', () => {
+    const rows = [
+      at(1000, 1, 0, 0),
+      at(1500, 1, 100, 0),
+      { timestamp: 1600, type: 'death', sourceID: -1, targetID: 1 },
+      at(1700, 1, 100, 0),
+      at(1800, 1, 100, 0, { mapID: 2611 }),
+    ];
+    const [track] = buildTracks(rows, opts);
+    expect(track!.segments.map((s) => s.map((p) => p.t))).toEqual([[0, 500], [700], [800]]);
+  });
+
+  it('merges one NPC across its actor ids and labels players with their class', () => {
+    const rows = [
+      at(1000, 55, 0, 0, { sourceInstance: 1 }),
+      at(1100, 56, 0, 0, { sourceInstance: 1 }),
+      at(1000, 1, 500, 500, { hitPoints: 50, maxHitPoints: 100 }),
+    ];
+    const tracks = buildTracks(rows, opts);
+    const npc = tracks.find((t) => t.kind === 'npc')!;
+    expect(npc).toMatchObject({ gameID: 265644, instance: 1 });
+    expect(npc.segments[0]).toHaveLength(2);
+    const player = tracks.find((t) => t.kind === 'player')!;
+    expect(player).toMatchObject({ actorId: 1, class: 'Priest' });
+    expect(player.segments[0]![0]).toEqual({ t: 0, x: 5, y: 5, hp: 50, maxHp: 100 });
+  });
+
+  it('honours the include filter', () => {
+    const tracks = buildTracks([at(1000, 55, 0, 0), at(1000, 1, 0, 0)], {
+      ...opts,
+      include: (a) => a?.type === 'Player',
+    });
+    expect(tracks.map((t) => t.actorId)).toEqual([1]);
+  });
+});
+
+describe('marks, bursts and layouts', () => {
+  it('places a damage mark at the target only when the row positions the target', () => {
+    const onTarget = markFromRow('waveHit', { timestamp: 10, type: 'damage', sourceID: 24, targetID: 7, abilityGameID: 1292403, resourceActor: 2, x: 100, y: 200 }, 0);
+    expect(onTarget).toMatchObject({ actorId: 7, x: 1, y: 2 });
+    const onSource = markFromRow('waveHit', { timestamp: 10, type: 'damage', sourceID: 24, targetID: 7, abilityGameID: 1292403, resourceActor: 1, x: 100, y: 200 }, 0);
+    expect(onSource.x).toBeUndefined();
+  });
+
+  it('groups casts within 1.5 s of the previous one into one burst', () => {
+    const b = groupBursts([{ timestamp: 0 }, { timestamp: 400 }, { timestamp: 1900 }, { timestamp: 3401 }], 1500);
+    expect(b.map((x) => x.length)).toEqual([3, 1]);
+  });
+
+  it('gives equal signatures the same letter in order of first appearance and leaves "" alone', () => {
+    expect(assignLayoutLetters(['x', 'y', '', 'x', 'z', 'y'])).toEqual(['A', 'B', '', 'A', 'C', 'B']);
+  });
+
+  it('builds a signature independent of cast order within a burst', () => {
+    const m = (x: number, y: number, heading: number) => ({ kind: 'emitterCast' as const, t: 0, abilityId: 1, x, y, heading });
+    expect(layoutSignature([[m(1, 2, 0), m(3, 4, Math.PI)]])).toBe(layoutSignature([[m(3, 4, Math.PI), m(1, 2, 0)]]));
+    // A full turn apart is the same heading.
+    expect(layoutSignature([[m(1, 2, 0.5)]])).toBe(layoutSignature([[m(1, 2, 0.5 + 2 * Math.PI)]]));
+  });
+
+  it('bounds cover tracks and positioned marks', () => {
+    const tracks = buildTracks([at(1000, 1, -100, 300)], { fightStart: 1000, actors, include: () => true });
+    expect(reviewBounds(tracks, [{ kind: 'soak', t: 0, abilityId: 1, x: 5, y: -2 }])).toEqual({ minX: -1, maxX: 5, minY: -2, maxY: 3 });
+  });
+});
+
+describe('registry', () => {
+  it('is Mythic 3492 only, accepting the PTR id', () => {
+    expect(reviewToolsFor(3492, 5)).toBe(ULATEK_REVIEW);
+    expect(reviewToolsFor(53492, 5)).toBe(ULATEK_REVIEW);
+    expect(reviewToolsFor(3492, 4)).toBeUndefined();
+    expect(reviewToolsFor(3470, 5)).toBeUndefined();
+  });
+});
+
+describe('bump partner fallback (real capture, another report)', () => {
+  it('names the nearest carrier as a derived partner when the victim was splashed alone', () => {
+    // Findings: one victim (actor 52) hit twice 199 ms apart; carrier 18 was 1.10 yd away 460 ms
+    // before and kept its Shell. No second Splash victim, so the partner can only be a guess.
+    const { fight, rows } = singleVictim;
+    const losses = classifyEggLosses(rows, ULATEK_REVIEW, { fightStart: fight.startTime, fightEnd: fight.endTime });
+    expect(losses).toEqual([{ t: 331413, actorId: 52, cause: 'bump', partnerId: 18, derived: true }]);
+  });
+});
