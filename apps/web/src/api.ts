@@ -17,6 +17,9 @@ import type {
   CompareMetric,
   RankingMeta,
   SkippedRow,
+  ReviewIndex,
+  ReviewToolKey,
+  ReviewWindow,
 } from '@raid/core';
 import { getAccessKey } from './accessKey.js';
 
@@ -138,11 +141,12 @@ function encounterPath(
   code: string,
   enc: EncounterRef,
   tail: string,
-  opts: { fresh?: boolean; abilityIds?: number[] },
+  opts: { fresh?: boolean; abilityIds?: number[]; n?: number },
 ): string {
   const params = new URLSearchParams();
   if (enc.difficulty != null) params.set('difficulty', String(enc.difficulty));
   if (opts.abilityIds?.length) params.set('abilities', opts.abilityIds.join(','));
+  if (opts.n != null) params.set('n', String(opts.n));
   if (opts.fresh) params.set('fresh', '1');
   const qs = params.toString();
   return `/api/reports/${encodeURIComponent(code)}/encounters/${enc.encounterID}/${tail}${qs ? `?${qs}` : ''}`;
@@ -172,6 +176,18 @@ export const api = {
     abilityIds: number[],
     opts: { fresh?: boolean } = {},
   ) => get<EncounterDamageTimeline>(encounterPath(code, enc, 'damage-taken', { ...opts, abilityIds })),
+  // Assignment review tools (docs/SPEC-ULATEK-REVIEW.md). Both 404 for an encounter or difficulty
+  // without registered tools, and while the server gate is off. The server resolves window bounds
+  // from anchor events; `n` picks an incident (eggLosses only).
+  reviewIndex: (code: string, enc: EncounterRef, opts: { fresh?: boolean } = {}) =>
+    get<ReviewIndex>(encounterPath(code, enc, 'review', opts)),
+  reviewWindow: (
+    code: string,
+    enc: EncounterRef,
+    pullId: number,
+    tool: ReviewToolKey,
+    opts: { fresh?: boolean; n?: number } = {},
+  ) => get<ReviewWindow>(encounterPath(code, enc, `pulls/${pullId}/review/${tool}`, opts)),
   // A guild's public reports (paginated). Report/guild HISTORY is browser-local: see history.ts.
   guildReports: (id: number, page = 1) =>
     get<GuildReportsPage>(`/api/guilds/${id}/reports?page=${page}`),
