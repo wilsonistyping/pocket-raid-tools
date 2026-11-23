@@ -208,8 +208,9 @@ export function reviewBounds(
 // ---- Marks ------------------------------------------------------------------------------------
 
 /**
- * A mark at the row's own resource unit position (source on a cast, target on a damage row).
- * `heading` is set for emitter casts only.
+ * A mark for one row. It names the caster for `emitterCast` and `soak`, otherwise the target (the
+ * unit hit, the unit that died). It is positioned only when the row's resource unit is that same
+ * unit, so a damage row never places a hit at the attacker. `heading` is set for emitter casts only.
  */
 export function markFromRow(kind: ReviewMarkKind, e: WclEvent, fightStart: number): ReviewMark {
   const unit = resourceUnit(e);
@@ -221,7 +222,8 @@ export function markFromRow(kind: ReviewMarkKind, e: WclEvent, fightStart: numbe
   if (instance != null) mark.instance = instance;
   const x = num(e.x);
   const y = num(e.y);
-  if (unit && x != null && y != null) {
+  // Only place the mark when the row's position belongs to the unit the mark names.
+  if (unit && unit.actorId === actorId && x != null && y != null) {
     mark.x = toYards(x);
     mark.y = toYards(y);
     const facing = num(e.facing);
