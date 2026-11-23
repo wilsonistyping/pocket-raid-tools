@@ -5499,6 +5499,11 @@ button.ph-identity {
   stroke: var(--bg);
   stroke-width: 1;
 }
+.pm-death-x {
+  fill: none;
+  stroke: var(--bg);
+  stroke-width: 1.5;
+}
 .pm-mark--emitter rect {
   fill: var(--text);
   stroke: var(--bg);

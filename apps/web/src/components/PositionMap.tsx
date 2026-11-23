@@ -92,7 +92,7 @@ const SIZE: Record<MarkerStyle, [number, number]> = {
   emitter: [9, 5],
   player: [7, 3],
   hit: [11, 5],
-  death: [9, 4],
+  death: [11, 5],
 };
 /** Draw order, back to front. */
 const LAYER: MarkerStyle[] = ['soak', 'boss', 'tail', 'emitter', 'player', 'hit', 'death'];
@@ -102,6 +102,13 @@ const DEFAULT_WIDTH = 320;
 /** Pick radius for hover (fine pointer) and tap (half of --touch-target). */
 const PICK_PX = { fine: 12, coarse: 22 };
 const SCALE_STEPS = [5, 10, 20, 25, 50];
+/** Rough width of one label glyph at --fs-meta, for choosing the label's side. */
+const LABEL_CHAR_PX = 6.5;
+
+/** An X inside a square of half-edge `h` centred on (x, y). */
+export function crossPath(x: number, y: number, h: number): string {
+  return `M${x - h} ${y - h}L${x + h} ${y + h}M${x - h} ${y + h}L${x + h} ${y - h}`;
+}
 
 interface Props {
   bounds: MapBounds;
@@ -232,6 +239,8 @@ export function PositionMap({ bounds, markers, axes = [], tracks = [], compact =
               fill={m.style === 'player' ? m.color : undefined}
               stroke={m.style === 'hit' ? m.color : undefined}
             />
+            {/* A cross inside the death square: the Death Knight class color is red too. */}
+            {m.style === 'death' && <path className="pm-death-x" d={crossPath(sx, sy, size / 2 - 2)} />}
           </g>
         ))}
         {shown && (
@@ -247,7 +256,12 @@ export function PositionMap({ bounds, markers, axes = [], tracks = [], compact =
           placed
             .filter((p) => p.m.label)
             .map(({ m, sx, sy, size }) => {
-              const right = sx < width - 48;
+              // Labels sit on the side away from the map's middle, where the raid stands, unless
+              // the edge leaves no room for the text.
+              const room = (m.label!.length + 1) * LABEL_CHAR_PX + size / 2 + 4;
+              const outward = sx < width / 2 ? 'left' : 'right';
+              const fitsOut = outward === 'left' ? sx - room > 0 : sx + room < width;
+              const right = fitsOut ? outward === 'right' : outward === 'left';
               return (
                 <text
                   key={`${m.id}:label`}
