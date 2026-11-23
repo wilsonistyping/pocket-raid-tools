@@ -1,12 +1,13 @@
 # Mythic Ula'tek review tools
 
-Status: spec. Build order is in "Build slices". Everything ships behind `SHOW_REVIEW` (web) and
+Status: all three tools built 2026-11-23, dev only. Everything stays behind `SHOW_REVIEW` (web) and
 `reviewEnabled()` (server) until the checks in "Before ungating" pass.
 
 Three assignment-level review tools for one encounter (3492, Mythic only), read from Warcraft Logs
 position and health samples. Each tool shows one short window of one pull on a top-down map, plus a
 cross-pull list so the same moment can be compared across a night. This is not a general replay:
-no scrubbing through a whole fight, no map art, no authored "expected" positions. See
+no scrubbing through a whole fight, no authored "expected" positions. The floor is Blizzard's own
+UI map for the room (UiMap 2610), registered through `UiMapAssignment` bounds (`reviewMaps.ts`). See
 [SPEC.md §1.1](SPEC.md#11-explicitly-descoped-positional-replay) for the amended decision.
 
 All facts below were recomputed from raw events on 2026-11-23 (report `knHDMChY7Rd3JbcQ`, 8 Mythic
@@ -33,8 +34,18 @@ gitignored `data/probe-ulatek/verify/findings.txt`; the scripts that produced it
 | Wave emitter position and facing | Logged |
 | Grounded egg health and shield | Logged |
 | Bump partner, carrier distance, wave travel axis | Derived, shown as derived |
+| Wave front position, soak impact point | Estimated, labelled "estimated" (see below) |
 | Carried egg health, Doomscale Egg health | Not in logs |
-| Wave width, wave front position, safe lanes, bump radius | Not in logs. Never drawn. |
+| Wave width, safe lanes, bump radius | Not in logs. Never drawn. |
+
+Two estimates are drawn because the owner asked for them, each labelled in the legend:
+
+- **Wave front.** Distance from the emitter along its heading is `14.9 + 9.57 * seconds since cast`
+  yards, capped at 87 (fit over 76 first hits in 8 pulls, R2 0.70; `waveModel` in the payload).
+  Against four wave egg losses in pull 2 the front was within 2.7 to 3.5 yd along the line for
+  three and 8.3 yd past the fourth; hits land up to 12 yd to the side, and width is unknown.
+- **Soak impact.** The Coil NPC's cast position is its spawn point, 16 to 25 yd from the impact.
+  The `soak` mark is the centroid of the players who gain Soul Constrictor, `derived: true`.
 
 ## Tool 1: egg losses
 
@@ -85,9 +96,8 @@ Question: where waves come from in the set before the second Stage One soaks.
   "Wave layouts".
 - Wave damage `1292403` is credited to the boss, never the emitter. Hits are plotted where they
   landed and are not linked to an emitter.
-- Drawn: the ring points used, a short axis line from each in its heading (labelled "emitter
-  facing"), the two soak points, player positions at each cast, and wave hits. Not drawn: wave
-  fronts, widths, lanes.
+- Drawn, on a scrubber: the emitters, the estimated wave trail from each, the soak points, and only
+  the players carrying an egg, with their egg losses by cause. Not drawn: widths, lanes.
 - Views: per pull, three steps (one per burst). Across pulls, small multiples grouped by layout,
   with wave-hit and egg-loss counts per layout.
 
@@ -237,12 +247,12 @@ Acceptance, against report `knHDMChY7Rd3JbcQ`:
 - Pulls 7 and 8 list 39 carries each and no bump. No close pass is flagged.
 - Pulls 2, 4, 7 and 8 are layout B and pulls 1, 3, 5 and 6 layout A, with the cast points in "Wave
   layouts", the boss cast on the matching side, and soak impacts at about 134.5 and 137.3 s.
-- Stage Two is 174.0 to 318.9 s in pull 7. Pulls 2 to 6 return an empty, complete Stage Two list.
+- Stage Two is 174.0 to 318.9 s in pull 7. Pulls 2 to 6 return 404 for the Stage Two window.
 - A page cap sets `complete: false`. Both routes 404 with the flag off.
 
 ## Before ungating
 
-- Handedness: draw x right, y up, then confirm against one known layout (the first Coil pair should
-  plot on the side the raid actually soaks). Flip one axis if it is mirrored.
+- Handedness is settled (x right is east, y up is north), from the raid's other floors.
+- A patch-notes entry when the flag comes off.
 - Run all three tools on a progression night with pulls that reach Stage Two and die there.
 - Phone check at 390 px wide.

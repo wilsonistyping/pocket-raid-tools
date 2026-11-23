@@ -14,9 +14,9 @@ Open work, in suggested order. Each item names where the detail lives. Last audi
    To re-ship, flip `SHOW_MPLUS` in `apps/web/src/flags.ts` and `mplusEnabled()` in
    `apps/server/src/index.ts` together. Specs: `docs/SPEC-MPLUS.md`, `docs/SPEC-MPLUS-COMPARE.md`.
 
-- **Mythic Ula’tek review.** Build the encounter review from the three windows in
-  [SPEC-ULATEK-REVIEW.md](SPEC-ULATEK-REVIEW.md). Check wave direction and carrier decisions
-  with footage from the same pull.
+- **Mythic Ula’tek review.** Built, dev only ([SPEC-ULATEK-REVIEW.md](SPEC-ULATEK-REVIEW.md)).
+  Before ungating: run it on a progression night that reaches Stage Two, check on a phone, and
+  give Stage Two a fixed map frame from the server (the client widens it today).
 
 ## Bugs
 
