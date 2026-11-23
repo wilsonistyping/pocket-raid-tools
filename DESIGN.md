@@ -63,6 +63,8 @@ venom green and stone tan of the art).
 - **Spell icons** — real WoW art from the Wowhead CDN (the colorful elements in rows).
 - `--green #48d17a` — phase markers, kills. `--green-pale #a8d8b0` — item level.
   `--danger #ff5c6c` — deaths. `--gold #d9a83c` — picked talent nodes (mirrors the in-game gold).
+  `--wave #c8f03c` — the estimated wave trail on the review map: a poison green kept apart from
+  `--green` (phases, kills); always labelled estimated, never a logged wave.
 - **Fight progress** — six discrete buckets, not a gradient, via `bossPctColor()` in `wow.ts`, fed
   WCL's `fightPercentage` (not boss HP), matching WCL's own pull colors:
   `--pct-gray` 75-100% · `--pct-green` 50-75% · `--pct-blue` 25-50% · `--pct-purple` 10-25% ·

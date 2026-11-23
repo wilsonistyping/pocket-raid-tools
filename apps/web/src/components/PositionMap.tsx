@@ -30,7 +30,11 @@ export interface MapBounds {
   maxY: number;
 }
 
-export type MarkerStyle = 'player' | 'hit' | 'death' | 'emitter' | 'boss' | 'tail' | 'soak';
+/**
+ * `hit` is an egg lost to a wave, `bump` to a bump, `soaked` to a soak (the intended hatch), `death`
+ * a death; all four sit where the carrier was when the Shell came off.
+ */
+export type MarkerStyle = 'player' | 'hit' | 'bump' | 'soaked' | 'death' | 'emitter' | 'boss' | 'tail' | 'soak';
 
 export interface MapMarker {
   id: string;
@@ -61,6 +65,24 @@ export interface MapAxis {
   /** Yards. */
   length: number;
 }
+
+/**
+ * One wave's estimated trail: from its emitter along `heading` up to the front at `front` yards
+ * (null without a wave model: only the guide is drawn). The guide runs on, faint, to `guide` yards.
+ */
+export interface MapWave {
+  id: string;
+  x: number;
+  y: number;
+  heading: number;
+  front: number | null;
+  guide: number;
+  /** The front has reached its cap: drawn faded until the next burst. */
+  spent: boolean;
+}
+
+/** The emphasised head of a wave trail, yards back from the front. No width is claimed. */
+const WAVE_HEAD_YD = 3;
 
 export interface MapTrack {
   id: string;
@@ -164,13 +186,15 @@ const SIZE: Record<Exclude<MarkerStyle, 'player'>, [number, number]> = {
   emitter: [18, 8],
   hit: [14, 5],
   death: [11, 5],
+  bump: [14, 5],
+  soaked: [14, 5],
 };
 /** Player icon diameter: about a 18th of the map's width, 18 to 24 px. */
 const playerSize = (width: number, compact: boolean) =>
   compact ? 4 : Math.min(24, Math.max(18, Math.round(width / 18)));
 /** Draw order, back to front. */
 // Hits are hollow and sit over the players, so a hit is never hidden under a stack of icons.
-const LAYER: MarkerStyle[] = ['soak', 'boss', 'tail', 'emitter', 'player', 'hit', 'death'];
+const LAYER: MarkerStyle[] = ['soak', 'boss', 'tail', 'emitter', 'player', 'soaked', 'bump', 'hit', 'death'];
 /** Icon art is zoomed past the clip so its own bevel is cropped away (as SpellIcon does). */
 const ICON_ZOOM = 1.2;
 
@@ -187,6 +211,7 @@ interface Props {
   markers: MapMarker[];
   axes?: MapAxis[];
   tracks?: MapTrack[];
+  waves?: MapWave[];
   /** Arena art for this map, when registered; otherwise a plain floor. */
   art?: ReviewMapArt;
   /** Small multiple: smaller marks, no labels, readout or scale bar, not interactive. */
@@ -195,7 +220,7 @@ interface Props {
   label: string;
 }
 
-export function PositionMap({ bounds, markers, axes = [], tracks = [], art, compact = false, label }: Props) {
+export function PositionMap({ bounds, markers, axes = [], tracks = [], waves = [], art, compact = false, label }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(DEFAULT_WIDTH);
   const pointer = usePointerKind();
@@ -340,6 +365,22 @@ export function PositionMap({ bounds, markers, axes = [], tracks = [], art, comp
             />
           </>
         );
+      case 'bump':
+        // A filled class-colored core in the hollow square: the egg knocked out by another carrier.
+        return (
+          <>
+            <rect className="pm-halo" x={sx - h} y={sy - h} width={size} height={size} />
+            <rect x={sx - h} y={sy - h} width={size} height={size} stroke={m.color} />
+            <rect className="pm-bump-core" x={sx - h / 2} y={sy - h / 2} width={h} height={h} style={{ fill: m.color }} />
+          </>
+        );
+      case 'soaked':
+        return (
+          <>
+            <rect className="pm-halo" x={sx - h} y={sy - h} width={size} height={size} />
+            <rect x={sx - h} y={sy - h} width={size} height={size} stroke={m.color} />
+          </>
+        );
       default:
         return (
           <>
@@ -405,6 +446,26 @@ export function PositionMap({ bounds, markers, axes = [], tracks = [], art, comp
             />
           )),
         )}
+        {waves.map((w) => {
+          const at = (d: number) => proj.toScreen(w.x + d * Math.cos(w.heading), w.y + d * Math.sin(w.heading));
+          const [x0, y0] = at(0);
+          const front = w.front ?? 0;
+          const [fx, fy] = at(front);
+          const [gx, gy] = at(w.guide);
+          const [hx, hy] = at(Math.max(0, front - WAVE_HEAD_YD));
+          return (
+            <g key={w.id} className={`pm-wave${w.spent ? ' pm-wave--spent' : ''}`} data-front={w.front ?? ''}>
+              {w.guide > front && <line className="pm-wave-guide" x1={fx} y1={fy} x2={gx} y2={gy} />}
+              {w.front != null && w.front > 0 && (
+                <>
+                  <line className="pm-halo pm-wave-halo" x1={x0} y1={y0} x2={fx} y2={fy} />
+                  <line className="pm-wave-trail" x1={x0} y1={y0} x2={fx} y2={fy} />
+                  <line className="pm-wave-head" x1={hx} y1={hy} x2={fx} y2={fy} />
+                </>
+              )}
+            </g>
+          );
+        })}
         {axes.map((a) => {
           const [x1, y1] = proj.toScreen(a.x, a.y);
           const [x2, y2] = proj.toScreen(a.x + a.length * Math.cos(a.heading), a.y + a.length * Math.sin(a.heading));

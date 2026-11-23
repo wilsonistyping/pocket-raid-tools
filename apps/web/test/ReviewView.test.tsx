@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ReviewIndex, ReviewMark, ReviewPullSummary, ReviewWindow } from '@raid/core';
 import { ULATEK_REVIEW } from '@raid/core';
 import { ReviewView, indexWindow, type PlayerInfo, type PullInfo } from '../src/components/ReviewView.js';
-import { classColor, iconUrl, playerIconSlug } from '../src/wow.js';
 
 afterEach(cleanup);
 
@@ -105,11 +104,6 @@ const PLAYERS = new Map<number, PlayerInfo>([
 ]);
 const ABILITY_ICONS = new Map<number, string>([[1299010, 'synthetic_coil_icon']]);
 
-const mainMap = () => document.querySelector('.review-main .pm-svg')!;
-const count = (style: string) => mainMap().querySelectorAll(`.pm-mark--${style}`).length;
-const titles = (style: string) =>
-  [...mainMap().querySelectorAll(`.pm-mark--${style} title`)].map((t) => t.textContent);
-
 function renderView(onSelectPull = vi.fn()) {
   render(
     <ReviewView
@@ -145,54 +139,16 @@ describe('ReviewView waves (synthetic payload)', () => {
     expect(head.textContent).toContain('Window incomplete');
   });
 
-  it('steps through the bursts and All', () => {
+  it('opens the scrubber on the first window burst', () => {
     renderView();
     const steps = within(document.querySelector('.review-steps') as HTMLElement);
     expect(steps.getAllByRole('button').map((b) => b.textContent)).toEqual([
       'Burst 41:55.6',
       'Burst 52:05.7',
       'Burst 62:12.2',
-      'All',
     ]);
-
-    // Burst 4 opens first: its two emitters with facing lines, boss, tail, both soaks, the two
-    // positioned players at the cast, and nothing hit before burst 5.
-    expect(titles('emitter')).toEqual(['Emitter · 1:55.6 · burst 4', 'Emitter · 1:55.6 · burst 4']);
-    expect(mainMap().querySelectorAll('.pm-axis')).toHaveLength(2);
-    expect(count('boss')).toBe(1);
-    expect(count('tail')).toBe(1);
-    expect(count('soak')).toBe(2);
-    expect(count('player')).toBe(2);
-    expect(count('hit')).toBe(0);
-    expect(count('death')).toBe(0);
-
-    // Players are their spec icon (class icon without a spec), ringed in class color.
-    const icons = [...mainMap().querySelectorAll('.pm-mark--player image')].map((i) => i.getAttribute('href'));
-    expect(icons).toEqual([iconUrl(playerIconSlug('Warrior', 'Arms')!), iconUrl(playerIconSlug('Mage')!)]);
-    // The soak point carries the soak ability's icon; the boss its portrait.
-    expect(mainMap().querySelector('.pm-mark--soak image')?.getAttribute('href')).toBe(iconUrl('synthetic_coil_icon'));
-    expect(mainMap().querySelector('.pm-mark--boss image')).not.toBeNull();
-
-    fireEvent.click(steps.getByRole('button', { name: /Burst 5/ }));
-    // The player hit in this burst is drawn over the others.
-    const order = [...mainMap().querySelectorAll('.pm-mark--player title')].map((t) => t.textContent);
-    expect(order[order.length - 1]).toMatch(/^Synthtwo/);
-    expect(titles('emitter')).toEqual(['Emitter · 2:05.7 · burst 5', 'Emitter · 2:05.7 · burst 5']);
-    expect(titles('hit')).toEqual(['Synthtwo · 2:07.0 · wave hit']);
-    expect(count('death')).toBe(0);
-    // Class color on the hit, the player's own.
-    expect(mainMap().querySelector('.pm-mark--hit rect:not(.pm-halo)')?.getAttribute('stroke')).toBe(classColor('Mage'));
-
-    fireEvent.click(steps.getByRole('button', { name: /Burst 6/ }));
-    expect(count('hit')).toBe(0);
-    expect(titles('death')).toEqual(['Synthone · 2:13.0 · death']);
-
-    fireEvent.click(steps.getByRole('button', { name: 'All' }));
-    expect(count('emitter')).toBe(6);
-    expect(mainMap().querySelectorAll('.pm-axis')).toHaveLength(6);
-    expect(count('hit')).toBe(1);
-    expect(count('death')).toBe(1);
-    expect(count('player')).toBe(0);
+    expect(steps.getByRole('button', { name: /Burst 4/ }).getAttribute('aria-pressed')).toBe('true');
+    expect(document.querySelector('.scrub-t')?.textContent).toBe('1:55.6');
   });
 
   it('lists the egg losses by cause, bumps one row per loss with the partner', () => {

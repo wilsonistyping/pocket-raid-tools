@@ -1,44 +1,27 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import type {
   ReviewIndex,
   ReviewMark,
   ReviewPullSummary,
-  ReviewTrack,
   ReviewWaveBurst,
   ReviewWindow,
   TimelinePull,
 } from '@raid/core';
 import { liveEncounterID } from '@raid/core';
-import {
-  PositionMap,
-  crossPath,
-  padBounds,
-  screenSide,
-  trianglePath,
-  type MapAxis,
-  type MapBounds,
-  type MapMarker,
-} from './PositionMap.js';
+import { PositionMap, padBounds, screenSide, type MapAxis, type MapBounds, type MapMarker } from './PositionMap.js';
+import { WavesMap } from './WavesMap.js';
 import { reviewMapFor, type ReviewMapArt } from '../reviewMaps.js';
-import { bossIconUrls, bossPctColor, classColor, iconUrl, playerIconSlug } from '../wow.js';
+import { bossIconUrls, bossPctColor, classColor } from '../wow.js';
 import { healthPct, mmssTenths, pct2sf, progressPct } from '../format.js';
 
 /*
  * Mythic Ula'tek review, slice 1: waves before the second soaks (docs/SPEC-ULATEK-REVIEW.md, Tool 2).
- * Per pull: one map per emitter burst of the window, plus "All". Across pulls: small multiples from
- * the index alone, grouped by layout. Under the map: this pull's egg losses from the index.
- *
- * Drawn: emitter points and a dashed facing line (derived), boss and tail cast positions, the two
- * soak points, players at the burst's cast time, wave hits and deaths. Never wave fronts, widths,
- * lanes or radius rings: none of those are in the log.
+ * Per pull: the window on a scrubber (WavesMap). Across pulls: static small multiples from the index
+ * alone, grouped by layout. Under the map: this pull's egg losses from the index.
  */
 
-/** Emitter facing line, yards. Long enough to cross the ring centre; clipped to the map. */
-const AXIS_YD = 60;
 /** Same line on the small multiples: a direction tick, not a web across the centre. */
 const AXIS_YD_COMPACT = 22;
-/** A player is placed at a cast only from a sample this close to it. */
-const SAMPLE_TOL_MS = 500;
 /** Map margin around the frame, yards. */
 const FRAME_MARGIN_YD = 3;
 
@@ -55,7 +38,6 @@ export interface PlayerInfo {
  * does. Every positioned row of Ula'tek logs `mapID` 2610. Keyed by live encounter id.
  */
 const REVIEW_MAP_ID: Record<number, number> = { 3492: 2610 };
-type Step = number | 'all';
 
 const CAUSE_ORDER = ['bump', 'wave', 'death', 'soak', 'handIn', 'unknown'] as const;
 const FOLDED_CAUSES = new Set(['soak', 'handIn']);
@@ -95,18 +77,6 @@ function markAt(marks: readonly ReviewMark[], kind: ReviewMark['kind'], t: numbe
     } else if (!after || m.t < after.t) after = m;
   }
   return before ?? after;
-}
-
-/** A track's sample nearest `t`, within SAMPLE_TOL_MS. Never interpolated. */
-export function sampleNear(track: ReviewTrack, t: number): { t: number; x: number; y: number } | undefined {
-  let best: { t: number; x: number; y: number } | undefined;
-  for (const seg of track.segments) {
-    for (const s of seg) {
-      const d = Math.abs(s.t - t);
-      if (d <= SAMPLE_TOL_MS && (!best || d < Math.abs(best.t - t))) best = s;
-    }
-  }
-  return best;
 }
 
 /** One frame for every pull: every emitter cast and anchor the index positions, plus `extra`. */
@@ -213,9 +183,6 @@ export function ReviewView({
   players,
   abilityIcons,
 }: Props) {
-  // Null until picked: the first burst. A picked burst number carries across pulls, so the same
-  // moment can be compared pull to pull.
-  const [step, setStep] = useState<Step | null>(null);
   const pull = index.pulls.find((p) => p.pullId === selectedPullId) ?? index.pulls[0];
   const frame = useMemo(() => frameOf(index), [index]);
   const centre = useMemo(() => ringCentre(index), [index]);
@@ -228,86 +195,7 @@ export function ReviewView({
   // The window's bursts: the server's own burst indexes for this pull.
   const bursts = idxWin?.bursts ?? [];
 
-  const activeStep: Step =
-    step == null
-      ? (bursts[0]?.index ?? 'all')
-      : step === 'all' || bursts.some((b) => b.index === step)
-        ? step
-        : 'all';
   const winForPull = win && pull && win.pullId === pull.pullId ? win : null;
-
-  const nameOf = (id: number | undefined) => (id != null ? players.get(id) : undefined);
-
-  const map = useMemo(() => {
-    if (!winForPull || bursts.length === 0) return null;
-    const first = bursts[0]!;
-    const shown = activeStep === 'all' ? bursts : bursts.filter((b) => b.index === activeStep);
-    const burst = shown[0]!;
-    const next = bursts[bursts.indexOf(burst) + 1];
-    const t0 = activeStep === 'all' ? winForPull.startMs : burst.t;
-    const t1 = activeStep === 'all' ? winForPull.endMs : (next?.t ?? winForPull.endMs);
-    const tRef = activeStep === 'all' ? first.t : burst.t;
-
-    const em = emitterMarks(shown, activeStep === 'all', AXIS_YD);
-    const markers: MapMarker[] = [
-      ...npcMarker(markAt(winForPull.marks, 'bossCast', tRef), 'boss', true, bossIcon),
-      ...npcMarker(markAt(winForPull.marks, 'tailCast', tRef), 'tail', true),
-      ...winForPull.marks
-        .filter((m) => m.kind === 'soak' && positioned(m))
-        .map((m, i) => ({
-          id: `soak:${i}`,
-          x: m.x!,
-          y: m.y!,
-          style: 'soak' as const,
-          icon: abilityIcons.has(m.abilityId) ? iconUrl(abilityIcons.get(m.abilityId)!) : undefined,
-          label: `Soak ${i + 1}`,
-          title: `Soak ${i + 1} · ${mmssTenths(m.t)} · Coil impact`,
-        })),
-      ...em.markers,
-    ];
-
-    const events = winForPull.marks
-      .filter(positioned)
-      .filter((m) => (m.kind === 'waveHit' || m.kind === 'death') && m.t >= t0 && m.t < t1);
-    // Players hit or killed in this step sit on top of the stack.
-    const affected = new Set(events.map((m) => m.actorId));
-
-    if (activeStep !== 'all') {
-      for (const tr of winForPull.tracks) {
-        if (tr.kind !== 'player') continue;
-        const s = sampleNear(tr, burst.t);
-        if (!s) continue;
-        const who = nameOf(tr.actorId);
-        const cls = tr.class ?? who?.class;
-        const slug = playerIconSlug(cls, who?.spec);
-        markers.push({
-          id: `p:${tr.actorId}`,
-          x: s.x,
-          y: s.y,
-          style: 'player',
-          color: classColor(cls),
-          icon: slug ? iconUrl(slug) : undefined,
-          emphasis: affected.has(tr.actorId),
-          title: `${tr.name} · ${mmssTenths(s.t)} · position`,
-        });
-      }
-    }
-
-    for (const m of events) {
-      const who = nameOf(m.actorId) ?? winForPull.tracks.find((t) => t.actorId === m.actorId);
-      const name = who?.name ?? 'Unknown';
-      markers.push({
-        id: `${m.kind}:${m.actorId}:${m.t}`,
-        x: m.x,
-        y: m.y,
-        style: m.kind === 'death' ? 'death' : 'hit',
-        color: classColor(who?.class),
-        title: `${name} · ${mmssTenths(m.t)} · ${m.kind === 'death' ? 'death' : 'wave hit'}`,
-      });
-    }
-    return { markers, axes: em.axes };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [winForPull, bursts, activeStep, players, abilityIcons, bossIcon]);
 
   // The tell: where the boss resurfaced before the first window burst.
   const firstT = bursts[0]?.t;
@@ -316,10 +204,6 @@ export function ReviewView({
       ? (winForPull && markAt(winForPull.marks, 'bossCast', firstT)) ?? (pull && markAt(pull.anchors, 'bossCast', firstT))
       : undefined;
   const layout = pull?.waveBursts.find((b) => b.layout)?.layout ?? '';
-  const mapBounds = useMemo(
-    () => (winForPull ? unionBounds(frame, padBounds(winForPull.bounds, FRAME_MARGIN_YD)) : frame),
-    [frame, winForPull],
-  );
 
   if (!pull) return null;
   const info = pulls.get(pull.pullId);
@@ -343,41 +227,22 @@ export function ReviewView({
           </div>
         ) : (
           <div className="review-main">
-            <div className="seg review-steps" role="group" aria-label="Burst">
-              {bursts.map((b) => (
-                <button
-                  key={b.index}
-                  type="button"
-                  className={activeStep === b.index ? 'is-active' : ''}
-                  aria-pressed={activeStep === b.index}
-                  onClick={() => setStep(b.index)}
-                >
-                  Burst {b.index}
-                  <span className="review-step-t">{mmssTenths(b.t)}</span>
-                </button>
-              ))}
-              <button
-                type="button"
-                className={activeStep === 'all' ? 'is-active' : ''}
-                aria-pressed={activeStep === 'all'}
-                onClick={() => setStep('all')}
-              >
-                All
-              </button>
-            </div>
             {windowError ? (
               <div className="banner error">{windowError}</div>
-            ) : map ? (
-              <>
-                <PositionMap
-                  bounds={mapBounds}
-                  markers={map.markers}
-                  axes={map.axes}
-                  art={art}
-                  label={`Pull ${info?.pullNumber ?? pull.pullId}, ${activeStep === 'all' ? 'all bursts' : `burst ${activeStep}`}`}
-                />
-                <Legend />
-              </>
+            ) : winForPull ? (
+              <WavesMap
+                window={winForPull}
+                bursts={bursts}
+                eggLosses={pull.eggLosses}
+                players={players}
+                abilityIcons={abilityIcons}
+                bossIcon={bossIcon}
+                art={art}
+                // The emitter ring and platform, the same frame in every pull: a stray track far
+                // off the platform must not zoom the map out.
+                bounds={frame}
+                label={`Pull ${info?.pullNumber ?? pull.pullId}`}
+              />
             ) : (
               <div className="banner">{windowLoading ? 'Loading…' : 'No data.'}</div>
             )}
@@ -398,15 +263,6 @@ export function ReviewView({
   );
 }
 
-function unionBounds(a: MapBounds, b: MapBounds): MapBounds {
-  return {
-    minX: Math.min(a.minX, b.minX),
-    maxX: Math.max(a.maxX, b.maxX),
-    minY: Math.min(a.minY, b.minY),
-    maxY: Math.max(a.maxY, b.maxY),
-  };
-}
-
 function PullHead({ pull, info }: { pull: ReviewPullSummary; info?: PullInfo }) {
   const pct = info ? healthPct(info) : null;
   return (
@@ -419,39 +275,6 @@ function PullHead({ pull, info }: { pull: ReviewPullSummary; info?: PullInfo }) 
         {pull.kill ? 'Kill' : pct == null ? '' : `${pct2sf(pct)}%`}
       </span>
     </span>
-  );
-}
-
-/** Key for what the map's grayscale and dashed marks mean; players and labels read for themselves. */
-function Legend() {
-  const sq = (cls: string) => (
-    <svg width="11" height="11" viewBox="0 0 11 11" aria-hidden className={`pm-mark pm-mark--${cls}`}>
-      <rect x="1.5" y="1.5" width="8" height="8" />
-    </svg>
-  );
-  return (
-    <div className="review-legend">
-      <span>
-        <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden className="pm-mark pm-mark--emitter">
-          <path d={trianglePath(6, 6, 5.5, 0)} />
-        </svg>
-        Emitter
-      </span>
-      <span>
-        <svg width="18" height="11" viewBox="0 0 18 11" aria-hidden>
-          <line className="pm-axis" x1="1" y1="5.5" x2="17" y2="5.5" />
-        </svg>
-        Emitter facing
-      </span>
-      <span>{sq('hit legend-hit')}Wave hit</span>
-      <span>
-        <svg width="11" height="11" viewBox="0 0 11 11" aria-hidden className="pm-mark pm-mark--death">
-          <rect x="0.5" y="0.5" width="10" height="10" />
-          <path className="pm-death-x" d={crossPath(5.5, 5.5, 3)} />
-        </svg>
-        Death
-      </span>
-    </div>
   );
 }
 
