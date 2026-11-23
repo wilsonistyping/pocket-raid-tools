@@ -118,7 +118,7 @@ Sanitized captures behind the review tools (`docs/SPEC-ULATEK-REVIEW.md`), used 
 | **Captured** | 2026-11-22 and 2026-11-23 (probe passes for the spec) |
 | **Report** | `FIXTURECODE10`: 8 Mythic pulls of Ula'tek (3492), 7 wipes and a kill |
 | **Second report** | `FIXTURECODE11`: one 4.6 s window of fight 17 |
-| **Raw, unsanitized** | `data/probe-ulatek/` (**gitignored**); evidence in `verify/findings.txt`. Pull 6 from `data/cache.sqlite` (gitignored). |
+| **Raw, unsanitized** | `data/probe-ulatek/` (**gitignored**); evidence in `verify/findings.txt`. Index rows of pulls 2, 5, 6, the bump windows and Stage Two from `data/cache.sqlite` (gitignored; see the generator header for the routes that fill it). |
 | **Sanitized by** | `apps/server/scripts/ulatek-make-fixtures.ts` (fails if a real player name or report code survives) |
 
 ## Files
@@ -179,7 +179,7 @@ Sanitized captures behind the review tools (`docs/SPEC-ULATEK-REVIEW.md`), used 
   ms after the removal. This is why the loss window is 100 ms, not the spec's 50. Actor 14 was also
   killed by that Coil hit (death at +89 ms), so it is a death loss, not a soak.
 - **The f7 window is decimated** to at most one positioned row per player per second (raw: about
-  6,900 player rows). It proves tracks and bounds, not the gap rule; segment breaks are tested with
+  9,400 player rows over 105.866 to 138.485 s). It proves tracks and bounds, not the gap rule; segment breaks are tested with
   hand-built rows in `positions.test.ts`.
 
 - **`stage-two-f7.json` is a cut of the live response** (about 30,000 rows, 4 pages), to stay small:

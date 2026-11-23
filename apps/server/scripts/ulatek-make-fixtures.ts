@@ -11,9 +11,11 @@
  *
  * The build FAILS if any real player name or real report code survives into an output file.
  *
- * Pull 6 comes from the app's own SQLite cache (`data/cache.sqlite`, gitignored): the live index
- * response for that pull, read by its cache key. No WCL call is made; the script fails if the entry
- * is missing (load the review index for the report once to fill it).
+ * Some files come from the app's own SQLite cache (`data/cache.sqlite`, gitignored), read page by
+ * page by cache key: the live index responses for pulls 2, 5 and 6, the eggLosses windows of pulls 2
+ * (n=0) and 5 (n=0, n=1), and pull 7's Stage Two. No WCL call is made; the script fails if an entry
+ * is missing. To fill them, load for report knHDMChY7Rd3JbcQ: the review index, those three
+ * eggLosses windows, and the pull 7 stageTwo window.
  *
  * Run: pnpm --filter @raid/server exec tsx scripts/ulatek-make-fixtures.ts
  */
