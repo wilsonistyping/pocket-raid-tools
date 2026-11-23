@@ -22,7 +22,7 @@ import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
 import Database from 'better-sqlite3';
-import { ULATEK_REVIEW } from '@raid/core';
+import { resolveWavesWindow, ULATEK_REVIEW } from '@raid/core';
 import { REVIEW_EVENTS_QUERY } from '../src/wcl/queries.js';
 import { reviewIndexFilter } from '../src/services/review.js';
 
@@ -40,7 +40,7 @@ const CODES: Record<string, string> = { [REPORT]: 'FIXTURECODE10', [OTHER_REPORT
 
 /** The review index filter's ability ids (apps/server/src/services/review.ts `reviewIndexFilter`). */
 const INDEX_IDS = new Set([
-  1298570, 1319282, 1311807, 1308927, 1299010, 1307612, 1307617, 1307635, 1312150, 1292403, 1300685, 1287265,
+  1298570, 1319282, 1311807, 1308927, 1299010, 1292211, 1307612, 1307617, 1307635, 1312150, 1292403, 1300685, 1287265,
 ]);
 const SHELL_TICK = 1307617;
 const inIndex = (e: Row) => INDEX_IDS.has(e.abilityGameID ?? -1) || e.type === 'death';
@@ -159,7 +159,7 @@ const anchorRows = (fid: number) => anchorsAll.filter((e) => e.fight === fid && 
 const f2Window = readJson<Row[]>('collision-f2.json'); // fight 2, report ms 462000 to 474000
 const f5Window = readJson<Row[]>('verify/win-knH-f5.json'); // fight 5, 131 to 135 s
 /** Anchor ids come from the all-pulls anchor capture; windows contribute the egg and death rows. */
-const INDEX_ANCHOR_IDS = new Set([1298570, 1319282, 1311807, 1308927, 1299010]);
+const INDEX_ANCHOR_IDS = new Set([1298570, 1319282, 1311807, 1308927, 1299010, 1292211]);
 const windowRows = (rows: Row[]) => rows.filter((e) => inIndex(e) && !INDEX_ANCHOR_IDS.has(e.abilityGameID ?? -1)).map(trim);
 
 /** The cached live index response for one pull (same key as `wclRequest`: sha256(query NUL vars)). */
@@ -196,8 +196,10 @@ const indexRows: Record<string, Row[]> = {
 // ---- The f7 waves window: positioned player rows, at most one per player per second ------------
 
 const f7 = fights.find((f) => f.id === 7)!;
-const WIN_START = f7.startTime + 113_194; // emitter begincast of burst 4 (resolved by the service)
-const WIN_END = f7.startTime + 138_485; // last Coil impact of the second set + 1 s
+// The window exactly as the service resolves it from the pull's anchor rows.
+const f7Window = resolveWavesWindow(indexRows['7']!, ULATEK_REVIEW, f7)!;
+const WIN_START = f7Window.startAbs;
+const WIN_END = f7Window.endAbs;
 const actorType = new Map(actors.map((a) => [a.id, a.type]));
 const lastKept = new Map<number, number>();
 const f7All = readGz<Row[]>(`ev-${REPORT}-f7-all.json.gz`);

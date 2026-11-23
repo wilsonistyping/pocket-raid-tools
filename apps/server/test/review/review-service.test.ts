@@ -138,6 +138,23 @@ describe('review index', () => {
     }
   });
 
+  it('lists boss and tail casts as positioned anchors; the boss resurfaces on the side opposite the emitters', async () => {
+    const idx = await getReviewIndex(CODE, ENCOUNTER, MYTHIC, false);
+    const resurface = (id: number) =>
+      pull(idx.pulls, id).anchors.find((m) => m.kind === 'bossCast' && m.abilityId === 1319282 && m.t > 100_000)!;
+    for (const id of [7, 8]) {
+      expect(resurface(id)).toMatchObject({ actorId: 24, x: -45.54, y: 1552.83, heading: 6.27 });
+    }
+    expect(resurface(1)).toMatchObject({ x: 45.95, y: 1553.27, heading: 3.23 }); // a layout-A pull
+
+    const p7 = pull(idx.pulls, 7).anchors;
+    expect(p7.map((m) => m.t)).toEqual([...p7.map((m) => m.t)].sort((a, b) => a - b));
+    expect(p7.filter((m) => m.kind === 'tailCast').map((m) => m.abilityId)).toEqual([1308927, 1311807, 1311807, 1308927]);
+    // The Stage Three boss wave cast 1292211 is included.
+    expect(p7.some((m) => m.kind === 'bossCast' && m.abilityId === 1292211)).toBe(true);
+    expect(p7.every((m) => m.x != null && m.y != null && m.heading != null)).toBe(true);
+  });
+
   it('computes layouts: pulls 7 and 8 share a letter, pulls 1, 3, 5, 6 another', async () => {
     const idx = await getReviewIndex(CODE, ENCOUNTER, MYTHIC, false);
     const letter = (id: number) => pull(idx.pulls, id).waveBursts[0]!.layout;
@@ -193,10 +210,20 @@ describe('second Coils set', () => {
 describe('waves window', () => {
   it('resolves pull 7 from anchor events: three bursts, two soak points, every player tracked', async () => {
     const w = await getReviewWindow(CODE, ENCOUNTER, 7, 'waves', undefined, MYTHIC, false);
-    expect(w).toMatchObject({ tool: 'waves', pullId: 7, startMs: 113194, endMs: 138485, complete: true });
+    // Opens 1 s before the begincast (106.866 s) of the boss wave cast that precedes burst 4.
+    expect(w).toMatchObject({ tool: 'waves', pullId: 7, startMs: 105866, endMs: 138485, complete: true });
 
     const casts = w.marks.filter((m) => m.kind === 'emitterCast');
     expect(casts).toHaveLength(6);
+
+    // The boss resurfacing and the tail casts inside the window, positioned and facing.
+    const anchors = w.marks.filter((m) => m.kind === 'bossCast' || m.kind === 'tailCast');
+    expect(anchors.map((m) => [m.kind, m.abilityId, m.t])).toEqual([
+      ['tailCast', 1311807, 112881],
+      ['bossCast', 1319282, 112892],
+      ['tailCast', 1308927, 126904],
+    ]);
+    expect(anchors.every((m) => m.x != null && m.y != null && m.heading != null)).toBe(true);
     expect(casts.every((m) => m.x != null && m.y != null && m.heading != null)).toBe(true);
 
     const soaks = w.marks.filter((m) => m.kind === 'soak');
@@ -230,7 +257,7 @@ describe('waves window', () => {
     const fight = report.fights.find((f) => f.id === 7)!;
     const calls = mock.mock.calls.filter(([q]) => q === REVIEW_EVENTS_QUERY).map(([, v]) => v as Record<string, unknown>);
     expect(calls).toContainEqual({ code: CODE, start: fight.startTime, end: fight.endTime, fightIDs: [7], filter: reviewIndexFilter(ULATEK_REVIEW) });
-    expect(calls).toContainEqual({ code: CODE, start: fight.startTime + 113194, end: fight.startTime + 138485, fightIDs: [7], filter: null });
+    expect(calls).toContainEqual({ code: CODE, start: fight.startTime + 105866, end: fight.startTime + 138485, fightIDs: [7], filter: null });
   });
 
   it('is incomplete when the pull ends inside the window (synthetic: pull 7 cut at 136 s)', async () => {

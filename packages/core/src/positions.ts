@@ -207,17 +207,23 @@ export function reviewBounds(
 
 // ---- Marks ------------------------------------------------------------------------------------
 
+/** Mark kinds that name the caster of a `cast` row. */
+const CASTER_MARKS: ReadonlySet<ReviewMarkKind> = new Set(['emitterCast', 'soak', 'bossCast', 'tailCast']);
+/** Mark kinds that carry the caster's facing as `heading`. */
+const HEADING_MARKS: ReadonlySet<ReviewMarkKind> = new Set(['emitterCast', 'bossCast', 'tailCast']);
+
 /**
- * A mark for one row. It names the caster for `emitterCast` and `soak`, otherwise the target (the
- * unit hit, the unit that died). It is positioned only when the row's resource unit is that same
- * unit, so a damage row never places a hit at the attacker. `heading` is set for emitter casts only.
+ * A mark for one row. It names the caster for cast marks (`emitterCast`, `soak`, `bossCast`,
+ * `tailCast`), otherwise the target (the unit hit, the unit that died). It is positioned only when
+ * the row's resource unit is that same unit, so a damage row never places a hit at the attacker.
+ * `heading` is set for emitter, boss and tail casts.
  */
 export function markFromRow(kind: ReviewMarkKind, e: WclEvent, fightStart: number): ReviewMark {
   const unit = resourceUnit(e);
   const mark: ReviewMark = { kind, t: e.timestamp - fightStart, abilityId: num(e.abilityGameID) ?? 0 };
-  // The actor a mark names: the caster for casts, the unit hit for damage, the victim for deaths.
-  const actorId = kind === 'emitterCast' || kind === 'soak' ? num(e.sourceID) : num(e.targetID);
-  const instance = kind === 'emitterCast' || kind === 'soak' ? num(e.sourceInstance) : num(e.targetInstance);
+  const byCaster = CASTER_MARKS.has(kind);
+  const actorId = byCaster ? num(e.sourceID) : num(e.targetID);
+  const instance = byCaster ? num(e.sourceInstance) : num(e.targetInstance);
   if (actorId != null && actorId >= 0) mark.actorId = actorId;
   if (instance != null) mark.instance = instance;
   const x = num(e.x);
@@ -227,7 +233,7 @@ export function markFromRow(kind: ReviewMarkKind, e: WclEvent, fightStart: numbe
     mark.x = toYards(x);
     mark.y = toYards(y);
     const facing = num(e.facing);
-    if (kind === 'emitterCast' && facing != null) mark.heading = headingFromFacing(facing);
+    if (HEADING_MARKS.has(kind) && facing != null) mark.heading = headingFromFacing(facing);
   }
   return mark;
 }
@@ -265,9 +271,11 @@ export const WAVES_WINDOW_BURSTS = 3;
 
 /**
  * Resolve the waves window (spec Tool 2) from a pull's anchor rows, or undefined when the pull never
- * reaches it. The window starts at the emitter `begincast` of the first burst after the Nth boss or
- * tail wave cast, holds the next three bursts, and ends `windowTailMs` after the last Coil impact of
- * the first Coils set whose setup cast follows the window start. No clock times are assumed.
+ * reaches it. The window holds the three bursts from the first emitter `begincast` after the Nth
+ * boss or tail wave cast, and ends `windowTailMs` after the last Coil impact of the first Coils set
+ * whose setup cast follows that begincast. It starts at that begincast, or earlier: at the begincast
+ * of the boss wave cast that precedes it, less `bossCastLeadMs`, so the boss resurfacing (which
+ * decides the emitters' side) is inside the window. No clock times are assumed.
  */
 export function resolveWavesWindow(
   rows: readonly WclEvent[],
@@ -281,12 +289,22 @@ export function resolveWavesWindow(
   if (!nth) return undefined;
   const begin = sorted.find((e) => isType(e, 'begincast', a.emitterCast) && e.timestamp > nth.timestamp);
   if (!begin) return undefined;
-  const startAbs = begin.timestamp;
+  const burstStart = begin.timestamp;
 
-  const casts = sorted.filter((e) => isType(e, 'cast', a.emitterCast) && e.timestamp >= startAbs);
+  // The boss wave cast before the first burst, and its own begincast.
+  const bossCast = sorted.filter((e) => isType(e, 'cast', a.bossWaveCast) && e.timestamp < burstStart).pop();
+  const bossBegin = bossCast
+    ? sorted.filter((e) => isType(e, 'begincast', a.bossWaveCast) && e.timestamp <= bossCast.timestamp).pop()
+    : undefined;
+  const startAbs = Math.max(
+    fight.startTime,
+    Math.min(burstStart, bossBegin ? bossBegin.timestamp - def.timing.bossCastLeadMs : burstStart),
+  );
+
+  const casts = sorted.filter((e) => isType(e, 'cast', a.emitterCast) && e.timestamp >= burstStart);
   const bursts = groupBursts(casts, def.timing.burstGapMs).slice(0, WAVES_WINDOW_BURSTS);
 
-  const setup = sorted.find((e) => isType(e, 'cast', a.coilSetup) && e.timestamp > startAbs);
+  const setup = sorted.find((e) => isType(e, 'cast', a.coilSetup) && e.timestamp > burstStart);
   const nextSetup = setup
     ? sorted.find((e) => isType(e, 'cast', a.coilSetup) && e.timestamp > setup.timestamp)
     : undefined;

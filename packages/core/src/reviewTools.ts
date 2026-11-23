@@ -48,6 +48,15 @@ export interface ReviewAnchors {
   hardened: number;
   /** Egg NPC gameIDs: Blightscale Spawn, Stage One/Intermission then Stage Two (slice 3). */
   eggNpcs: number[];
+  /** The boss (Ula'tek) and the tail ("Gore Rattle", not the emitter) NPC gameIDs. */
+  bossNpc: number;
+  tailNpc: number;
+  /** Boss casts that carry its position and facing; drawn as `bossCast` marks. */
+  bossCasts: number[];
+  /** Tail casts that carry its position and facing; drawn as `tailCast` marks. */
+  tailCasts: number[];
+  /** The boss wave cast whose begincast (less `bossCastLeadMs`) can open the waves window early. */
+  bossWaveCast: number;
   /** Phase id in which a Yolk-only Shell loss counts as a hand-in (Stage Two). */
   handInPhaseId: number;
 }
@@ -66,6 +75,8 @@ export interface ReviewTiming {
   carrierSampleMaxAgeMs: number;
   /** The waves window ends this long after the last Coil impact of the set. */
   windowTailMs: number;
+  /** The waves window opens at least this long before the boss wave cast's begincast. */
+  bossCastLeadMs: number;
 }
 
 export interface ReviewToolDef {
@@ -121,6 +132,17 @@ export const ULATEK_REVIEW: ReviewToolDef = {
     hardened: 1299650,
     // findings "Claim 3 > Egg-like NPCs": 265644 (Stage One, Intermission), 268121 (Stage Two).
     eggNpcs: [265644, 268121],
+    // findings "Claim 2 > Tail and boss wave casts": Ula'tek is actor 24, gameID 257758; the tail is
+    // actor 66, gameID 259555. 1319282 (boss) and 1311807 (tail) cast at 55.9 and 112.9 s; 1308927
+    // (tail) is the Coils setup; 1292211 is the boss's Stage Three wave cast. Every `cast` row of
+    // these carries the caster's x, y and facing (resourceActor 1). Where the boss resurfaces at
+    // 112.9 s decides the side the emitters of bursts 4 to 6 spawn on (coordinator, 21 pulls in 6
+    // reports, 2026-11-23); that is data the marks expose, never a curated layout.
+    bossNpc: 257758,
+    tailNpc: 259555,
+    bossCasts: [1319282, 1292211],
+    tailCasts: [1311807, 1308927],
+    bossWaveCast: 1319282,
     // findings "Claim 6": phase id 2 is "Stage Two: Children of the Doomscale".
     handInPhaseId: 2,
   },
@@ -133,6 +155,7 @@ export const ULATEK_REVIEW: ReviewToolDef = {
     carrierLookbackMs: 500,
     carrierSampleMaxAgeMs: 1000,
     windowTailMs: 1000,
+    bossCastLeadMs: 1000,
   },
 };
 

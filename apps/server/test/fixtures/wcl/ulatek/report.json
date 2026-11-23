@@ -2615,6 +2615,12 @@
     "name": "Doomscale Shell",
     "icon": "inv_12_profession_skinning_thalassianscale_violet.jpg",
     "type": "8"
+   },
+   {
+    "gameID": 1292211,
+    "name": "Caustic Waves",
+    "icon": "inv_ability_poison_wave.jpg",
+    "type": "8"
    }
   ]
  },

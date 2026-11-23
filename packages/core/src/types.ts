@@ -1206,7 +1206,9 @@ export type ReviewMarkKind =
   | 'shellOn'
   | 'shellOff'
   | 'death'
-  | 'eggShield';
+  | 'eggShield'
+  | 'bossCast'
+  | 'tailCast';
 
 export interface ReviewMark {
   kind: ReviewMarkKind;
@@ -1216,7 +1218,7 @@ export interface ReviewMark {
   instance?: number;
   x?: number;
   y?: number;
-  /** Radians, atan2(dy, dx). Emitters only. */
+  /** Radians, atan2(dy, dx). Emitter, boss and tail casts only. */
   heading?: number;
   /** eggLosses: 'bump' | 'wave' | 'soak' | 'death' | 'handIn' | 'unknown'. */
   cause?: string;
@@ -1260,6 +1262,12 @@ export interface ReviewPullSummary {
   phases: { id: number; name: string; offsetMs: number }[];
   eggLosses: ReviewEggLoss[];
   waveBursts: ReviewWaveBurst[];
+  /**
+   * Added beyond the spec's API block: every positioned boss (`bossCast`) and tail (`tailCast`)
+   * cast in the pull, in time order. Where the boss resurfaces at about 112.9 s decides the side
+   * the bursts 4 to 6 emitters spawn on.
+   */
+  anchors: ReviewMark[];
   /**
    * Added beyond the spec's API block: false when this pull's event fetch hit its page cap, so its
    * egg losses and bursts may be missing rows. Never silently true.

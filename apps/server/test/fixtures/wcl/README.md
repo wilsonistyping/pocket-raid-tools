@@ -127,7 +127,7 @@ Sanitized captures behind the review tools (`docs/SPEC-ULATEK-REVIEW.md`), used 
 |---|---|
 | `report.json` | `REPORT_QUERY` `reportData.report`: all actors, the 3492 phase names, the 8 Mythic pulls with `phaseTransitions` |
 | `index-rows.json` | per pull, the rows the filtered `ReviewEvents` index query returns (see "Per pull") |
-| `window-f7-waves.json` | pull 7, 113.194 to 138.485 s (the waves window): positioned player rows and deaths |
+| `window-f7-waves.json` | pull 7, 105.866 to 138.485 s (the waves window, opened 1 s before the boss wave begincast): positioned player rows and deaths |
 | `bump-single-victim.json` | `FIXTURECODE11` fight 17 around the Splash at 331.42 s: the only single-victim bump on record |
 
 ### Per pull in `index-rows.json`
@@ -163,6 +163,8 @@ Sanitized captures behind the review tools (`docs/SPEC-ULATEK-REVIEW.md`), used 
   inside 50 ms; the classifier calls it a wave loss.
 - **Pull 7, actor 21 at 350.44 s:** a death at a Coil impact, with both soak rows present; it is a
   death loss, not a soak.
+- **Boss resurfacing at 112.9 s:** Ula'tek's 1319282 cast is at (4595, 155327) in pulls 1, 3, 5, 6
+  and (-4554, 155283) in pulls 2, 4, 7, 8; the bursts 4 to 6 emitters spawn on the opposite side.
 - **Layouts:** pulls 1, 3, 5, 6 and pulls 2, 4, 7, 8 use two different emitter sets for bursts 4
   to 8. Keeping a layout-A pull is what makes "pulls 7 and 8 share a letter" mean anything.
 - **`bump-single-victim.json`:** one victim hit twice 199 ms apart, no second victim, so the

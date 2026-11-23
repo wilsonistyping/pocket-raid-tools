@@ -113,6 +113,8 @@ export function reviewIndexFilter(def: ReviewToolDef): string {
     ...a.waveCasts,
     a.coilSetup,
     a.coilCast,
+    ...a.bossCasts,
+    ...a.tailCasts,
     a.shell,
     a.shellTick,
     a.splash,
@@ -121,7 +123,7 @@ export function reviewIndexFilter(def: ReviewToolDef): string {
     a.soulConstrictor,
     a.coilDamage,
   ];
-  return `(ability.id in (${ids.join(', ')})) or (type = "death")`;
+  return `(ability.id in (${[...new Set(ids)].join(', ')})) or (type = "death")`;
 }
 
 function resolveReview(
@@ -138,9 +140,9 @@ function resolveReview(
 }
 
 /**
- * A pull's anchor rows, with positions. Rows whose ability belongs to the emitter or the Coil but
- * whose caster is another NPC are dropped: the NPC is identified by gameID (two NPCs share the
- * emitter's name).
+ * A pull's anchor rows, with positions. Rows whose ability belongs to the emitter, the Coil, the
+ * boss or the tail but whose caster is another unit are dropped: each NPC is identified by gameID
+ * (the emitter and the tail share a name).
  */
 async function loadPullRows(
   code: string,
@@ -164,6 +166,8 @@ async function loadPullRows(
   const kept = rows.filter((e) => {
     if (e.abilityGameID === a.emitterCast) return casterIs(e, a.emitterNpc);
     if (e.abilityGameID === a.coilCast) return casterIs(e, a.coilNpc);
+    if (a.bossCasts.includes(e.abilityGameID ?? -1)) return casterIs(e, a.bossNpc);
+    if (a.tailCasts.includes(e.abilityGameID ?? -1)) return casterIs(e, a.tailNpc);
     return true;
   });
   kept.sort((x, y) => x.timestamp - y.timestamp);
@@ -191,6 +195,19 @@ function phaseRange(fight: Fight, phaseId: number): [number, number] | undefined
 
 const emitterMarks = (burst: readonly WclEvent[], fightStart: number): ReviewMark[] =>
   burst.map((e) => markFromRow('emitterCast', e, fightStart));
+
+/** Every boss (`bossCast`) and tail (`tailCast`) `cast` row of the pull, in time order. */
+function anchorMarks(rows: readonly WclEvent[], def: ReviewToolDef, fightStart: number): ReviewMark[] {
+  const a = def.anchors;
+  const marks: ReviewMark[] = [];
+  for (const e of rows) {
+    if (e.type !== 'cast') continue;
+    const id = e.abilityGameID ?? -1;
+    if (a.bossCasts.includes(id)) marks.push(markFromRow('bossCast', e, fightStart));
+    else if (a.tailCasts.includes(id)) marks.push(markFromRow('tailCast', e, fightStart));
+  }
+  return marks;
+}
 
 /**
  * The review index: per Mythic pull, phases, egg losses and wave bursts with a computed layout.
@@ -241,6 +258,7 @@ export async function getReviewIndex(
         layout: '',
         casts: emitterMarks(b, fight.startTime),
       })),
+      anchors: anchorMarks(rows, def, fight.startTime),
       complete,
     };
   });
@@ -309,6 +327,7 @@ export async function getReviewWindow(
 
   const a = def.anchors;
   const marks: ReviewMark[] = [
+    ...anchorMarks(anchors.rows.filter(inWindow), def, t0),
     ...win.bursts.flatMap((b) => emitterMarks(b, t0)),
     ...win.coils.map((e) => markFromRow('soak', e, t0)),
     ...anchors.rows
