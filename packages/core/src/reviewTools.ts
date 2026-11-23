@@ -126,7 +126,9 @@ export const ULATEK_REVIEW: ReviewToolDef = {
   },
   timing: {
     burstGapMs: 1500,
-    lossWindowMs: 50,
+    // The spec said 50 ms; widened to 100 ms because pull 6 of knHDMChY7Rd3JbcQ has Soul Constrictor
+    // landing 55 ms after the Shell removal at a Coil impact (f7/f8 showed 0 to 44 ms).
+    lossWindowMs: 100,
     partnerWindowMs: 120,
     carrierLookbackMs: 500,
     carrierSampleMaxAgeMs: 1000,

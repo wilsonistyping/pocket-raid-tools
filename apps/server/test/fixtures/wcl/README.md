@@ -118,7 +118,7 @@ Sanitized captures behind the review tools (`docs/SPEC-ULATEK-REVIEW.md`), used 
 | **Captured** | 2026-11-22 and 2026-11-23 (probe passes for the spec) |
 | **Report** | `FIXTURECODE10`: 8 Mythic pulls of Ula'tek (3492), 7 wipes and a kill |
 | **Second report** | `FIXTURECODE11`: one 4.6 s window of fight 17 |
-| **Raw, unsanitized** | `data/probe-ulatek/` (**gitignored**); evidence in `verify/findings.txt` |
+| **Raw, unsanitized** | `data/probe-ulatek/` (**gitignored**); evidence in `verify/findings.txt`. Pull 6 from `data/cache.sqlite` (gitignored). |
 | **Sanitized by** | `apps/server/scripts/ulatek-make-fixtures.ts` (fails if a real player name or report code survives) |
 
 ## Files
@@ -134,9 +134,10 @@ Sanitized captures behind the review tools (`docs/SPEC-ULATEK-REVIEW.md`), used 
 
 | Pull | Source | Coverage |
 |---|---|---|
-| 1, 3, 4, 6 | all-pulls anchor capture | `cast` and `begincast` rows of the anchor ids only (emitter, boss and tail waves, Coil setup, Coil). No egg, wave-damage or death rows. |
+| 1, 3, 4 | all-pulls anchor capture | `cast` and `begincast` rows of the anchor ids only (emitter, boss and tail waves, Coil setup, Coil). No egg, wave-damage or death rows. |
 | 2 | anchors + report ms 462,000 to 474,000 (118.76 to 130.76 s) | egg, wave and death rows in that window only. **Partial: never assert whole-pull totals.** |
 | 5 | anchors + 131 to 135 s | the same, for the two bump clusters |
+| 6 | the app's own cache (`data/cache.sqlite`): the live index response for the pull | whole pull, everything **except** Shell ticks 1307617 |
 | 7, 8 | full-pull dumps, filtered exactly like the index query | everything **except** Shell ticks 1307617 (dropped for size; neither pull has a bump, so the partner fallback never reads them). The live index query returned byte-identical rows for both pulls on 2026-11-23. |
 
 ## Sanitization
@@ -169,9 +170,9 @@ Sanitized captures behind the review tools (`docs/SPEC-ULATEK-REVIEW.md`), used 
 - **Pull 2 is partial on purpose.** Live, the whole pull has a fourth wave loss (actor 17 at
   118.676 s, wave hit at +12 ms that killed), just before the captured window. Tests assert only the
   three inside it.
-- **Not in the fixtures, seen live:** pull 6 has three Shell losses at 134.11 s whose Soul
-  Constrictor lands 54 to 55 ms after the removal, past the spec's 50 ms rule, so they classify as
-  `unknown`.
+- **Pull 6 at 134.11 s:** three Shell losses at a Coil impact whose Soul Constrictor lands 54 to 55
+  ms after the removal. This is why the loss window is 100 ms, not the spec's 50. Actor 14 was also
+  killed by that Coil hit (death at +89 ms), so it is a death loss, not a soak.
 - **The f7 window is decimated** to at most one positioned row per player per second (raw: about
   6,900 player rows). It proves tracks and bounds, not the gap rule; segment breaks are tested with
   hand-built rows in `positions.test.ts`.
@@ -179,5 +180,5 @@ Sanitized captures behind the review tools (`docs/SPEC-ULATEK-REVIEW.md`), used 
 ## Regenerating
 
 ```
-pnpm --filter @raid/server exec tsx scripts/ulatek-make-fixtures.ts   # data/probe-ulatek -> here, no WCL calls
+pnpm --filter @raid/server exec tsx scripts/ulatek-make-fixtures.ts   # data/probe-ulatek + cache -> here, no WCL calls
 ```

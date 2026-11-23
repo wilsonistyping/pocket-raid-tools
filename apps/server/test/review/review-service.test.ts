@@ -86,6 +86,20 @@ describe('review index', () => {
     expect(losses.find((l) => l.actorId === 19)).toMatchObject({ t: 134352, cause: 'wave' });
   });
 
+  it('pull 6: a Coil impact with Soul Constrictor 55 ms late reads as two soaks and a Coil death', async () => {
+    // Whole pull (the live index response). Within the old 50 ms window these three were `unknown`.
+    const idx = await getReviewIndex(CODE, ENCOUNTER, MYTHIC, false);
+    const losses = pull(idx.pulls, 6).eggLosses;
+    expect(losses.filter((l) => l.t >= 134_100 && l.t <= 134_120).map((l) => [l.t, l.actorId, l.cause])).toEqual([
+      [134114, 3, 'soak'],
+      [134115, 5, 'soak'],
+      // Coils hit at +85 ms and killed (death at +89 ms): a death at a Coil impact, like pull 7 at 350.44 s.
+      [134115, 14, 'death'],
+    ]);
+    expect(losses).toHaveLength(16);
+    expect([count(losses, 'soak'), count(losses, 'wave'), count(losses, 'death'), count(losses, 'unknown')]).toEqual([10, 2, 4, 0]);
+  });
+
   it('pulls 7 and 8: 39 carries each, no bump; 23 and 24 soaks, 15 hand-ins, one death in f7', async () => {
     const idx = await getReviewIndex(CODE, ENCOUNTER, MYTHIC, false);
     for (const [id, soaks, deaths] of [[7, 23, 1], [8, 24, 0]] as const) {
