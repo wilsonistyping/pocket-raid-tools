@@ -80,6 +80,8 @@
   --contextbar-h: 40px;
   --bottomnav-h: 0px; /* phone bottom section-nav; 0 wherever it isn't rendered */
   --touch-target: 44px; /* min hit size on coarse pointers */
+  --review-map-w: 560px; /* review position map: widest it grows beside its side column */
+  --review-card-w: 104px; /* review small multiple: narrowest card (three across at 390px) */
 
   /* ---- Type scale ------------------------------------------------------
      Nine steps, named by ROLE (the tool is dense: sizes 9-13px do most of the work). Pick the
@@ -5552,4 +5554,175 @@ button.ph-identity {
 }
 .pm--compact .pm-svg {
   pointer-events: none;
+  border: none; /* inside a bordered card: the track shade separates it (no double rectangle) */
+}
+
+/* ---- Review (ReviewView.tsx) ------------------------------------------------------------------ */
+.review-head {
+  flex-wrap: wrap;
+  row-gap: var(--sp-4);
+}
+.review-layout {
+  font-weight: 700;
+}
+.review-body {
+  display: grid;
+  grid-template-columns: minmax(0, var(--review-map-w)) minmax(0, 1fr);
+  gap: var(--sp-16);
+  align-items: start;
+}
+.review-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-6);
+  min-width: 0;
+}
+.review-steps {
+  align-self: flex-start;
+  max-width: 100%;
+}
+.review-steps button {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--sp-6);
+  padding: var(--sp-6) var(--sp-10);
+  font-size: var(--fs-ui);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.review-steps button + button {
+  border-left: 1px solid var(--border-soft);
+}
+.review-step-t {
+  font-size: var(--fs-meta);
+  color: var(--muted-dim);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.review-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-4) var(--sp-14);
+  font-size: var(--fs-meta);
+  color: var(--muted-dim);
+}
+.review-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-6);
+}
+.review-legend .legend-hit rect {
+  stroke: var(--muted);
+}
+.review-sub {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-10);
+  font-size: var(--fs-head);
+  font-weight: 700;
+  color: var(--muted);
+  padding: var(--sp-4) 0;
+}
+.review-sub-meta {
+  font-size: var(--fs-meta);
+  font-weight: 400;
+  color: var(--muted-dim);
+}
+.review-losses {
+  min-width: 0;
+  margin-top: var(--sp-10);
+}
+.review-loss-group + .review-loss-group {
+  margin-top: var(--sp-8);
+}
+.review-loss-head {
+  display: flex;
+  gap: var(--sp-8);
+  align-items: baseline;
+  cursor: pointer;
+  list-style: none;
+  font-size: var(--fs-ui);
+  font-weight: 700;
+  color: var(--text);
+  padding: var(--sp-2) 0;
+  border-bottom: 1px solid var(--border-soft);
+}
+.review-loss-head::-webkit-details-marker {
+  display: none;
+}
+.review-loss-head::after {
+  content: '▸';
+  margin-left: auto;
+  color: var(--muted-dim);
+  font-weight: 400;
+}
+.review-loss-group[open] > .review-loss-head::after {
+  content: '▾';
+}
+.review-count {
+  color: var(--muted-dim);
+  font-variant-numeric: tabular-nums;
+}
+.review-loss-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--sp-10);
+  padding: var(--sp-2) 0;
+  font-size: var(--fs-ui);
+}
+.review-loss-t {
+  color: var(--muted-dim);
+  font-variant-numeric: tabular-nums;
+}
+.review-loss-who {
+  font-weight: 600;
+}
+.review-loss-sep {
+  color: var(--muted-dim);
+  font-weight: 400;
+}
+.review-across {
+  min-width: 0;
+}
+.review-layout-group + .review-layout-group {
+  margin-top: var(--sp-10);
+}
+.review-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--review-card-w), 1fr));
+  gap: var(--sp-6);
+}
+.review-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  padding: var(--sp-6);
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  min-width: 0;
+}
+.review-card:hover {
+  border-color: var(--border-strong);
+}
+.review-card.is-active {
+  background: var(--surface-3);
+  border-color: var(--accent);
+}
+.review-card-head {
+  font-size: var(--fs-ui);
+}
+.review-card-counts {
+  font-size: var(--fs-meta);
+  color: var(--muted-dim);
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 1023px) {
+  .review-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

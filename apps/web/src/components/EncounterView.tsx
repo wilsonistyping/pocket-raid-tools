@@ -13,8 +13,12 @@ import type {
   AbilityDef,
   AbilityCategory,
   TimelinePull,
+  ReviewIndex,
+  ReviewWindow,
 } from '@raid/core';
-import { CATEGORY_TO_LANE, DEFAULT_HIDDEN_CATEGORIES, findEncounterGroup } from '@raid/core';
+import { CATEGORY_TO_LANE, DEFAULT_HIDDEN_CATEGORIES, findEncounterGroup, reviewToolsFor } from '@raid/core';
+import { SHOW_REVIEW } from '../flags.js';
+import { ReviewView, indexWindow, type PlayerInfo, type PullInfo } from './ReviewView.js';
 import { api, type EncounterRef } from '../api.js';
 import { RosterSidebar, type RosterMember } from './RosterSidebar.js';
 import { PullSidebar } from './PullSidebar.js';
@@ -36,8 +40,9 @@ import { alignToPhase, phaseOptions, type Alignment, type PhaseOption } from '..
 import { atlasUrl, bossPctColor, classColor, classOrder, difficultyLabel, keystoneResultColor, keystoneResultLabel, playerIconSlug, talentBackgroundAtlas } from '../wow.js';
 import { ICON, COLOR } from '../tokens.js';
 
-/** Per-encounter sections: per-player (across pulls), raid-wide (by pull), deaths, damage-taken. */
-type Section = 'byPlayer' | 'byPull' | 'deaths' | 'damage';
+/** Per-encounter sections: per-player (across pulls), raid-wide (by pull), deaths, damage-taken,
+    and the assignment review tools (only where the review index loads; SPEC-ULATEK-REVIEW). */
+type Section = 'byPlayer' | 'byPull' | 'deaths' | 'damage' | 'review';
 /** Damage-taken sub-mode: by pull (rows = players) or by player (rows = pulls). */
 type DamageMode = 'byPull' | 'byPlayer';
 
@@ -79,6 +84,8 @@ const SECTION_GLYPHS: Record<Section, ReactNode> = {
   byPull: glyph('M2.5 4h11M2.5 8h11M2.5 12h11'),
   deaths: glyph('M3.5 3.5l9 9M12.5 3.5l-9 9'),
   damage: glyph('M9.5 1.5 4.5 9h3l-1 5.5L11.5 7h-3Z', true),
+  // A square map frame with a crosshair: the top-down position map.
+  review: glyph('M2.5 2.5h11v11h-11ZM8 2.5v3.5M8 10v3.5M2.5 8H6M10 8h3.5'),
 };
 
 function errMsg(e: unknown): string {
@@ -218,6 +225,19 @@ export function EncounterView({
   const loadedDmg = useRef<Set<number>>(new Set());
   const mechanicsLoaded = useRef(false);
 
+  // ---- Review tools state (docs/SPEC-ULATEK-REVIEW.md) --------------------
+  // Only encounters with registered tools ask the server at all; the section is listed only once
+  // the index loads (a 404, or any failure, leaves it unlisted with no error text).
+  const reviewDef = SHOW_REVIEW
+    ? reviewToolsFor(encounterID, group?.difficulty ?? encounter.difficulty)
+    : undefined;
+  const [reviewIndex, setReviewIndex] = useState<ReviewIndex | null>(null);
+  // Waves windows by pull id: a cache, so stepping back to a pull costs nothing.
+  const [reviewWindows, setReviewWindows] = useState<ReadonlyMap<number, ReviewWindow>>(new Map());
+  const [reviewWinErrors, setReviewWinErrors] = useState<ReadonlyMap<number, string>>(new Map());
+  const reviewInflight = useRef<Set<number>>(new Set());
+  const [reviewWinLoading, setReviewWinLoading] = useState<ReadonlySet<number>>(new Set());
+
   // Deep-link pull id is consumed once, after the timeline arrives.
   const pendingPullId = useRef<number | null | undefined>(initialPullId);
   // The player we last applied the category tab for; lets per-ability filter toggles persist while
@@ -274,6 +294,8 @@ export function EncounterView({
     loadedReportEnd.current = report.endTime;
     setRefreshing(true);
     void loadTimeline(false).finally(() => setRefreshing(false));
+    // New pulls join the review index too (cached rows for the old ones).
+    void loadReviewIndex(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [report.endTime]);
 
@@ -373,6 +395,46 @@ export function EncounterView({
     }
   }
 
+  /** Load the review index. A failure on first load leaves the section unlisted; a failed
+      refresh keeps the index already shown. */
+  async function loadReviewIndex(fresh: boolean): Promise<void> {
+    if (!reviewDef) return;
+    try {
+      setReviewIndex(await api.reviewIndex(report.code, encounter, { fresh }));
+    } catch {
+      /* unlisted: no tools here, the gate is off, or the server failed */
+    }
+  }
+
+  /** Load one pull's waves window into the cache. Responses land by pull id, so a late answer for
+      a pull that is no longer selected only fills the cache. */
+  async function loadReviewWindow(pullId: number, fresh: boolean): Promise<void> {
+    if (reviewInflight.current.has(pullId)) return;
+    reviewInflight.current.add(pullId);
+    const mark = (on: boolean) =>
+      setReviewWinLoading((cur) => {
+        const next = new Set(cur);
+        if (on) next.add(pullId);
+        else next.delete(pullId);
+        return next;
+      });
+    mark(true);
+    try {
+      const w = await api.reviewWindow(report.code, encounter, pullId, 'waves', { fresh });
+      setReviewWindows((cur) => new Map(cur).set(pullId, w));
+      setReviewWinErrors((cur) => {
+        const next = new Map(cur);
+        next.delete(pullId);
+        return next;
+      });
+    } catch (e) {
+      setReviewWinErrors((cur) => new Map(cur).set(pullId, errMsg(e)));
+    } finally {
+      reviewInflight.current.delete(pullId);
+      mark(false);
+    }
+  }
+
   async function refresh() {
     setRefreshing(true);
     await loadTimeline(true);
@@ -381,6 +443,12 @@ export function EncounterView({
     if (section === 'damage') {
       mechanicsLoaded.current = false;
       await loadDamage(true);
+    }
+    if (reviewDef) {
+      await loadReviewIndex(true);
+      setReviewWindows(new Map());
+      setReviewWinErrors(new Map());
+      if (section === 'review' && reviewPullId != null) await loadReviewWindow(reviewPullId, true);
     }
     setRefreshing(false);
   }
@@ -434,6 +502,18 @@ export function EncounterView({
   const selectedMember = useMemo(
     () => roster.find((m) => m.actorId === selectedActorId) ?? null,
     [roster, selectedActorId],
+  );
+
+  // Review tools resolve actor ids and pull identity through the data this view already has.
+  const reviewPlayers = useMemo(() => {
+    const m = new Map<number, PlayerInfo>();
+    for (const a of report.actors) if (a.type === 'Player') m.set(a.id, { name: a.name, class: a.subType });
+    for (const r of roster) m.set(r.actorId, { name: r.name, class: r.class ?? m.get(r.actorId)?.class });
+    return m;
+  }, [report.actors, roster]);
+  const reviewPullInfo = useMemo(
+    () => new Map<number, PullInfo>((timeline?.pulls ?? []).map((p) => [p.pullId, p])),
+    [timeline],
   );
 
   // Resolve the deep-linked pull (fight id) to its index once the timeline is in.
@@ -495,6 +575,31 @@ export function EncounterView({
     if (section === 'damage' && !mechanicsLoaded.current && !damageLoading) void loadDamage(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [section]);
+
+  // The review index decides whether the section is listed at all, so it loads with the view (only
+  // for encounters with registered tools). The waves window is lazy: fetched on entry, per pull.
+  useEffect(() => {
+    void loadReviewIndex(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const reviewAvailable = reviewDef != null && reviewIndex != null && reviewIndex.tools.includes('waves');
+  const reviewPullId = timeline?.pulls[selectedPullIdx]?.pullId ?? reviewIndex?.pulls[0]?.pullId ?? null;
+  const reviewPull = reviewIndex?.pulls.find((p) => p.pullId === reviewPullId) ?? null;
+  // Fetch a window only for a pull that reached it; the index tells which ones did.
+  const reviewPullReached = reviewPull != null && reviewDef != null && indexWindow(reviewPull, reviewDef) != null;
+
+  useEffect(() => {
+    if (section !== 'review' || !reviewAvailable || reviewPullId == null || !reviewPullReached) return;
+    if (reviewWindows.has(reviewPullId) || reviewWinErrors.has(reviewPullId)) return;
+    void loadReviewWindow(reviewPullId, false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [section, reviewAvailable, reviewPullId, reviewPullReached, reviewWindows, reviewWinErrors]);
+
+  // Never strand the view on an unlisted section.
+  useEffect(() => {
+    if (section === 'review' && !reviewAvailable) setSection('byPull');
+  }, [section, reviewAvailable]);
 
   // When a never-fetched mechanic is enabled, refetch the union (loaded ∪ selected). Toggling within
   // the already-fetched set filters client-side (<100ms), so this only fires for genuinely new ids.
@@ -1273,6 +1378,7 @@ export function EncounterView({
   const sections: SectionDef[] = [
     { key: 'byPull', label: isDungeon ? 'Run' : 'Pull', icon: SECTION_GLYPHS.byPull },
     { key: 'byPlayer', label: 'Player', icon: SECTION_GLYPHS.byPlayer },
+    ...(reviewAvailable ? [{ key: 'review', label: 'Review', icon: SECTION_GLYPHS.review }] : []),
     ...(SHOW_WIP_SECTIONS
       ? [
           { key: 'deaths', label: 'Deaths', icon: SECTION_GLYPHS.deaths },
@@ -1283,7 +1389,8 @@ export function EncounterView({
 
   // The rail is the selector for the active section: a pull list for the raid-wide by-pull views
   // (cooldowns, damage), the roster for the per-player / deaths views.
-  const isPullRail = section === 'byPull' || (section === 'damage' && dmgMode === 'byPull');
+  const isPullRail =
+    section === 'byPull' || section === 'review' || (section === 'damage' && dmgMode === 'byPull');
   const railPulls = (section === 'damage' ? damageTimeline?.pulls : timeline?.pulls) ?? [];
   const railNode = isPullRail ? (
     <PullSidebar
@@ -1645,6 +1752,23 @@ export function EncounterView({
                 <div className="banner">{loading ? 'Loading…' : 'No data.'}</div>
               )}
             </>
+          )}
+
+          {section === 'review' && reviewAvailable && reviewIndex && reviewDef && reviewPullId != null && (
+            <ReviewView
+              index={reviewIndex}
+              def={reviewDef}
+              selectedPullId={reviewPullId}
+              onSelectPull={(pullId) => {
+                const idx = timeline?.pulls.findIndex((p) => p.pullId === pullId) ?? -1;
+                if (idx >= 0) setSelectedPullIdx(idx);
+              }}
+              window={reviewWindows.get(reviewPullId) ?? null}
+              windowLoading={reviewWinLoading.has(reviewPullId)}
+              windowError={reviewWinErrors.get(reviewPullId) ?? null}
+              pulls={reviewPullInfo}
+              players={reviewPlayers}
+            />
           )}
 
           {section === 'deaths' && (

@@ -6,6 +6,14 @@ export function mmss(ms: number): string {
   return `${m}:${s.toString().padStart(2, '0')}`;
 }
 
+/** Format milliseconds as m:ss.s, rounded to the tenth first so 59.96 s reads 1:00.0, not 0:60.0. */
+export function mmssTenths(ms: number): string {
+  const tenths = Math.round(ms / 100);
+  const m = Math.floor(tenths / 600);
+  const s = (tenths % 600) / 10;
+  return `${m}:${s.toFixed(1).padStart(4, '0')}`;
+}
+
 /** Signed m:ss around an anchor, e.g. -30_000 -> "-0:30", 70_000 -> "1:10" (phase-aligned axis). */
 export function relMmss(ms: number): string {
   return ms < 0 ? `-${mmss(-ms)}` : mmss(ms);

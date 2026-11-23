@@ -120,6 +120,10 @@ timeline region outside a pull, one dial for both its edges).
 
 - Two-pane: fixed `--rail-w` (244px) roster + fluid main; fixed top bar (`--topbar-h` 50px) +
   context bar (`--contextbar-h` 40px). Every one of these shrinks at the phone tier (§8).
+- Review position maps: the main map grows to `--review-map-w` (560px) beside its side column on
+  desktop and fills the width on phone; small multiples flow at `--review-card-w` (104px) minimum.
+  The map's SVG viewBox is its measured pixel size, so marker, stroke and type tokens render as
+  written at every width.
 - Timeline: fixed `--tl-label-w` (150px, 108px on phone) label column + fluid track;
   `--tl-row-h` **25px** rows (18px on phone), `--tl-axis-h` 24px ruler.
 - Density first. Spacing comes from the `--sp-*` ladder: **2 / 4 / 6 / 8 / 10 / 12 / 14 / 16 / 18 /
