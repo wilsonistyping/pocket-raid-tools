@@ -5453,3 +5453,98 @@ button.ph-identity {
 .compare-host[hidden] {
   display: none;
 }
+
+/* ---- Position map (PositionMap.tsx, docs/SPEC-ULATEK-REVIEW.md) -------------------------------
+   The viewBox is the measured pixel size, so these strokes and type sizes render as written.
+   Squares only; players carry their class color inline, everything else is a token here. */
+.pm {
+  min-width: 0;
+}
+.pm-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  box-sizing: border-box;
+  background: var(--bg-track);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+.pm-track {
+  fill: none;
+  stroke-width: 1.25;
+  stroke-opacity: 0.5;
+}
+/* Emitter facing is derived from the cast's facing, so it is dashed (derived = dashed). */
+.pm-axis {
+  stroke: var(--muted-dim);
+  stroke-width: 1.25;
+  stroke-dasharray: 4 3;
+}
+.pm-mark rect {
+  shape-rendering: crispEdges;
+}
+.pm-mark--player rect {
+  stroke: var(--bg);
+  stroke-width: 1;
+}
+.pm-mark--hit rect {
+  fill: none;
+  stroke-width: 1.5;
+}
+.pm-mark--death rect {
+  fill: var(--danger);
+  stroke: var(--bg);
+  stroke-width: 1;
+}
+.pm-mark--emitter rect {
+  fill: var(--text);
+  stroke: var(--bg);
+  stroke-width: 1;
+}
+.pm-mark--boss rect {
+  fill: var(--muted-dim);
+  stroke: var(--bg);
+  stroke-width: 1;
+}
+.pm-mark--tail rect {
+  fill: none;
+  stroke: var(--muted-dim);
+  stroke-width: 2;
+}
+.pm-mark--soak rect {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.5;
+}
+.pm-sel {
+  fill: none;
+  stroke: var(--outline-sel);
+  stroke-width: 1.5;
+}
+.pm-label {
+  fill: var(--muted);
+  font-size: var(--fs-meta);
+  font-weight: 600;
+  pointer-events: none;
+}
+.pm-scale line {
+  stroke: var(--muted-dim);
+  stroke-width: 1;
+}
+.pm-scale text {
+  fill: var(--muted-dim);
+  font-size: var(--fs-micro);
+}
+.pm-readout {
+  min-height: calc(var(--fs-ui) + var(--sp-10));
+  padding: var(--sp-4) 0;
+  font-size: var(--fs-ui);
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.pm--compact .pm-svg {
+  pointer-events: none;
+}
