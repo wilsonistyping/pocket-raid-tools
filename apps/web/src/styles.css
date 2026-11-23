@@ -5899,3 +5899,285 @@ button.ph-identity {
   fill: var(--muted);
   stroke: none;
 }
+
+/* ---- Review map: emphasis, carry badges, eggs ------------------------------------------------- */
+.pm-player-ring--em {
+  stroke-width: 3;
+}
+.pm-badge {
+  fill: var(--text);
+  stroke: var(--map-halo);
+  stroke-width: 1.5;
+}
+.pm-egg {
+  fill: var(--map-halo);
+  stroke: var(--muted);
+  stroke-width: 1;
+}
+.pm-egg--taken {
+  fill: none;
+  stroke-dasharray: 2 2;
+}
+.pm-egg-fill--shield {
+  fill: var(--text);
+}
+.pm-egg-fill--health {
+  fill: var(--muted-dim);
+}
+
+/* ---- Review tools: switch, bumps, distance strip, stage two ----------------------------------- */
+.review-tools {
+  margin-bottom: var(--sp-8);
+}
+.review-tools button {
+  padding: var(--sp-6) var(--sp-14);
+  font-size: var(--fs-ui);
+  color: var(--muted);
+}
+.review-tools button + button,
+.scrub-speed button + button {
+  border-left: 1px solid var(--border-soft);
+}
+.review-none {
+  padding: var(--sp-8) 0;
+  font-size: var(--fs-ui);
+  color: var(--muted-dim);
+}
+.scrub-speed button {
+  padding: var(--sp-6) var(--sp-10);
+  font-size: var(--fs-ui);
+  color: var(--muted);
+  min-height: var(--touch-target);
+}
+.bump-pick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-6);
+}
+.bump-btn {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--sp-8);
+  min-height: var(--touch-target);
+  padding: 0 var(--sp-12);
+  background: var(--bg-elev2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-ui);
+  cursor: pointer;
+  align-items: center;
+}
+.bump-btn:hover {
+  border-color: var(--border-strong);
+}
+.bump-btn.is-active {
+  background: linear-gradient(180deg, var(--surface-4), var(--surface-3));
+  border-color: var(--accent);
+}
+.bump-t {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.bump-victims {
+  font-weight: 600;
+}
+.bump-table {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-size: var(--fs-ui);
+}
+.bump-tr {
+  display: grid;
+  grid-template-columns: 3ch 6ch 11ch minmax(0, 1fr);
+  gap: var(--sp-10);
+  align-items: center;
+  min-height: var(--touch-target);
+  padding: 0 var(--sp-8);
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.bump-tr:hover {
+  background: var(--bg-elev2);
+}
+.bump-tr.is-active {
+  background: var(--surface-3);
+}
+.bump-th {
+  min-height: 0;
+  padding-top: var(--sp-4);
+  padding-bottom: var(--sp-4);
+  cursor: default;
+  color: var(--muted-dim);
+  font-size: var(--fs-meta);
+  font-weight: 600;
+}
+.bump-th:hover {
+  background: transparent;
+}
+.bump-after {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.bump-after b {
+  color: var(--text);
+  font-weight: 700;
+}
+.dist-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: var(--bg-track);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-sizing: border-box;
+  cursor: pointer;
+}
+.dist-base {
+  stroke: var(--border-strong);
+  stroke-width: 1;
+}
+.dist-line {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 1.5;
+}
+.dist-splash {
+  stroke: var(--muted-dim);
+  stroke-width: 1;
+  stroke-dasharray: 3 2;
+}
+.dist-tick {
+  fill: var(--muted-dim);
+  font-size: var(--fs-micro);
+}
+.dist-closest rect {
+  fill: var(--text);
+}
+.dist-closest-stem {
+  stroke: var(--text);
+  stroke-width: 1;
+  stroke-opacity: 0.5;
+}
+.dist-closest text {
+  fill: var(--text);
+  font-size: var(--fs-meta);
+  font-weight: 600;
+}
+.dist-cursor,
+.s2-cursor {
+  stroke: var(--accent);
+  stroke-width: 1.5;
+}
+.s2-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-10);
+  min-width: 0;
+}
+.s2-jumps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-4);
+}
+.s2-jump {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-6);
+  padding: var(--sp-4) var(--sp-8);
+  background: var(--bg-elev2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-meta);
+  cursor: pointer;
+}
+.s2-jump:hover {
+  border-color: var(--border-strong);
+}
+.s2-jump--death {
+  color: var(--danger);
+}
+.s2-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-4);
+}
+.s2-chip {
+  display: inline-flex;
+  padding: var(--sp-2);
+  background: var(--bg-elev2);
+  border: 1px solid var(--border);
+  border-bottom: 2px solid transparent;
+  border-radius: var(--radius);
+  opacity: 0.4;
+  cursor: pointer;
+}
+.s2-chip.is-on {
+  opacity: 1;
+}
+.s2-health {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+.s2-hrow {
+  display: flex;
+  flex-direction: column;
+}
+.s2-hname {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--fs-meta);
+  font-weight: 600;
+}
+.s2-hpct {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.s2-hsvg {
+  display: block;
+  width: 100%;
+  background: var(--bg-track);
+  cursor: pointer;
+}
+.s2-hp {
+  fill-opacity: 0.35;
+  stroke-width: 1;
+}
+.s2-carry {
+  fill: var(--surface-4);
+}
+.s2-carry--doom {
+  fill: var(--border-hc);
+}
+.s2-death {
+  stroke: var(--danger);
+  stroke-width: 2;
+}
+@media (hover: none), (pointer: coarse) {
+  .s2-jump {
+    min-height: var(--touch-target);
+  }
+  .s2-chip {
+    padding: var(--sp-10);
+  }
+}
+
+/* A head with nothing but the pull (hidden on phone, where the chip carries it) is dropped. */
+@media (max-width: 639px) {
+  .review-head:not(:has(> :not(.pull-head))) {
+    display: none;
+  }
+}

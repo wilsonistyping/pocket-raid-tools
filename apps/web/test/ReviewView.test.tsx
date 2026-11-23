@@ -48,6 +48,7 @@ function pull(pullId: number, extra: Partial<ReviewPullSummary> = {}): ReviewPul
     ],
     waveBursts: BURSTS,
     wavesWindow: { startMs: 105_900, endMs: 138_500, burstIndexes: [4, 5, 6] },
+    bumps: [],
     ...extra,
   };
 }
@@ -104,20 +105,23 @@ const PLAYERS = new Map<number, PlayerInfo>([
 ]);
 const ABILITY_ICONS = new Map<number, string>([[1299010, 'synthetic_coil_icon']]);
 
-function renderView(onSelectPull = vi.fn()) {
+// Serves the synthetic waves window for any request.
+const fetchWindow = vi.fn(async () => WINDOW);
+
+async function renderView(onSelectPull = vi.fn()) {
   render(
     <ReviewView
       index={INDEX}
       selectedPullId={7}
       onSelectPull={onSelectPull}
-      window={WINDOW}
-      windowLoading={false}
-      windowError={null}
+      fetchWindow={fetchWindow}
+      refreshSeq={0}
       pulls={PULLS}
       players={PLAYERS}
       abilityIcons={ABILITY_ICONS}
     />,
   );
+  await screen.findByRole('slider', { name: 'Time' });
   return onSelectPull;
 }
 
@@ -130,8 +134,8 @@ describe('ReviewView waves (synthetic payload)', () => {
     expect(indexWindow(INDEX.pulls[1]!)).toBeNull();
   });
 
-  it('heads the pull with its layout and the boss side, and flags an incomplete window', () => {
-    renderView();
+  it('heads the pull with its layout and the boss side, and flags an incomplete window', async () => {
+    await renderView();
     const head = document.querySelector('.review-head')!;
     expect(head.textContent).toContain('#7');
     expect(head.textContent).toContain('Layout B');
@@ -139,8 +143,8 @@ describe('ReviewView waves (synthetic payload)', () => {
     expect(head.textContent).toContain('Window incomplete');
   });
 
-  it('opens the scrubber on the first window burst', () => {
-    renderView();
+  it('opens the scrubber on the first window burst', async () => {
+    await renderView();
     const steps = within(document.querySelector('.review-steps') as HTMLElement);
     expect(steps.getAllByRole('button').map((b) => b.textContent)).toEqual([
       'Burst 41:55.6',
@@ -151,8 +155,8 @@ describe('ReviewView waves (synthetic payload)', () => {
     expect(document.querySelector('.scrub-t')?.textContent).toBe('1:55.6');
   });
 
-  it('lists the egg losses by cause, bumps one row per loss with the partner', () => {
-    renderView();
+  it('lists the egg losses by cause, bumps one row per loss with the partner', async () => {
+    await renderView();
     const losses = document.querySelector('.review-losses') as HTMLElement;
     const heads = [...losses.querySelectorAll('.review-loss-head')].map((h) => h.textContent);
     expect(heads).toEqual(['Bump2', 'Wave2', 'Soak1']);
@@ -163,8 +167,8 @@ describe('ReviewView waves (synthetic payload)', () => {
     ]);
   });
 
-  it('lists only pulls that reached the window across pulls, with window counts, and selects on tap', () => {
-    const onSelectPull = renderView();
+  it('lists only pulls that reached the window across pulls, with window counts, and selects on tap', async () => {
+    const onSelectPull = await renderView();
     const cards = document.querySelectorAll('.review-card');
     expect(cards).toHaveLength(1);
     // The 150 s wave loss falls after the window; 118.7 s and the two bumps fall inside.
@@ -182,9 +186,8 @@ describe('ReviewView waves (synthetic payload)', () => {
         index={INDEX}
           selectedPullId={9}
         onSelectPull={vi.fn()}
-        window={null}
-        windowLoading={false}
-        windowError={null}
+        fetchWindow={fetchWindow}
+        refreshSeq={0}
         pulls={PULLS}
         players={PLAYERS}
         abilityIcons={ABILITY_ICONS}
@@ -193,5 +196,30 @@ describe('ReviewView waves (synthetic payload)', () => {
     );
     expect(screen.getByText('Ended before the window')).toBeTruthy();
     expect(document.querySelector('.review-main .pm-svg')).toBeNull();
+  });
+
+  it('switches tools inline and remembers the tool for the session', async () => {
+    sessionStorage.clear();
+    const all: ReviewIndex = { ...INDEX, tools: ['waves', 'eggLosses', 'stageTwo'] };
+    const view = () => (
+      <ReviewView
+        index={all}
+        selectedPullId={7}
+        onSelectPull={vi.fn()}
+        fetchWindow={fetchWindow}
+        refreshSeq={0}
+        pulls={PULLS}
+        players={PLAYERS}
+        abilityIcons={ABILITY_ICONS}
+      />
+    );
+    render(view());
+    const tools = within(document.querySelector('.review-tools') as HTMLElement);
+    expect(tools.getAllByRole('button').map((b) => b.textContent)).toEqual(['Waves', 'Bumps', 'Stage two']);
+    fireEvent.click(tools.getByRole('button', { name: 'Bumps' }));
+    expect(screen.getAllByText('No bumps').length).toBeGreaterThan(0);
+    cleanup();
+    render(view());
+    expect(screen.getByRole('button', { name: 'Bumps' }).getAttribute('aria-pressed')).toBe('true');
   });
 });

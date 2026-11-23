@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type {
   CooldownUse,
   DeathReport,
@@ -14,11 +14,11 @@ import type {
   AbilityCategory,
   TimelinePull,
   ReviewIndex,
-  ReviewWindow,
 } from '@raid/core';
 import { CATEGORY_TO_LANE, DEFAULT_HIDDEN_CATEGORIES, findEncounterGroup, reviewToolsFor } from '@raid/core';
 import { SHOW_REVIEW } from '../flags.js';
-import { ReviewView, indexWindow, type PlayerInfo, type PullInfo } from './ReviewView.js';
+import { ReviewView, type PlayerInfo, type PullInfo } from './ReviewView.js';
+import type { FetchReviewWindow } from '../reviewStore.js';
 import { api, type EncounterRef } from '../api.js';
 import { RosterSidebar, type RosterMember } from './RosterSidebar.js';
 import { PullSidebar } from './PullSidebar.js';
@@ -54,8 +54,7 @@ const SHOW_WIP_SECTIONS = import.meta.env.DEV;
 // boundaries trail the actual engage/disengage by a beat, so edge casts stay with their pack.
 const SEG_GRACE_MS = 1500;
 const isWipSection = (s: Section) => s === 'deaths' || s === 'damage';
-/** Pause before the one automatic retry of a failed review window fetch. */
-const REVIEW_RETRY_MS = 1500;
+
 
 const ROLE_ORDER: Record<Role, number> = { tank: 0, healer: 1, dps: 2 };
 const ROLE_LABEL: Record<Role, string> = { tank: 'Tanks', healer: 'Healers', dps: 'DPS' };
@@ -234,11 +233,8 @@ export function EncounterView({
     ? reviewToolsFor(encounterID, group?.difficulty ?? encounter.difficulty)
     : undefined;
   const [reviewIndex, setReviewIndex] = useState<ReviewIndex | null>(null);
-  // Waves windows by pull id: a cache, so stepping back to a pull costs nothing.
-  const [reviewWindows, setReviewWindows] = useState<ReadonlyMap<number, ReviewWindow>>(new Map());
-  const [reviewWinErrors, setReviewWinErrors] = useState<ReadonlyMap<number, string>>(new Map());
-  const reviewInflight = useRef<Set<number>>(new Set());
-  const [reviewWinLoading, setReviewWinLoading] = useState<ReadonlySet<number>>(new Set());
+  // Bumped by Refresh: the Review section drops its window cache and refetches fresh.
+  const [reviewRefreshSeq, setReviewRefreshSeq] = useState(0);
 
   // Deep-link pull id is consumed once, after the timeline arrives.
   const pendingPullId = useRef<number | null | undefined>(initialPullId);
@@ -408,41 +404,6 @@ export function EncounterView({
     }
   }
 
-  /** Load one pull's waves window into the cache. Responses land by pull id, so a late answer for
-      a pull that is no longer selected only fills the cache. */
-  async function loadReviewWindow(pullId: number, fresh: boolean): Promise<void> {
-    if (reviewInflight.current.has(pullId)) return;
-    reviewInflight.current.add(pullId);
-    const mark = (on: boolean) =>
-      setReviewWinLoading((cur) => {
-        const next = new Set(cur);
-        if (on) next.add(pullId);
-        else next.delete(pullId);
-        return next;
-      });
-    mark(true);
-    try {
-      // One quiet retry before an error shows: a single dropped or rate-limited request should
-      // not strand the map until a manual refresh.
-      const fetchWindow = () => api.reviewWindow(report.code, encounter, pullId, 'waves', { fresh });
-      const w = await fetchWindow().catch(async () => {
-        await new Promise((r) => setTimeout(r, REVIEW_RETRY_MS));
-        return fetchWindow();
-      });
-      setReviewWindows((cur) => new Map(cur).set(pullId, w));
-      setReviewWinErrors((cur) => {
-        const next = new Map(cur);
-        next.delete(pullId);
-        return next;
-      });
-    } catch (e) {
-      setReviewWinErrors((cur) => new Map(cur).set(pullId, errMsg(e)));
-    } finally {
-      reviewInflight.current.delete(pullId);
-      mark(false);
-    }
-  }
-
   async function refresh() {
     setRefreshing(true);
     await loadTimeline(true);
@@ -454,9 +415,8 @@ export function EncounterView({
     }
     if (reviewDef) {
       await loadReviewIndex(true);
-      setReviewWindows(new Map());
-      setReviewWinErrors(new Map());
-      if (section === 'review' && reviewPullId != null) await loadReviewWindow(reviewPullId, true);
+      // The Review section drops its window cache and refetches what it shows, fresh.
+      setReviewRefreshSeq((n) => n + 1);
     }
     setRefreshing(false);
   }
@@ -601,16 +561,12 @@ export function EncounterView({
 
   const reviewAvailable = reviewDef != null && reviewIndex != null && reviewIndex.tools.includes('waves');
   const reviewPullId = timeline?.pulls[selectedPullIdx]?.pullId ?? reviewIndex?.pulls[0]?.pullId ?? null;
-  const reviewPull = reviewIndex?.pulls.find((p) => p.pullId === reviewPullId) ?? null;
-  // Fetch a window only for a pull that reached it; the index tells which ones did.
-  const reviewPullReached = reviewPull != null && indexWindow(reviewPull) != null;
-
-  useEffect(() => {
-    if (section !== 'review' || !reviewAvailable || reviewPullId == null || !reviewPullReached) return;
-    if (reviewWindows.has(reviewPullId) || reviewWinErrors.has(reviewPullId)) return;
-    void loadReviewWindow(reviewPullId, false);
+  // Windows load lazily inside the Review section (per tool, pull and incident).
+  const fetchReviewWindow = useCallback<FetchReviewWindow>(
+    (pullId, tool, opts) => api.reviewWindow(report.code, encounter, pullId, tool, opts),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [section, reviewAvailable, reviewPullId, reviewPullReached, reviewWindows, reviewWinErrors]);
+    [report.code, encounter.encounterID, encounter.difficulty],
+  );
 
   // Never strand the view on an unlisted section.
   useEffect(() => {
@@ -1778,9 +1734,8 @@ export function EncounterView({
                 const idx = timeline?.pulls.findIndex((p) => p.pullId === pullId) ?? -1;
                 if (idx >= 0) setSelectedPullIdx(idx);
               }}
-              window={reviewWindows.get(reviewPullId) ?? null}
-              windowLoading={reviewWinLoading.has(reviewPullId)}
-              windowError={reviewWinErrors.get(reviewPullId) ?? null}
+              fetchWindow={fetchReviewWindow}
+              refreshSeq={reviewRefreshSeq}
               pulls={reviewPullInfo}
               players={reviewPlayers}
               abilityIcons={reviewAbilityIcons}
