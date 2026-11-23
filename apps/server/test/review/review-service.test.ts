@@ -155,7 +155,7 @@ describe('review index', () => {
     expect(p7.every((m) => m.x != null && m.y != null && m.heading != null)).toBe(true);
   });
 
-  it('computes layouts: pulls 7 and 8 share a letter, pulls 1, 3, 5, 6 another', async () => {
+  it('computes layouts from geometry: pulls 1, 3, 5, 6 are A and pulls 2, 4, 7, 8 are B', async () => {
     const idx = await getReviewIndex(CODE, ENCOUNTER, MYTHIC, false);
     const letter = (id: number) => pull(idx.pulls, id).waveBursts[0]!.layout;
     expect(letter(1)).toBe('A');
@@ -163,6 +163,13 @@ describe('review index', () => {
     expect([3, 5, 6].map(letter)).toEqual(['A', 'A', 'A']);
     expect([4, 7, 8].map(letter)).toEqual(['B', 'B', 'B']);
     for (const p of idx.pulls) expect(new Set(p.waveBursts.map((b) => b.layout)).size).toBe(1);
+  });
+
+  it('gives a layout the same letter whatever the pull order in the report', async () => {
+    // Only the layout-B pulls: under first-appearance lettering pull 7 would have become 'A'.
+    report.fights = report.fights.filter((f) => f.id === 7 || f.id === 8);
+    const idx = await getReviewIndex(CODE, ENCOUNTER, MYTHIC, false);
+    expect(idx.pulls.map((p) => p.waveBursts[0]!.layout)).toEqual(['B', 'B']);
   });
 
   it('Stage Two runs 174.0 to 318.9 s in pull 7, named from the report', async () => {

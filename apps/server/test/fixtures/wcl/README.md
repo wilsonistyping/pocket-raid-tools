@@ -166,7 +166,8 @@ Sanitized captures behind the review tools (`docs/SPEC-ULATEK-REVIEW.md`), used 
 - **Boss resurfacing at 112.9 s:** Ula'tek's 1319282 cast is at (4595, 155327) in pulls 1, 3, 5, 6
   and (-4554, 155283) in pulls 2, 4, 7, 8; the bursts 4 to 6 emitters spawn on the opposite side.
 - **Layouts:** pulls 1, 3, 5, 6 and pulls 2, 4, 7, 8 use two different emitter sets for bursts 4
-  to 8. Keeping a layout-A pull is what makes "pulls 7 and 8 share a letter" mean anything.
+  to 8 (letters A and B, from which side burst 4 spawns on). Keeping pulls of both layouts is what
+  makes the letter test mean anything.
 - **`bump-single-victim.json`:** one victim hit twice 199 ms apart, no second victim, so the
   partner is the nearest carrier (18), flagged `derived`.
 - **Pull 2 is partial on purpose.** Live, the whole pull has a fourth wave loss (actor 17 at

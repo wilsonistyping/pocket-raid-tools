@@ -325,53 +325,27 @@ export function resolveWavesWindow(
   return { startAbs, endAbs, bursts, coils, complete: closed && wantedEnd <= fight.endTime };
 }
 
-/** Whole degrees in [0, 360) for a heading in radians. */
-function headingDegrees(heading: number): number {
-  const d = Math.round((heading * 180) / Math.PI);
-  return ((d % 360) + 360) % 360;
+/** Mean x of the positioned marks, or undefined when none is positioned. */
+function meanX(marks: readonly ReviewMark[]): number | undefined {
+  const xs = marks.flatMap((m) => (m.x != null ? [m.x] : []));
+  return xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : undefined;
 }
 
 /**
- * The layout signature of a set of bursts: each cast as its position rounded to the yard and its
- * heading rounded to the degree, sorted within a burst so instance order does not matter, bursts
- * kept in time order. Equal signatures mean the same layout. A cast without a position reads "?".
+ * The waves layout of one pull, from geometry alone, so a letter means the same thing in every
+ * report: 'A' when the first window burst (burst 4) spawns on the low-x side of the ring, 'B' on the
+ * high-x side, '' when it cannot be told.
+ *
+ * The side is measured against the pull's own reference, not a curated coordinate: the mean x of the
+ * Stage One bursts 2 and 3 emitter casts, which are the same in every pull and sit symmetrically
+ * about the ring centre. Burst 4 follows the boss: it spawns opposite where the boss resurfaces at
+ * about 112.9 s (21 pulls in 6 reports).
  */
-export function layoutSignature(bursts: readonly (readonly ReviewMark[])[]): string {
-  return bursts
-    .map((b) =>
-      b
-        .map((m) =>
-          m.x != null && m.y != null && m.heading != null
-            ? `${Math.round(m.x)},${Math.round(m.y)},${headingDegrees(m.heading)}`
-            : '?',
-        )
-        .sort()
-        .join(';'),
-    )
-    .join('|');
-}
-
-/** Letter for the i-th distinct layout: A..Z, then A2, B2, ... */
-export function layoutLetter(i: number): string {
-  const letter = String.fromCharCode(65 + (i % 26));
-  return i < 26 ? letter : `${letter}${Math.floor(i / 26) + 1}`;
-}
-
-/**
- * Letters for signatures in pull order: equal signatures share a letter, letters are handed out in
- * order of first appearance, and an empty signature (the pull never reached the window) stays ''.
- */
-export function assignLayoutLetters(signatures: readonly string[]): string[] {
-  const seen = new Map<string, string>();
-  return signatures.map((sig) => {
-    if (!sig) return '';
-    let letter = seen.get(sig);
-    if (!letter) {
-      letter = layoutLetter(seen.size);
-      seen.set(sig, letter);
-    }
-    return letter;
-  });
+export function waveLayout(reference: readonly ReviewMark[], burst4: readonly ReviewMark[]): '' | 'A' | 'B' {
+  const ref = meanX(reference);
+  const x = meanX(burst4);
+  if (ref == null || x == null || x === ref) return '';
+  return x < ref ? 'A' : 'B';
 }
 
 // ---- Egg losses --------------------------------------------------------------------------------

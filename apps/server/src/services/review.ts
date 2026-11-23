@@ -1,17 +1,15 @@
 import {
-  assignLayoutLetters,
   buildTracks,
   classifyEggLosses,
   findEncounterGroup,
   groupBursts,
-  layoutSignature,
   markFromRow,
   phaseLabel,
   resolveWavesWindow,
   reviewBounds,
   reviewToolsFor,
   TRACK_GAP_MS,
-  WAVES_WINDOW_BURSTS,
+  waveLayout,
 } from '@raid/core';
 import type {
   Actor,
@@ -229,18 +227,19 @@ export async function getReviewIndex(
     group.pulls.map(async (fight) => ({ fight, ...(await loadPullRows(code, fight, def, actors, fresh, maxPages)) })),
   );
 
-  const signatures: string[] = [];
   const pulls = loaded.map(({ fight, rows, complete }): ReviewPullSummary => {
     const casts = rows.filter((e) => e.type === 'cast' && e.abilityGameID === def.anchors.emitterCast);
     // Numbered from 1 at the pull start, so Stage One's bursts are 1..8; later bursts keep counting.
     const bursts = groupBursts(casts, def.timing.burstGapMs);
 
+    // The layout is a pull property, from geometry: burst 4 against bursts 2 and 3 (positions.ts).
     const win = resolveWavesWindow(rows, def, fight);
-    signatures.push(
-      win && win.bursts.length === WAVES_WINDOW_BURSTS
-        ? layoutSignature(win.bursts.map((b) => emitterMarks(b, fight.startTime)))
-        : '',
-    );
+    const burst4 = win?.bursts[0];
+    const reference = bursts.slice(1, 3).filter((b) => !win || b[0]!.timestamp < win.startAbs);
+    const layout =
+      burst4 && reference.length === 2
+        ? waveLayout(reference.flat().map((e) => markFromRow('emitterCast', e, fight.startTime)), emitterMarks(burst4, fight.startTime))
+        : '';
 
     return {
       pullId: fight.id,
@@ -255,18 +254,12 @@ export async function getReviewIndex(
       waveBursts: bursts.map((b, i) => ({
         index: i + 1,
         t: b[0]!.timestamp - fight.startTime,
-        layout: '',
+        layout,
         casts: emitterMarks(b, fight.startTime),
       })),
       anchors: anchorMarks(rows, def, fight.startTime),
       complete,
     };
-  });
-
-  // The layout is a pull property: every burst of a pull carries its pull's letter.
-  const letters = assignLayoutLetters(signatures);
-  pulls.forEach((p, i) => {
-    for (const b of p.waveBursts) b.layout = letters[i] ?? '';
   });
 
   return { encounterID: group.encounterID, tools: [...def.tools], pulls };

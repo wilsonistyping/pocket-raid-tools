@@ -1,11 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import {
-  assignLayoutLetters,
   buildTracks,
   classifyEggLosses,
   groupBursts,
   headingFromFacing,
-  layoutSignature,
   markFromRow,
   resourceUnit,
   reviewBounds,
@@ -13,6 +11,7 @@ import {
   toYards,
   unitKey,
   ULATEK_REVIEW,
+  waveLayout,
 } from '@raid/core';
 import type { Actor, WclEvent } from '@raid/core';
 import { singleVictim } from './ulatekFixtures.js';
@@ -124,15 +123,14 @@ describe('marks, bursts and layouts', () => {
     expect(b.map((x) => x.length)).toEqual([3, 1]);
   });
 
-  it('gives equal signatures the same letter in order of first appearance and leaves "" alone', () => {
-    expect(assignLayoutLetters(['x', 'y', '', 'x', 'z', 'y'])).toEqual(['A', 'B', '', 'A', 'C', 'B']);
-  });
-
-  it('builds a signature independent of cast order within a burst', () => {
-    const m = (x: number, y: number, heading: number) => ({ kind: 'emitterCast' as const, t: 0, abilityId: 1, x, y, heading });
-    expect(layoutSignature([[m(1, 2, 0), m(3, 4, Math.PI)]])).toBe(layoutSignature([[m(3, 4, Math.PI), m(1, 2, 0)]]));
-    // A full turn apart is the same heading.
-    expect(layoutSignature([[m(1, 2, 0.5)]])).toBe(layoutSignature([[m(1, 2, 0.5 + 2 * Math.PI)]]));
+  it("names the layout by the side burst 4 spawns on, against the pull's bursts 2 and 3", () => {
+    const m = (x: number) => ({ kind: 'emitterCast' as const, t: 0, abilityId: 1298570, x, y: 1553 });
+    // Bursts 2 and 3 of knHDMChY7Rd3JbcQ (yards): symmetric about the ring centre.
+    const reference = [m(-39.72), m(38.5), m(-55.85), m(54.83)];
+    expect(waveLayout(reference, [m(-39.72), m(-39.54)])).toBe('A'); // pulls 1, 3, 5, 6
+    expect(waveLayout(reference, [m(54.83), m(39.6)])).toBe('B'); // pulls 2, 4, 7, 8
+    expect(waveLayout([], [m(1)])).toBe('');
+    expect(waveLayout(reference, [{ kind: 'emitterCast', t: 0, abilityId: 1298570 }])).toBe('');
   });
 
   it('bounds cover tracks and positioned marks', () => {
