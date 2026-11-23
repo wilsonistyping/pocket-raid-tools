@@ -130,6 +130,7 @@ describe('Review window fetch', () => {
           kind: i % 2 ? 'tailCast' : 'bossCast', t, abilityId: i % 2 ? TAIL_WAVE : BOSS_WAVE, x: -45, y: 1550,
         })),
         waveBursts: bursts,
+        wavesWindow: { startMs: 106_000, endMs: 138_000, burstIndexes: [4, 5, 6] },
       },
     ],
   };

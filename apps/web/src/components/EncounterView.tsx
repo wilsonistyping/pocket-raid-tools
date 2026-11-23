@@ -603,7 +603,7 @@ export function EncounterView({
   const reviewPullId = timeline?.pulls[selectedPullIdx]?.pullId ?? reviewIndex?.pulls[0]?.pullId ?? null;
   const reviewPull = reviewIndex?.pulls.find((p) => p.pullId === reviewPullId) ?? null;
   // Fetch a window only for a pull that reached it; the index tells which ones did.
-  const reviewPullReached = reviewPull != null && reviewDef != null && indexWindow(reviewPull, reviewDef) != null;
+  const reviewPullReached = reviewPull != null && indexWindow(reviewPull) != null;
 
   useEffect(() => {
     if (section !== 'review' || !reviewAvailable || reviewPullId == null || !reviewPullReached) return;
@@ -1770,10 +1770,9 @@ export function EncounterView({
             </>
           )}
 
-          {section === 'review' && reviewAvailable && reviewIndex && reviewDef && reviewPullId != null && (
+          {section === 'review' && reviewAvailable && reviewIndex && reviewPullId != null && (
             <ReviewView
               index={reviewIndex}
-              def={reviewDef}
               selectedPullId={reviewPullId}
               onSelectPull={(pullId) => {
                 const idx = timeline?.pulls.findIndex((p) => p.pullId === pullId) ?? -1;

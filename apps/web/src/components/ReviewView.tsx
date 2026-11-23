@@ -3,13 +3,12 @@ import type {
   ReviewIndex,
   ReviewMark,
   ReviewPullSummary,
-  ReviewToolDef,
   ReviewTrack,
   ReviewWaveBurst,
   ReviewWindow,
   TimelinePull,
 } from '@raid/core';
-import { WAVES_WINDOW_BURSTS, liveEncounterID } from '@raid/core';
+import { liveEncounterID } from '@raid/core';
 import {
   PositionMap,
   crossPath,
@@ -51,9 +50,9 @@ export interface PlayerInfo {
 }
 
 /**
- * The game map each review encounter is fought on, for its arena art (`reviewMaps.ts`). The
- * window payload carries no `mapID` yet; every positioned row of Ula'tek logs `mapID` 2610 (spec
- * "What the log carries"). Keyed by live encounter id.
+ * The game map each review encounter is fought on, for its arena art (`reviewMaps.ts`), used only
+ * until a window with its own `mapID` has loaded: the index-only cards need art before any window
+ * does. Every positioned row of Ula'tek logs `mapID` 2610. Keyed by live encounter id.
  */
 const REVIEW_MAP_ID: Record<number, number> = { 3492: 2610 };
 type Step = number | 'all';
@@ -72,27 +71,17 @@ const CAUSE_LABEL: Record<string, string> = {
 const positioned = (m: ReviewMark): m is ReviewMark & { x: number; y: number } => m.x != null && m.y != null;
 
 /**
- * The waves window of a pull from the index alone. The index carries no window bounds, so this
- * mirrors the server's anchor rule: the three bursts after the Nth boss or tail wave cast. The
- * range runs from that cast to the next burst (or the pull's end); the server's own window opens a
- * few seconds earlier and closes 1 s after the last Coil impact, before that next burst.
+ * The waves window of a pull from the index alone: the server's own bounds and burst indexes
+ * (`wavesWindow`), so the cards and counts agree with the window route. Null when the pull never
+ * reached it.
  */
 export function indexWindow(
   pull: ReviewPullSummary,
-  def: ReviewToolDef,
 ): { bursts: ReviewWaveBurst[]; startMs: number; endMs: number } | null {
-  const waves = pull.anchors
-    .filter((a) => def.anchors.waveCasts.includes(a.abilityId))
-    .sort((a, b) => a.t - b.t);
-  const nth = waves[def.anchors.waveCastsBeforeWindow - 1];
-  if (!nth) return null;
-  const after = pull.waveBursts.filter((b) => b.t > nth.t);
-  if (after.length < WAVES_WINDOW_BURSTS) return null;
-  return {
-    bursts: after.slice(0, WAVES_WINDOW_BURSTS),
-    startMs: nth.t,
-    endMs: after[WAVES_WINDOW_BURSTS]?.t ?? pull.durationMs,
-  };
+  const w = pull.wavesWindow;
+  if (!w) return null;
+  const bursts = pull.waveBursts.filter((b) => w.burstIndexes.includes(b.index));
+  return bursts.length ? { bursts, startMs: w.startMs, endMs: w.endMs } : null;
 }
 
 /** The latest mark of a kind at or before `t`, else the earliest after it. */
@@ -199,7 +188,6 @@ function npcMarker(
 
 interface Props {
   index: ReviewIndex;
-  def: ReviewToolDef;
   selectedPullId: number;
   onSelectPull: (pullId: number) => void;
   /** The selected pull's waves window; null while it loads or when it failed. */
@@ -216,7 +204,6 @@ interface Props {
 
 export function ReviewView({
   index,
-  def,
   selectedPullId,
   onSelectPull,
   window: win,
@@ -232,20 +219,14 @@ export function ReviewView({
   const pull = index.pulls.find((p) => p.pullId === selectedPullId) ?? index.pulls[0];
   const frame = useMemo(() => frameOf(index), [index]);
   const centre = useMemo(() => ringCentre(index), [index]);
-  const art = reviewMapFor(REVIEW_MAP_ID[liveEncounterID(index.encounterID)]);
+  const art = reviewMapFor(
+    (win?.pullId === selectedPullId ? win.mapID : undefined) ?? REVIEW_MAP_ID[liveEncounterID(index.encounterID)],
+  );
   const bossIcon = bossIconUrls(index.encounterID)[0];
-  const idxWin = useMemo(() => (pull ? indexWindow(pull, def) : null), [pull, def]);
+  const idxWin = useMemo(() => (pull ? indexWindow(pull) : null), [pull]);
 
-  // The window's bursts: the index bursts inside the fetched window's bounds (the server's own
-  // grouping), falling back to the index rule while the window loads.
-  const bursts = useMemo(() => {
-    if (!pull) return [];
-    if (win && win.pullId === pull.pullId) {
-      const inside = pull.waveBursts.filter((b) => b.t >= win.startMs && b.t <= win.endMs);
-      if (inside.length) return inside.slice(0, WAVES_WINDOW_BURSTS);
-    }
-    return idxWin?.bursts ?? [];
-  }, [pull, win, idxWin]);
+  // The window's bursts: the server's own burst indexes for this pull.
+  const bursts = idxWin?.bursts ?? [];
 
   const activeStep: Step =
     step == null
@@ -406,7 +387,6 @@ export function ReviewView({
         {/* Desktop: beside the map, so the pull can be read against the night. Phone: below. */}
         <AcrossPulls
           index={index}
-          def={def}
           frame={frame}
           selectedPullId={pull.pullId}
           onSelectPull={onSelectPull}
@@ -542,7 +522,6 @@ function EggLosses({ pull, players }: { pull: ReviewPullSummary; players: Readon
 /** Small multiples from the index alone: the window's emitters, boss and tail, grouped by layout. */
 function AcrossPulls({
   index,
-  def,
   frame,
   selectedPullId,
   onSelectPull,
@@ -550,7 +529,6 @@ function AcrossPulls({
   art,
 }: {
   index: ReviewIndex;
-  def: ReviewToolDef;
   frame: MapBounds;
   selectedPullId: number;
   onSelectPull: (pullId: number) => void;
@@ -560,7 +538,7 @@ function AcrossPulls({
   const cards = useMemo(
     () =>
       index.pulls.flatMap((p) => {
-        const w = indexWindow(p, def);
+        const w = indexWindow(p);
         if (!w) return [];
         const layout = p.waveBursts.find((b) => b.layout)?.layout || '?';
         const inWin = p.eggLosses.filter((l) => l.t >= w.startMs && l.t < w.endMs);
@@ -581,7 +559,7 @@ function AcrossPulls({
           },
         ];
       }),
-    [index, def],
+    [index],
   );
   const layouts = [...new Set(cards.map((c) => c.layout))].sort();
   if (cards.length === 0) return null;

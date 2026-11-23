@@ -48,6 +48,7 @@ function pull(pullId: number, extra: Partial<ReviewPullSummary> = {}): ReviewPul
       { t: 150_000, actorId: 2, cause: 'wave' },
     ],
     waveBursts: BURSTS,
+    wavesWindow: { startMs: 105_900, endMs: 138_500, burstIndexes: [4, 5, 6] },
     ...extra,
   };
 }
@@ -58,7 +59,7 @@ const INDEX: ReviewIndex = {
   pulls: [
     pull(7),
     // Died before the window: only two wave casts.
-    pull(9, { anchors: ANCHORS.slice(0, 2), waveBursts: BURSTS.slice(0, 1), durationMs: 90_000 }),
+    pull(9, { anchors: ANCHORS.slice(0, 2), waveBursts: BURSTS.slice(0, 1), durationMs: 90_000, wavesWindow: undefined }),
   ],
 };
 
@@ -113,7 +114,6 @@ function renderView(onSelectPull = vi.fn()) {
   render(
     <ReviewView
       index={INDEX}
-      def={ULATEK_REVIEW}
       selectedPullId={7}
       onSelectPull={onSelectPull}
       window={WINDOW}
@@ -128,12 +128,12 @@ function renderView(onSelectPull = vi.fn()) {
 }
 
 describe('ReviewView waves (synthetic payload)', () => {
-  it('finds the window bursts from the index anchors', () => {
-    const w = indexWindow(INDEX.pulls[0]!, ULATEK_REVIEW)!;
+  it("takes the window bursts and bounds from the server's wavesWindow", () => {
+    const w = indexWindow(INDEX.pulls[0]!)!;
     expect(w.bursts.map((b) => b.index)).toEqual([4, 5, 6]);
-    expect(w.startMs).toBe(112_900);
-    expect(w.endMs).toBe(144_000);
-    expect(indexWindow(INDEX.pulls[1]!, ULATEK_REVIEW)).toBeNull();
+    expect(w.startMs).toBe(105_900);
+    expect(w.endMs).toBe(138_500);
+    expect(indexWindow(INDEX.pulls[1]!)).toBeNull();
   });
 
   it('heads the pull with its layout and the boss side, and flags an incomplete window', () => {
@@ -224,8 +224,7 @@ describe('ReviewView waves (synthetic payload)', () => {
     render(
       <ReviewView
         index={INDEX}
-        def={ULATEK_REVIEW}
-        selectedPullId={9}
+          selectedPullId={9}
         onSelectPull={vi.fn()}
         window={null}
         windowLoading={false}
