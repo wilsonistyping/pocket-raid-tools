@@ -5726,3 +5726,14 @@ button.ph-identity {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Phone hides .bypull-head (the chip carries the pull), but the review head holds the layout and
+   the boss side, the tool's key read; keep it, drop only the duplicate pull identity. */
+.bypull-head.review-head {
+  display: flex;
+}
+@media (max-width: 639px) {
+  .review-head .pull-head {
+    display: none;
+  }
+}
