@@ -62,7 +62,7 @@ export interface MapMarker {
   /** Player: what they carry, shown as a badge on the icon. */
   badge?: 'egg' | 'doom';
   /** Egg: what the log shows of it at the shown time, and how much of that is left (0 to 1). */
-  egg?: { state: 'shield' | 'health' | 'taken'; level: number };
+  egg?: { state: 'shield' | 'health' | 'taken' | 'broken'; level: number };
   /** Short text drawn beside the marker. */
   label?: string;
   /** Accessible title and the tap or hover readout. */
@@ -374,7 +374,8 @@ export function PositionMap({ bounds, markers, axes = [], tracks = [], waves = [
         return (
           <>
             <rect className={`pm-egg pm-egg--${state}`} x={sx - h} y={sy - h} width={size} height={size} />
-            {state !== 'taken' && lvl > 0 && (
+            {state === 'broken' && <path className="pm-egg-broken" d={crossPath(sx, sy, h - 2)} />}
+            {(state === 'shield' || state === 'health') && lvl > 0 && (
               <rect
                 className={`pm-egg-fill pm-egg-fill--${state}`}
                 x={sx - h + 1.5}

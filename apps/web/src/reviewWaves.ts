@@ -70,10 +70,12 @@ export interface SampleIndex {
   seg: number[];
   /** Health fraction (hp / maxHp) per sample, NaN where the sample has none. */
   hp: number[];
+  /** Absolute hit points per sample, NaN where the sample has none. */
+  hpAbs: number[];
 }
 
 export function indexTrack(track: ReviewTrack): SampleIndex {
-  const idx: SampleIndex = { t: [], x: [], y: [], seg: [], hp: [] };
+  const idx: SampleIndex = { t: [], x: [], y: [], seg: [], hp: [], hpAbs: [] };
   const flat = track.segments.flatMap((s, si) => s.map((p) => ({ ...p, si })));
   flat.sort((a, b) => a.t - b.t);
   for (const p of flat) {
@@ -82,6 +84,7 @@ export function indexTrack(track: ReviewTrack): SampleIndex {
     idx.y.push(p.y);
     idx.seg.push(p.si);
     idx.hp.push(p.hp != null && p.maxHp ? p.hp / p.maxHp : NaN);
+    idx.hpAbs.push(p.hp ?? NaN);
   }
   return idx;
 }

@@ -5918,6 +5918,14 @@ button.ph-identity {
   fill: none;
   stroke-dasharray: 2 2;
 }
+.pm-egg--broken {
+  fill: none;
+}
+.pm-egg-broken {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.25;
+}
 .pm-egg-fill--shield {
   fill: var(--text);
 }

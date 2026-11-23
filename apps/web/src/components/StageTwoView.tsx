@@ -42,6 +42,8 @@ const WAVE_LINGER_MS = 2000;
 
 const positioned = (m: ReviewMark): m is ReviewMark & { x: number; y: number } => m.x != null && m.y != null;
 const pct = (f: number) => `${Math.round(f * 100)}%`;
+/** Like pct, but a sliver under 1% reads with a decimal instead of rounding to 0%. */
+const pctFine = (f: number) => (f > 0 && f < 0.01 ? `${(f * 100).toFixed(1)}%` : pct(f));
 
 export interface JumpEvent {
   kind: 'egg' | 'doom' | 'death';
@@ -253,7 +255,7 @@ function StageTwoMap({
 
     for (const e of pre.eggs) {
       if (t < e.firstT) continue;
-      let state: 'shield' | 'health' | 'taken';
+      let state: 'shield' | 'health' | 'taken' | 'broken';
       let level = 0;
       let detail: string;
       const sh = e.shield.filter((s) => s.t <= t).pop();
@@ -266,10 +268,17 @@ function StageTwoMap({
         level = 1 - (sh?.value ?? 0) / max;
         detail = `shield ${pct(level)} (${fmtAmount(max - (sh?.value ?? 0))} of ${fmtAmount(max)})`;
       } else {
-        state = 'health';
         const i = sampleAtOrBefore(e.idx, t);
-        level = i >= 0 && !Number.isNaN(e.idx.hp[i]!) ? e.idx.hp[i]! : 1;
-        detail = `health ${pct(level)}`;
+        if (i >= 0 && e.idx.hpAbs[i]! <= 1) {
+          // At 1 HP an egg has been picked up or cracked; with no linked pickup the log cannot
+          // say which, so it reads broken, with no percent.
+          state = 'broken';
+          detail = 'broken';
+        } else {
+          state = 'health';
+          level = i >= 0 && !Number.isNaN(e.idx.hp[i]!) ? e.idx.hp[i]! : 1;
+          detail = `health ${pctFine(level)}`;
+        }
       }
       markers.push({ id: `egg:${e.key}`, x: e.x, y: e.y, style: 'egg', egg: { state, level }, title: `Egg · ${mmssTenths(t)} · ${detail}` });
     }

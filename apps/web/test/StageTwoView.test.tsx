@@ -52,6 +52,15 @@ const WIN: ReviewWindow = {
       name: 'Egg',
       segments: [[200_000, 210_000].map((t, i) => ({ t, x: 60, y: 1620, hp: [900, 400][i], maxHp: 1000 }))],
     },
+    // A second egg, never linked to a pickup, that drops to 1 HP.
+    {
+      kind: 'npc',
+      actorId: 25,
+      instance: 5,
+      gameID: 268121,
+      name: 'Egg',
+      segments: [[205_000, 230_000].map((t, i) => ({ t, x: -60, y: 1620, hp: [500, 1][i], maxHp: 1000 }))],
+    },
   ],
   marks: [
     mark('eggShield', 190_000, 1299650, 25, { gameID: 268121, instance: 4, value: 250, max: 1000 }),
@@ -138,6 +147,12 @@ describe('StageTwoView (synthetic payload)', () => {
     scrubTo(215_200);
     expect(egg()).toMatch(/picked up/);
     expect(document.querySelector('.review-main .pm-badge--egg')).not.toBeNull();
+
+    // The unlinked egg at 1 HP reads broken, never "health 0%".
+    scrubTo(232_000);
+    const eggs = [...document.querySelectorAll('.review-main .pm-mark--egg title')].map((x) => x.textContent);
+    expect(eggs).toContain('Egg · 3:52.0 · broken');
+    expect(eggs.join(' ')).not.toMatch(/health 0%/);
 
     scrubTo(255_000);
     expect(document.querySelector('.review-main .pm-badge--doom')).not.toBeNull();
