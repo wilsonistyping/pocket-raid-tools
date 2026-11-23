@@ -85,9 +85,10 @@ for live, in-progress reports (rate limit is 3,600 pts/hr — lean on the cache)
   3492, 3497, plus 3379 Nymrissa Wavecaller, a Lair (one-boss instance) treated as a full tier member.
   **Midnight S1 is `archived`** (zones 46/50): feature work stopped 2026-08-16, but its curated data
   stays in place permanently so old reports keep every feature they had. `status` marks where new work
-  goes; it never gates a lookup. Only three things are encounter-keyed at all (`bossAbilities.ts`,
-  `phases.ts`, and the `deaths.ts` no-fault notes, which match by name); every other feature works on
-  any report with zero curation. M+ seasons need no code change: `mplusSeason.ts` discovers them.
+  goes; it never gates a lookup. Only four things are encounter-keyed at all (`bossAbilities.ts`,
+  `phases.ts`, the `deaths.ts` no-fault notes, which match by name, and the review-tool anchors in
+  `reviewTools.ts`); every other feature works on any report with zero curation. M+ seasons need no
+  code change: `mplusSeason.ts` discovers them.
 - **ESM with explicit `.js` import extensions** in TS source (e.g. `import { x } from './foo.js'`).
   New files must match.
 - TS strict in every package. The WCL client secret stays server-side and must never reach the browser.
