@@ -165,9 +165,9 @@ const SIZE: Record<Exclude<MarkerStyle, 'player'>, [number, number]> = {
   hit: [14, 5],
   death: [11, 5],
 };
-/** Player icon diameter: about a 18th of the map's width, 18 to 28 px. */
+/** Player icon diameter: about a 18th of the map's width, 18 to 24 px. */
 const playerSize = (width: number, compact: boolean) =>
-  compact ? 4 : Math.min(28, Math.max(18, Math.round(width / 18)));
+  compact ? 4 : Math.min(24, Math.max(18, Math.round(width / 18)));
 /** Draw order, back to front. */
 // Hits are hollow and sit over the players, so a hit is never hidden under a stack of icons.
 const LAYER: MarkerStyle[] = ['soak', 'boss', 'tail', 'emitter', 'player', 'hit', 'death'];
@@ -341,7 +341,12 @@ export function PositionMap({ bounds, markers, axes = [], tracks = [], art, comp
           </>
         );
       default:
-        return <rect x={sx - h} y={sy - h} width={size} height={size} stroke={m.color} />;
+        return (
+          <>
+            <rect className="pm-halo" x={sx - h} y={sy - h} width={size} height={size} />
+            <rect x={sx - h} y={sy - h} width={size} height={size} stroke={m.color} />
+          </>
+        );
     }
   }
 
@@ -403,7 +408,13 @@ export function PositionMap({ bounds, markers, axes = [], tracks = [], art, comp
         {axes.map((a) => {
           const [x1, y1] = proj.toScreen(a.x, a.y);
           const [x2, y2] = proj.toScreen(a.x + a.length * Math.cos(a.heading), a.y + a.length * Math.sin(a.heading));
-          return <line key={a.id} className="pm-axis" x1={x1} y1={y1} x2={x2} y2={y2} />;
+          // A dark halo under the dashes keeps the line readable on venom green and stone tan.
+          return (
+            <g key={a.id}>
+              <line className="pm-halo" x1={x1} y1={y1} x2={x2} y2={y2} />
+              <line className="pm-axis" x1={x1} y1={y1} x2={x2} y2={y2} />
+            </g>
+          );
         })}
         {ordered.map((p) => (
           <g key={p.m.id} className={`pm-mark pm-mark--${p.m.style}`} data-style={p.m.style}>
@@ -445,6 +456,7 @@ export function PositionMap({ bounds, markers, axes = [], tracks = [], art, comp
             })}
         {!compact && (
           <g className="pm-scale">
+            <line className="pm-halo" x1={pad} y1={proj.height - pad} x2={pad + scaleBar.px} y2={proj.height - pad} />
             <line x1={pad} y1={proj.height - pad} x2={pad + scaleBar.px} y2={proj.height - pad} />
             <line x1={pad} y1={proj.height - pad - 3} x2={pad} y2={proj.height - pad + 3} />
             <line

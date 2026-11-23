@@ -54,7 +54,9 @@ rgba(255,255,255,.7)` (selection and hover outlines on media, which must read ov
 `--icon-fallback #3a4150` (the fill behind a missing-art badge); `--tl-deadzone-line
 rgba(255,255,255,.18)` + `--tl-deadzone-wash rgba(0,0,0,.26)` (the diagonal hatch marking the
 timeline region outside a pull, one dial for both its edges); `--map-scrim rgba(0,0,0,.45)` (the
-dark wash over review-map arena art, so marks and facing lines keep their contrast).
+dark wash over review-map arena art, so marks and facing lines keep their contrast) and
+`--map-halo rgba(0,0,0,.8)` (the outline under review-map lines, hollow marks and labels, for the
+venom green and stone tan of the art).
 
 **Data colors (the only chromatic colors allowed):**
 - **Class identity** — `CLASS_COLORS` in `wow.ts` (player names, class icons, selected-row bar).

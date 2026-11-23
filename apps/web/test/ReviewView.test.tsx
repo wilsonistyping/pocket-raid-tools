@@ -181,7 +181,7 @@ describe('ReviewView waves (synthetic payload)', () => {
     expect(titles('hit')).toEqual(['Synthtwo · 2:07.0 · wave hit']);
     expect(count('death')).toBe(0);
     // Class color on the hit, the player's own.
-    expect(mainMap().querySelector('.pm-mark--hit rect')?.getAttribute('stroke')).toBe(classColor('Mage'));
+    expect(mainMap().querySelector('.pm-mark--hit rect:not(.pm-halo)')?.getAttribute('stroke')).toBe(classColor('Mage'));
 
     fireEvent.click(steps.getByRole('button', { name: /Burst 6/ }));
     expect(count('hit')).toBe(0);

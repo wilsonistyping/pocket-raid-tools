@@ -83,6 +83,7 @@
   --review-map-w: 560px; /* review position map: widest it grows beside its side column */
   --review-card-w: 104px; /* review small multiple: narrowest card (three across at 390px) */
   --map-scrim: rgba(0, 0, 0, 0.45); /* dark wash over review map art so marks keep contrast */
+  --map-halo: rgba(0, 0, 0, 0.8); /* outline under review-map lines, hollow marks and labels */
 
   /* ---- Type scale ------------------------------------------------------
      Nine steps, named by ROLE (the tool is dense: sizes 9-13px do most of the work). Pick the
@@ -5482,7 +5483,7 @@ button.ph-identity {
 }
 /* Emitter facing is derived from the cast's facing, so it is dashed (derived = dashed). */
 .pm-axis {
-  stroke: var(--muted-dim);
+  stroke: var(--text);
   stroke-width: 1.25;
   stroke-dasharray: 4 3;
 }
@@ -5512,8 +5513,8 @@ button.ph-identity {
 /* Emitter: a triangle pointing along its logged facing. */
 .pm-mark--emitter path {
   fill: var(--text);
-  stroke: var(--bg);
-  stroke-width: 1;
+  stroke: var(--map-halo);
+  stroke-width: 1.5;
 }
 /* Boss and soak: their portrait or ability art in a square frame; a plain square without art. */
 .pm-mark--boss rect {
@@ -5544,18 +5545,38 @@ button.ph-identity {
   stroke: var(--outline-sel);
   stroke-width: 1.5;
 }
+.pm-halo {
+  fill: none;
+  stroke: var(--map-halo);
+  stroke-width: 3.5;
+}
+.pm-mark rect.pm-halo {
+  stroke-width: 3.5;
+}
 .pm-label {
-  fill: var(--muted);
+  fill: var(--text);
+  paint-order: stroke;
+  stroke: var(--map-halo);
+  stroke-width: 3px;
+  stroke-linejoin: round;
   font-size: var(--fs-meta);
   font-weight: 600;
   pointer-events: none;
 }
 .pm-scale line {
-  stroke: var(--muted-dim);
+  stroke: var(--muted);
   stroke-width: 1;
 }
+.pm-scale line.pm-halo {
+  stroke: var(--map-halo);
+  stroke-width: 3.5;
+}
 .pm-scale text {
-  fill: var(--muted-dim);
+  fill: var(--muted);
+  paint-order: stroke;
+  stroke: var(--map-halo);
+  stroke-width: 3px;
+  stroke-linejoin: round;
   font-size: var(--fs-micro);
 }
 .pm-readout {
