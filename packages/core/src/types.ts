@@ -1262,7 +1262,7 @@ export interface ReviewWindow {
   /** eggLosses: closest approach for each victim pair of the bump cluster. */
   pairs?: ReviewPair[];
   /**
-   * waves: a MEASURED model of the wave front, not logged positions: the front is `leadYards +
+   * Every window: a MEASURED model of the wave front, not logged positions: the front is `leadYards +
    * speedYps * (t - cast)` along the emitter's facing axis, up to `maxYards`. Width is unknown.
    */
   waveModel?: { speedYps: number; leadYards: number; maxYards: number; derived: true };

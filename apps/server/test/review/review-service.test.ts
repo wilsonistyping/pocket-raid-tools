@@ -292,9 +292,11 @@ describe('waves window', () => {
     expect(offs.every((m) => m.cause === 'soak' && m.t >= w.startMs && m.t <= w.endMs)).toBe(true);
   });
 
-  it('labels the wave-front model as measured', async () => {
-    const w = await getReviewWindow(CODE, ENCOUNTER, 7, 'waves', undefined, MYTHIC, false);
-    expect(w.waveModel).toEqual({ speedYps: 9.57, leadYards: 14.9, maxYards: 87, derived: true });
+  it('labels the wave-front model as measured, the same on every window', async () => {
+    const model = { speedYps: 9.57, leadYards: 14.9, maxYards: 87, derived: true };
+    expect((await getReviewWindow(CODE, ENCOUNTER, 7, 'waves', undefined, MYTHIC, false)).waveModel).toEqual(model);
+    expect((await getReviewWindow(CODE, ENCOUNTER, 2, 'eggLosses', 0, MYTHIC, false)).waveModel).toEqual(model);
+    expect((await getReviewWindow(CODE, ENCOUNTER, 7, 'stageTwo', undefined, MYTHIC, false)).waveModel).toEqual(model);
   });
 
   it('asks WCL for the window only: unfiltered, bounded by the resolved start and end', async () => {

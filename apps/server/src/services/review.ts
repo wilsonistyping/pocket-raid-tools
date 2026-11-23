@@ -427,6 +427,10 @@ const mapField = (rows: readonly WclEvent[]): { mapID?: number } => {
 
 const byTime = (x: ReviewMark, y: ReviewMark) => x.t - y.t;
 
+/** The measured wave-front model, the same object on every window (labelled derived). */
+const waveModelField = (ctx: WindowContext): Pick<ReviewWindow, 'waveModel'> =>
+  ctx.def.waveModel ? { waveModel: { ...ctx.def.waveModel, derived: true } } : {};
+
 // ---- waves -------------------------------------------------------------------------------------
 
 async function wavesWindow(ctx: WindowContext): Promise<ReviewWindow> {
@@ -458,7 +462,7 @@ async function wavesWindow(ctx: WindowContext): Promise<ReviewWindow> {
     tracks,
     marks,
     ...mapField(positioned.rows),
-    ...(ctx.def.waveModel ? { waveModel: { ...ctx.def.waveModel, derived: true as const } } : {}),
+    ...waveModelField(ctx),
   };
 }
 
@@ -539,6 +543,7 @@ async function eggLossesWindow(ctx: WindowContext, n: number): Promise<ReviewWin
     tracks,
     marks,
     ...mapField(positioned.rows),
+    ...waveModelField(ctx),
     pairs,
   };
 }
@@ -644,6 +649,7 @@ async function stageTwoWindow(ctx: WindowContext): Promise<ReviewWindow> {
     tracks,
     marks,
     ...mapField(fetched.rows),
+    ...waveModelField(ctx),
   };
 }
 
