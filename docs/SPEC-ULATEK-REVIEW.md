@@ -107,8 +107,10 @@ Checked on 21 Mythic pulls from 6 reports: all 155 Stage One bursts match one of
 exactly (position and facing). Burst times vary by at most 1.1 s between pulls.
 
 **The boss's side decides the set.** Ula'tek submerges at about 79 s and resurfaces at about 81.5 s
-on one of two sides. The emitters of bursts 4 to 8 then spawn on the ring side opposite the boss.
-The raid can read the layout about 32 s before burst 4. In the log, the boss's `1319282` cast row at
+on one of two sides. That selects one of two fixed sequences for bursts 4 to 8. Burst 4 comes from
+the side opposite the boss; bursts 5 and 6 do not follow that rule (burst 5 is north plus south or
+south-east, burst 6 is mostly on the boss's side). The raid can read the layout about 32 s before
+burst 4. In the log, the boss's `1319282` cast row at
 about 112.9 s carries the position (20 of 20 pulls).
 
 | Boss resurfaces at | Layout | Burst 4 | Burst 5 | Burst 6 |
