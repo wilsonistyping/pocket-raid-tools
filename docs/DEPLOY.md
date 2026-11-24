@@ -14,8 +14,14 @@ The server only serves static files when `apps/web/dist` exists (i.e. inside the
 
 2. **Create the Railway project**
    - railway.com -> New Project -> Deploy from GitHub repo -> pick this repo.
-   - Railway detects `railway.json` and builds with the Dockerfile. The first build takes a
-     few minutes (pnpm install + Vite build).
+   - Build and deploy settings (Dockerfile builder, `/health` check, restart policy, app
+     sleeping, the `/data` volume) live in `.railway/railway.ts` (Railway Infrastructure as
+     Code). Preview with `railway config plan`, apply with `railway config apply`. The first
+     build takes a few minutes (pnpm install + Vite build).
+   - On Windows, run those from PowerShell with `$env:_` set to the real `railway.exe`
+     (`$env:APPDATA\npm\node_modules\@railway\cli\bin\railway.exe`); the `railway/iac` SDK
+     checks the CLI version through that variable and fails from Git Bash.
+   - Variables are unmanaged by IaC: set them in the dashboard (step 4).
 
 3. **Add a volume** (service -> right-click / Settings -> Attach Volume)
    - Mount path: `/data`
