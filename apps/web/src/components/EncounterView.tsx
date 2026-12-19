@@ -160,6 +160,11 @@ export function EncounterView({
   // Keystone runs (SPEC-MPLUS): the group's kind branches labels (run vs pull), the result
   // color channel, segment bands, and the by-run default section.
   const isDungeon = group?.kind === 'dungeon';
+  const castSource = useMemo(() => {
+    if (isDungeon) return undefined;
+    const names = new Map(report.actors.map((actor) => [actor.id, actor.name]));
+    return (id: number) => names.get(id);
+  }, [report.actors, isDungeon]);
 
   const [section, setSection] = useState<Section>(() => {
     // A dungeon's primary lens is the run itself (rows = the 5 players); across-runs is secondary.
@@ -1604,6 +1609,7 @@ export function EncounterView({
                   })()}
                 >
                   <Timeline
+                    castSource={castSource}
                     rows={rows}
                     maxMs={axisMax}
                     axisPhases={axisPhases}
@@ -1697,6 +1703,7 @@ export function EncounterView({
               )}
               {timeline ? (
                 <Timeline
+                  castSource={castSource}
                   rows={rows}
                   maxMs={axisMax}
                   axisPhases={axisPhases}
@@ -1756,7 +1763,7 @@ export function EncounterView({
                   </button>
                 </div>
                 {dmgMode === 'byPull' && damageSelectedPull && (
-                  <div className="bypull-head dmg-pullhead">
+                  <div className="bypull-head dmg-pullhead" data-pull-id={damageSelectedPull.pullId}>
                     <span className="bypull-title">{damageSelectedPull.label}</span>
                     <span
                       className="bypull-pct"
@@ -1772,7 +1779,7 @@ export function EncounterView({
                   </div>
                 )}
                 {dmgMode === 'byPlayer' && selectedMember && (
-                  <div className="dmg-playerhead">
+                  <div className="dmg-playerhead" data-actor-id={selectedMember.actorId}>
                     <SpellIcon
                       slug={playerIconSlug(selectedMember.class, selectedMember.spec)}
                       size={ICON.sm}
@@ -1805,6 +1812,7 @@ export function EncounterView({
               )}
               {damageTimeline ? (
                 <Timeline
+                  castSource={castSource}
                   rows={damageRows}
                   maxMs={damageAxisMax}
                   axisPhases={damageAxisPhases}
