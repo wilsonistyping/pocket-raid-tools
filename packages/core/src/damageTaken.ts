@@ -5,8 +5,8 @@
  *    nested per-ability breakdown) into the encounter-wide ranked mechanic list that backs the picker,
  *    flagging the marquee (default-on) mechanics.
  *  - `normalizeDamageTaken` turns the per-pull DamageTaken *events* into `DamageTakenMark`s, coalescing
- *    DoT ticks so a rot that fires hundreds of times collapses into a few windowed markers instead of
- *    an unreadable wall of icons.
+ *    sustained trains (DoT ticks, 1 s pulses) into windows while separate impacts stay separate marks,
+ *    and links each death to the one hit that killed.
  *
  * Currency rule (CLAUDE.md / SPEC §7): mechanic identity (name/icon) comes from the loaded report —
  * the table's embedded values, overridable by WCL `masterData` — never from model memory.
@@ -25,14 +25,18 @@ import type {
 } from './types.js';
 import type { DeathRecord } from './normalize.js';
 import { pullLabel } from './normalize.js';
-import { iconSlug } from './deaths.js';
+import { iconSlug, PRE_DEATH_WINDOW_MS } from './deaths.js';
 import { phaseLabel } from './phases.js';
 
-/**
- * Consecutive hits of the same ability on the same player within this gap fold into one windowed
- * marker (a DoT/channel reads as one window, not N icons). Discrete hits (larger gaps) stay separate.
- */
+/** The longest gap between two hits of one train. A larger gap starts a new mark. */
 export const COALESCE_GAP_MS = 1500;
+
+/**
+ * Non-tick hits of one stream closer together than this are separate impacts, never a train.
+ * Measured on 37 Midnight Falls pulls: Heaven's Glaives hits in one volley are at most 399 ms apart,
+ * while Shattered Sky's 97,681 pulses are never closer than 700 ms. WCL `tick` hits always chain.
+ */
+export const TRAIN_MIN_GAP_MS = 500;
 
 /** How many top-by-total mechanics are marquee (default-on) when not name-matched. SPEC-M3 §5. */
 const MARQUEE_TOP_N = 4;
@@ -131,23 +135,112 @@ export function buildDamageMechanics(args: {
 
 const num = (x: unknown): number => (typeof x === 'number' ? x : 0);
 
-/** One in-progress coalesced window, before it's frozen into a `DamageTakenMark`. */
-interface Window {
-  firstOff: number;
-  lastOff: number;
+/** One realized hit on a tracked player. */
+interface Hit {
+  offsetMs: number;
   amount: number;
-  unmit: number;
+  unmitigated: number;
   absorbed: number;
   overkill: number;
-  hitCount: number;
+  tick: boolean;
+  /** The victim's max HP at the hit, when the event carries the target's resources. */
+  maxHp?: number;
+  /** Set on the one hit a death record attributes that death to. */
+  deathOffsetMs?: number;
+}
+
+/** Every hit of one ability from one source instance on one player during one life. */
+interface Stream {
+  actorId: number;
+  abilityId: number;
+  life: number;
   sourceId?: number;
+  hits: Hit[];
+}
+
+/** No damage, absorb or overkill: a miss, dodge, parry or immune. */
+const isMiss = (e: WclEvent): boolean =>
+  num(e.amount) === 0 && num(e.absorbed) === 0 && num(e.overkill) === 0;
+
+/**
+ * Present only when the events were fetched with `includeResources`. `resourceActor` 2 marks the
+ * hit points as the target's; 1 would be the attacker's and says nothing about the victim.
+ */
+function targetMaxHp(e: WclEvent): number | undefined {
+  const max = e.maxHitPoints;
+  return e.resourceActor === 2 && typeof max === 'number' && max > 0 ? max : undefined;
+}
+
+/** Deaths before this offset. A hit at or before a death belongs to the life that death ends. */
+function lifeAt(deaths: DeathRecord[] | undefined, offsetMs: number): number {
+  let life = 0;
+  while (deaths && life < deaths.length && deaths[life]!.offsetMs < offsetMs) life++;
+  return life;
 }
 
 /**
- * Normalize a single pull's DamageTaken events into marks, coalescing same-ability/same-player ticks
- * within {@link COALESCE_GAP_MS}. We key off `type === 'damage'` (the realized hit). Hits whose target
- * isn't a tracked player (pets/NPCs) are dropped. Absorbed-only hits (amount 0, absorbed > 0) are kept
- * — they still registered.
+ * The hit a death record names: same victim and life, the marker's ability and killer, with
+ * overkill, inside the pre-death window. Overkill alone is not enough: a cheat death or self-damage
+ * can log overkill on a hit the player survived. Ties resolve as in the death recap.
+ */
+function linkDeath(death: DeathRecord, streams: Stream[]): void {
+  if (death.abilityId == null) return;
+  let lethal: Hit | undefined;
+  for (const s of streams) {
+    if (s.abilityId !== death.abilityId) continue;
+    if (death.killerId != null && s.sourceId != null && s.sourceId !== death.killerId) continue;
+    for (const h of s.hits) {
+      if (h.overkill <= 0 || h.offsetMs > death.offsetMs) continue;
+      if (death.offsetMs - h.offsetMs > PRE_DEATH_WINDOW_MS) continue;
+      if (!lethal || h.offsetMs > lethal.offsetMs ||
+          (h.offsetMs === lethal.offsetMs && h.overkill >= lethal.overkill)) lethal = h;
+    }
+  }
+  if (lethal) lethal.deathOffsetMs = death.offsetMs;
+}
+
+/**
+ * Consecutive hits of one stream share a mark when the later one is a WCL tick, or arrives
+ * {@link TRAIN_MIN_GAP_MS}..{@link COALESCE_GAP_MS} after the earlier one. A lethal hit is always
+ * its own mark, so its amount, absorb and overkill match the death recap.
+ */
+function splitRuns(hits: Hit[]): Hit[][] {
+  const runs: Hit[][] = [];
+  let run: Hit[] = [];
+  let prev: Hit | undefined;
+  for (const h of hits) {
+    const gap = prev ? h.offsetMs - prev.offsetMs : Infinity;
+    const chains = prev != null && prev.deathOffsetMs == null && h.deathOffsetMs == null &&
+      gap <= COALESCE_GAP_MS && (h.tick || gap >= TRAIN_MIN_GAP_MS);
+    if (!chains && run.length) {
+      runs.push(run);
+      run = [];
+    }
+    run.push(h);
+    prev = h;
+  }
+  if (run.length) runs.push(run);
+  return runs;
+}
+
+/** Sum of each damaging hit over max HP; omitted when any damaging hit lacks the target's max HP. */
+function hpFraction(run: Hit[]): number | undefined {
+  let frac = 0;
+  let measured = false;
+  for (const h of run) {
+    if (h.amount === 0) continue;
+    if (h.maxHp == null) return undefined;
+    frac += h.amount / h.maxHp;
+    measured = true;
+  }
+  return measured ? Math.round(frac * 10_000) / 10_000 : undefined;
+}
+
+/**
+ * Normalize a single pull's DamageTaken events into marks. Hits are grouped per victim, ability,
+ * source, source instance and life (split at each of the victim's deaths), then cut into trains and
+ * separate impacts by {@link splitRuns}. Misses are dropped; fully absorbed hits stay. Pass the
+ * pull's `deaths` to link each one to its lethal hit via `deathOffsetMs`.
  */
 export function normalizeDamageTaken(
   events: WclEvent[],
@@ -157,72 +250,80 @@ export function normalizeDamageTaken(
     resolve: DamageAbilityResolver;
     isPlayer: (actorId: number) => boolean;
     actorName?: (actorId: number) => string | undefined;
+    /** This pull's death markers, in pull time. */
+    deaths?: DeathRecord[];
   },
 ): DamageTakenMark[] {
-  // Bucket hits by victim + ability, so coalescing is per (player, mechanic).
-  const buckets = new Map<string, { actorId: number; abilityId: number; hits: WclEvent[] }>();
-  for (const e of events) {
-    if (e.type !== 'damage') continue;
-    if (e.targetID == null || e.abilityGameID == null) continue;
-    if (!opts.isPlayer(e.targetID)) continue;
-    const key = `${e.targetID}:${e.abilityGameID}`;
-    const b = buckets.get(key);
-    if (b) b.hits.push(e);
-    else buckets.set(key, { actorId: e.targetID, abilityId: e.abilityGameID, hits: [e] });
+  const deathsOf = new Map<number, DeathRecord[]>();
+  for (const d of opts.deaths ?? []) {
+    const list = deathsOf.get(d.actorId);
+    if (list) list.push(d);
+    else deathsOf.set(d.actorId, [d]);
+  }
+  for (const list of deathsOf.values()) list.sort((a, b) => a.offsetMs - b.offsetMs);
+
+  const streams = new Map<string, Stream>();
+  const ordered = [...events].sort((a, b) => a.timestamp - b.timestamp);
+  for (const e of ordered) {
+    if (e.type !== 'damage' || e.targetID == null || e.abilityGameID == null) continue;
+    if (!opts.isPlayer(e.targetID) || isMiss(e)) continue;
+    const offsetMs = Math.max(0, e.timestamp - opts.pullStart);
+    const life = lifeAt(deathsOf.get(e.targetID), offsetMs);
+    const instance = typeof e.sourceInstance === 'number' ? e.sourceInstance : '';
+    const key = `${e.targetID}:${e.abilityGameID}:${e.sourceID ?? ''}:${instance}:${life}`;
+    let s = streams.get(key);
+    if (!s) {
+      s = { actorId: e.targetID, abilityId: e.abilityGameID, life, sourceId: e.sourceID, hits: [] };
+      streams.set(key, s);
+    }
+    s.hits.push({
+      offsetMs,
+      amount: num(e.amount),
+      unmitigated: num(e.unmitigatedAmount),
+      absorbed: num(e.absorbed),
+      overkill: num(e.overkill),
+      tick: e.tick === true,
+      maxHp: targetMaxHp(e),
+    });
+  }
+
+  for (const [actorId, deaths] of deathsOf) {
+    deaths.forEach((d, life) =>
+      linkDeath(d, [...streams.values()].filter((s) => s.actorId === actorId && s.life === life)),
+    );
   }
 
   const actorName = opts.actorName ?? (() => undefined);
   const out: DamageTakenMark[] = [];
-  for (const bucket of buckets.values()) {
-    const meta = opts.resolve(bucket.abilityId);
-    const hits = [...bucket.hits].sort((a, b) => a.timestamp - b.timestamp);
-
-    const freeze = (w: Window) => {
-      const mark: DamageTakenMark = {
+  for (const s of streams.values()) {
+    const meta = opts.resolve(s.abilityId);
+    for (const run of splitRuns(s.hits)) {
+      const first = run[0]!;
+      const last = run[run.length - 1]!;
+      const total = (pick: (h: Hit) => number) => run.reduce((acc, h) => acc + pick(h), 0);
+      const unmitigated = total((h) => h.unmitigated);
+      const absorbed = total((h) => h.absorbed);
+      const overkill = total((h) => h.overkill);
+      out.push({
         kind: 'damage',
         pullId: opts.pullId,
-        actorId: bucket.actorId,
-        abilityId: bucket.abilityId,
-        abilityName: meta?.name ?? `#${bucket.abilityId}`,
+        actorId: s.actorId,
+        abilityId: s.abilityId,
+        abilityName: meta?.name ?? `#${s.abilityId}`,
         icon: iconSlug(meta?.icon),
-        offsetMs: w.firstOff,
-        amount: w.amount,
-        unmitigatedAmount: w.unmit > 0 ? w.unmit : undefined,
-        absorbed: w.absorbed > 0 ? w.absorbed : undefined,
-        overkill: w.overkill > 0 ? w.overkill : undefined,
-        hitCount: w.hitCount,
-        durationMs: w.hitCount > 1 && w.lastOff > w.firstOff ? w.lastOff - w.firstOff : undefined,
-        sourceId: w.sourceId,
-        sourceName: w.sourceId != null ? actorName(w.sourceId) : undefined,
-      };
-      out.push(mark);
-    };
-
-    let cur: Window | null = null;
-    for (const h of hits) {
-      const off = Math.max(0, h.timestamp - opts.pullStart);
-      if (cur && off - cur.lastOff <= COALESCE_GAP_MS) {
-        cur.lastOff = off;
-        cur.amount += num(h.amount);
-        cur.unmit += num(h.unmitigatedAmount);
-        cur.absorbed += num(h.absorbed);
-        cur.overkill = Math.max(cur.overkill, num(h.overkill));
-        cur.hitCount += 1;
-      } else {
-        if (cur) freeze(cur);
-        cur = {
-          firstOff: off,
-          lastOff: off,
-          amount: num(h.amount),
-          unmit: num(h.unmitigatedAmount),
-          absorbed: num(h.absorbed),
-          overkill: num(h.overkill),
-          hitCount: 1,
-          sourceId: h.sourceID,
-        };
-      }
+        offsetMs: first.offsetMs,
+        amount: total((h) => h.amount),
+        unmitigatedAmount: unmitigated > 0 ? unmitigated : undefined,
+        absorbed: absorbed > 0 ? absorbed : undefined,
+        overkill: overkill > 0 ? overkill : undefined,
+        deathOffsetMs: first.deathOffsetMs,
+        hitCount: run.length,
+        durationMs: last.offsetMs > first.offsetMs ? last.offsetMs - first.offsetMs : undefined,
+        hpPctMax: hpFraction(run),
+        sourceId: s.sourceId,
+        sourceName: s.sourceId != null ? actorName(s.sourceId) : undefined,
+      });
     }
-    if (cur) freeze(cur);
   }
 
   out.sort((a, b) => a.offsetMs - b.offsetMs);
