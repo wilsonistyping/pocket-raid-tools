@@ -79,6 +79,21 @@ interface AuditArgs {
   auras?: { fightStart: number; events: WclEvent[]; snapshot?: string };
 }
 
+// Life Cocoon can be self-cast and Obsidian Scales can come from an ally. Only the
+// source on this cast or aura establishes who helped. Environment (-1) is anonymous.
+function defenseOrigin(
+  kind: DefenseKind, rawSource: number | undefined, victimId: number, actorName: AuditArgs['actorName'],
+) {
+  const fromActorId = rawSource != null && rawSource > 0 ? rawSource : undefined;
+  const self = fromActorId === victimId;
+  if (kind === 'personal' || kind === 'immunity' || kind === 'external') {
+    if (fromActorId == null) kind = 'unknown';
+    else if (!self) kind = 'external';
+    else if (kind === 'external') kind = 'personal';
+  }
+  return { kind, fromActorId, fromActorName: fromActorId != null && !self ? actorName(fromActorId) : undefined };
+}
+
 function activeDefenses({ death, kit, auras, actorName }: AuditArgs): DefenseUse[] {
   if (!auras) return [];
   const ts = auras.fightStart + (death.killingBlow?.offsetMs ?? death.offsetMs);
@@ -119,17 +134,9 @@ function activeDefenses({ death, kit, auras, actorName }: AuditArgs): DefenseUse
   const defenses: DefenseUse[] = [];
   for (const [id, rawSource] of active) {
     const def = byId.get(id)!;
-    const source = rawSource != null && rawSource > 0 ? rawSource : undefined;
-    let kind = DEFENSE_KIND[def.category]!;
-    const self = source === death.actorId;
-    // Obsidian Scales, for example, can appear on an ally. The aura is real, but the spell
-    // doesn't become the victim's personal button. Environment (-1) isn't a known caster.
-    if ((kind === 'personal' || kind === 'immunity') && !self) {
-      kind = source == null ? 'unknown' : 'external';
-    }
     defenses.push({
-      abilityId: id, name: def.name, icon: def.icon, kind, state: 'active',
-      fromActorId: source, fromActorName: source != null && !self ? actorName(source) : undefined,
+      abilityId: id, name: def.name, icon: def.icon, state: 'active',
+      ...defenseOrigin(DEFENSE_KIND[def.category]!, rawSource, death.actorId, actorName),
     });
   }
   return defenses;
@@ -181,8 +188,8 @@ export function survivalAudit(opts: AuditArgs): Pick<DeathReport, 'defenses' | '
         c.offsetMs <= (death.previousDeathMs ?? -1) || c.offsetMs > impact ||
         impact - c.offsetMs > PRE_DEATH_WINDOW_MS || active.has(c.abilityId)) continue;
     defenses.push({
-      abilityId: c.abilityId, name: c.abilityName, icon: c.icon, kind: 'external',
-      state: 'cast', fromActorId: c.actorId, fromActorName: c.actorId !== death.actorId ? actorName(c.actorId) : undefined,
+      abilityId: c.abilityId, name: c.abilityName, icon: c.icon, state: 'cast',
+      ...defenseOrigin('external', c.actorId, death.actorId, actorName),
       sinceLastUseMs: impact - c.offsetMs,
     });
   }

@@ -93,6 +93,7 @@ describe('Survival evidence', () => {
     [2, 198589, 'personal', 18],
     [3, 51052, 'raid_cd', undefined],
     [4, 363916, 'external', 10],
+    [5, 357170, 'personal', 10], // Time Dilation on its own caster
   ] as const)('matches a distinct aura or caster at impact (capture %i)', (i, id, kind, fromActorId) => {
     const a = defenseAuras[i]!;
     const pullId = a.events[0]!.fight;
@@ -108,6 +109,34 @@ describe('Survival evidence', () => {
     const matching = defenses.filter((d) => d.abilityId === id);
     expect(matching).toMatchObject([{ kind, state: 'active', fromActorId }]);
     expect(matching[0]?.fromActorName).toBe(fromActorId && fromActorId !== a.actorId ? `Player${fromActorId}` : undefined);
+  });
+
+  it('keeps a depleted self-cast Life Cocoon as a personal cast only', () => {
+    const a = defenseAuras[6]!;
+    const pullId = a.events[0]!.fight;
+    const casts = normalizeCasts(a.casts, { pullId, pullStart: a.fightStart, resolve });
+    const { defenses } = survivalAudit({
+      death: {
+        ...replay(0).death, pullId, actorId: a.actorId, class: a.class, spec: a.spec,
+        offsetMs: a.impact - a.fightStart, killingBlow: undefined,
+      },
+      kit: SEED_ABILITIES, actorName: (id) => `Player${id}`, victimCasts: casts, externalsOnVictim: casts,
+      auras: { fightStart: a.fightStart, events: a.events, snapshot: a.snapshot },
+    });
+    expect(defenses.filter((d) => d.abilityId === 116849)).toMatchObject([{
+      kind: 'personal', state: 'cast', fromActorId: 11, fromActorName: undefined, sinceLastUseMs: 9529,
+    }]);
+  });
+
+  it('does not infer the Ironbark caster from its category or a nearby cast without a recorded aura source', () => {
+    const { fight, casts, hits, buffs } = defenseWindows[0]!;
+    const uses = normalizeCasts(casts, { pullId: fight.id, pullStart: fight.startTime, resolve });
+    const { detail } = replay(fatalHits.length, uses);
+    for (const events of [[], buffs.map((e) => ({ ...e, sourceID: -1 }))]) {
+      expect(detail(hits, events).defenses.find((d) => d.abilityId === 102342)).toMatchObject({
+        kind: 'unknown', state: 'active', fromActorId: undefined, fromActorName: undefined,
+      });
+    }
   });
 
   it('does not list a defensive press from the previous life as a cast this life', () => {

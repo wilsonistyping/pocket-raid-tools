@@ -220,5 +220,81 @@
         "fight": 6
       }
     ]
+  },
+  {
+    "fightStart": 6737078,
+    "actorId": 10,
+    "class": "Evoker",
+    "spec": "Preservation",
+    "impact": 6905453,
+    "snapshot": "207400.357170.358267.462568.1303186.",
+    "aura": 357170,
+    "cast": 357170,
+    "events": [
+      {
+        "abilityGameID": 357170,
+        "sourceID": 10,
+        "targetID": 10,
+        "type": "applybuff",
+        "timestamp": 6900627,
+        "fight": 27
+      },
+      {
+        "abilityGameID": 357170,
+        "sourceID": 10,
+        "targetID": 10,
+        "type": "removebuff",
+        "timestamp": 6905453,
+        "fight": 27
+      }
+    ],
+    "casts": [
+      {
+        "abilityGameID": 357170,
+        "sourceID": 10,
+        "targetID": 10,
+        "type": "cast",
+        "timestamp": 6900627,
+        "fight": 27
+      }
+    ]
+  },
+  {
+    "fightStart": 4870852,
+    "actorId": 11,
+    "class": "Monk",
+    "spec": "Mistweaver",
+    "impact": 4931950,
+    "snapshot": "450574.1303186.1307578.",
+    "aura": 116849,
+    "cast": 116849,
+    "events": [
+      {
+        "abilityGameID": 116849,
+        "sourceID": 11,
+        "targetID": 11,
+        "type": "applybuff",
+        "timestamp": 4922420,
+        "fight": 19
+      },
+      {
+        "abilityGameID": 116849,
+        "sourceID": 11,
+        "targetID": 11,
+        "type": "removebuff",
+        "timestamp": 4924145,
+        "fight": 19
+      }
+    ],
+    "casts": [
+      {
+        "abilityGameID": 116849,
+        "sourceID": 11,
+        "targetID": 11,
+        "type": "cast",
+        "timestamp": 4922421,
+        "fight": 19
+      }
+    ]
   }
 ]
