@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import type {
   CooldownUse,
   DeathReport,
+  EncounterGroup,
   EncounterCooldownTimeline,
   DamageTakenMark,
   PullDamageTimeline,
@@ -84,18 +85,30 @@ const SECTION_GLYPHS: Record<Section, ReactNode> = {
 };
 
 /** Route steering for a mounted EncounterView (popstate replay; `seq` marks each navigation). */
-export interface EncounterRouteNav {
+export interface EncounterRouteNav extends EncounterRouteSub {
   seq: number;
-  section?: 'byPlayer' | 'byPull';
-  actorId?: number;
-  pullId?: number;
 }
 
 /** The canonical sub-route of the current selection, reported back for the URL. */
 export interface EncounterRouteSub {
-  section?: 'byPlayer' | 'byPull';
+  section?: 'byPlayer' | 'byPull' | 'deaths' | 'damage';
   actorId?: number;
   pullId?: number;
+  deathKey?: string;
+  abilityIds?: number[];
+}
+
+/** A link can outlive a re-upload. Never attribute its data to the default healer or first pull. */
+function missingRaidTarget(nav: EncounterRouteNav, group: EncounterGroup) {
+  if (nav.section !== 'deaths' && nav.section !== 'damage') return;
+  const [deathPull, victim] = nav.deathKey?.split(':').map(Number) ?? [];
+  const pullId = nav.pullId ?? deathPull;
+  const actorId = nav.actorId ?? victim;
+  const pulls = pullId == null ? group.pulls : group.pulls.filter((pull) => pull.id === pullId);
+  if (!pulls.length) return 'The linked pull isn’t in this encounter.';
+  if (actorId != null && pulls.every((p) => p.friendlyPlayers.length && !p.friendlyPlayers.includes(actorId))) {
+    return deathPull ? 'The linked player wasn’t on this pull.' : 'The linked player isn’t in this encounter.';
+  }
 }
 
 export interface EncounterViewProps {
@@ -170,7 +183,13 @@ export function EncounterView({
   // Keystone runs (SPEC-MPLUS): the group's kind branches labels (run vs pull), the result
   // color channel, segment bands, and the by-run default section.
   const isDungeon = group?.kind === 'dungeon';
-  const showAnalysis = import.meta.env.DEV;
+  const showAnalysis = group?.kind === 'raid' || import.meta.env.DEV;
+  const [dismissedLink, setDismissedLink] = useState<number>();
+  const linkError = useMemo(() => routeNav && group && routeNav.seq !== dismissedLink
+    ? missingRaidTarget(routeNav, group) : undefined, [routeNav, group, dismissedLink]);
+  const leaveMissingLink = () => {
+    if (linkError) setDismissedLink(routeNav?.seq);
+  };
   const castSource = useMemo(() => {
     if (isDungeon) return undefined;
     const names = new Map(report.actors.map((actor) => [actor.id, actor.name]));
@@ -225,7 +244,7 @@ export function EncounterView({
   const {
     deaths, deathsLoading, deathsError, retryDeaths, refreshDeaths,
     selectedDeathKey, deathDetail, detailLoading, detailError, openDeath, openDeathKey, closeDeath, retryDetail,
-  } = useEncounterDeaths(report.code, encounter, section === 'deaths', report.endTime);
+  } = useEncounterDeaths(report.code, encounter, section === 'deaths' && !linkError, report.endTime);
 
   const [dmgMode, setDmgMode] = useState<DamageMode>(
     initialSection === 'damage' && initialActorId != null ? 'byPlayer' : 'byPull',
@@ -234,7 +253,7 @@ export function EncounterView({
   const {
     mechanics, selectedDmg, setSelectedDmg, damageTimeline, damageLoading,
     damageError, retryDamage, refreshDamage, unlistedDmg,
-  } = useEncounterDamage(report.code, encounter, section === 'damage', report.endTime);
+  } = useEncounterDamage(report.code, encounter, section === 'damage' && !linkError, report.endTime);
 
   // ---- Review tools state (docs/SPEC-ULATEK-REVIEW.md) --------------------
   // Only encounters with registered tools ask the server at all; the section is listed only once
@@ -430,30 +449,54 @@ export function EncounterView({
     [timeline],
   );
 
-  // ---- URL routing (browser back/forward through pull → player → summary) --
+  // A route can arrive on mount or via browser history. Do not replace its URL with the
+  // previous render's selection during replay, or request defaults before an explicit selection.
+  const [appliedSeq, setAppliedSeq] = useState<number | null>(null);
+  const replay = routeNav && routeNav.seq !== appliedSeq ? routeNav : null;
+  useLayoutEffect(() => {
+    if (!replay) return;
+    setAppliedSeq(replay.seq);
+    if (replay.section) setSection(replay.section);
+    if (replay.actorId != null && !linkError) setSelectedActorId(replay.actorId);
+    if (replay.pullId != null) setSelectedPullIdx(pullIndex(replay.pullId));
+    if (replay.section === 'deaths') setDeathPlayer(linkError ? null : replay.actorId ?? null);
+    if (replay.deathKey && !linkError) openDeathKey(replay.deathKey);
+    else if (selectedDeathKey) closeDeath();
+    if (replay.section === 'damage') {
+      setDmgMode(replay.actorId != null && !linkError ? 'byPlayer' : 'byPull');
+      if (linkError) setSelectedPullIdx(0);
+      if (replay.abilityIds || mechanics.length) {
+        setSelectedDmg(new Set(replay.abilityIds ?? defaultDamageIds(mechanics)));
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- each history entry is applied once
+  }, [replay]);
 
-  // Apply a route replay (popstate within this encounter): steer section/player/pull in place, so
-  // Back from "by-player, Mashio" to "by-pull, pull 12" retraces without a remount.
-  const appliedRouteSeq = useRef(routeNav?.seq ?? 0);
-  useEffect(() => {
-    if (!routeNav || routeNav.seq === appliedRouteSeq.current) return;
-    appliedRouteSeq.current = routeNav.seq;
-    if (routeNav.section) setSection(routeNav.section);
-    if (routeNav.actorId != null) setSelectedActorId(routeNav.actorId);
-    if (routeNav.pullId != null) setSelectedPullIdx(pullIndex(routeNav.pullId));
-  }, [routeNav]);
-
+  // Replace ordinary selection changes. Drilling into a death or across timelines pushes a step.
   const pullId = group?.pulls[selectedPullIdx]?.id;
   useEffect(() => {
-    if (!onRouteSync) return;
-    if (section === 'byPlayer' && selectedActorId != null) {
+    if (!onRouteSync || replay || linkError) return;
+    if (section === 'deaths') {
+      onRouteSync({ section, actorId: deathPlayer ?? undefined, deathKey: selectedDeathKey ?? undefined }, 'replace');
+    } else if (section === 'damage') {
+      const lens = dmgMode === 'byPlayer' ? { actorId: selectedActorId ?? undefined } : { pullId };
+      // No selection yet means the defaults are loading. An explicit empty filter means no marks.
+      const abilityIds = selectedDmg.size || mechanics.length || damageTimeline ? [...selectedDmg] : undefined;
+      onRouteSync({ section, ...lens, abilityIds }, 'replace');
+    } else if (section === 'byPlayer' && selectedActorId != null) {
       onRouteSync({ section, actorId: selectedActorId }, 'replace');
     } else if (section === 'byPull') {
       onRouteSync({ section, pullId }, 'replace');
     } else {
       onRouteSync({}, 'replace');
     }
-  }, [onRouteSync, section, selectedActorId, pullId]);
+  }, [onRouteSync, replay, linkError, section, selectedActorId, pullId, deathPlayer, selectedDeathKey,
+      dmgMode, selectedDmg, mechanics.length, damageTimeline]);
+
+  function selectDeath(d: DeathReport) {
+    openDeath(d);
+    onRouteSync?.({ section: 'deaths', actorId: deathPlayer ?? undefined, deathKey: d.key }, 'push');
+  }
 
   /** A player jump must keep its originating pull visible, even after an earlier phase comparison. */
   function openPlayerView(actorId: number, pull: TimelinePull | PullDamageTimeline, target: 'damage' | 'byPlayer') {
@@ -462,6 +505,7 @@ export function EncounterView({
     setSelectedActorId(actorId);
     if (target === 'damage') {
       setDmgMode('byPlayer');
+      onRouteSync?.({ section: 'damage', actorId, abilityIds: [...selectedDmg] }, 'push');
     } else {
       setSection('byPlayer');
       onRouteSync?.({ section: 'byPlayer', actorId }, 'push');
@@ -879,6 +923,7 @@ export function EncounterView({
           closeDeath();
           setSelectedPullIdx(damageTimeline.pulls.indexOf(pull));
           setDmgMode('byPull');
+          onRouteSync?.({ section: 'damage', pullId: pull.pullId, abilityIds: [...selectedDmg] }, 'push');
         },
         accent: pull.kill ? COLOR.green : undefined,
       };
@@ -1148,6 +1193,7 @@ export function EncounterView({
     setSelectedPullIdx(pullIndex(death.pullId));
     setDmgMode('byPlayer');
     setSection('damage');
+    onRouteSync?.({ section: 'damage', actorId: death.actorId, abilityIds: [death.killingBlow.abilityId] }, 'push');
   }
 
   function changeDamageMode(next: DamageMode) {
@@ -1162,6 +1208,7 @@ export function EncounterView({
   /** Route section switches (the nav slot); entering Deaths seeds its player filter. */
   function selectSection(key: string) {
     const next = key as Section;
+    leaveMissingLink();
     if (next === section) return;
     closeDeath();
     setSelectedUse(null);
@@ -1194,6 +1241,7 @@ export function EncounterView({
       pulls={railPulls}
       selectedPullIdx={selectedPullIdx}
       onSelect={(index) => {
+        leaveMissingLink();
         if (index !== selectedPullIdx) closeDeath();
         setSelectedPullIdx(index);
       }}
@@ -1211,6 +1259,7 @@ export function EncounterView({
       selectedActorId={section === 'deaths' ? deathPlayer : selectedActorId}
       allOption={section === 'deaths'}
       onSelect={(id) => {
+        leaveMissingLink();
         closeDeath();
         if (section === 'deaths') {
           setDeathPlayer(id);
@@ -1382,7 +1431,7 @@ export function EncounterView({
                     onClose={closeDeath}
                     related={relatedDeaths}
                     onRelated={openDeath}
-                    onCompare={showAnalysis && !isDungeon ? compareDeath : undefined}
+                    onCompare={!isDungeon ? compareDeath : undefined}
                   />
                 ),
                 onClose: closeDeath,
@@ -1588,7 +1637,15 @@ export function EncounterView({
             />
           )}
 
-          {section === 'deaths' && (
+          {linkError && (
+            <div role="alert" className="banner error">
+              {linkError}
+              <button className="banner-action" onClick={leaveMissingLink}>
+                {section === 'deaths' ? 'All deaths' : 'First pull'}
+              </button>
+            </div>
+          )}
+          {section === 'deaths' && !linkError && (
             <DeathsView
               memory={deathsViewMemory}
               deaths={deaths?.deaths ?? null}
@@ -1599,11 +1656,11 @@ export function EncounterView({
               onRetry={retryDeaths}
               playerFilter={deathPlayer}
               selectedDeathKey={selectedDeathKey}
-              onSelectDeath={openDeath}
+              onSelectDeath={selectDeath}
             />
           )}
 
-          {section === 'damage' && (
+          {section === 'damage' && !linkError && (
             <>
               <div className="dmg-subnav">
                 <div className="seg dmg-modeseg">

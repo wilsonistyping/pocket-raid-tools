@@ -1,0 +1,301 @@
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import {
+  buildDamageMechanics, buildDeathDetail, buildDeathList, buildEncounterCooldownTimeline,
+  buildEncounterDamageTimeline, deathRecord, normalizeDamageTaken,
+  type DeathReport, type EncounterDamageTimeline, type EncounterDeaths, type ReportMeta,
+} from '@raid/core';
+import bossRows from '../../server/test/fixtures/raid/boss-row.json';
+import fatalHits from '../../server/test/fixtures/raid/fatal-hits.json';
+import capture from '../../server/test/fixtures/raid/damage-cache.json';
+import { api } from '../src/api.js';
+import { App } from '../src/App.js';
+import { EncounterView, type EncounterViewProps } from '../src/components/EncounterView.js';
+
+vi.mock('../src/api.js', () => ({
+  UNAUTHORIZED_EVENT: 'prt:unauthorized',
+  api: {
+    report: vi.fn(), abilities: vi.fn(), encounterCooldowns: vi.fn(), encounterDeaths: vi.fn(), deathDetail: vi.fn(),
+    damageMechanics: vi.fn(), damageTimeline: vi.fn(), spellTooltip: vi.fn(async () => null),
+  },
+}));
+
+// Midnight Falls, two lives on the same pull. Each impact precedes its death marker.
+const { code, encounterID, report: { title, startTime, endTime, fights, masterData } } = capture;
+const encounter = { encounterID, difficulty: 5 };
+const boss = { encounterID, encounterName: 'Midnight Falls' };
+const report: ReportMeta = {
+  code, title, startTime, endTime, actors: masterData.actors, abilities: masterData.abilities,
+  encounters: [{ ...encounter, kind: 'raid', name: boss.encounterName, pulls: fights }],
+};
+const group = report.encounters[0]!;
+const { actors } = report;
+const resolve = (id: number) => report.abilities.find((a) => a.gameID === id);
+const actorName = (id: number) => actors.find((a) => a.id === id)?.name;
+const deathsByPull = new Map(fights.map((fight) => [
+  fight.id, capture.deaths.filter((d) => d.fight === fight.id).map((d) => deathRecord(d, fight.startTime)!),
+]));
+const cooldowns = buildEncounterCooldownTimeline(group, actors, new Map(), () => undefined, { deathsByPull });
+const list = buildDeathList({
+  encounter: group, actors, markersByFight: deathsByPull, resolveAbility: resolve,
+  entriesByFight: new Map(), castsByFight: new Map(), kit: [],
+});
+const firstKey = '5:15:56643';
+const secondKey = '5:15:89589';
+function detail(key: string) {
+  const death = list.deaths.find((d) => d.key === key)!;
+  const fightStart = fights.find((fight) => fight.id === death.pullId)!.startTime;
+  return buildDeathDetail({
+    death, fightStart, deathTs: fightStart + death.offsetMs, encounterName: group.name,
+    damageEvents: capture.damageEvents, resolveAbility: resolve, actorName,
+    buffEvents: [], victimCasts: [], externalsOnVictim: [], kit: [],
+  });
+}
+
+const fracture = 1251789;
+const mechanics = buildDamageMechanics({ entries: capture.tables.scoped, resolve })
+  .filter((m) => [1249797, 1254076, fracture].includes(m.abilityId));
+function damage(ids: number[]) {
+  const marksByPull = new Map(fights.map((fight) => {
+    const events = capture.damageEvents.filter((e) => e.fight === fight.id && ids.includes(e.abilityGameID));
+    return [fight.id, normalizeDamageTaken(events, {
+      pullId: fight.id, pullStart: fight.startTime, deaths: deathsByPull.get(fight.id),
+      isPlayer: (id) => fight.friendlyPlayers.includes(id), resolve, actorName,
+    })];
+  }));
+  return buildEncounterDamageTimeline({ encounter: group, actors, mechanics, marksByPull, deathsByPull });
+}
+
+// Obsolete requests can still resolve even when the client aborted them.
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => { resolve = done; });
+  return { promise, resolve: (value: T) => act(async () => resolve(value)) };
+}
+
+const firstRow = /Pull 2, death 1.*Heaven's Glaives/;
+const secondRow = /Pull 2, death 2.*Cosmic Fracture/;
+const lethalHit = 'Cosmic Fracture, 1:29.520, 89619 taken, lethal';
+const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
+const drawer = () => within(screen.getByRole('dialog', { name: 'Death detail' }));
+const props: EncounterViewProps = { report, encounter, initialSection: 'deaths', onSelectEncounter: vi.fn() };
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.mocked(api.abilities).mockResolvedValue([]);
+  vi.mocked(api.encounterCooldowns).mockResolvedValue(cooldowns);
+  vi.mocked(api.encounterDeaths).mockResolvedValue(list);
+  vi.mocked(api.deathDetail).mockImplementation(async (_, __, key) => detail(key));
+  vi.mocked(api.damageMechanics).mockResolvedValue({ ...boss, mechanics });
+  vi.mocked(api.damageTimeline).mockImplementation(async (_, __, ids) => damage(ids));
+});
+afterEach(() => {
+  cleanup();
+  window.history.replaceState(null, '', '/');
+});
+
+it.each([
+  ['/deaths/player/9999', 'All deaths', 'deaths'],
+  ['/deaths/player/15/death/4:15:56643', 'All deaths', 'deaths'],
+  ['/damage/pull/9999/abilities/1254076', 'First pull', 'damage/pull/4/abilities/1254076'],
+  ['/damage/player/9999/abilities/1254076', 'First pull', 'damage/pull/4/abilities/1254076'],
+])('keeps a stale link %s out of another player’s results until recovery', async (tail, action, expected) => {
+  vi.mocked(api.report).mockResolvedValue(report);
+  const path = `/${code}/encounter/${encounterID}/mythic`;
+  window.history.replaceState(null, '', path + tail);
+  render(<App />);
+  await screen.findByRole('alert');
+  expect(window.location.pathname).toBe(path + tail);
+  expect(api.encounterDeaths).not.toHaveBeenCalled();
+  expect(api.deathDetail).not.toHaveBeenCalled();
+  expect(api.damageTimeline).not.toHaveBeenCalled();
+  expect(screen.queryByText('No deaths.')).toBeNull();
+  click(action);
+  if (action === 'All deaths') await screen.findByRole('button', { name: firstRow });
+  else {
+    await screen.findByText(/players hit/);
+    expect(document.querySelector('.dmg-pullhead')?.getAttribute('data-pull-id')).toBe('4');
+  }
+  expect(window.location.pathname).toBe(`${path}/${expected}`);
+});
+
+it('waits for Retry on a failed list and keeps the selected summary through a detail retry', async () => {
+  vi.mocked(api.encounterDeaths).mockRejectedValueOnce(new Error('Too many requests from this connection.'));
+  vi.mocked(api.deathDetail).mockRejectedValueOnce(new Error('Detail unavailable'));
+  render(<EncounterView {...props} />);
+  expect((await screen.findByRole('alert')).textContent).toContain('Try again in a minute.');
+  expect(api.encounterDeaths).toHaveBeenCalledOnce();
+  click('Retry');
+  fireEvent.click(await screen.findByRole('button', { name: firstRow }));
+  await drawer().findByRole('alert');
+  expect(drawer().getByRole('link', { name: "Heaven's Glaives" })).toBeTruthy();
+  expect(api.deathDetail).toHaveBeenCalledOnce();
+  click('Retry');
+  await drawer().findByRole('row', { name: /Killing blow, 17 ms before death.*108,013/ });
+  expect(vi.mocked(api.deathDetail).mock.calls.map((call) => call[2])).toEqual([firstKey, firstKey]);
+  expect(api.encounterDeaths).toHaveBeenCalledTimes(2);
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it('keeps the second life selected when the first finishes late, then compares just its fatal effect', async () => {
+  const late = deferred<DeathReport>();
+  vi.mocked(api.deathDetail).mockReturnValueOnce(late.promise);
+  const sync = vi.fn();
+  render(<EncounterView {...props} onRouteSync={sync} />);
+  fireEvent.click(await screen.findByRole('button', { name: firstRow }));
+  click(secondRow);
+  await drawer().findByRole('row', { name: /Killing blow, 69 ms before death.*89,619/ });
+  await late.resolve(detail(firstKey));
+  expect(drawer().getByRole('link', { name: 'Cosmic Fracture' })).toBeTruthy();
+  expect(api.damageMechanics).not.toHaveBeenCalled();
+  click('Compare damage');
+  const hit = await screen.findByRole('button', { name: lethalHit });
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(vi.mocked(api.damageTimeline).mock.calls.map((call) => call[2])).toEqual([[fracture]]);
+  expect(screen.getByRole('button', { name: 'Cosmic Fracture', pressed: true })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Shattered Sky', pressed: false })).toBeTruthy();
+  fireEvent.click(hit);
+  click('Death details');
+  expect(drawer().getByRole('row', { name: /Killing blow, 69 ms before death/ })).toBeTruthy();
+  expect(api.deathDetail).toHaveBeenCalledTimes(2);
+  expect(sync).toHaveBeenCalledWith(expect.objectContaining({ section: 'deaths', deathKey: secondKey }), 'push');
+  expect(sync).toHaveBeenCalledWith({ section: 'damage', actorId: 15, abilityIds: [fracture] }, 'push');
+});
+
+it('counts one attended pull for a four-hit volley, and only the linked death', async () => {
+  const route = { seq: 1, section: 'damage' as const, actorId: 15, abilityIds: [1254076] };
+  render(<EncounterView {...props} initialSection="damage" initialActorId={15} routeNav={route} />);
+  await screen.findByText('Hit on 1/1 pull');
+  expect(screen.getAllByRole('button', { name: /Heaven's Glaives, 0:56/ })).toHaveLength(4);
+  expect(screen.getByText('1 death')).toBeTruthy();
+  click('None');
+  expect(screen.queryByText('1 death')).toBeNull();
+  expect(screen.queryByText(/Hit on/)).toBeNull();
+});
+
+it.each([[37, 'P2'], [38, 'Pull']] as const)('keeps the originating pull %i in view after a player jump', async (id, anchor) => {
+  // The Altar priest attended all four fights. Only the second ended before P2.
+  const meta = bossRows.cases.find((entry) => entry.meta.encounters[0]?.encounterID === 3429)!.meta;
+  const priest = fatalHits[0]!.actors.find((a) => a.id === 138)!;
+  const group = meta.encounters[0]!;
+  const altar = { ...group, pulls: group.pulls.map((f) => ({ ...f, friendlyPlayers: [priest.id] })) };
+  const actors = [priest, ...meta.actors];
+  const report = { ...meta, actors, encounters: [altar] } as ReportMeta;
+  const encounter = { encounterID: altar.encounterID, difficulty: altar.difficulty };
+  vi.mocked(api.encounterCooldowns).mockResolvedValue(buildEncounterCooldownTimeline(altar, actors, new Map(), () => undefined));
+  vi.mocked(api.damageMechanics).mockResolvedValue({ ...encounter, encounterName: altar.name, mechanics: [] });
+  vi.mocked(api.damageTimeline).mockResolvedValue(buildEncounterDamageTimeline({
+    encounter: altar, actors, mechanics: [], marksByPull: new Map(), deathsByPull: new Map(),
+  }));
+  const routeNav = { seq: 1, section: 'damage' as const, actorId: priest.id, abilityIds: [] };
+  const { container } = render(<EncounterView {...props} report={report} encounter={encounter} initialSection="damage"
+    initialActorId={priest.id} initialPullId={id} routeNav={routeNav} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'P2' }));
+  expect(container.querySelector('[data-jump-id="38"]')).toBeNull();
+  fireEvent.click(within(container.querySelector('.dmg-modeseg')!).getByRole('button', { name: 'Pull' }));
+  fireEvent.click(container.querySelector('[data-jump-id="138"]')!);
+  expect(within(container.querySelector('.align-bar')!).getByRole('button', { pressed: true }).textContent).toBe(anchor);
+  expect(document.activeElement?.getAttribute('data-jump-id')).toBe(String(id));
+});
+
+it('counts only listed damage effects when a link includes a same-name cast ID', async () => {
+  const routeNav = { seq: 1, section: 'damage' as const, actorId: 15, abilityIds: [1253915, 1254076, 1249797] };
+  render(<EncounterView {...props} initialSection="damage" initialActorId={15} routeNav={routeNav} />);
+  expect(await screen.findByText(/Heaven's Glaives #1253915/)).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Mechanics 2 of 3 selected' })).toBeTruthy();
+  expect(screen.getByText('Hit on 1/1 pull')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'All' }).hasAttribute('disabled')).toBe(false);
+  click('All');
+  await screen.findByRole('button', { name: 'Mechanics All selected' });
+  expect(screen.queryByText(/Heaven's Glaives #1253915/)).toBeNull();
+});
+
+it('keeps raid names and attendance when cooldowns and player roles are unavailable', async () => {
+  vi.mocked(api.encounterCooldowns).mockRejectedValue(new Error('Cooldowns unavailable'));
+  const route = { seq: 1, section: 'damage' as const, pullId: 5, abilityIds: [1254076] };
+  const { container } = render(<EncounterView {...props} initialSection="damage" initialPullId={5} routeNav={route} />);
+  await screen.findByText(/players hit/);
+  const toggle = container.querySelector('.dmg-modeseg') as HTMLElement;
+  fireEvent.click(within(toggle).getByRole('button', { name: 'Player' }));
+  const roster = container.querySelector('.roster') as HTMLElement;
+  fireEvent.click(within(roster).getByRole('button', { name: 'Player 15' }));
+  expect(screen.getByText('Hit on 1/1 pull')).toBeTruthy();
+  expect(container.querySelector('.dmg-playerhead')?.textContent).toContain('Player 15');
+  expect(within(roster).getByText('Role unknown')).toBeTruthy();
+  expect(screen.getByRole('alert').textContent).toContain('cooldown timeline');
+});
+
+it('drops a delayed list after the report grows and refreshes the open death without closing it', async () => {
+  const lateList = deferred<EncounterDeaths>();
+  const lateDetail = deferred<DeathReport>();
+  vi.mocked(api.encounterDeaths).mockReturnValueOnce(lateList.promise);
+  vi.mocked(api.deathDetail).mockReturnValueOnce(lateDetail.promise);
+  const earlier = { ...report, endTime: startTime + fights[0]!.endTime, encounters: [{ ...group, pulls: fights.slice(0, 1) }] };
+  const { rerender } = render(<EncounterView {...props} report={earlier} />);
+  rerender(<EncounterView {...props} />);
+  await screen.findByRole('button', { name: secondRow });
+  const oldDeaths = list.deaths.filter((d) => d.pullNumber === 1);
+  await lateList.resolve({ ...boss, deaths: oldDeaths, totalDeaths: oldDeaths.length });
+  click(secondRow);
+  expect(drawer().getByRole('status')).toBeTruthy();
+  click(/Refresh/);
+  await drawer().findByRole('table');
+  await lateDetail.resolve({ ...detail(secondKey), recentDamage: [] });
+  expect(api.encounterDeaths).toHaveBeenLastCalledWith(code, encounter, expect.objectContaining({ fresh: true }));
+  expect(api.deathDetail).toHaveBeenLastCalledWith(code, encounter, secondKey, expect.objectContaining({ fresh: true }));
+  expect(drawer().getByRole('row', { name: /Killing blow, 69 ms before death.*89,619/ })).toBeTruthy();
+});
+
+it('retries only failed damage marks and keeps a deep-linked pull and mechanic through Refresh', async () => {
+  const route = { seq: 1, section: 'damage' as const, pullId: 5, abilityIds: [fracture] };
+  vi.mocked(api.damageTimeline).mockRejectedValueOnce(new Error('Warcraft Logs rate limit reached.'));
+  const late = deferred<EncounterDamageTimeline>();
+  vi.mocked(api.damageTimeline).mockReturnValueOnce(late.promise);
+  render(<EncounterView {...props} initialSection="damage" initialPullId={5} routeNav={route} />);
+  expect((await screen.findByRole('alert')).textContent).toContain('hourly limit');
+  expect(api.damageTimeline).toHaveBeenCalledOnce();
+  click('Retry');
+  expect(api.damageMechanics).toHaveBeenCalledOnce();
+  expect(api.damageTimeline).toHaveBeenCalledTimes(2);
+  click(/Refresh/);
+  await screen.findByRole('button', { name: lethalHit });
+  const old = damage([fracture]);
+  await late.resolve({ ...old, pulls: old.pulls.slice(0, 1) });
+  expect(screen.getByRole('button', { name: lethalHit })).toBeTruthy();
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(vi.mocked(api.damageTimeline).mock.calls.map((call) => call[2])).toEqual([[fracture], [fracture], [fracture]]);
+  expect(api.damageTimeline).toHaveBeenLastCalledWith(code, encounter, [fracture], expect.objectContaining({ fresh: true }));
+});
+
+async function traverse(delta: number) {
+  await act(async () => {
+    const popped = new Promise<void>((done) => window.addEventListener('popstate', () => done(), { once: true }));
+    window.history.go(delta);
+    await popped;
+  });
+}
+
+it('restores an empty mechanic selection on Back and the same life on Forward after a late detail', async () => {
+  const pending = deferred<DeathReport>();
+  vi.mocked(api.report).mockResolvedValue(report);
+  vi.mocked(api.deathDetail).mockReturnValueOnce(pending.promise);
+  const base = `/${code}/encounter/${encounterID}/mythic`;
+  const empty = `${base}/damage/player/15/abilities/none`;
+  const death = `${base}/deaths/player/15/death/${secondKey}`;
+  window.history.replaceState(null, '', empty);
+  window.history.pushState(null, '', death);
+  render(<App />);
+  await screen.findByRole('link', { name: 'Cosmic Fracture' });
+  expect(api.deathDetail).toHaveBeenCalledWith(code, encounter, secondKey, expect.anything());
+  await traverse(-1);
+  await screen.findByRole('button', { name: 'Shattered Sky', pressed: false });
+  await pending.resolve(detail(secondKey));
+  expect(window.location.pathname).toBe(empty);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(vi.mocked(api.damageTimeline).mock.calls.map((call) => call[2])).toEqual([[]]);
+  await traverse(1);
+  expect(window.location.pathname).toBe(death);
+  expect(drawer().getByRole('row', { name: /Killing blow, 69 ms before death/ })).toBeTruthy();
+  expect(api.deathDetail).toHaveBeenCalledOnce();
+  expect(api.report).toHaveBeenCalledOnce();
+});

@@ -125,6 +125,39 @@ export interface AppRoute {
   difficulty?: number;
   /** By-pull selection (WCL fight id) inside an encounter. */
   pullId?: number;
+  section?: 'deaths' | 'damage';
+  deathKey?: string;
+  /** Omitted selects the defaults. An empty list explicitly clears every mechanic. */
+  abilityIds?: number[];
+}
+
+function canonicalAbilities(ids: number[]): number[] {
+  return [...new Set(ids)].sort((a, b) => a - b);
+}
+
+function parseAnalysisPath(base: AppRoute, tail: string): AppRoute | null {
+  const death = tail.match(/^deaths(?:\/player\/([1-9]\d*))?(?:\/death\/([1-9]\d*:[1-9]\d*:(?:0|[1-9]\d*)))?$/);
+  if (death) {
+    const actorId = death[1] ? Number(death[1]) : undefined;
+    const deathKey = death[2];
+    const parts = deathKey?.split(':').map(Number);
+    if (actorId != null && !Number.isSafeInteger(actorId)) return null;
+    if (parts && (!parts.every(Number.isSafeInteger) || (actorId != null && parts[1] !== actorId))) return null;
+    return { ...base, section: 'deaths', actorId, deathKey };
+  }
+  const damage = tail.match(/^damage(?:\/(pull|player)\/([1-9]\d*))?(?:\/abilities\/(none|[1-9]\d*(?:,[1-9]\d*)*))?$/);
+  if (!damage) return null;
+  const id = damage[2] ? Number(damage[2]) : undefined;
+  const ids = damage[3] === 'none' ? [] : damage[3]?.split(',').map(Number);
+  if (id != null && !Number.isSafeInteger(id)) return null;
+  if (ids && !ids.every(Number.isSafeInteger)) return null;
+  return {
+    ...base,
+    section: 'damage',
+    actorId: damage[1] === 'player' ? id : undefined,
+    pullId: damage[1] === 'pull' ? id : undefined,
+    abilityIds: ids && canonicalAbilities(ids),
+  };
 }
 
 /** URL slugs for the raid difficulties; any other difficulty id is written as its number. */
@@ -142,6 +175,8 @@ function difficultySlug(difficulty: number): string {
  *   /<code>/encounter/<encId>/<diff>                → encounter (by-player default)
  *   /<code>/encounter/<encId>/<diff>/player/<id>    → encounter by-player, that player selected
  *   /<code>/encounter/<encId>/<diff>/pull/<fightId> → encounter by-pull, that pull selected
+ *   …/deaths[/player/<id>][/death/<fight>:<actor>:<offset>]
+ *   …/damage[/player/<id>|/pull/<fightId>][/abilities/<ids>|none]
  * `<diff>` is `normal|heroic|mythic` or a WCL difficulty id. It is optional on parse (older
  * links), and the app then opens the highest difficulty pulled.
  * Null for "/" and anything else.
@@ -152,11 +187,11 @@ export function parseAppPath(pathname: string): AppRoute | null {
   let m = pathname.match(/^\/([A-Za-z0-9]{10,})\/player\/(\d+)\/?$/);
   if (m) return { code: m[1]!, view: 'player', actorId: Number(m[2]) };
   m = pathname.match(
-    /^\/([A-Za-z0-9]{10,})\/encounter\/(\d+)(?:\/(normal|heroic|mythic|\d+))?(?:\/(player|pull)\/(\d+))?\/?$/,
+    /^\/([A-Za-z0-9]{10,})\/encounter\/(\d+)(?:\/(normal|heroic|mythic|\d+))?(?:\/(?:(player|pull)\/(\d+)|((?:deaths|damage).*?)))?\/?$/,
   );
   if (m) {
     const diff = m[3];
-    return {
+    const route: AppRoute = {
       code: m[1]!,
       view: 'encounter',
       encounterID: Number(m[2]),
@@ -164,6 +199,10 @@ export function parseAppPath(pathname: string): AppRoute | null {
       actorId: m[4] === 'player' ? Number(m[5]) : undefined,
       pullId: m[4] === 'pull' ? Number(m[5]) : undefined,
     };
+    if (!m[6]) return route;
+    if (!Number.isSafeInteger(route.encounterID) || route.encounterID! <= 0) return null;
+    if (route.difficulty != null && (!Number.isSafeInteger(route.difficulty) || route.difficulty <= 0)) return null;
+    return parseAnalysisPath(route, m[6]);
   }
   return null;
 }
@@ -267,6 +306,15 @@ export function routePath(r: AppRoute): string {
   if (r.view === 'encounter' && r.encounterID != null) {
     const diff = r.difficulty != null ? `/${difficultySlug(r.difficulty)}` : '';
     const base = `/${r.code}/encounter/${r.encounterID}${diff}`;
+    if (r.section === 'deaths') {
+      const player = r.actorId == null ? '' : `/player/${r.actorId}`;
+      return `${base}/deaths${player}${r.deathKey ? `/death/${r.deathKey}` : ''}`;
+    }
+    if (r.section === 'damage') {
+      const lens = r.actorId != null ? `/player/${r.actorId}` : r.pullId != null ? `/pull/${r.pullId}` : '';
+      const abilities = r.abilityIds ? `/abilities/${canonicalAbilities(r.abilityIds).join(',') || 'none'}` : '';
+      return `${base}/damage${lens}${abilities}`;
+    }
     if (r.pullId != null) return `${base}/pull/${r.pullId}`;
     if (r.actorId != null) return `${base}/player/${r.actorId}`;
     return base;

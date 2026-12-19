@@ -1,6 +1,6 @@
 # Pocket Raid Tools (PRT) — M2 Death Analysis Spec
 
-**Status:** Available in development builds for raids. **Owner:** Wilson
+**Status:** Included in local production builds for raids (2026-12-19). **Owner:** Wilson
 **Parent:** `docs/SPEC.md` (§4 M2, §5 WCL mapping, §6 model, §9 UI).
 
 The log cannot establish fault from tool availability. Only curated no-fault deaths carry a
@@ -468,10 +468,11 @@ Each step is an **atomic commit** (CLAUDE.md). Steps 1–5 are server/core; 6 is
 
 ---
 
-## 10. Acceptance criteria — all met (verified on `tHWrbwRdF68JxNLG`, 722 deaths)
+## 10. Acceptance criteria
 
 - [x] Loads a **real** encounter; every death shows victim, time, phase, and killing blow
-      (ability + source + overkill) from real WCL data. *(722/722 killing blows resolved.)*
+      (ability + source + overkill) from real WCL data. *(All 722 Midnight Falls deaths have
+      a named ability and source. An absent hit amount or unknown killer stays unknown.)*
 - [x] Opening a death shows the pre-death damage sequence (last `W`s) with real amounts.
       *(Falls back to the table's embedded lethal events when the 10s window is empty.)*
 - [x] Active defenses/absorbs at death are detected; available-but-unused personal CDs are
@@ -483,18 +484,32 @@ Each step is an **atomic commit** (CLAUDE.md). Steps 1–5 are server/core; 6 is
 - [x] No fabricated-data path; `?fresh=1` works for live reports; cache reused (no extra points
       on a second load).
 - [x] DESIGN.md compliance (grayscale chrome, color=data, no pills, radius 0); p95 <100ms
-      (filter toggle ~91ms; 0 console errors; 0 broken icons).
+      for loaded filters, paging and Repeats on 30+ pulls. No console errors or broken icons.
+
+**Evidence and limits**
+- Check 3: active defenses come from victim-scoped aura events and the fatal hit's buff snapshot,
+  and the casters come from the aura source (§3). "Available-but-unused" is now "possibly ready"
+  (§5). Absorb shields appear as absorbed damage on the hit, not as a defense kind.
+- Check 4: the only rollup label shown is No-fault, with its note. Every other death shows its
+  evidence rows without a label.
+- Check 5: thin coverage shows "Defensive readiness unknown" (`readiness_unknown`), never a
+  verdict.
+- The [offline replay](../apps/server/scripts/verify-raid-analysis.ts) checks repeated reads of
+  the list and individual deaths on a warmed cache with network access disabled. The [timing and
+  cache limits](SPEC-M3.md#10-acceptance-criteria) apply to both views.
 
 **Build notes (deltas from the plan):**
 - The Deaths *table* already embeds `killingBlow`, `overkill`, a damage breakdown, and a short
   lethal-event sequence — richer than expected, so the list tier needs no separate damage query.
 - The all-fights table **caps at ~200 entries**, so the list tier queries **per-fight** for
   complete coverage (722 vs a capped 200).
-- `DamageTaken` requires `hostilityType: Enemies` (the boss is the source); `Friendlies`/default
-  return 0. Some deaths (DoT/delayed) have an empty 10s window → fall back to the embedded events.
-- Preventability is computed in the **list tier** from casts + taxonomy (no buffs needed: an
-  off-cooldown defensive is necessarily not active). The detail tier's auras only *display*
-  active tools + add `defensive_active_still_died`; they never change the available-unused verdict.
+- **Corrected 2026-06-28 (5b75d49):** victim-scoped `DamageTaken` and `Buffs` use
+  `hostilityType: Friendlies` + `sourceID: <victim>` (§3). The first build's `Enemies` scoping
+  returned the victim's outgoing damage. Some deaths (DoT/delayed) have an empty 10s window → fall
+  back to the embedded events.
+- The **list tier** builds its cast evidence from casts + taxonomy + builds, with no buffs. The
+  detail tier adds auras, which can mark a list-tier `possible` option as `active` (§5). The
+  list-tier verdict computation this note described no longer exists.
 
 ---
 
