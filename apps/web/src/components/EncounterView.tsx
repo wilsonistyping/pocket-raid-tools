@@ -1694,6 +1694,7 @@ export function EncounterView({
                   anchorMs={dmgMode === 'byPlayer' ? dmgAlignment?.anchorMs : undefined}
                   onDeathClick={onTimelineDeathClick}
                   revealDeathKey={comparedDeathKey}
+                  rowJump={{ mode: dmgMode, originId: dmgMode === 'byPull' ? damageSelectedPull?.pullId : selectedActorId }}
                   emptyLabel=""
                 />
               ) : null}
