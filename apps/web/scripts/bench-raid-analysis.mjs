@@ -1,5 +1,6 @@
 /**
- * Loaded raid analysis in production Chromium. Run against the server serving apps/web/dist.
+ * Loaded raid analysis in production Chromium. Serve apps/web/dist and the API on the same origin.
+ * Build with VITE_API_BASE empty when a local .env normally points to the development server.
  *   node apps/web/scripts/bench-raid-analysis.mjs --label=run1
  *   node apps/web/scripts/bench-raid-analysis.mjs --report=N7cnYhW649gw8x2T --encounter=3492 --difficulty=5 --viewport=phone
  *   node apps/web/scripts/bench-raid-analysis.mjs --base=http://localhost:5173 --smoke
@@ -308,6 +309,7 @@ async function run(page, result) {
       }, { timeout: 180_000 }),
       nav.getByRole('button', { name: tab }).click(),
     ]);
+    assert.equal(new URL(response.url()).origin, result.apiOrigin, 'Analysis and report APIs must use the same origin');
     assert(response.ok(), endpoint + ' HTTP ' + response.status());
     const data = await response.json();
     assert.equal(String(data.encounterID), encounter);
@@ -318,6 +320,10 @@ async function run(page, result) {
     page.waitForResponse((r) => new URL(r.url()).pathname === `/api/reports/${report}`, { timeout: 180_000 }),
     page.goto(`${opts.base}/${report}/encounter/${encounter}/${difficulty}`, { waitUntil: 'domcontentloaded' }),
   ]);
+  result.apiOrigin = new URL(meta.url()).origin;
+  result.bundle = await page.locator('script[type="module"][src]').last().getAttribute('src');
+  assert(opts.smoke || result.apiOrigin === new URL(opts.base).origin,
+    'Production verification needs a same-origin API. Build with VITE_API_BASE empty.');
   const group = (await meta.json()).encounters.find((g) =>
     String(g.encounterID) === encounter && String(g.difficulty) === difficulty);
   result.dev = await page.locator('script[src*="@vite/client"]').count() > 0;
