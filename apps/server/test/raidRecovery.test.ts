@@ -1,0 +1,243 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import fatalHits from './fixtures/raid/fatal-hits.json';
+
+// WCL sometimes answers 200 with `report: null`, a table of null, a page without its events list or
+// cursor, or a cursor that does not advance. Raid reads must fail on those without caching them, so
+// a plain retry recovers and pays only for what failed. Real wclRequest, SQLite cache and services;
+// only the network edge is replaced. db.ts opens CACHE_DB_PATH at import, so it is set first.
+process.env.CACHE_DB_PATH = join(mkdtempSync(join(tmpdir(), 'prt-raid-recovery-')), 'test.sqlite');
+
+const { requestMock } = vi.hoisted(() => ({ requestMock: vi.fn() }));
+vi.mock('graphql-request', () => ({
+  GraphQLClient: class { request = requestMock; },
+  ClientError: class extends Error {},
+}));
+vi.mock('../src/wcl/auth.js', () => ({ getAccessToken: vi.fn(async () => 'test-token'), verifyAuth: vi.fn() }));
+
+const { clearCache, loadAbilityMap } = await import('../src/cache/db.js');
+const { wclRequest } = await import('../src/wcl/client.js');
+const { REPORT_QUERY } = await import('../src/wcl/queries.js');
+const { getReportMeta } = await import('../src/services/report.js');
+const { getEncounterCooldowns, fetchEvents, trackedCastFilter } = await import('../src/services/cooldowns.js');
+const { getEncounterDeaths } = await import('../src/services/deaths.js');
+const { app } = await import('../src/index.js');
+
+// Coiled Altar pulls 37 and 39, one captured death each.
+const CODE = 'RECOVERYCODE0001';
+const [p37, p39] = [fatalHits[0]!, fatalHits[1]!];
+const ENCOUNTER = p37.fight.encounterID;
+const TABLES: Record<number, typeof p37.entry> = { 37: p37.entry, 39: p39.entry as typeof p37.entry };
+const MARKERS: Record<number, typeof p37.marker> = { 37: p37.marker, 39: p39.marker as typeof p37.marker };
+const FIGHT_IDS = [37, 39];
+const START = Math.min(p37.fight.startTime, p39.fight.startTime);
+const END = Math.max(p37.fight.endTime, p39.fight.endTime);
+const deathWorld = {
+  fights: [p37, p39].map(({ fight }) => ({
+    ...fight, bossPercentage: fight.fightPercentage, friendlyPlayers: fight.id === 37 ? [138] : [9],
+  })),
+  actors: [...p37.actors, ...p39.actors],
+  abilities: [p37, p39].flatMap((p) => p.entry.events.map((e) => ({
+    gameID: e.ability.guid, name: e.ability.name, icon: e.ability.abilityIcon,
+  }))),
+};
+
+const page = (data: unknown[], next: number | null = null) =>
+  ({ reportData: { report: { events: { data, nextPageTimestamp: next } } } });
+const NO_REPORT = { reportData: { report: null } };
+const NO_EVENTS_LIST = { reportData: { report: { events: { data: null, nextPageTimestamp: null } } } };
+const NO_CURSOR = { reportData: { report: { events: { data: [] } } } };
+const STALLED = (c: Call) => page([], c.vars.start as number);
+
+type Call = { label: string; vars: Record<string, any> };
+const calls: Call[] = [];
+/** Return a response to send in place of the real one, or undefined to answer normally. */
+type Fault = (c: Call) => unknown;
+const none: Fault = () => undefined;
+let fault: Fault = none;
+const on = (label: string, response: unknown | Fault): Fault => (c) =>
+  c.label === label ? (typeof response === 'function' ? (response as Fault)(c) : response) : undefined;
+
+function respondDeathWorld(op: string, v: Record<string, any>): unknown {
+  switch (op) {
+    case 'Report':
+      return { reportData: { report: {
+        code: v.code, title: 'Sanitized', startTime: 0, endTime: 8_000_000, zone: null, guild: null,
+        masterData: { actors: deathWorld.actors, abilities: deathWorld.abilities }, phases: [],
+        fights: deathWorld.fights,
+      } } };
+    case 'PlayerDetails':
+      return { reportData: { report: { playerDetails: { data: { playerDetails: {} } } } } };
+    case 'Events':
+      return page(v.dataType === 'Deaths' ? v.fightIDs.map((id: number) => MARKERS[id]!) : []);
+    case 'EnemyCasts':
+      return page([]);
+    case 'DeathsTable':
+      return { reportData: { report: { table: { data: { entries: [TABLES[v.fightIDs[0]]!] } } } } };
+    case 'TargetEvents': {
+      if (v.dataType === 'Buffs') return page([]);
+      const entry = Object.values(TABLES).find((t) => t.id === v.sourceID)!;
+      return page(entry.events.map(({ ability, ...e }) => ({ ...e, abilityGameID: ability.guid })));
+    }
+    default:
+      throw new Error(`unmocked operation ${op}`);
+  }
+}
+
+beforeEach(() => {
+  clearCache();
+  calls.length = 0;
+  fault = none;
+  requestMock.mockReset();
+  requestMock.mockImplementation(async (query: string, vars: Record<string, any>) => {
+    const op = /query\s+(\w+)/.exec(query)![1]!;
+    const call: Call = { label: vars.dataType ? `${op}:${vars.dataType}` : op, vars };
+    calls.push(call);
+    const replaced = fault(call);
+    if (replaced !== undefined) return replaced;
+    return respondDeathWorld(op, vars);
+  });
+});
+
+/** Upstream calls since the last drain, by label, sorted. */
+function drain(): string[] {
+  const out = calls.map((c) => c.label).sort();
+  calls.length = 0;
+  return out;
+}
+const count = (labels: string[], label: string) => labels.filter((l) => l === label).length;
+
+/** Run `read` once on a healthy upstream for the expected payload, then start cold again. */
+async function baseline<T>(read: () => Promise<T>): Promise<T> {
+  const good = await read();
+  clearCache();
+  drain();
+  return good;
+}
+
+describe('raid report metadata', () => {
+  it('repairs an old null report on the shared report route and reuses it in Deaths', async () => {
+    fault = on('Report', NO_REPORT);
+    await wclRequest(REPORT_QUERY, { code: CODE });
+    drain();
+    fault = none;
+    const result = await app.request(`http://localhost/api/reports/${CODE}?revalidate=1`);
+    expect(result.status).toBe(200);
+    expect(drain()).toEqual(['PlayerDetails', 'Report']);
+    expect((await getEncounterDeaths(CODE, ENCOUNTER)).deaths).toHaveLength(2);
+    expect(drain()).not.toContain('Report');
+  });
+
+  it('keeps the last good snapshot when a fresh report is inaccessible', async () => {
+    const good = await getReportMeta(CODE);
+    drain();
+    fault = on('Report', NO_REPORT);
+    await expect(getEncounterCooldowns(CODE, ENCOUNTER, { fresh: true }))
+      .rejects.toThrow(`Report not found or not accessible: ${CODE}`);
+    expect(drain()).toEqual(['Report']);
+    fault = none;
+    expect(await getReportMeta(CODE)).toEqual(good);
+    expect(drain()).toEqual([]);
+  });
+});
+
+describe('cooldown timeline', () => {
+  const cooldowns = (fresh = false) => getEncounterCooldowns(CODE, ENCOUNTER, { fresh });
+
+  it.each([
+    ['a Casts page with no report', 'Events:Casts', NO_REPORT, /incomplete events page/],
+    ['a Deaths page with no events list', 'Events:Deaths', NO_EVENTS_LIST, /incomplete events page/],
+    ['a null death event', 'Events:Deaths', page([null]), /invalid event/],
+    ['a cast without a timestamp', 'Events:Casts', page([{ type: 'cast' }]), /invalid event/],
+    ['a Boss row page with no report', 'EnemyCasts', NO_REPORT, /incomplete events page/],
+    ['a Casts page without its cursor', 'Events:Casts', NO_CURSOR, /incomplete events page/],
+    ['a Deaths page whose cursor stands still', 'Events:Deaths', STALLED, /stopped advancing/],
+    ['a Boss row page whose cursor stands still', 'EnemyCasts', STALLED, /stopped advancing/],
+  ])('%s fails the read once, and a plain retry pays only for that page', async (_, label, bad, message) => {
+    const good = await baseline(() => cooldowns());
+
+    fault = on(label, bad);
+    await expect(cooldowns()).rejects.toThrow(message);
+    expect(count(drain(), label)).toBe(1);
+
+    fault = none;
+    expect(await cooldowns()).toEqual(good);
+    expect(drain()).toEqual([label]);
+    await cooldowns();
+    expect(drain()).toEqual([]);
+  });
+
+  it('a stalled cursor on a fresh read costs one call, not a page loop', async () => {
+    fault = on('Events:Casts', STALLED);
+    await expect(cooldowns(true)).rejects.toThrow(/stopped advancing/);
+    expect(count(drain(), 'Events:Casts')).toBe(1);
+  });
+
+  it('a stream that breaks on its second page keeps the first and retries only the second', async () => {
+    const mid = START + 1000;
+    const split: Fault = (c) => (c.label === 'Events:Casts' && c.vars.start < mid ? page([], mid) : undefined);
+    fault = (c) => split(c) ?? on('Events:Casts', NO_REPORT)(c);
+    await expect(cooldowns()).rejects.toThrow(/incomplete events page/);
+    drain();
+
+    fault = split;
+    await cooldowns();
+    expect(calls.map((c) => [c.label, c.vars.start])).toEqual([['Events:Casts', mid]]);
+    drain();
+    await cooldowns();
+    expect(drain()).toEqual([]);
+  });
+
+  it('callers sharing a bad flight fail on one upstream call, and the next caller fetches anew', async () => {
+    fault = on('Events:Casts', NO_REPORT);
+    const settled = await Promise.allSettled([cooldowns(), cooldowns()]);
+    expect(settled.map((r) => r.status)).toEqual(['rejected', 'rejected']);
+    expect(count(drain(), 'Events:Casts')).toBe(1);
+
+    fault = none;
+    await cooldowns();
+    expect(drain()).toEqual(['Events:Casts']);
+  });
+
+  it('a failed fresh refresh leaves the cached pages intact', async () => {
+    const before = await cooldowns();
+    drain();
+
+    fault = (c) => on('Events:Casts', NO_REPORT)(c) ?? on('EnemyCasts', STALLED)(c);
+    await expect(cooldowns(true)).rejects.toThrow();
+    drain();
+
+    fault = none;
+    expect(await cooldowns()).toEqual(before);
+    expect(drain()).toEqual([]);
+  });
+
+  it('refetches a bad page a lenient reader cached, once', async () => {
+    const before = await cooldowns();
+    drain();
+    // The lenient default (dungeon, Compare, summaries) still swallows a bad page and caches it.
+    fault = on('Events:Casts', NO_REPORT);
+    const filter = trackedCastFilter(loadAbilityMap());
+    expect(await fetchEvents(CODE, FIGHT_IDS, START, END, 'Casts', filter, true)).toEqual([]);
+    drain();
+
+    fault = none;
+    expect(await cooldowns()).toEqual(before);
+    expect(drain()).toEqual(['Events:Casts']);
+    await cooldowns();
+    expect(drain()).toEqual([]);
+  });
+
+  it('answers a plain HTTP retry once WCL recovers', async () => {
+    const url = `http://localhost/api/reports/${CODE}/encounters/${ENCOUNTER}/cooldowns`;
+    fault = on('EnemyCasts', NO_REPORT);
+    const failed = await app.request(url);
+    expect(failed.status).toBe(502);
+    expect(((await failed.json()) as { error: string }).error).toMatch(/incomplete events page/);
+
+    fault = none;
+    expect((await app.request(url)).status).toBe(200);
+  });
+});

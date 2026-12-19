@@ -1,5 +1,5 @@
-import { groupFightsByEncounter, detectHeroSpec, resolvePlayerDetails } from '@raid/core';
-import type { ReportMeta, Fight, Actor, AffixRef, DungeonPull, RawTalent, RawPlayerDetailsEntry } from '@raid/core';
+import { groupFightsByEncounter, findEncounterGroup, detectHeroSpec, resolvePlayerDetails, isKeystoneFight } from '@raid/core';
+import type { ReportMeta, Fight, Actor, AffixRef, DungeonPull, RawTalent, RawPlayerDetailsEntry, Role } from '@raid/core';
 import { wclRequest } from '../wcl/client.js';
 import { AFFIXES_QUERY, PLAYER_DETAILS_QUERY, REPORT_QUERY } from '../wcl/queries.js';
 
@@ -35,6 +35,24 @@ interface ReportQueryResult {
 
 interface AffixesQueryResult {
   gameData: { affixes?: Array<{ id: number; name?: string | null; icon?: string | null }> | null };
+}
+
+function optionalRows<T>(rows: T[] | null | undefined, valid: (row: T) => boolean = (row) => row != null) {
+  return rows == null || (Array.isArray(rows) && rows.every(valid));
+}
+
+/** A live upload can have empty lists. A missing list or broken row cannot be normalized safely. */
+function reportProblem(data: ReportQueryResult, code: string): string | undefined {
+  const report = data?.reportData?.report;
+  if (!report) return `Report not found or not accessible: ${code}`;
+  const { fights, masterData, phases } = report;
+  const complete = Array.isArray(fights) && fights.every((f) =>
+    Number.isSafeInteger(f?.id) && Number.isFinite(f.startTime) && Number.isFinite(f.endTime) &&
+    optionalRows(f.phaseTransitions)) &&
+    Array.isArray(masterData?.actors) && masterData.actors.every((a) => Number.isSafeInteger(a?.id)) &&
+    optionalRows(masterData.abilities, (a) => Number.isSafeInteger(a?.gameID)) &&
+    optionalRows(phases, (e) => e != null && optionalRows(e.phases));
+  if (!complete) return 'Warcraft Logs returned an incomplete report';
 }
 
 /** Normalize a raw fight: flatten gameZone, null -> undefined on keystone fields. */
@@ -100,6 +118,25 @@ interface RawPlayerDetail extends RawPlayerDetailsEntry {
   combatantInfo?: { talents?: RawTalent[] };
 }
 
+function playerDetailsProblem(data: PlayerDetailsResult): string | undefined {
+  const players = data?.reportData?.report?.playerDetails?.data?.playerDetails;
+  const valid = (p: RawPlayerDetail) => Number.isSafeInteger(p?.id) &&
+    optionalRows(p.specs) && optionalRows(p.combatantInfo?.talents);
+  if (!players || typeof players !== 'object' || Array.isArray(players) ||
+      !optionalRows(players.tanks, valid) || !optionalRows(players.healers, valid) || !optionalRows(players.dps, valid)) {
+    return 'Warcraft Logs returned incomplete player details';
+  }
+}
+
+/** Report-wide specs and encounter roles use the same playerDetails payload and cache key. */
+export async function getPlayers(code: string, fightIDs: number[], refresh: boolean, raid: boolean) {
+  const res = await wclRequest<PlayerDetailsResult>(PLAYER_DETAILS_QUERY, { code, fightIDs }, {
+    refresh,
+    ...(raid ? { validate: playerDetailsProblem } : {}),
+  });
+  return resolvePlayerDetails(res.reportData.report?.playerDetails?.data?.playerDetails);
+}
+
 /** Class token from a WCL "Class-Spec" icon string ("DeathKnight-Blood" -> "DeathKnight"). */
 function classFromIcon(icon?: string): string | undefined {
   if (!icon) return undefined;
@@ -111,6 +148,7 @@ function classFromIcon(icon?: string): string | undefined {
 interface PlayerScope {
   spec?: string;
   heroSpec?: string;
+  role: Role;
 }
 
 /**
@@ -123,16 +161,15 @@ async function getPlayerScopeMap(
   code: string,
   fightIDs: number[],
   refresh: boolean,
+  raid: boolean,
 ): Promise<Map<number, PlayerScope>> {
   const map = new Map<number, PlayerScope>();
   try {
-    const res = await wclRequest<PlayerDetailsResult>(PLAYER_DETAILS_QUERY, { code, fightIDs }, { refresh });
-    // A role-swapper comes back once per role bucket; merge their rows before reading the spec.
-    const players = resolvePlayerDetails(res.reportData.report?.playerDetails?.data?.playerDetails);
-    for (const [id, { spec, entries }] of players) {
+    const players = await getPlayers(code, fightIDs, refresh, raid);
+    for (const [id, { spec, entries, role }] of players) {
       const withTalents = entries.find((e) => e.combatantInfo?.talents?.length) ?? entries[0]!;
       const heroSpec = detectHeroSpec(withTalents.combatantInfo?.talents, classFromIcon(withTalents.icon));
-      if (spec || heroSpec) map.set(id, { spec, heroSpec });
+      map.set(id, { spec, heroSpec, role });
     }
   } catch {
     // best-effort; the UI falls back to class icons / class-spec scoping
@@ -169,12 +206,28 @@ export interface ReportMetaOptions {
 
 /** Fetch and normalize a report's metadata: actors + fights grouped into encounters. */
 export async function getReportMeta(code: string, opts: ReportMetaOptions = {}): Promise<ReportMeta> {
+  return (await readReport(code, opts)).meta;
+}
+
+/** Reuse report-wide roles only when they cover exactly the requested raid pulls, including order. */
+export async function getEncounterMeta(code: string, encounterID: number, opts: { fresh?: boolean; difficulty?: number }) {
+  const { meta, fightIDs, scopeMap } = await readReport(code, opts);
+  const encounter = findEncounterGroup(meta.encounters, encounterID, opts.difficulty);
+  if (!encounter) throw new Error(`Encounter ${encounterID} not found in report ${code}`);
+  const sameScope = encounter.kind === 'raid' && fightIDs.length === encounter.pulls.length &&
+    fightIDs.every((id, i) => id === encounter.pulls[i]!.id);
+  const roles = sameScope ? new Map([...scopeMap].map(([id, p]) => [id, p.role])) : undefined;
+  return { meta, encounter, roles };
+}
+
+async function readReport(code: string, opts: ReportMetaOptions) {
   const refresh = opts.fresh ?? false;
   const revalidate = !refresh && (opts.revalidate ?? false);
   const hydratePlayerScope = opts.hydratePlayerScope ?? true;
   const data = await wclRequest<ReportQueryResult>(REPORT_QUERY, { code }, {
     refresh,
     ...(revalidate ? { ttlMs: REPORT_REVALIDATE_MS } : {}),
+    ...(hydratePlayerScope ? { validate: (r: ReportQueryResult) => reportProblem(r, code) } : {}),
   });
   const report = data.reportData.report;
   if (!report) throw new Error(`Report not found or not accessible: ${code}`);
@@ -186,8 +239,9 @@ export async function getReportMeta(code: string, opts: ReportMetaOptions = {}):
   // not need it, which avoids a playerDetails fetch over every fight (see ReportMetaOptions).
   // playerDetails is keyed by fightIDs, so a newly uploaded pull naturally misses that cache and
   // refreshes scope without forcing this higher-cost query on every metadata poll.
+  const fightIDs = fights.map((f) => f.id);
   const scopeMap = hydratePlayerScope
-    ? await getPlayerScopeMap(code, fights.map((f) => f.id), refresh)
+    ? await getPlayerScopeMap(code, fightIDs, refresh, fights.some((f) => f.encounterID > 0 && !isKeystoneFight(f)))
     : new Map<number, PlayerScope>();
   const actors = (report.masterData.actors ?? []).map(({ icon, ...a }): Actor => {
     const scope = scopeMap.get(a.id);
@@ -195,7 +249,7 @@ export async function getReportMeta(code: string, opts: ReportMetaOptions = {}):
     return {
       ...a,
       ...(slug ? { iconSlug: slug } : {}),
-      ...(scope ? { spec: scope.spec ?? a.spec, heroSpec: scope.heroSpec } : {}),
+      ...(scope?.spec || scope?.heroSpec ? { spec: scope.spec ?? a.spec, heroSpec: scope.heroSpec } : {}),
     };
   });
 
@@ -218,7 +272,7 @@ export async function getReportMeta(code: string, opts: ReportMetaOptions = {}):
     phaseNames[enc.encounterID] = names;
   }
 
-  return {
+  const meta: ReportMeta = {
     code: report.code,
     title: report.title,
     startTime: report.startTime,
@@ -235,4 +289,5 @@ export async function getReportMeta(code: string, opts: ReportMetaOptions = {}):
     affixes,
     phaseNames,
   };
+  return { meta, fightIDs, scopeMap };
 }

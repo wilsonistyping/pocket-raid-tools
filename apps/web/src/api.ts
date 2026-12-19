@@ -100,7 +100,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   } catch (err) {
     // A deliberate caller abort is not a connectivity failure; surface it as-is so the caller's
     // stale-response guard can swallow it rather than flashing "could not reach the server".
-    if (err instanceof DOMException && err.name === 'AbortError' && init?.signal?.aborted) throw err;
+    if (init?.signal?.aborted) throw init.signal.reason ?? err;
     throw new Error(
       import.meta.env.DEV
         ? `Could not reach the server at ${BASE || 'this origin'}. Is it running (pnpm dev:server)?`
@@ -137,6 +137,11 @@ export interface EncounterRef {
   difficulty: number | null;
 }
 
+interface AnalysisRequest {
+  fresh?: boolean;
+  signal?: AbortSignal;
+}
+
 function encounterPath(
   code: string,
   enc: EncounterRef,
@@ -160,22 +165,22 @@ export const api = {
     const qs = params.toString();
     return get<ReportMeta>(`/api/reports/${encodeURIComponent(code)}${qs ? `?${qs}` : ''}`);
   },
-  encounterCooldowns: (code: string, enc: EncounterRef, opts: { fresh?: boolean } = {}) =>
-    get<EncounterCooldownTimeline>(encounterPath(code, enc, 'cooldowns', opts)),
+  encounterCooldowns: (code: string, enc: EncounterRef, opts: AnalysisRequest = {}) =>
+    get<EncounterCooldownTimeline>(encounterPath(code, enc, 'cooldowns', opts), opts.signal),
   // M2 deaths — list tier (all deaths) and detail tier (one death, by key).
-  encounterDeaths: (code: string, enc: EncounterRef, opts: { fresh?: boolean } = {}) =>
-    get<EncounterDeaths>(encounterPath(code, enc, 'deaths', opts)),
-  deathDetail: (code: string, enc: EncounterRef, key: string, opts: { fresh?: boolean } = {}) =>
-    get<DeathReport>(encounterPath(code, enc, `deaths/${encodeURIComponent(key)}`, opts)),
+  encounterDeaths: (code: string, enc: EncounterRef, opts: AnalysisRequest = {}) =>
+    get<EncounterDeaths>(encounterPath(code, enc, 'deaths', opts), opts.signal),
+  deathDetail: (code: string, enc: EncounterRef, key: string, opts: AnalysisRequest = {}) =>
+    get<DeathReport>(encounterPath(code, enc, `deaths/${encodeURIComponent(key)}`, opts), opts.signal),
   // M3.1 damage-taken — Tier 1 (mechanic picker) and Tier 2 (per-pull marks for the chosen ids).
-  damageMechanics: (code: string, enc: EncounterRef, opts: { fresh?: boolean } = {}) =>
-    get<DamageMechanicsResponse>(encounterPath(code, enc, 'damage-taken/mechanics', opts)),
+  damageMechanics: (code: string, enc: EncounterRef, opts: AnalysisRequest = {}) =>
+    get<DamageMechanicsResponse>(encounterPath(code, enc, 'damage-taken/mechanics', opts), opts.signal),
   damageTimeline: (
     code: string,
     enc: EncounterRef,
     abilityIds: number[],
-    opts: { fresh?: boolean } = {},
-  ) => get<EncounterDamageTimeline>(encounterPath(code, enc, 'damage-taken', { ...opts, abilityIds })),
+    opts: AnalysisRequest = {},
+  ) => get<EncounterDamageTimeline>(encounterPath(code, enc, 'damage-taken', { ...opts, abilityIds }), opts.signal),
   // Assignment review tools (docs/SPEC-ULATEK-REVIEW.md). Both 404 for an encounter or difficulty
   // without registered tools, and while the server gate is off. The server resolves window bounds
   // from anchor events; `n` picks an incident (eggLosses only).
