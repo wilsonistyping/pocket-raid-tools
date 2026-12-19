@@ -59,7 +59,7 @@ describe('boss row sibling dedupe', () => {
   });
 
   it('keeps both Caustic Waves casters on the first mark, without leaking into a later cast', () => {
-    // N7cnYhW649gw8x2T, fight 6: Gore Rattle and Ula'tek at exactly 55.994s.
+    // On fight 6, Gore Rattle and Ula'tek both cast at exactly 55.994s.
     const events = [
       cast(1311807, 55.994, 113), cast(1319282, 55.994, 111),
       cast(1319282, 55.994, 111), cast(1319282, 56.994, 111),

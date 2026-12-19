@@ -44,7 +44,7 @@ const MARKS = [
   mark(3, 13, SPLINTER, 9000),
   mark(9, 11, SKY, 400),
 ];
-const ACTORS = new Map([[11, 'Mashio'], [12, 'Vyre'], [13, 'Ari']]);
+const ACTORS = new Map([[11, 'Player B'], [12, 'Player C'], [13, 'Player A']]);
 
 /** What the server answers for `abilities=ids`: every pull and roster row, marks only for those ids. */
 function serve(ids: number[], pullIds = [3, 7]): EncounterDamageTimeline {
@@ -202,7 +202,7 @@ describe('useEncounterDamage', () => {
     const tl = result.current.damageTimeline;
     expect(marksOf(tl, 3, 11)).toEqual([[SKY, 5000], [GLAIVES, 5000]]);
     expect(marksOf(tl, 7, 12)).toEqual([[GLAIVES, 1000], [SPLINTER, 1000], [SKY, 2000]]);
-    expect(tl?.pulls[0]!.players.map((p) => p.name)).toEqual(['Ari', 'Mashio', 'Vyre']);
+    expect(tl?.pulls[0]!.players.map((p) => p.name)).toEqual(['Player A', 'Player B', 'Player C']);
     expect(marksOf(tl, 3, 13)).toEqual([[SPLINTER, 9000]]);
     expect(result.current.damageLoading).toBe(false);
 
@@ -399,7 +399,7 @@ describe('useEncounterDamage', () => {
     expect(tlCalls.map((c) => c.ids)).toEqual([[]]);
     expect(result.current.damageLoading).toBe(true);
     await settle(() => tlCalls[0]!.resolve(serve([])));
-    expect(result.current.damageTimeline?.pulls[0]!.players.map((p) => p.name)).toEqual(['Mashio', 'Vyre']);
+    expect(result.current.damageTimeline?.pulls[0]!.players.map((p) => p.name)).toEqual(['Player B', 'Player C']);
     expect(result.current.damageLoading).toBe(false);
     expect(tlCalls).toHaveLength(1);
   });
