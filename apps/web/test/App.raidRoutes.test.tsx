@@ -1,0 +1,91 @@
+import { act, cleanup, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { ReportMeta } from '@raid/core';
+import { App } from '../src/App.js';
+import { api } from '../src/api.js';
+import { EncounterView, type EncounterViewProps } from '../src/components/EncounterView.js';
+
+vi.mock('../src/api.js', () => ({ api: { report: vi.fn() }, UNAUTHORIZED_EVENT: 'prt:unauthorized' }));
+vi.mock('../src/components/Landing.js', () => ({ Landing: () => null }));
+vi.mock('../src/components/Overview.js', () => ({ Overview: () => <div>Overview</div> }));
+vi.mock('../src/components/EncounterView.js', () => ({
+  EncounterView: vi.fn(() => <div>Encounter</div>),
+}));
+
+const code = 'hM1HVF4qdAZcjaBk';
+const base = '/' + code + '/encounter/3429/mythic';
+const death = base + '/deaths/player/12/death/7:12:0';
+const damage = base + '/damage/pull/7/abilities/none';
+const encounter = { encounterID: 3429, difficulty: 5 };
+const report: ReportMeta = {
+  code, title: 'Raid', startTime: 0, endTime: 100, actors: [], abilities: [],
+  encounters: [
+    { ...encounter, kind: 'raid', name: 'Boss', pulls: [] },
+    { encounterID: 123, difficulty: 1, kind: 'dungeon', name: 'Run', pulls: [] },
+  ],
+};
+
+function current(): EncounterViewProps {
+  return vi.mocked(EncounterView).mock.calls.at(-1)![0];
+}
+
+async function traverse(delta: number) {
+  await act(async () => {
+    const popped = new Promise<void>((resolve) => window.addEventListener('popstate', () => resolve(), { once: true }));
+    window.history.go(delta);
+    await popped;
+  });
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.mocked(api.report).mockResolvedValue(report);
+});
+
+afterEach(() => {
+  cleanup();
+  window.history.replaceState(null, '', '/');
+});
+
+it('restores a selected death, navigates to damage, and replays both without reloading the report', async () => {
+  window.history.replaceState(null, '', death);
+  render(<App />);
+  await screen.findByText('Encounter');
+  expect(current()).toMatchObject({
+    initialSection: 'deaths', initialActorId: 12,
+    routeNav: { section: 'deaths', actorId: 12, deathKey: '7:12:0' },
+  });
+  const first = current().routeNav!.seq;
+  current().onRouteSync!({ section: 'damage', pullId: 7 }, 'push');
+  current().onRouteSync!({ section: 'damage', pullId: 7, abilityIds: [] }, 'replace');
+  expect(window.location.pathname).toBe(damage);
+  await traverse(-1);
+  expect(window.location.pathname).toBe(death);
+  expect(current().routeNav!.seq).toBeGreaterThan(first);
+  expect(current().routeNav!.deathKey).toBe('7:12:0');
+  await traverse(1);
+  expect(current().routeNav).toMatchObject({ section: 'damage', pullId: 7, abilityIds: [] });
+  expect(current().routeNav!.deathKey).toBeUndefined();
+  expect(api.report).toHaveBeenCalledTimes(1);
+});
+
+it('canonicalizes a damage link in place and clears history state on ordinary encounter selection', async () => {
+  window.history.replaceState(null, '', base + '/damage/player/12/abilities/10,2,10');
+  const length = window.history.length;
+  render(<App />);
+  await screen.findByText('Encounter');
+  expect(current().routeNav).toMatchObject({ section: 'damage', actorId: 12, abilityIds: [2, 10] });
+  expect(window.location.pathname).toBe(base + '/damage/player/12/abilities/2,10');
+  expect(window.history.length).toBe(length);
+  act(() => current().onSelectEncounter(encounter));
+  expect(current().routeNav).toBeNull();
+  expect(window.location.pathname).toBe(base);
+});
+
+it.each(['123/1/deaths', '999/mythic/damage'])('keeps analysis out of non-raid links (%s)', async (tail) => {
+  window.history.replaceState(null, '', '/' + code + '/encounter/' + tail);
+  render(<App />);
+  await screen.findByText('Overview');
+  expect(EncounterView).not.toHaveBeenCalled();
+  expect(window.location.pathname).toBe('/' + code);
+});

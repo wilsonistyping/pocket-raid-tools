@@ -27,7 +27,7 @@ import { PatchNotesView } from './components/PatchNotesView.js';
 import { PATCH_NOTES_PATH } from './components/SiteFooter.js';
 
 type View = 'overview' | 'encounter' | 'player' | 'compare' | 'patchNotes';
-type Section = 'byPlayer' | 'byPull';
+type Section = NonNullable<EncounterRouteSub['section']>;
 
 // A WCL report has no upload-complete flag. Poll only plausible current-session reports; every
 // poll rides the server's shared one-minute revalidation TTL, so multiple viewers remain cheap.
@@ -79,9 +79,9 @@ export function App() {
   // Phone: LayoutShell portals the context content (back, switcher, meta) into this topbar slot,
   // folding what was a second chrome row into the brand row (callback-ref state; null off-phone).
   const [topbarSlot, setTopbarSlot] = useState<HTMLElement | null>(null);
-  // Route steering for a mounted EncounterView (popstate within the same encounter — back/forward
-  // between its by-pull/by-player states must not remount it and lose filters/zoom).
+  // Initial deep link and subsequent history replays within a mounted encounter.
   const [routeNav, setRouteNav] = useState<EncounterRouteNav | null>(null);
+  const routeSeq = useRef(0);
   // Keystone Compare (docs/SPEC-MPLUS-COMPARE.md): a report-independent mode. Its selection lives in
   // `/compare?…`; the view is entered directly, not off a loaded report.
   const [compareRoute, setCompareRoute] = useState<CompareRoute | null>(null);
@@ -109,15 +109,19 @@ export function App() {
         route.encounterID,
         route.difficulty,
       );
-      const kind = group?.kind;
-      const section: Section =
-        route.pullId != null
-          ? 'byPull'
-          : route.actorId != null
-            ? 'byPlayer'
-            : kind === 'dungeon'
-              ? 'byPull'
-              : 'byPlayer';
+      if (route.section) {
+        // A stale raid link must never activate analysis in another kind of encounter.
+        if (group?.kind !== 'raid') {
+          setRouteNav(null);
+          setView('overview');
+          window.history.replaceState(null, '', routePath({ code: route.code, view: 'overview' }));
+          return;
+        }
+        const canonical = routePath({ ...route, difficulty: group.difficulty ?? undefined });
+        if (window.location.pathname !== canonical) window.history.replaceState(null, '', canonical);
+      }
+      const byPull = route.pullId != null || (route.actorId == null && group?.kind === 'dungeon');
+      const section: Section = route.section ?? (byPull ? 'byPull' : 'byPlayer');
       setEntry({ section, pullId: route.pullId ?? null });
       setEntryActorId(route.actorId ?? null);
       setSelectedEncounter({
@@ -126,12 +130,14 @@ export function App() {
       });
       setView('encounter');
       // Steer an already-mounted EncounterView (same encounter) without a remount.
-      setRouteNav((r) => ({
-        seq: (r?.seq ?? 0) + 1,
+      setRouteNav({
+        seq: ++routeSeq.current,
         section,
         actorId: route.actorId,
         pullId: route.pullId,
-      }));
+        deathKey: route.deathKey,
+        abilityIds: route.abilityIds,
+      });
     } else if (route.view === 'player' && route.actorId != null) {
       setSummaryActorId(route.actorId);
       setView('player');
@@ -160,6 +166,7 @@ export function App() {
     setView('overview');
     setSummaryActorId(null);
     setSelectedEncounter(null);
+    setRouteNav(null);
     try {
       // Revalidate ordinary opens instead of trusting an unbounded cached snapshot. This heals a
       // report first opened mid-upload even if nobody revisited it during the original raid.
@@ -172,7 +179,8 @@ export function App() {
       // shareable deep link and back/forward walks report opens. Skipped when the path already
       // matches (initial deep-link load, popstate replays) so history gains no duplicate entries.
       const wanted = routePath(opts.route ?? { code: meta.code, view: 'overview' });
-      if (window.location.pathname !== wanted) {
+      // Raid analysis paths are canonicalized in place by applyRouteState after checking the group.
+      if (!opts.route?.section && window.location.pathname !== wanted) {
         window.history.pushState(null, '', wanted);
       }
       // Remember the open in this browser's history (per-user; the server keeps no record).
@@ -223,7 +231,8 @@ export function App() {
   }
 
   /** Drill from the overview into an encounter (boss panel → across-pulls; pull card → by-pull). */
-  function openEncounter(enc: EncounterRef, section: Section, pullId?: number, actorId?: number) {
+  function openEncounter(enc: EncounterRef, section: 'byPull' | 'byPlayer', pullId?: number, actorId?: number) {
+    setRouteNav(null);
     setEntry({ section, pullId: pullId ?? null });
     setEntryActorId(actorId ?? null);
     setSelectedEncounter(enc);
@@ -294,13 +303,21 @@ export function App() {
    */
   function syncEncounterRoute(sub: EncounterRouteSub, mode: 'push' | 'replace') {
     if (!report || selectedEncounter == null) return;
+    const section = sub.section === 'damage' || sub.section === 'deaths' ? sub.section : undefined;
+    if (section) {
+      const { encounterID, difficulty } = selectedEncounter;
+      if (findEncounterGroup(report.encounters, encounterID, difficulty)?.kind !== 'raid') return;
+    }
     const path = routePath({
       code: report.code,
       view: 'encounter',
       encounterID: selectedEncounter.encounterID,
       difficulty: selectedEncounter.difficulty ?? undefined,
-      actorId: sub.section === 'byPlayer' ? sub.actorId : undefined,
-      pullId: sub.section === 'byPull' ? sub.pullId : undefined,
+      section,
+      actorId: section || sub.section === 'byPlayer' ? sub.actorId : undefined,
+      pullId: section === 'damage' || sub.section === 'byPull' ? sub.pullId : undefined,
+      deathKey: sub.deathKey,
+      abilityIds: sub.abilityIds,
     });
     if (window.location.pathname === path) return;
     if (mode === 'push') window.history.pushState(null, '', path);
@@ -503,7 +520,7 @@ export function App() {
         view !== 'patchNotes' &&
         (inEncounter ? (
         <EncounterView
-          key={`${selectedEncounter!.encounterID}:${selectedEncounter!.difficulty ?? ''}`}
+          key={`${report!.code}:${selectedEncounter!.encounterID}:${selectedEncounter!.difficulty ?? ''}`}
           report={report!}
           encounter={selectedEncounter!}
           initialSection={entry.section}
