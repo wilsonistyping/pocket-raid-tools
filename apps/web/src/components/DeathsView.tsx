@@ -1,4 +1,4 @@
-import { Fragment, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { DeathReport } from '@raid/core';
 import { SpellIcon } from './SpellIcon.js';
 import { AbilitySelect, type AbilitySource } from './AbilitySelect.js';
@@ -90,24 +90,27 @@ function KillingBlow({ row, noFault = row.death.preventability === 'no_fault' }:
   );
 }
 
-function DeathColumns() {
+function DeathColumns({ repeat = false }: { repeat?: boolean }) {
   return (
     <div className="dr-grid dr-head" aria-hidden>
       <span className="dr-pull">Pull</span><span className="dr-order">Order</span>
       <span className="dr-time">Time</span><span className="dr-phase">Phase</span>
-      <span className="dr-who">Player</span><span className="dr-kb">Killing blow</span>
+      {!repeat && <><span className="dr-who">Player</span><span className="dr-kb">Killing blow</span></>}
       <span className="dr-source">Source</span><span className="dr-hit">Hit</span>
       <span className="dr-overkill">Overkill</span>
-      <span className="dr-pulls" title="Pulls where this ability killed this player">Pulls</span>
+      {!repeat && <span className="dr-pulls" title="Pulls where this ability killed this player">Pulls</span>}
     </div>
   );
 }
 
-function DeathRow({ row, selected, onSelect }: { row: Row; selected: boolean; onSelect: Props['onSelectDeath'] }) {
+function DeathRow({ row, selected, onSelect, repeat }: {
+  row: Row; selected: boolean; onSelect: Props['onSelectDeath']; repeat: boolean;
+}) {
   const { death, order, pattern } = row;
   const kb = death.killingBlow;
   const count = pattern?.pulls.size;
   const time = mmssTenths(death.offsetMs);
+  const amount = (n: number) => repeat ? n.toLocaleString('en-US') : fmtAmount(n);
   const evidence = [
     `Pull ${death.pullNumber}, death ${order}, ${time}`, death.phase, death.name,
     kb ? row.spell : 'Unknown killing blow', kb?.sourceName,
@@ -126,12 +129,11 @@ function DeathRow({ row, selected, onSelect }: { row: Row; selected: boolean; on
       <span className="dr-order">{order === 1 ? <strong>1st</strong> : order}</span>
       <span className="dr-time">{time}</span>
       <span className="dr-phase">{death.phase ?? '—'}</span>
-      <Player death={death} />
-      <KillingBlow row={row} />
+      {!repeat && <><Player death={death} /><KillingBlow row={row} /></>}
       <span className="dr-source dr-text">{kb?.sourceName ?? '—'}</span>
-      <span className="dr-hit">{kb?.amount != null ? fmtAmount(kb.amount) : '—'}</span>
-      <span className="dr-overkill">{kb?.overkill != null ? <span className="death-num">+{fmtAmount(kb.overkill)}</span> : '—'}</span>
-      <span className="dr-pulls">{count && count > 1 ? count : '—'}</span>
+      <span className="dr-hit">{kb?.amount != null ? amount(kb.amount) : '—'}</span>
+      <span className="dr-overkill">{kb?.overkill != null ? <span className="death-num">+{amount(kb.overkill)}</span> : '—'}</span>
+      {repeat ? <span className="dr-open" aria-hidden>›</span> : <span className="dr-pulls">{count && count > 1 ? count : '—'}</span>}
     </button>
   );
 }
@@ -146,6 +148,8 @@ export function DeathsView({
   const [page, setPage] = useState(0);
   const [expanded, setExpanded] = useState<string | null>(null);
   const top = useRef<HTMLDivElement>(null);
+  const head = useRef<HTMLDivElement>(null);
+  const toggled = useRef<HTMLElement | null>(null);
   const rows = useMemo(() => indexDeaths(deaths ?? []), [deaths]);
   const latestId = latestPullId ?? rows[0]?.death.pullId;
 
@@ -193,6 +197,30 @@ export function DeathsView({
     top.current?.scrollIntoView?.({ block: 'start' });
   }, [filtered]);
 
+  // The pager and active filters can wrap. Pin the open group's identity and
+  // column labels directly below them for as long as its rows are in view.
+  useLayoutEffect(() => {
+    const header = head.current;
+    const heading = toggled.current;
+    const group = heading?.parentElement;
+    toggled.current = null;
+    if (!header || !heading || !group) return;
+    const measure = () => {
+      group.style.setProperty('--deaths-head-h', `${header.offsetHeight}px`);
+      group.style.setProperty('--repeat-head-h', `${heading.offsetHeight}px`);
+    };
+    measure();
+    // Use the group's natural position. Its sticky button might already be
+    // visible even if closing the previous group moved the first pull offscreen.
+    const above = group.getBoundingClientRect().top < header.getBoundingClientRect().bottom;
+    group.scrollIntoView?.({ block: above ? 'start' : 'nearest' });
+    if (!expanded) return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(header);
+    observer.observe(heading);
+    return () => observer.disconnect();
+  }, [expanded]);
+
   if (error) {
     return (
       <div role="alert" className="banner error">
@@ -220,7 +248,8 @@ export function DeathsView({
   }
 
   function renderRow(row: Row) {
-    return <DeathRow key={row.death.key} row={row} selected={selectedDeathKey === row.death.key} onSelect={onSelectDeath} />;
+    return <DeathRow key={row.death.key} row={row} repeat={view === 'Repeats'}
+      selected={selectedDeathKey === row.death.key} onSelect={onSelectDeath} />;
   }
 
   return (
@@ -263,7 +292,7 @@ export function DeathsView({
         </div>
       </FilterSlot>
       <div className="deaths-list">
-        <div className="deaths-head">
+        <div className="deaths-head" ref={head}>
           {active && (
             <div className="deaths-active">
               <span>{active}</span>
@@ -310,16 +339,22 @@ export function DeathsView({
               `${matches.length} matching deaths`,
             ].filter(Boolean).join(', ');
             return (
-              <Fragment key={pattern.key}>
-                <button className="repeat-grid repeat-row" aria-expanded={open} aria-label={label}
-                  onClick={() => setExpanded(open ? null : pattern.key)}>
-                  <Player death={example.death} />
-                  <KillingBlow row={example} noFault={noFault} />
-                  <strong>{pattern.pulls.size}</strong><span>{pattern.firstDeaths}</span><span>{matches.length}</span>
-                  <span aria-hidden>{open ? '▾' : '▸'}</span>
-                </button>
-                {open && <div className="repeat-details"><DeathColumns />{matches.map(renderRow)}</div>}
-              </Fragment>
+              <div key={pattern.key} className={open ? 'repeat-group repeat-details' : 'repeat-group'}>
+                <div className="repeat-heading">
+                  <button className="repeat-grid repeat-row" aria-expanded={open} aria-label={label}
+                    onClick={(event) => {
+                      toggled.current = event.currentTarget.parentElement;
+                      setExpanded(open ? null : pattern.key);
+                    }}>
+                    <Player death={example.death} />
+                    <KillingBlow row={example} noFault={noFault} />
+                    <strong>{pattern.pulls.size}</strong><span>{pattern.firstDeaths}</span><span>{matches.length}</span>
+                    <span aria-hidden>{open ? '▾' : '▸'}</span>
+                  </button>
+                  {open && <DeathColumns repeat />}
+                </div>
+                {open && matches.map(renderRow)}
+              </div>
             );
           })
         ) : (view === 'Latest pull' ? latest : filtered).slice(start, start + PAGE_SIZE).map(renderRow)}

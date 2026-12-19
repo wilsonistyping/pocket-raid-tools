@@ -64,6 +64,25 @@ describe('Deaths list', () => {
     expect(rows()).toHaveLength(3);
   });
 
+  it('shows the shared identity once and keeps exact evidence and selection on each repeat', () => {
+    const onSelectDeath = vi.fn();
+    render(<DeathsView {...props} selectedDeathKey={second.key} onSelectDeath={onSelectDeath} />);
+    click('Repeats 1');
+    const group = button(/Player 67, Heaven's Lance, 2 pulls overall/);
+    fireEvent.click(group);
+    expect(screen.getAllByText('Player 67')).toHaveLength(1);
+    expect(screen.getAllByText("Heaven's Lance")).toHaveLength(1);
+    const life = button(/Pull 1, death 2, 2:02.7, Player 67, Heaven's Lance, L'ura, Hit 159695, Overkill 106045/);
+    expect(life.getAttribute('aria-current')).toBe('true');
+    expect(life.textContent).toContain("L'ura");
+    expect(life.textContent).toContain('159,695');
+    expect(life.textContent).toContain('+106,045');
+    fireEvent.click(life);
+    expect(onSelectDeath).toHaveBeenCalledWith(second);
+    fireEvent.click(group);
+    expect(rows()).toHaveLength(0);
+  });
+
   it('keeps same-name spell IDs, players, and missing killing blows separate', () => {
     const split = { abilityName: 'Starsplinter', abilityId: 1279581 };
     const deaths = [

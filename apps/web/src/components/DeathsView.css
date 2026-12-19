@@ -271,9 +271,42 @@
   white-space: nowrap;
 }
 
+.repeat-group {
+  scroll-margin-top: var(--deaths-head-h);
+}
+
 .repeat-details {
   background: var(--bg);
   border-bottom: 1px solid var(--border-strong);
+}
+
+.repeat-details .repeat-heading {
+  position: sticky;
+  top: calc(var(--deaths-head-h) - var(--sp-8));
+  z-index: var(--z-content);
+}
+
+.repeat-details .dr-grid {
+  grid-template-columns: 1fr 1fr 1.25fr 1fr minmax(0, 3fr) minmax(80px, 1.5fr) minmax(88px, 1.5fr) var(--sp-16);
+  grid-template-areas: 'pull order time phase source hit overkill open';
+  scroll-margin-top: calc(var(--deaths-head-h) + var(--repeat-head-h));
+}
+
+.repeat-details .dr-text {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.repeat-details .death-row .dr-pull {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.dr-open {
+  grid-area: open;
+  text-align: right;
+  color: var(--muted-dim);
+  font-size: var(--fs-title);
 }
 
 .sheet-body .deaths-filters {
@@ -359,6 +392,15 @@
   /* Exact source and unabridged names are available in the tapped death. */
   .dr-source {
     display: none;
+  }
+  .repeat-details .dr-grid {
+    grid-template-columns: 32px 48px minmax(0, 1fr) 88px var(--sp-12);
+    grid-template-areas:
+      'pull  time  source hit      open'
+      'order phase source overkill open';
+  }
+  .repeat-details .dr-source {
+    display: block;
   }
   .dr-grid .dr-pulls {
     align-self: center;
