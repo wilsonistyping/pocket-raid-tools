@@ -174,6 +174,20 @@ async function benchmarkDeaths(page, result, { deaths, totalDeaths }) {
     ['.repeat-row', Math.min(pageSize, repeats), 'repeats'], repeat, list);
 }
 
+// Pull mode and Player mode build different rows. Toggle the busiest loaded mechanic
+// on each board, since the hits on a single pull need not dominate across pulls.
+async function benchmarkMechanic(page, result, name, marks) {
+  assert(marks.length > 0, 'No loaded ' + name);
+  const hits = new Map();
+  for (const mark of marks) hits.set(mark.abilityId, (hits.get(mark.abilityId) ?? 0) + 1);
+  const [ability, removed] = [...hits].sort((a, b) => b[1] - a[1])[0];
+  const mechanic = `.dmg-toggle[data-ability-id="${ability}"]`;
+  await page.locator(mechanic).scrollIntoViewIfNeeded();
+  await measure(page, result, name, ['.tl-dmg', marks.length], ['.tl-dmg', marks.length - removed], mechanic);
+  if (result.phone) await page.keyboard.press('Escape');
+  return { ability, removed };
+}
+
 async function benchmarkAlignment(page, result, attended) {
   const row = '.tl-row .pull-num';
   const verifyPulls = async (expected) => assert.deepEqual(
@@ -247,26 +261,23 @@ async function run(page, result) {
   const selected = pulls.find((p) => p.pullId === pullId);
   assert(selected, 'Selected pull missing from damage timeline');
   const marks = selected.players.flatMap((p) => p.marks);
-  const hits = new Map();
-  for (const mark of marks) hits.set(mark.abilityId, (hits.get(mark.abilityId) ?? 0) + 1);
-  const [ability, removed] = [...hits].sort((a, b) => b[1] - a[1])[0];
-  const mechanic = `.dmg-toggle[data-ability-id="${ability}"]`;
-  await page.locator(mechanic).scrollIntoViewIfNeeded();
-  result.damage = { pulls: pulls.length, pullId, mechanics: picker.length, marks: marks.length, ability, removed };
+  result.damage = { pulls: pulls.length, pullId, mechanics: picker.length, marks: marks.length };
   result.icons.damage = await checkIcons(page);
-  await measure(page, result, 'damage marks', ['.tl-dmg', marks.length], ['.tl-dmg', marks.length - removed], mechanic);
-  if (phone) await page.keyboard.press('Escape');
+  Object.assign(result.damage, await benchmarkMechanic(page, result, 'damage marks', marks));
 
   const player = '.dmg-modeseg button:last-child';
   const pull = '.dmg-modeseg button:first-child';
   await page.locator(player).click();
   const actorId = Number(await page.locator('.dmg-playerhead').getAttribute('data-actor-id'));
   const attended = pulls.filter((p) => p.players.some((a) => a.actorId === actorId));
-  const playerMarks = attended.flatMap((p) => p.players.find((a) => a.actorId === actorId).marks).length;
-  Object.assign(result.damage, { actorId, attended: attended.length, playerMarks });
+  const playerMarks = attended.flatMap((p) => p.players.find((a) => a.actorId === actorId).marks);
+  Object.assign(result.damage, { actorId, attended: attended.length, playerMarks: playerMarks.length });
+  assert(attended.length >= 30, `Player ${actorId} attended only ${attended.length} pulls, need at least 30`);
   assert.equal(await page.locator('.tl-row .pull-num').count(), attended.length);
   result.icons.player = await checkIcons(page);
-  await measure(page, result, 'player/pull marks', ['.tl-dmg', playerMarks], ['.tl-dmg', marks.length], pull, player);
+  await measure(page, result, 'player/pull marks', ['.tl-dmg', playerMarks.length], ['.tl-dmg', marks.length], pull, player);
+  if (phone) await page.locator('.filter-open').click();
+  result.damage.playerFilter = await benchmarkMechanic(page, result, 'player damage marks', playerMarks);
   await benchmarkAlignment(page, result, attended);
 }
 
