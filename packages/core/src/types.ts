@@ -389,6 +389,8 @@ export interface GuildReportsPage {
 }
 
 export interface ReportMeta {
+  /** Overview omits actors and abilities. The first encounter returns the complete report. */
+  playersDeferred?: true;
   code: string;
   title: string;
   /** Epoch ms of report start; event timestamps are offsets from this. */
@@ -595,6 +597,11 @@ export interface EncounterCooldownTimeline {
    * NPC instead of by ability.
    */
   bossRowSource?: 'curated' | 'derived';
+}
+
+/** The report, when requested, is the same snapshot used to build this timeline. */
+export interface EncounterCooldownResponse extends EncounterCooldownTimeline {
+  report?: ReportMeta;
 }
 
 // ---------------------------------------------------------------------------

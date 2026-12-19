@@ -1,5 +1,5 @@
 import type {
-  EncounterCooldownTimeline,
+  EncounterCooldownResponse,
   EncounterDeaths,
   DeathReport,
   EncounterDamageTimeline,
@@ -141,27 +141,29 @@ function encounterPath(
   code: string,
   enc: EncounterRef,
   tail: string,
-  opts: { fresh?: boolean; abilityIds?: number[]; n?: number },
+  opts: { fresh?: boolean; abilityIds?: number[]; n?: number; includeReport?: boolean },
 ): string {
   const params = new URLSearchParams();
   if (enc.difficulty != null) params.set('difficulty', String(enc.difficulty));
   if (opts.abilityIds?.length) params.set('abilities', opts.abilityIds.join(','));
   if (opts.n != null) params.set('n', String(opts.n));
   if (opts.fresh) params.set('fresh', '1');
+  if (opts.includeReport) params.set('includeReport', '1');
   const qs = params.toString();
   return `/api/reports/${encodeURIComponent(code)}/encounters/${enc.encounterID}/${tail}${qs ? `?${qs}` : ''}`;
 }
 
 export const api = {
-  report: (code: string, opts: { fresh?: boolean; revalidate?: boolean } = {}) => {
+  report: (code: string, opts: { fresh?: boolean; revalidate?: boolean; overview?: boolean } = {}) => {
     const params = new URLSearchParams();
     if (opts.fresh) params.set('fresh', '1');
     else if (opts.revalidate) params.set('revalidate', '1');
+    if (opts.overview) params.set('overview', '1');
     const qs = params.toString();
     return get<ReportMeta>(`/api/reports/${encodeURIComponent(code)}${qs ? `?${qs}` : ''}`);
   },
-  encounterCooldowns: (code: string, enc: EncounterRef, opts: { fresh?: boolean } = {}) =>
-    get<EncounterCooldownTimeline>(encounterPath(code, enc, 'cooldowns', opts)),
+  encounterCooldowns: (code: string, enc: EncounterRef, opts: { fresh?: boolean; includeReport?: boolean } = {}) =>
+    get<EncounterCooldownResponse>(encounterPath(code, enc, 'cooldowns', opts)),
   // M2 deaths — list tier (all deaths) and detail tier (one death, by key).
   encounterDeaths: (code: string, enc: EncounterRef, opts: { fresh?: boolean } = {}) =>
     get<EncounterDeaths>(encounterPath(code, enc, 'deaths', opts)),

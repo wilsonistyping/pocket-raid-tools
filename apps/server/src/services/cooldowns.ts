@@ -17,6 +17,7 @@ import type {
   AbilityDef,
   BossAbilityDef,
   ReportMeta,
+  EncounterCooldownResponse,
   EncounterCooldownTimeline,
   EncounterGroup,
   CooldownUse,
@@ -31,7 +32,7 @@ import {
 } from '../wcl/queries.js';
 import { loadAbilityMap } from '../cache/db.js';
 import { getDungeonDisplayIds, normalizeName } from './mdt.js';
-import { getReportMeta } from './report.js';
+import { getReportSnapshot } from './report.js';
 
 interface EventsQueryResult {
   reportData: {
@@ -330,6 +331,8 @@ function groupByFight(events: WclEvent[]): Map<number, WclEvent[]> {
 }
 
 export interface BuildCooldownsOptions {
+  /** In flight while the event streams load. Compare uses the supplied metadata as-is. */
+  hydratedReport?: Promise<ReportMeta>;
   /**
    * Exactly which fights to build. The encounter path passes every pull of the encounter (its
    * existing behaviour); an M+ Compare row passes a single fight. These ids are part of the events
@@ -426,15 +429,16 @@ export async function buildCooldowns(
   const start = Math.min(...pulls.map((f) => f.startTime));
   const end = Math.max(...pulls.map((f) => f.endTime));
 
-  const [castEvents, deathsByPull, roleMap, bossCastEvents] = await Promise.all([
+  const [castEvents, deathsByPull, bossCastEvents, roleMap, hydrated] = await Promise.all([
     fetchEvents(code, fightIDs, start, end, 'Casts', filter, fresh, sourceActorId),
     includeDeaths
       ? getDeathsByPull(code, scoped, fresh, { sourceActorId })
       : Promise.resolve(new Map<number, DeathRecord[]>()),
-    includeRoles ? getRoleMap(code, fightIDs, fresh) : Promise.resolve(new Map<number, Role>()),
     bossFilter || deriveRow
       ? fetchEnemyCasts(code, fightIDs, start, end, bossFilter, fresh)
       : Promise.resolve([]),
+    includeRoles ? getRoleMap(code, fightIDs, fresh) : Promise.resolve(new Map<number, Role>()),
+    opts.hydratedReport ?? meta,
   ]);
 
   // Derivation happens AFTER the fetch, off the events already in hand: deriving first would need a
@@ -465,7 +469,7 @@ export async function buildCooldowns(
   const affixMap = new Map((meta.affixes ?? []).map((a) => [a.id, a]));
   const timeline = buildEncounterCooldownTimeline(
     scoped,
-    meta.actors,
+    hydrated.actors,
     eventsByPull,
     resolve,
     {
@@ -515,26 +519,28 @@ export async function buildCooldowns(
  * encounter, plus roles, phases, and deaths. Casts and deaths are each fetched in a single
  * batched query across all fights (cheap on rate-limit points; cached thereafter).
  *
- * A thin wrapper over {@link buildCooldowns} that passes the encounter's full, chronologically
- * ordered fight list and takes every default, so its upstream queries, cache keys and output are
- * exactly as before the builder was extracted.
+ * Report-wide specs and encounter-specific roles are distinct. Start them in the same turn
+ * so identical scopes share one WCL request, even during a forced refresh.
  */
 export async function getEncounterCooldowns(
   code: string,
   encounterID: number,
-  opts: { fresh?: boolean; difficulty?: number } = {},
-): Promise<EncounterCooldownTimeline> {
+  opts: { fresh?: boolean; difficulty?: number; includeReport?: boolean } = {},
+): Promise<EncounterCooldownResponse> {
   // For an in-progress (live) report, `fresh` bypasses cached reads so newly-uploaded pulls show.
   const fresh = opts.fresh ?? false;
-  const meta = await getReportMeta(code, { fresh });
+  const { meta, hydrate } = await getReportSnapshot(code, { fresh });
   const encounter = findEncounterGroup(meta.encounters, encounterID, opts.difficulty);
   if (!encounter) {
     throw new Error(`Encounter ${encounterID} not found in report ${code}`);
   }
-  return buildCooldowns(code, meta, encounter, {
+  const hydratedReport = hydrate();
+  const timeline = await buildCooldowns(code, meta, encounter, {
     fightIDs: encounter.pulls.map((f) => f.id),
     fresh,
+    hydratedReport,
   });
+  return opts.includeReport ? { ...timeline, report: await hydratedReport } : timeline;
 }
 
 /**

@@ -169,9 +169,14 @@ export interface ReportMetaOptions {
 
 /** Fetch and normalize a report's metadata: actors + fights grouped into encounters. */
 export async function getReportMeta(code: string, opts: ReportMetaOptions = {}): Promise<ReportMeta> {
+  const snapshot = await getReportSnapshot(code, opts);
+  return opts.hydratePlayerScope === false ? snapshot.meta : snapshot.hydrate();
+}
+
+/** Keep the original fight IDs (including trash) so scope can run alongside encounter events. */
+export async function getReportSnapshot(code: string, opts: Pick<ReportMetaOptions, 'fresh' | 'revalidate'> = {}) {
   const refresh = opts.fresh ?? false;
   const revalidate = !refresh && (opts.revalidate ?? false);
-  const hydratePlayerScope = opts.hydratePlayerScope ?? true;
   const data = await wclRequest<ReportQueryResult>(REPORT_QUERY, { code }, {
     refresh,
     ...(revalidate ? { ttlMs: REPORT_REVALIDATE_MS } : {}),
@@ -181,22 +186,9 @@ export async function getReportMeta(code: string, opts: ReportMetaOptions = {}):
 
   const fights = (report.fights ?? []).map(normalizeFight);
 
-  // Spec is keyed off the whole report (raid night) so a spec-swapper resolves to multi -> class;
-  // hero spec rides along from the same playerDetails fetch. Skipped entirely when the caller does
-  // not need it, which avoids a playerDetails fetch over every fight (see ReportMetaOptions).
-  // playerDetails is keyed by fightIDs, so a newly uploaded pull naturally misses that cache and
-  // refreshes scope without forcing this higher-cost query on every metadata poll.
-  const scopeMap = hydratePlayerScope
-    ? await getPlayerScopeMap(code, fights.map((f) => f.id), refresh)
-    : new Map<number, PlayerScope>();
   const actors = (report.masterData.actors ?? []).map(({ icon, ...a }): Actor => {
-    const scope = scopeMap.get(a.id);
     const slug = npcIconSlug(icon);
-    return {
-      ...a,
-      ...(slug ? { iconSlug: slug } : {}),
-      ...(scope ? { spec: scope.spec ?? a.spec, heroSpec: scope.heroSpec } : {}),
-    };
+    return slug ? { ...a, iconSlug: slug } : a;
   });
 
   const guild = report.guild
@@ -218,7 +210,7 @@ export async function getReportMeta(code: string, opts: ReportMetaOptions = {}):
     phaseNames[enc.encounterID] = names;
   }
 
-  return {
+  const meta: ReportMeta = {
     code: report.code,
     title: report.title,
     startTime: report.startTime,
@@ -235,4 +227,15 @@ export async function getReportMeta(code: string, opts: ReportMetaOptions = {}):
     affixes,
     phaseNames,
   };
+  async function hydrate(): Promise<ReportMeta> {
+    const scopes = await getPlayerScopeMap(code, fights.map((f) => f.id), refresh);
+    return {
+      ...meta,
+      actors: actors.map((a) => {
+        const scope = scopes.get(a.id);
+        return scope ? { ...a, spec: scope.spec ?? a.spec, heroSpec: scope.heroSpec } : a;
+      }),
+    };
+  }
+  return { meta, hydrate };
 }

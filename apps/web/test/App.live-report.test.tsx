@@ -1,10 +1,13 @@
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { Fight, ReportMeta } from '@raid/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../src/api.js', () => ({
   api: {
     report: vi.fn(),
+    encounterCooldowns: vi.fn(),
+    abilities: async () => [],
+    playerSummary: () => new Promise(() => {}),
     guildReports: vi.fn(),
     lookupGuild: vi.fn(),
   },
@@ -63,7 +66,69 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(NOW);
   reportMock.mockReset();
+  vi.mocked(api.encounterCooldowns).mockReset();
   window.history.replaceState(null, '', `/${CODE}`);
+});
+
+const full = (n = 1): ReportMeta => ({
+  ...report(n, NOW - 5000 + n * 1000),
+  actors: [{ id: 7, name: 'Seven', type: 'Player', subType: 'Druid', spec: 'Balance' }],
+});
+const timeline = (meta: ReportMeta) => ({
+  report: meta, encounterID: 3183, encounterName: 'Midnight Falls',
+  pulls: meta.encounters[0]!.pulls.map(({ id }) => ({
+    pullId: id, pullNumber: id, label: 'Pull ' + id, durationMs: 5000,
+    fightPercentage: 50, kill: false, phases: [], players: [], bossUses: [],
+  })),
+});
+
+async function visit(path: string) {
+  await act(async () => {
+    window.history.pushState(null, '', '/' + CODE + path);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  });
+}
+
+describe('deferred player data', () => {
+  it('upgrades from the first timeline, preserves the switcher and avoids a duplicate fetch on Refresh', async () => {
+    reportMock.mockResolvedValue({ ...report(1, NOW - 4000), playersDeferred: true });
+    vi.mocked(api.encounterCooldowns)
+      .mockResolvedValueOnce(timeline(full())).mockResolvedValueOnce(timeline(full(2)));
+    await act(async () => { render(<App />); });
+    await visit('/encounter/3183');
+    expect(api.encounterCooldowns).toHaveBeenCalledWith(CODE, expect.anything(), { fresh: false, includeReport: true });
+    await act(async () => { fireEvent.click(screen.getByTitle(/Re-fetch this encounter/)); });
+    expect(api.encounterCooldowns).toHaveBeenCalledTimes(2);
+    await visit('');
+    expect(screen.getByTestId('pull-count').textContent).toBe('2');
+    await visit('/player/7');
+    expect(screen.getByTitle('Switch player').querySelector('img')?.src).toContain('spell_nature_starfall');
+    expect(reportMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('loads a direct player link with full spec data', async () => {
+    window.history.replaceState(null, '', '/' + CODE + '/player/7');
+    reportMock.mockResolvedValue(full());
+    await act(async () => { render(<App />); });
+    expect(reportMock).toHaveBeenCalledWith(CODE, expect.objectContaining({ overview: false }));
+    expect(screen.getByTitle('Switch player').querySelector('img')?.src).toContain('spell_nature_starfall');
+    expect(api.encounterCooldowns).not.toHaveBeenCalled();
+  });
+
+  it('discards a late Overview poll after the encounter has supplied players', async () => {
+    let release!: (r: ReportMeta) => void;
+    reportMock.mockResolvedValueOnce({ ...report(1, NOW - 4000), playersDeferred: true })
+      .mockImplementationOnce(() => new Promise((resolve) => { release = resolve; }));
+    vi.mocked(api.encounterCooldowns).mockResolvedValue(timeline(full()));
+    await act(async () => { render(<App />); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    await visit('/encounter/3183');
+    await act(async () => { release({ ...report(2, NOW), playersDeferred: true }); });
+    await visit('/player/7');
+    expect(screen.getByTitle('Switch player').querySelector('img')?.src).toContain('spell_nature_starfall');
+    expect(reportMock).toHaveBeenCalledTimes(2);
+    expect(api.encounterCooldowns).toHaveBeenCalledTimes(1);
+  });
 });
 
 afterEach(() => {
@@ -74,7 +139,8 @@ afterEach(() => {
 
 describe('live report polling', () => {
   it('revalidates an ordinary open and updates its pull list after one minute', async () => {
-    reportMock.mockResolvedValueOnce(report(1, NOW - 1_000)).mockResolvedValueOnce(report(2, NOW));
+    reportMock.mockResolvedValueOnce({ ...report(1, NOW - 1_000), playersDeferred: true })
+      .mockResolvedValueOnce({ ...report(2, NOW), playersDeferred: true });
 
     render(<App />);
     await act(async () => {
@@ -85,6 +151,7 @@ describe('live report polling', () => {
     expect(reportMock).toHaveBeenNthCalledWith(1, CODE, {
       fresh: undefined,
       revalidate: true,
+      overview: true,
     });
     expect(screen.getByTestId('pull-count').textContent).toBe('1');
 
@@ -92,7 +159,7 @@ describe('live report polling', () => {
       await vi.advanceTimersByTimeAsync(60_000);
     });
 
-    expect(reportMock).toHaveBeenNthCalledWith(2, CODE, { revalidate: true });
+    expect(reportMock).toHaveBeenNthCalledWith(2, CODE, { revalidate: true, overview: true });
     expect(screen.getByTestId('pull-count').textContent).toBe('2');
   });
 

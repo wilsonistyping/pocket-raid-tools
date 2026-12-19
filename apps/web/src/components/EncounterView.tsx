@@ -110,6 +110,8 @@ export interface EncounterRouteSub {
 
 export interface EncounterViewProps {
   report: ReportMeta;
+  /** Full report returned alongside the initial timeline or a manual refresh. */
+  onReport?: (report: ReportMeta) => void;
   /** The encounter group being viewed (id + difficulty). EncounterView is keyed on this by its
       parent, so a switch remounts it — every selection/filter/death cache resets without manual
       bookkeeping. */
@@ -140,6 +142,7 @@ export interface EncounterViewProps {
  */
 export function EncounterView({
   report,
+  onReport,
   encounter,
   onSelectEncounter,
   initialSection,
@@ -260,12 +263,23 @@ export function EncounterView({
     kill ? 'Kill' : pct == null ? '—' : tier === 'phone' ? `${pct2sf(pct)}%` : `${pct}%`;
 
   // ---- Data loading -------------------------------------------------------
+  const timelineRequest = useRef(0);
+  const loadedReportEnd = useRef(report.endTime);
   /** (Re)load the cooldown timeline for this encounter. `fresh` bypasses the cache (live report). */
   async function loadTimeline(fresh: boolean): Promise<void> {
+    const request = ++timelineRequest.current;
     setError(null);
     try {
-      const tl = await api.encounterCooldowns(report.code, encounter, { fresh });
+      const { report: full, ...tl } = await api.encounterCooldowns(report.code, encounter, {
+        fresh, includeReport: fresh || report.playersDeferred,
+      });
+      if (request !== timelineRequest.current) return;
       setTimeline(tl);
+      if (full) {
+        // Advancing the app's report from this very response must not reload the same timeline.
+        loadedReportEnd.current = full.endTime;
+        onReport?.(full);
+      }
       // Deaths are loaded lazily per encounter; reset so they refetch on demand.
       detailCache.current.clear();
       setDeaths(null);
@@ -273,7 +287,7 @@ export function EncounterView({
       setSelectedDeathKey(null);
       setDeathDetail(null);
     } catch (e) {
-      setError(errMsg(e));
+      if (request === timelineRequest.current) setError(errMsg(e));
     }
   }
 
@@ -281,12 +295,12 @@ export function EncounterView({
   useEffect(() => {
     setLoading(true);
     void loadTimeline(false).finally(() => setLoading(false));
+    return () => { timelineRequest.current++; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // App polls live report metadata. A moved endTime means WCL has uploaded more events; reload with
   // the newly cached fight ids/windows so new pulls and in-progress casts appear without remounting.
-  const loadedReportEnd = useRef(report.endTime);
   useEffect(() => {
     if (loadedReportEnd.current === report.endTime) return;
     loadedReportEnd.current = report.endTime;

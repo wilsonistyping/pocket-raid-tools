@@ -163,7 +163,10 @@ export function App() {
     try {
       // Revalidate ordinary opens instead of trusting an unbounded cached snapshot. This heals a
       // report first opened mid-upload even if nobody revisited it during the original raid.
-      const raw = await api.report(code, { fresh: opts.fresh, revalidate: !opts.fresh });
+      // The first timeline brings back the roster. A direct player link needs it immediately.
+      const raw = await api.report(code, {
+        fresh: opts.fresh, revalidate: !opts.fresh, overview: opts.route?.view !== 'player',
+      });
       if (seq !== loadSeqRef.current) return;
       const meta = visibleMeta(raw);
       setReport(meta);
@@ -201,10 +204,12 @@ export function App() {
   /** Update an open report in place: no loading flash, route reset, or error banner for a poll. */
   async function revalidateOpenReport(code: string): Promise<void> {
     const seq = loadSeqRef.current;
+    const current = reportRef.current;
+    if (current?.code !== code) return;
     try {
-      const meta = visibleMeta(await api.report(code, { revalidate: true }));
-      const current = reportRef.current;
-      if (seq !== loadSeqRef.current || current?.code !== code) return;
+      const meta = visibleMeta(await api.report(code, { revalidate: true, overview: current.playersDeferred }));
+      // A timeline may have supplied the full report while this lightweight poll was in flight.
+      if (seq !== loadSeqRef.current || reportRef.current !== current) return;
       // endTime is WCL's last-event timestamp. If it did not move, neither did the fight snapshot.
       if (current.endTime === meta.endTime) return;
       setReport(meta);
@@ -366,7 +371,8 @@ export function App() {
       const parsed = parseAppPath(window.location.pathname);
       if (!parsed) {
         goHome();
-      } else if (reportRef.current?.code === parsed.code) {
+      } else if (reportRef.current?.code === parsed.code &&
+                 !(parsed.view === 'player' && reportRef.current.playersDeferred)) {
         // Same report: back/forward is pure view-state replay, no refetch/flash.
         applyRouteState(parsed);
       } else {
@@ -506,6 +512,12 @@ export function App() {
           key={`${selectedEncounter!.encounterID}:${selectedEncounter!.difficulty ?? ''}`}
           report={report!}
           encounter={selectedEncounter!}
+          onReport={(next) => {
+            if (reportRef.current !== report || next.code !== report?.code) return;
+            const meta = visibleMeta(next);
+            setReport(meta);
+            if (meta.endTime !== report.endTime) recordReport(meta);
+          }}
           initialSection={entry.section}
           initialPullId={entry.pullId}
           initialActorId={entryActorId}

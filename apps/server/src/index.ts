@@ -381,10 +381,12 @@ app.get('/api/reports/:code', async (c) => {
     // replace it. Unlike `fresh=1`, concurrent tabs do not each force their own WCL request.
     const revalidateParam = c.req.query('revalidate');
     const revalidate = revalidateParam === '1' || revalidateParam === 'true';
-    const meta = await getReportMeta(c.req.param('code'), { fresh, revalidate });
+    const overview = c.req.query('overview') === '1';
+    const meta = await getReportMeta(c.req.param('code'), { fresh, revalidate, hydratePlayerScope: !overview });
     // Deliberately NOT recorded server-side: report/guild history is per-user, kept in the
     // browser (apps/web/src/history.ts), so users of a shared deployment don't see each other's.
-    return c.json(meta);
+    // The full master data remains in the shared WCL cache for the first encounter.
+    return c.json(overview ? { ...meta, playersDeferred: true, actors: [], abilities: [] } : meta);
   } catch (err) {
     return fail(c, err);
   }
@@ -438,7 +440,9 @@ app.get('/api/reports/:code/encounters/:encounterID/cooldowns', async (c) => {
   const freshParam = c.req.query('fresh');
   const fresh = freshParam === '1' || freshParam === 'true';
   try {
-    return c.json(await getEncounterCooldowns(code, encounterID, { fresh, difficulty: difficultyParam(c) }));
+    return c.json(await getEncounterCooldowns(code, encounterID, {
+      fresh, difficulty: difficultyParam(c), includeReport: c.req.query('includeReport') === '1',
+    }));
   } catch (err) {
     return fail(c, err);
   }
