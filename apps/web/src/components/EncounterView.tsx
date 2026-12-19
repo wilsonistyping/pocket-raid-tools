@@ -3,9 +3,6 @@ import type {
   CooldownUse,
   DeathReport,
   EncounterCooldownTimeline,
-  EncounterDeaths,
-  EncounterDamageTimeline,
-  DamageMechanic,
   DamageTakenMark,
   PullDamageTimeline,
   ReportMeta,
@@ -25,6 +22,8 @@ import { PullSidebar } from './PullSidebar.js';
 import { PlayerHeader, type TrackedAbility } from './PlayerHeader.js';
 import { SpellFilter, CategoryTabs, PULL_TABS, type PullTab } from './SpellFilter.js';
 import { SpellIcon } from './SpellIcon.js';
+import { useEncounterDeaths } from '../hooks/useEncounterDeaths.js';
+import { useEncounterDamage } from '../hooks/useEncounterDamage.js';
 import { DeathsView } from './DeathsView.js';
 import { DeathDrawer } from './DeathDrawer.js';
 import { DamageMechanicBar, defaultDamageIds } from './DamageMechanicBar.js';
@@ -88,10 +87,6 @@ const SECTION_GLYPHS: Record<Section, ReactNode> = {
   // A square map frame with a crosshair: the top-down position map.
   review: glyph('M2.5 2.5h11v11h-11ZM8 2.5v3.5M8 10v3.5M2.5 8H6M10 8h3.5'),
 };
-
-function errMsg(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
-}
 
 /** Route steering for a mounted EncounterView (popstate replay; `seq` marks each navigation). */
 export interface EncounterRouteNav extends EncounterRouteSub {
@@ -226,29 +221,19 @@ export function EncounterView({
   } | null>(null);
   const [selectedUse, setSelectedUse] = useState<CooldownUse | null>(null);
 
-  // ---- M2 deaths state ----------------------------------------------------
-  const [deaths, setDeaths] = useState<EncounterDeaths | null>(null);
-  const [deathsLoading, setDeathsLoading] = useState(false);
-  const [deathsError, setDeathsError] = useState<string | null>(null);
-  const [deathPlayer, setDeathPlayer] = useState<number | null>(null); // deaths list player filter
-  const [selectedDeathKey, setSelectedDeathKey] = useState<string | null>(null);
-  const [deathDetail, setDeathDetail] = useState<DeathReport | null>(null);
-  const [detailLoading, setDetailLoading] = useState(false);
-  const [detailError, setDetailError] = useState<string | null>(null);
-  const detailCache = useRef<Map<string, DeathReport>>(new Map());
+  const [deathPlayer, setDeathPlayer] = useState<number | null>(initialSection === 'deaths' ? initialActorId ?? null : null);
+  const {
+    deaths, deathsLoading, deathsError, retryDeaths, refreshDeaths,
+    selectedDeathKey, deathDetail, detailLoading, detailError, openDeath, openDeathKey, closeDeath, retryDetail,
+  } = useEncounterDeaths(report.code, encounter, section === 'deaths', report.endTime);
 
-  // ---- M3.1 damage-taken state --------------------------------------------
-  const [dmgMode, setDmgMode] = useState<DamageMode>('byPull');
-  const [mechanics, setMechanics] = useState<DamageMechanic[]>([]);
-  const [damageTimeline, setDamageTimeline] = useState<EncounterDamageTimeline | null>(null);
-  const [damageLoading, setDamageLoading] = useState(false);
-  const [damageError, setDamageError] = useState<string | null>(null);
-  // Mechanic ids currently shown on the timeline (seeded from the marquee defaults on first load).
-  const [selectedDmg, setSelectedDmg] = useState<Set<number>>(new Set());
-  // Which mechanic ids the loaded `damageTimeline` actually carries marks for — so toggling within
-  // this set filters client-side (<100ms) and only a never-fetched mechanic triggers a refetch.
-  const loadedDmg = useRef<Set<number>>(new Set());
-  const mechanicsLoaded = useRef(false);
+  const [dmgMode, setDmgMode] = useState<DamageMode>(
+    initialSection === 'damage' && initialActorId != null ? 'byPlayer' : 'byPull',
+  );
+  const {
+    mechanics, selectedDmg, setSelectedDmg, damageTimeline, damageLoading,
+    damageError, retryDamage, refreshDamage, unlistedDmg,
+  } = useEncounterDamage(report.code, encounter, section === 'damage', report.endTime);
 
   // ---- Review tools state (docs/SPEC-ULATEK-REVIEW.md) --------------------
   // Only encounters with registered tools ask the server at all; the section is listed only once
@@ -284,27 +269,33 @@ export function EncounterView({
     kill ? 'Kill' : pct == null ? '—' : tier === 'phone' ? `${pct2sf(pct)}%` : `${pct}%`;
 
   // ---- Data loading -------------------------------------------------------
-  /** (Re)load the cooldown timeline for this encounter. `fresh` bypasses the cache (live report). */
-  async function loadTimeline(fresh: boolean): Promise<void> {
+  const timelineRequest = useRef<AbortController | null>(null);
+  async function loadTimeline(fresh: boolean) {
+    timelineRequest.current?.abort();
+    const request = new AbortController();
+    timelineRequest.current = request;
     setError(null);
+    if (!timeline) setLoading(true);
     try {
-      const tl = await api.encounterCooldowns(report.code, encounter, { fresh });
-      setTimeline(tl);
-      // Deaths are loaded lazily per encounter; reset so they refetch on demand.
-      detailCache.current.clear();
-      setDeaths(null);
-      setDeathsError(null);
-      setSelectedDeathKey(null);
-      setDeathDetail(null);
-    } catch (e) {
-      setError(errMsg(e));
+      const next = await api.encounterCooldowns(report.code, encounter, { fresh, signal: request.signal });
+      if (!request.signal.aborted) setTimeline(next);
+    } catch {
+      if (!request.signal.aborted) setError('Couldn’t load the cooldown timeline.');
+    } finally {
+      if (!request.signal.aborted) setLoading(false);
     }
   }
 
-  // Fetch on mount. Keyed by encounterID upstream, so this runs once per encounter.
   useEffect(() => {
-    setLoading(true);
-    void loadTimeline(false).finally(() => setLoading(false));
+    // Don't start a paid request for Strict Mode's throwaway mount.
+    let mounted = true;
+    queueMicrotask(() => {
+      if (mounted && !timelineRequest.current) void loadTimeline(false);
+    });
+    return () => {
+      mounted = false;
+      timelineRequest.current?.abort();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -330,91 +321,6 @@ export function EncounterView({
       .finally(() => setTaxReady(true));
   }, []);
 
-  /** Lazy-load the encounter's death list (list tier). Returns the loaded list (or null). */
-  async function loadDeaths(opts: { fresh?: boolean } = {}): Promise<EncounterDeaths | null> {
-    if (deaths && !opts.fresh) return deaths;
-    setDeathsLoading(true);
-    setDeathsError(null);
-    try {
-      const d = await api.encounterDeaths(report.code, encounter, { fresh: opts.fresh });
-      setDeaths(d);
-      return d;
-    } catch (e) {
-      setDeathsError(errMsg(e));
-      return null;
-    } finally {
-      setDeathsLoading(false);
-    }
-  }
-
-  /** Open a death's detail drawer, lazily fetching + caching the detail tier. */
-  async function openDeath(d: DeathReport) {
-    setSelectedDeathKey(d.key);
-    const cached = detailCache.current.get(d.key);
-    if (cached) {
-      setDeathDetail(cached);
-      setDetailError(null);
-      return;
-    }
-    // Show the list-tier report immediately while the detail loads.
-    setDeathDetail(d);
-    setDetailLoading(true);
-    setDetailError(null);
-    try {
-      const full = await api.deathDetail(report.code, encounter, d.key);
-      detailCache.current.set(d.key, full);
-      // Only apply if this death is still the selected one (avoid races on fast clicks).
-      setSelectedDeathKey((cur) => {
-        if (cur === d.key) setDeathDetail(full);
-        return cur;
-      });
-    } catch (e) {
-      setDetailError(errMsg(e));
-    } finally {
-      setDetailLoading(false);
-    }
-  }
-
-  function closeDeath() {
-    setSelectedDeathKey(null);
-    setDeathDetail(null);
-    setDetailError(null);
-  }
-
-  /** Open a death from a timeline skull: find the matching list death by (pull, actor, ~offset). */
-  async function openDeathAt(pullId: number, actorId: number, offsetMs: number) {
-    const list = deaths ?? (await loadDeaths());
-    if (!list) return;
-    const candidates = list.deaths.filter((d) => d.pullId === pullId && d.actorId === actorId);
-    if (candidates.length === 0) return;
-    // Nearest by offset (cooldown markers come from Deaths events; the list from the table —
-    // same death moment, but match defensively rather than requiring an exact offset).
-    const best = candidates.reduce((a, b) =>
-      Math.abs(b.offsetMs - offsetMs) < Math.abs(a.offsetMs - offsetMs) ? b : a,
-    );
-    void openDeath(best);
-  }
-
-  /** Load the damage-taken mechanic list + the marquee mechanics' marks (M3.1 Tier 1 -> Tier 2). */
-  async function loadDamage(fresh: boolean): Promise<void> {
-    setDamageLoading(true);
-    setDamageError(null);
-    try {
-      const res = await api.damageMechanics(report.code, encounter, { fresh });
-      setMechanics(res.mechanics);
-      const ids = defaultDamageIds(res.mechanics);
-      setSelectedDmg(new Set(ids));
-      const tl = await api.damageTimeline(report.code, encounter, ids, { fresh });
-      setDamageTimeline(tl);
-      loadedDmg.current = new Set(ids);
-      mechanicsLoaded.current = true;
-    } catch (e) {
-      setDamageError(errMsg(e));
-    } finally {
-      setDamageLoading(false);
-    }
-  }
-
   /** Load the review index. A failure on first load leaves the section unlisted; a failed
       refresh keeps the index already shown. */
   async function loadReviewIndex(fresh: boolean): Promise<void> {
@@ -428,13 +334,9 @@ export function EncounterView({
 
   async function refresh() {
     setRefreshing(true);
+    refreshDeaths();
+    refreshDamage();
     await loadTimeline(true);
-    // loadTimeline clears deaths; if we're on the deaths tab, re-fetch them fresh too.
-    if (section === 'deaths') await loadDeaths({ fresh: true });
-    if (section === 'damage') {
-      mechanicsLoaded.current = false;
-      await loadDamage(true);
-    }
     if (reviewDef) {
       await loadReviewIndex(true);
       // The Review section drops its window cache and refetches what it shows, fresh.
@@ -562,18 +464,6 @@ export function EncounterView({
     onRouteSync?.({ section: 'byPlayer', actorId }, 'push');
   }
 
-  // Lazily load deaths the first time the Deaths section is opened for this encounter.
-  useEffect(() => {
-    if (section === 'deaths' && !deaths && !deathsLoading) void loadDeaths();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [section, deaths, deathsLoading]);
-
-  // Lazily load the damage-taken mechanics + marquee marks the first time the Damage tab opens.
-  useEffect(() => {
-    if (section === 'damage' && !mechanicsLoaded.current && !damageLoading) void loadDamage(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [section]);
-
   // The review index decides whether the section is listed at all, so it loads with the view (only
   // for encounters with registered tools). The waves window is lazy: fetched on entry, per pull.
   useEffect(() => {
@@ -594,25 +484,6 @@ export function EncounterView({
   useEffect(() => {
     if (section === 'review' && !reviewAvailable) setSection('byPull');
   }, [section, reviewAvailable]);
-
-  // When a never-fetched mechanic is enabled, refetch the union (loaded ∪ selected). Toggling within
-  // the already-fetched set filters client-side (<100ms), so this only fires for genuinely new ids.
-  useEffect(() => {
-    if (section !== 'damage' || !mechanicsLoaded.current) return;
-    const missing = [...selectedDmg].some((id) => !loadedDmg.current.has(id));
-    if (!missing) return;
-    const union = new Set<number>([...loadedDmg.current, ...selectedDmg]);
-    setDamageLoading(true);
-    api
-      .damageTimeline(report.code, encounter, [...union])
-      .then((tl) => {
-        setDamageTimeline(tl);
-        loadedDmg.current = union;
-      })
-      .catch((e) => setDamageError(errMsg(e)))
-      .finally(() => setDamageLoading(false));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedDmg, section]);
 
   // Click anywhere that isn't an ability icon / lane label / the context menu → clear the
   // shift-selection (standard "click empty space to deselect"). Only active while a selection
@@ -925,7 +796,7 @@ export function EncounterView({
   // ---- M3.1 damage-taken derived ------------------------------------------
   function toggleMechanic(abilityId: number) {
     setSelectedDmg((prev) => {
-      const next = new Set(prev);
+      const next = new Set([...prev].filter((id) => !unlistedDmg.includes(id)));
       next.has(abilityId) ? next.delete(abilityId) : next.add(abilityId);
       return next;
     });
@@ -1226,12 +1097,31 @@ export function EncounterView({
     const perPlayerRow = section === 'byPlayer' || (section === 'damage' && dmgMode === 'byPlayer');
     if (perPlayerRow) {
       if (selectedActorId == null) return;
-      void openDeathAt(Number(rowId), selectedActorId, offsetMs);
+      openDeathKey(`${rowId}:${selectedActorId}:${offsetMs}`);
     } else {
       const pulls = section === 'damage' ? damageTimeline?.pulls : timeline?.pulls;
       const pull = pulls?.[selectedPullIdx] ?? pulls?.[0];
-      if (pull) void openDeathAt(pull.pullId, Number(rowId), offsetMs);
+      if (pull) openDeathKey(`${pull.pullId}:${rowId}:${offsetMs}`);
     }
+  }
+
+  const relatedDeaths = useMemo(() => {
+    const abilityId = deathDetail?.killingBlow?.abilityId;
+    if (abilityId == null) return [];
+    return deaths?.deaths.filter((d) =>
+      d.actorId === deathDetail?.actorId && d.killingBlow?.abilityId === abilityId,
+    ) ?? [];
+  }, [deaths, deathDetail]);
+
+  function compareDeath(death: DeathReport) {
+    if (!death.killingBlow) return;
+    closeDeath();
+    setSelectedActorId(death.actorId);
+    setSelectedDmg(new Set([death.killingBlow.abilityId]));
+    const index = timeline?.pulls.findIndex((p) => p.pullId === death.pullId) ?? -1;
+    if (index >= 0) setSelectedPullIdx(index);
+    setDmgMode('byPlayer');
+    setSection('damage');
   }
 
   const difficulty = group?.difficulty;
@@ -1240,9 +1130,13 @@ export function EncounterView({
   /** Route section switches (the nav slot); entering Deaths seeds its player filter. */
   function selectSection(key: string) {
     const next = key as Section;
-    // Default the deaths list to the player being viewed; only on entry, so an explicit
-    // "Everyone" pick isn't clobbered by re-selecting the active tab.
-    if (next === 'deaths' && section !== 'deaths') setDeathPlayer(selectedActorId);
+    if (next === section) return;
+    closeDeath();
+    setSelectedUse(null);
+    if (next === 'deaths') {
+      const viewingPlayer = section === 'byPlayer' || (section === 'damage' && dmgMode === 'byPlayer');
+      setDeathPlayer(viewingPlayer ? selectedActorId : null);
+    }
     setSection(next);
   }
 
@@ -1267,7 +1161,10 @@ export function EncounterView({
     <PullSidebar
       pulls={railPulls}
       selectedPullIdx={selectedPullIdx}
-      onSelect={setSelectedPullIdx}
+      onSelect={(index) => {
+        if (index !== selectedPullIdx) closeDeath();
+        setSelectedPullIdx(index);
+      }}
       // Dungeon by-run rail: the selected run's segments, for jump/focus (SPEC-MPLUS §6).
       segments={isDungeon && section === 'byPull' ? runSegments : undefined}
       focusSegmentId={focusSegId}
@@ -1281,6 +1178,7 @@ export function EncounterView({
       selectedActorId={section === 'deaths' ? deathPlayer : selectedActorId}
       allOption={section === 'deaths'}
       onSelect={(id) => {
+        closeDeath();
         if (section === 'deaths') {
           setDeathPlayer(id);
           if (id != null) setSelectedActorId(id); // keep By-player in sync for the next switch
@@ -1427,7 +1325,12 @@ export function EncounterView({
             </div>
           </>
         }
-        banner={error ? <div className="banner error">{error}</div> : undefined}
+        banner={error ? (
+          <div role="alert" className="banner error">
+            {error}
+            <button className="banner-action" onClick={() => void loadTimeline(false)}>Retry</button>
+          </div>
+        ) : undefined}
         rail={{
           node: railNode,
           summary: railSummary,
@@ -1435,10 +1338,19 @@ export function EncounterView({
           action: railAction,
         }}
         inspector={
-          deathDetail
+          selectedDeathKey
             ? {
                 node: (
-                  <DeathDrawer death={deathDetail} loading={detailLoading} error={detailError} onClose={closeDeath} />
+                  <DeathDrawer
+                    death={deathDetail}
+                    loading={detailLoading}
+                    error={detailError}
+                    onRetry={retryDetail}
+                    onClose={closeDeath}
+                    related={relatedDeaths}
+                    onRelated={openDeath}
+                    onCompare={!isDungeon ? compareDeath : undefined}
+                  />
                 ),
                 onClose: closeDeath,
                 label: 'Death detail',
@@ -1526,7 +1438,7 @@ export function EncounterView({
                   />
                 </div>
               ) : (
-                <div className="banner">{loading ? 'Loading…' : 'No data.'}</div>
+                !error && <div className="banner">{loading ? 'Loading…' : 'No data.'}</div>
               )}
             </>
           )}
@@ -1622,7 +1534,7 @@ export function EncounterView({
                   onAbilityMenu={openAbilityMenu}
                 />
               ) : (
-                <div className="banner">{loading ? 'Loading…' : 'No data.'}</div>
+                !error && <div className="banner">{loading ? 'Loading…' : 'No data.'}</div>
               )}
             </>
           )}
@@ -1647,7 +1559,10 @@ export function EncounterView({
             <DeathsView
               deaths={deaths?.deaths ?? null}
               loading={deathsLoading}
-              error={deathsError}
+              error={deathsError ? 'Couldn’t load deaths.' : null}
+              latestPullId={group?.pulls.at(-1)?.id}
+              totalDeaths={deaths?.totalDeaths}
+              onRetry={retryDeaths}
               playerFilter={deathPlayer}
               selectedDeathKey={selectedDeathKey}
               onSelectDeath={openDeath}
@@ -1693,7 +1608,23 @@ export function EncounterView({
                   </div>
                 )}
               </div>
-              {damageError && <div className="banner error">{damageError}</div>}
+              {damageError && (
+                <div role="alert" className="banner error">
+                  Couldn’t load damage taken.
+                  <button className="banner-action" onClick={retryDamage}>Retry</button>
+                </div>
+              )}
+              {damageLoading && <div className="banner" role="status">Loading damage…</div>}
+              {!!unlistedDmg.length && !damageError && !damageLoading && (
+                <div className="banner" role="status">
+                  No damage events for {unlistedDmg.map((id) =>
+                    report.abilities.find((a) => a.gameID === id)?.name ?? `spell #${id}`,
+                  ).join(', ')}.
+                  <button className="banner-action" onClick={() => setSelectedDmg(new Set(defaultDamageIds(mechanics)))}>
+                    Defaults
+                  </button>
+                </div>
+              )}
               {/* Phase alignment (#10) applies to the damage by-player view too. */}
               {dmgMode === 'byPlayer' && dmgAlignOptions.length > 0 && damageComparison.attended > 1 && (
                 <AlignBar
@@ -1721,17 +1652,9 @@ export function EncounterView({
                   axisPhases={damageAxisPhases}
                   anchorMs={dmgMode === 'byPlayer' ? dmgAlignment?.anchorMs : undefined}
                   onDeathClick={onTimelineDeathClick}
-                  emptyLabel={
-                    selectedDmg.size === 0
-                      ? tier === 'desktop'
-                        ? 'pick a mechanic above'
-                        : 'pick a mechanic in view options'
-                      : 'no damage taken'
-                  }
+                  emptyLabel={damageLoading || damageError || !selectedDmg.size || unlistedDmg.length ? '' : 'no damage taken'}
                 />
-              ) : (
-                <div className="banner">{damageError ? 'No data.' : 'Loading…'}</div>
-              )}
+              ) : null}
             </>
           )}
       </LayoutShell>
