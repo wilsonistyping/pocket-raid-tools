@@ -368,9 +368,24 @@ export function EncounterView({
   }
 
   // ---- Derived ------------------------------------------------------------
+  // Analysis has its own roster. An unrelated slow or failed cooldown load must not turn
+  // a real player into an empty comparison or leave the phone selector blank.
+  const analyzingRaid = group?.kind === 'raid' && (section === 'deaths' || section === 'damage');
+  const rosterPulls = (analyzingRaid && section === 'damage' ? damageTimeline?.pulls : null) ?? timeline?.pulls;
   const roster: RosterMember[] = useMemo(() => {
     const map = new Map<number, RosterMember>();
-    for (const pull of timeline?.pulls ?? []) {
+    if (!rosterPulls && analyzingRaid) {
+      const attended = new Set(group.pulls.flatMap((pull) => pull.friendlyPlayers));
+      const roles = new Map(deaths?.deaths.map((d) => [d.actorId, d.role]));
+      for (const actor of report.actors) {
+        if (actor.type !== 'Player' || !attended.has(actor.id)) continue;
+        map.set(actor.id, {
+          actorId: actor.id, name: actor.name, class: actor.subType, spec: actor.spec,
+          heroSpec: actor.heroSpec, role: roles.get(actor.id),
+        });
+      }
+    }
+    for (const pull of rosterPulls ?? []) {
       for (const p of pull.players) {
         const ex = map.get(p.actorId);
         if (!ex)
@@ -391,7 +406,7 @@ export function EncounterView({
       }
     }
     return [...map.values()];
-  }, [timeline]);
+  }, [rosterPulls, analyzingRaid, group, deaths, report.actors]);
 
   const useCountByActor = useMemo(() => {
     const m = new Map<number, number>();
@@ -857,14 +872,14 @@ export function EncounterView({
       const playerRows: TimelineRow[] = [...pull.players]
         .sort(
           (a, b) =>
-            (ROLE_ORDER[a.role ?? 'dps'] - ROLE_ORDER[b.role ?? 'dps']) ||
+            ((a.role ? ROLE_ORDER[a.role] : 3) - (b.role ? ROLE_ORDER[b.role] : 3)) ||
             classOrder(a.class).localeCompare(classOrder(b.class)) ||
             (a.spec ?? '').localeCompare(b.spec ?? '') ||
             a.name.localeCompare(b.name),
         )
         .map((p) => ({
           id: p.actorId,
-          group: ROLE_LABEL[p.role ?? 'dps'],
+          group: p.role ? ROLE_LABEL[p.role] : 'Role unknown',
           labelMain: (
             <span className="row-player">
               <SpellIcon slug={playerIconSlug(p.class, p.spec)} size={ICON.xs} title={p.class} fallbackColor={classColor(p.class)} />
@@ -887,6 +902,7 @@ export function EncounterView({
       return withBoss(playerRows, [pull], encounterID, damageTimeline.encounterName);
     }
 
+    if (selectedActorId == null) return [];
     const pulls = damageComparison.visible;
     const playerRows: TimelineRow[] = pulls.map((pull) => {
       const player = pull.players.find((p) => p.actorId === selectedActorId);
@@ -1239,6 +1255,7 @@ export function EncounterView({
   ) : (
     <RosterSidebar
       members={roster}
+      raidAnalysis={analyzingRaid}
       // In Deaths the rail selects the list's player filter (with an "Everyone" entry);
       // elsewhere it selects the across-pulls timeline player.
       selectedActorId={section === 'deaths' ? deathPlayer : selectedActorId}
@@ -1652,7 +1669,8 @@ export function EncounterView({
                   <button className={dmgMode === 'byPull' ? 'is-active' : ''} aria-pressed={dmgMode === 'byPull'} onClick={() => changeDamageMode('byPull')}>
                     Pull
                   </button>
-                  <button className={dmgMode === 'byPlayer' ? 'is-active' : ''} aria-pressed={dmgMode === 'byPlayer'} onClick={() => changeDamageMode('byPlayer')}>
+                  <button className={dmgMode === 'byPlayer' ? 'is-active' : ''} aria-pressed={dmgMode === 'byPlayer'}
+                    disabled={!selectedMember} onClick={() => changeDamageMode('byPlayer')}>
                     Player
                   </button>
                 </div>

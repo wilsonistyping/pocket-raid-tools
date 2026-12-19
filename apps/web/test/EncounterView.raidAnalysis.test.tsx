@@ -171,6 +171,21 @@ it('counts one attended pull for a four-hit volley, and only the linked death', 
   expect(screen.queryByText(/Hit on/)).toBeNull();
 });
 
+it('keeps raid names and attendance when cooldowns and player roles are unavailable', async () => {
+  vi.mocked(api.encounterCooldowns).mockRejectedValue(new Error('Cooldowns unavailable'));
+  const route = { seq: 1, section: 'damage' as const, pullId: 5, abilityIds: [1254076] };
+  const { container } = render(<EncounterView {...props} initialSection="damage" initialPullId={5} routeNav={route} />);
+  await screen.findByText(/players hit/);
+  const toggle = container.querySelector('.dmg-modeseg') as HTMLElement;
+  fireEvent.click(within(toggle).getByRole('button', { name: 'Player' }));
+  const roster = container.querySelector('.roster') as HTMLElement;
+  fireEvent.click(within(roster).getByRole('button', { name: 'Player 15' }));
+  expect(screen.getByText('Hit on 1/1 pull')).toBeTruthy();
+  expect(container.querySelector('.dmg-playerhead')?.textContent).toContain('Player 15');
+  expect(within(roster).getByText('Role unknown')).toBeTruthy();
+  expect(screen.getByRole('alert').textContent).toContain('cooldown timeline');
+});
+
 it('drops a delayed list after the report grows and refreshes the open death without closing it', async () => {
   const lateList = deferred<EncounterDeaths>();
   const lateDetail = deferred<DeathReport>();
