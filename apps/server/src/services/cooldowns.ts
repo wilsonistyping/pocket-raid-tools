@@ -221,6 +221,109 @@ const ENEMY_DEDUPE_MS = 2500;
 const BOSS_SIBLING_DEDUPE_MS = 1000;
 
 /**
+ * The raid Boss row exactly as the cooldown timeline draws it. The Damage taken view reads the same
+ * object, so the two views can never disagree about which mechanics a boss cast or when.
+ */
+export interface RaidBossRow {
+  /** Undefined when the encounter has no seed and the report yields no derivable mechanic. */
+  source?: 'curated' | 'derived';
+  /** One entry per tracked spell id, with masterData's current name and icon. */
+  abilities: BossAbilityDef[];
+  /** Every pull of the encounter, `[]` when nothing was cast. */
+  usesByPull: Map<number, CooldownUse[]>;
+}
+
+/**
+ * The enemy-cast filter for a raid encounter. A curated encounter scopes by its seed ids; an
+ * uncurated one fetches unfiltered and derives (SPEC-BOSS-ROW-AUTO §7: per encounter, so a partial
+ * seed is never silently topped up with rows a human left out).
+ */
+function raidBossFilter(seed: BossAbilityDef[]): string | null {
+  return seed.length ? `ability.id in (${seed.map((b) => b.spellId).join(', ')})` : null;
+}
+
+/**
+ * Build the row from enemy casts already in hand. Derivation reads the same events it renders, so
+ * an uncurated encounter costs one unfiltered query rather than a probe and a re-fetch.
+ */
+function buildRaidBossRow(
+  events: WclEvent[],
+  pulls: EncounterGroup['pulls'],
+  meta: ReportMeta,
+  seed: BossAbilityDef[],
+): RaidBossRow {
+  const derived = seed.length === 0;
+  const tracked = derived ? deriveBossRow(events, pulls, meta) : seed;
+  const resolve = makeBossAbilityResolver(meta, tracked);
+  const byFight = groupByFight(events);
+  const usesByPull = new Map<number, CooldownUse[]>();
+  for (const fight of pulls) {
+    usesByPull.set(
+      fight.id,
+      tracked.length
+        ? normalizeBossCasts(byFight.get(fight.id) ?? [], {
+            pullId: fight.id,
+            pullStart: fight.startTime,
+            resolve,
+            siblingDedupeMs: BOSS_SIBLING_DEDUPE_MS,
+          })
+        : [],
+    );
+  }
+  return {
+    source: tracked.length ? (derived ? 'derived' : 'curated') : undefined,
+    abilities: tracked.map((b) => resolve(b.spellId)!),
+    usesByPull,
+  };
+}
+
+/**
+ * `fightIDs` is passed separately from `encounter.pulls` because its order is part of the cache key:
+ * {@link buildCooldowns} sends the caller's order, everything else sends the encounter's.
+ */
+async function loadRaidBossRow(
+  code: string,
+  encounter: EncounterGroup,
+  fightIDs: number[],
+  meta: ReportMeta,
+  fresh: boolean,
+): Promise<RaidBossRow> {
+  const seed = bossAbilitiesFor(encounter.encounterID);
+  const start = Math.min(...encounter.pulls.map((f) => f.startTime));
+  const end = Math.max(...encounter.pulls.map((f) => f.endTime));
+  const events = await fetchEnemyCasts(code, fightIDs, start, end, raidBossFilter(seed), fresh);
+  return buildRaidBossRow(events, encounter.pulls, meta, seed);
+}
+
+/** The raid Boss row for every pull of `encounter`, on the cooldown timeline's cached query. */
+export function getRaidBossRow(
+  code: string,
+  encounter: EncounterGroup,
+  meta: ReportMeta,
+  fresh: boolean,
+): Promise<RaidBossRow> {
+  return loadRaidBossRow(code, encounter, encounter.pulls.map((f) => f.id), meta, fresh);
+}
+
+/**
+ * Only which mechanics the row tracks. A curated encounter answers from the seed and masterData
+ * with no WCL request; an uncurated one needs the casts to derive from, on the same cached (and
+ * coalesced) query as {@link getRaidBossRow}.
+ */
+export async function getRaidBossAbilities(
+  code: string,
+  encounter: EncounterGroup,
+  meta: ReportMeta,
+  fresh: boolean,
+): Promise<Pick<RaidBossRow, 'source' | 'abilities'>> {
+  const seed = bossAbilitiesFor(encounter.encounterID);
+  const row = seed.length
+    ? buildRaidBossRow([], [], meta, seed)
+    : await getRaidBossRow(code, encounter, meta, fresh);
+  return { source: row.source, abilities: row.abilities };
+}
+
+/**
  * Resolve an enemy spellID for a dungeon run's boss/lieutenant row. No curated whitelist
  * exists for dungeons (SPEC-MPLUS: data-driven v1), so any ability WCL itself names is
  * eligible; melee and unnamed internals are dropped. Source scoping happens separately
@@ -405,61 +508,32 @@ export async function buildCooldowns(
 
   const resolve = makeAbilityResolver(meta, abilityMap);
 
-  // Enemy-cast scoping differs by kind. Raid: the curated per-encounter whitelist filters by
-  // ability id (comments.md #11). Dungeon: no whitelist; filter by the segments' namesake
-  // boss/lieutenant NPCs instead (gameID space; SPEC-MPLUS §3) and let masterData name any
-  // ability they cast. Either way, no filter -> no extra query.
+  // Enemy rows differ by kind. Raid: the shared Boss row (curated seed, else derived), so the
+  // Damage taken view draws the very same marks. Dungeon: no whitelist; filter by the segments'
+  // namesake boss/lieutenant NPCs instead (gameID space; SPEC-MPLUS §3) and let masterData name any
+  // ability they cast; no such NPC -> no extra query.
   const isDungeon = scoped.kind === 'dungeon';
-  const seedAbilities = isDungeon || !includeEnemies ? [] : bossAbilitiesFor(encounterID);
   const enemyGameIds =
     isDungeon && includeEnemies ? collectSegmentEnemyGameIds(scoped, meta.actors) : [];
-  // An uncurated raid encounter derives its Boss row from the report (SPEC-BOSS-ROW-AUTO §7:
-  // per encounter, so a partial seed is never silently topped up with rows a human left out).
-  // This is the one case that fetches enemy casts UNFILTERED, which is materially more data than
-  // the id-scoped call, so it is gated on there being no seed at all.
-  const deriveRow = !isDungeon && includeEnemies && seedAbilities.length === 0;
-  const bossFilter = isDungeon
-    ? enemyGameIds.length
-      ? `source.id in (${enemyGameIds.join(', ')})`
-      : null
-    : seedAbilities.length
-      ? `ability.id in (${seedAbilities.map((b) => b.spellId).join(', ')})`
-      : null;
 
   const start = Math.min(...pulls.map((f) => f.startTime));
   const end = Math.max(...pulls.map((f) => f.endTime));
 
-  const [castEvents, deathsByPull, roleMap, bossCastEvents] = await Promise.all([
+  const [castEvents, deathsByPull, roleMap, dungeonEnemyEvents, bossRow] = await Promise.all([
     fetchEvents(code, fightIDs, start, end, 'Casts', filter, fresh, sourceActorId),
     includeDeaths
       ? getDeathsByPull(code, scoped, fresh, { sourceActorId })
       : Promise.resolve(new Map<number, DeathRecord[]>()),
     includeRoles ? getRoleMap(code, fightIDs, fresh) : Promise.resolve(new Map<number, Role>()),
-    bossFilter || deriveRow
-      ? fetchEnemyCasts(code, fightIDs, start, end, bossFilter, fresh)
+    enemyGameIds.length
+      ? fetchEnemyCasts(code, fightIDs, start, end, `source.id in (${enemyGameIds.join(', ')})`, fresh)
       : Promise.resolve([]),
+    !isDungeon && includeEnemies
+      ? loadRaidBossRow(code, scoped, fightIDs, meta, fresh)
+      : Promise.resolve(undefined),
   ]);
 
-  // Derivation happens AFTER the fetch, off the events already in hand: deriving first would need a
-  // serial round trip to learn the ids, and we would then re-fetch the very events we just read.
-  const bossAbilities = deriveRow ? deriveBossRow(bossCastEvents, pulls, meta) : seedAbilities;
-  const bossRowSource: 'curated' | 'derived' | undefined = isDungeon
-    ? undefined
-    : bossAbilities.length
-      ? deriveRow
-        ? 'derived'
-        : 'curated'
-      : undefined;
-  const bossResolve = isDungeon
-    ? enemyGameIds.length
-      ? makeDungeonEnemyResolver(meta)
-      : undefined
-    : bossAbilities.length
-      ? makeBossAbilityResolver(meta, bossAbilities)
-      : undefined;
-
   const eventsByPull = groupByFight(castEvents);
-  const bossEventsByPull = groupByFight(bossCastEvents);
 
   // MDT display-id join for the segment rosters (dungeon only): fills portrait art for mobs
   // WCL left without a curated icon. Best-effort — undefined leaves the payload unchanged.
@@ -474,13 +548,15 @@ export async function buildCooldowns(
     {
       roleMap,
       deathsByPull,
-      bossEventsByPull,
-      bossResolve,
+      bossEventsByPull: groupByFight(dungeonEnemyEvents),
+      bossResolve: enemyGameIds.length ? makeDungeonEnemyResolver(meta) : undefined,
       affixResolve: (id) => affixMap.get(id),
       enemyDedupeMs: ENEMY_DEDUPE_MS,
-      bossSiblingDedupeMs: BOSS_SIBLING_DEDUPE_MS,
     },
   );
+  if (bossRow) {
+    for (const pull of timeline.pulls) pull.bossUses = bossRow.usesByPull.get(pull.pullId) ?? [];
+  }
   if (displayIds) {
     for (const pull of timeline.pulls) {
       for (const seg of pull.segments ?? []) {
@@ -493,7 +569,7 @@ export async function buildCooldowns(
   }
   // Tell the client which way the Boss row was produced, so a derived row can be labelled as such
   // rather than passing itself off as curation (spec §7).
-  if (bossRowSource) timeline.bossRowSource = bossRowSource;
+  if (bossRow?.source) timeline.bossRowSource = bossRow.source;
   if (sourceActorId == null) return timeline;
 
   // Scoping the FETCH is not enough to scope the RESULT. buildEncounterCooldownTimeline builds a
@@ -540,39 +616,14 @@ export async function getEncounterCooldowns(
   });
 }
 
-/**
- * The boss-cast reference row per pull (#11), normalized to `CooldownUse`. Issues the SAME
- * `ENEMY_CASTS_QUERY` (same variables) the cooldown timeline uses, so it's a cache hit whenever the
- * cooldown view loaded this encounter — and cached for the damage view otherwise. Empty when the
- * encounter has no tracked boss abilities. Shared by the cooldown and damage-taken services.
- */
+/** {@link getRaidBossRow}'s marks per pull, for callers that need only those. */
 export async function getBossUsesByPull(
   code: string,
   encounter: EncounterGroup,
   meta: ReportMeta,
   fresh: boolean,
 ): Promise<Map<number, CooldownUse[]>> {
-  const bossAbilities = bossAbilitiesFor(encounter.encounterID);
-  if (!bossAbilities.length) return new Map();
-  const resolve = makeBossAbilityResolver(meta, bossAbilities);
-  const fightIDs = encounter.pulls.map((f) => f.id);
-  const start = Math.min(...encounter.pulls.map((f) => f.startTime));
-  const end = Math.max(...encounter.pulls.map((f) => f.endTime));
-  const filter = `ability.id in (${bossAbilities.map((b) => b.spellId).join(', ')})`;
-  const events = await fetchEnemyCasts(code, fightIDs, start, end, filter, fresh);
-  const byFight = groupByFight(events);
-  const out = new Map<number, CooldownUse[]>();
-  for (const fight of encounter.pulls) {
-    out.set(
-      fight.id,
-      normalizeBossCasts(byFight.get(fight.id) ?? [], {
-        pullId: fight.id,
-        pullStart: fight.startTime,
-        resolve,
-      }),
-    );
-  }
-  return out;
+  return (await getRaidBossRow(code, encounter, meta, fresh)).usesByPull;
 }
 
 /**
