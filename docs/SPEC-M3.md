@@ -484,26 +484,38 @@ Each step is an **atomic commit** (CLAUDE.md). Steps 1 to 5 are server/core; 6 i
 
 ## 10. Acceptance criteria
 
-- [ ] Opening the **Damage taken** view on a real encounter shows, **By pull**, one row per player
+- [x] Opening the **Damage taken** view on a real encounter shows, **By pull**, one row per player
       with the selected mechanic's icon at each fight-time that player registered the hit (the #45
       core), on real WCL data.
-- [ ] The **mechanic picker** lists the encounter's damage mechanics ranked by impact, with current
+- [x] The **mechanic picker** lists the encounter's damage mechanics ranked by impact, with current
       names/icons from WCL `masterData`; the encounter's marquee mechanics are pre-selected, and the
       full ranked list is available to toggle (nothing silently hidden).
-- [ ] **Heaven's Glaives** on L'ura resolves to its real damage-effect ability (1254076, not the
+- [x] **Heaven's Glaives** on L'ura resolves to its real damage-effect ability (1254076, not the
       1253915 cast) and plots the players who ate it, per pull, at correct fight-relative times.
-- [ ] **By player** shows one selected player's marks across all pulls, exposing recurrence.
-- [ ] Mark tooltips show amount / unmitigated / absorbed / overkill / % max HP (where resolvable);
+- [x] **By player** shows one selected player's marks across all pulls, exposing recurrence.
+- [x] Mark tooltips show amount / unmitigated / absorbed / overkill / % max HP (where resolvable);
       a mark linked to a death uses the death-red data color and a fully-absorbed hit reads as
       shielded.
-- [ ] The **boss-cast reference row**, **phase markers**, and **death markers** render in context,
+- [x] The **boss-cast reference row**, **phase markers**, and **death markers** render in context,
       reusing the existing rows with no extra WCL queries.
-- [ ] No mechanic identity is sourced from model memory; the list is discovered from the report and
+- [x] No mechanic identity is sourced from model memory; the list is discovered from the report and
       validated against it (§5). Names/icons are WCL-current.
-- [ ] No fabricated-data path; `?fresh=1` works for live reports; a second load is served from cache
+- [x] No fabricated-data path; `?fresh=1` works for live reports; a second load is served from cache
       (no extra points).
-- [ ] DESIGN.md compliance (grayscale chrome, color = data only, no pills, radius 0); p95 `<100ms`
+- [x] DESIGN.md compliance (grayscale chrome, color = data only, no pills, radius 0); p95 `<100ms`
       on a 30-pull encounter; 0 console errors; 0 broken icons.
+
+The [production benchmark](../apps/web/scripts/bench-raid-analysis.mjs) covers 37 pulls each
+on Ula'tek and Midnight Falls. It measures each direction separately from a click through a
+frame after the expected rows or marks appear. The 100 ms budget covers loaded data, including
+reselecting a loaded mechanic. Initial requests, physical input and opening the phone picker
+are outside that measurement. The 390 px viewport emulates touch on a desktop CPU.
+
+The [offline replay](../apps/server/scripts/verify-raid-analysis.ts) compares selected hits
+and damage totals with WCL's ability table and checks boss casts, phases and death markers
+against the cooldown timeline. Repeated analysis reads reuse the cached pages. The app can
+still revalidate report metadata after 60 seconds to detect new pulls. Explicit refreshes
+bypass the cache.
 
 ---
 

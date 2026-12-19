@@ -468,10 +468,11 @@ Each step is an **atomic commit** (CLAUDE.md). Steps 1–5 are server/core; 6 is
 
 ---
 
-## 10. Acceptance criteria — all met (verified on `tHWrbwRdF68JxNLG`, 722 deaths)
+## 10. Acceptance criteria
 
 - [x] Loads a **real** encounter; every death shows victim, time, phase, and killing blow
-      (ability + source + overkill) from real WCL data. *(722/722 killing blows resolved.)*
+      (ability + source + overkill) from real WCL data. *(All 722 Midnight Falls deaths have
+      a named ability and source. An absent hit amount or unknown killer stays unknown.)*
 - [x] Opening a death shows the pre-death damage sequence (last `W`s) with real amounts.
       *(Falls back to the table's embedded lethal events when the 10s window is empty.)*
 - [x] Active defenses/absorbs at death are detected; available-but-unused personal CDs are
@@ -483,9 +484,9 @@ Each step is an **atomic commit** (CLAUDE.md). Steps 1–5 are server/core; 6 is
 - [x] No fabricated-data path; `?fresh=1` works for live reports; cache reused (no extra points
       on a second load).
 - [x] DESIGN.md compliance (grayscale chrome, color=data, no pills, radius 0); p95 <100ms
-      (filter toggle ~91ms; 0 console errors; 0 broken icons).
+      for loaded filters, paging and Repeats on 30+ pulls. No console errors or broken icons.
 
-**How the checks read after the 2026-12-19 revision** (the checks above are unchanged):
+**Evidence and limits**
 - Check 3: active defenses come from victim-scoped aura events and the fatal hit's buff snapshot,
   and the casters come from the aura source (§3). "Available-but-unused" is now "possibly ready"
   (§5). Absorb shields appear as absorbed damage on the hit, not as a defense kind.
@@ -493,6 +494,9 @@ Each step is an **atomic commit** (CLAUDE.md). Steps 1–5 are server/core; 6 is
   evidence rows without a label.
 - Check 5: thin coverage shows "Defensive readiness unknown" (`readiness_unknown`), never a
   verdict.
+- The [offline replay](../apps/server/scripts/verify-raid-analysis.ts) checks repeated reads of
+  the list and individual deaths on a warmed cache with network access disabled. The [timing and
+  cache limits](SPEC-M3.md#10-acceptance-criteria) apply to both views.
 
 **Build notes (deltas from the plan):**
 - The Deaths *table* already embeds `killingBlow`, `overkill`, a damage breakdown, and a short
