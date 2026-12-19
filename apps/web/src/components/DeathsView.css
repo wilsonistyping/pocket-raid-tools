@@ -1,0 +1,437 @@
+.deaths-view,
+.deaths-filters {
+  font-variant-numeric: tabular-nums;
+}
+
+.deaths-view {
+  scroll-margin-top: var(--sp-8);
+}
+
+.deaths-filters,
+.deaths-toolbar,
+.deaths-pages,
+.deaths-stepper,
+.deaths-active {
+  display: flex;
+  align-items: center;
+}
+
+.deaths-filters {
+  flex-wrap: wrap;
+  gap: var(--sp-8) var(--sp-16);
+  padding: var(--sp-8);
+  margin-bottom: var(--sp-8);
+  font-size: var(--fs-ui);
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+}
+
+.deaths-filters .iconselect-trigger {
+  min-width: 0;
+  width: 180px;
+}
+
+.deaths-filters .iconselect-menu {
+  width: max-content;
+}
+
+.deaths-filters .seg button,
+.deaths-toolbar .seg button {
+  padding: var(--sp-6) var(--sp-10);
+}
+
+.deaths-stepper input {
+  text-align: center;
+  width: 42px;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-inline: 0;
+  appearance: textfield;
+}
+
+.deaths-stepper input::placeholder {
+  color: var(--muted);
+}
+
+.deaths-stepper input::-webkit-inner-spin-button,
+.deaths-stepper input::-webkit-outer-spin-button {
+  appearance: none;
+}
+
+.deaths-stepper button,
+.deaths-pages button {
+  width: 32px;
+  padding: 0;
+  font-size: var(--fs-title);
+}
+
+.deaths-stepper > *,
+.deaths-pages button,
+.deaths-filters .iconselect-trigger {
+  height: 30px;
+}
+
+.deaths-list {
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+}
+
+.deaths-head {
+  position: sticky;
+  top: calc(-1 * var(--sp-8));
+  z-index: var(--z-sticky-head);
+  background: var(--bg-elev);
+  font-size: var(--fs-ui);
+}
+
+.deaths-toolbar,
+.deaths-active {
+  justify-content: space-between;
+  border-bottom: 1px solid var(--border);
+}
+
+.deaths-active {
+  color: var(--muted);
+  padding-left: var(--sp-8);
+  gap: var(--sp-8);
+}
+
+.deaths-active span {
+  overflow-wrap: anywhere;
+}
+
+.deaths-active button {
+  flex: none;
+  border: 0;
+}
+
+@media (min-width: 1024px) {
+  /* Desktop filters show selections inline. On touch the sheet closes over them. */
+  .deaths-head {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .deaths-active span {
+    display: none;
+  }
+  .deaths-active {
+    order: 1;
+    padding: 0;
+  }
+  .deaths-toolbar {
+    flex: auto;
+  }
+  .deaths-head .dr-head {
+    order: 2;
+  }
+}
+
+.deaths-toolbar .seg {
+  border: 0;
+}
+
+.deaths-toolbar .seg button {
+  border-right: 1px solid var(--border);
+  min-width: 0;
+}
+
+.deaths-toolbar .seg span,
+.deaths-pages {
+  color: var(--muted-dim);
+  font-weight: 400;
+}
+
+.deaths-pages {
+  gap: var(--sp-10);
+  white-space: nowrap;
+}
+
+.deaths-pages button {
+  border-block: 0;
+}
+
+.deaths-empty {
+  padding: var(--sp-12);
+  color: var(--muted);
+}
+
+.dr-grid,
+.repeat-grid {
+  display: grid;
+  align-items: center;
+  column-gap: var(--sp-8);
+  padding: 0 var(--sp-8);
+  width: 100%;
+  font-size: var(--fs-ui);
+  text-align: left;
+  scroll-margin-top: var(--deaths-head-h, calc(3 * var(--touch-target)));
+}
+
+.dr-grid {
+  grid-template-columns: 34px 36px 50px 34px minmax(0, 1.15fr) minmax(0, 1.65fr) minmax(0, 1fr) 48px 56px 36px;
+  grid-template-areas: 'pull order time phase player spell source hit overkill pulls';
+}
+
+.repeat-grid {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) 80px 112px 64px 16px;
+  grid-template-areas: 'player spell . . . .';
+}
+
+.dr-grid .dr-pull { grid-area: pull; }
+.dr-grid .dr-order { grid-area: order; }
+.dr-grid .dr-time { grid-area: time; }
+.dr-grid .dr-phase { grid-area: phase; }
+.dr-grid .dr-hit { grid-area: hit; }
+.dr-grid .dr-overkill { grid-area: overkill; }
+.dr-grid .dr-pulls { grid-area: pulls; }
+.dr-grid .dr-source { grid-area: source; }
+.dr-who { grid-area: player; }
+.dr-kb { grid-area: spell; }
+
+.dr-hit,
+.dr-overkill,
+.dr-pulls,
+.repeat-grid > :nth-child(n+3) {
+  text-align: right;
+}
+
+.dr-head {
+  color: var(--muted-dim);
+  font-weight: 600;
+  background: var(--bg-elev2);
+  font-size: var(--fs-meta);
+  padding-block: var(--sp-4);
+  border-bottom: 1px solid var(--border);
+}
+
+.death-row,
+.repeat-row {
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--border-soft);
+  min-height: var(--ic-lg);
+}
+
+.death-row:has(.dr-order strong) {
+  border-top: 1px solid var(--border-strong);
+}
+
+.death-row:hover,
+.repeat-row:hover {
+  background: var(--bg-elev2);
+}
+
+.death-row:focus-visible,
+.repeat-row:focus-visible {
+  outline: 2px solid var(--outline-sel);
+  outline-offset: -2px;
+}
+
+.death-row[aria-current],
+.repeat-row[aria-expanded=true] {
+  background: var(--surface-3);
+}
+
+.death-row[aria-current] {
+  box-shadow: inset 3px 0 var(--danger);
+}
+
+.death-row .dr-pull,
+.death-row .dr-phase,
+.death-row .dr-order,
+.death-row .dr-source {
+  color: var(--muted-dim);
+}
+
+.dr-order strong {
+  color: var(--text);
+}
+
+.dr-who,
+.dr-kb {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--sp-6);
+}
+
+.dr-who {
+  font-weight: 600;
+}
+
+.dr-who > span[aria-hidden],
+.dr-kb > span[aria-hidden] {
+  display: flex;
+}
+
+.dr-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dr-kb .prev-nofault {
+  margin-left: auto;
+  font-size: var(--fs-meta);
+  white-space: nowrap;
+}
+
+.repeat-group {
+  scroll-margin-top: var(--deaths-head-h);
+}
+
+.repeat-details {
+  background: var(--bg);
+  border-bottom: 1px solid var(--border-strong);
+}
+
+.repeat-details .repeat-heading {
+  position: sticky;
+  top: calc(var(--deaths-head-h) - var(--sp-8));
+  z-index: var(--z-content);
+}
+
+.repeat-details .dr-grid {
+  grid-template-columns: 1fr 1fr 1.25fr 1fr minmax(0, 3fr) minmax(80px, 1.5fr) minmax(88px, 1.5fr) var(--sp-16);
+  grid-template-areas: 'pull order time phase source hit overkill open';
+  scroll-margin-top: calc(var(--deaths-head-h) + var(--repeat-head-h));
+}
+
+.repeat-details .dr-text {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.repeat-details .death-row .dr-pull {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.dr-open {
+  grid-area: open;
+  text-align: right;
+  color: var(--muted-dim);
+  font-size: var(--fs-title);
+}
+
+.sheet-body .deaths-filters {
+  flex-direction: column;
+  align-items: stretch;
+  border: 0;
+}
+
+.sheet-body .deaths-filters .picker {
+  justify-content: space-between;
+}
+
+.sheet-body .deaths-filters .picker:first-child {
+  flex-wrap: wrap;
+  align-items: baseline;
+}
+
+.sheet-body .deaths-filters .iconselect {
+  flex: 1;
+  min-width: 0;
+}
+
+.sheet-body .deaths-filters .iconselect-trigger,
+.sheet-body .deaths-filters .iconselect-menu {
+  width: 100%;
+}
+
+.sheet-body .deaths-filters .iconselect-menu {
+  position: static;
+  max-width: none;
+}
+
+.sheet-body .deaths-filters .seg button {
+  flex: auto;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .death-row,
+  .repeat-row,
+  .deaths-toolbar button,
+  .deaths-active button,
+  .deaths-filters button,
+  .deaths-stepper input {
+    min-height: var(--touch-target);
+  }
+  .deaths-stepper button,
+  .deaths-pages button {
+    min-width: var(--touch-target);
+  }
+}
+
+@media (max-width: 800px) {
+  .dr-grid,
+  .repeat-grid {
+    column-gap: var(--sp-4);
+    padding-inline: var(--sp-6);
+  }
+}
+
+@media (max-width: 639px) {
+  .deaths-toolbar {
+    flex-wrap: wrap;
+  }
+  .deaths-toolbar .seg,
+  .deaths-pages {
+    flex: auto;
+  }
+  .deaths-pages {
+    justify-content: space-between;
+    gap: var(--sp-4);
+    border-top: 1px solid var(--border-soft);
+  }
+  .deaths-toolbar .seg button {
+    flex: auto;
+    padding-inline: var(--sp-4);
+  }
+  .dr-grid {
+    grid-template-columns: 32px 48px minmax(0, 1fr) 48px 32px;
+    grid-template-areas:
+      'pull  time  player hit      pulls'
+      'order phase spell  overkill pulls';
+  }
+  /* Exact source and unabridged names are available in the tapped death. */
+  .dr-source {
+    display: none;
+  }
+  .repeat-details .dr-grid {
+    grid-template-columns: 32px 48px minmax(0, 1fr) 88px var(--sp-12);
+    grid-template-areas:
+      'pull  time  source hit      open'
+      'order phase source overkill open';
+  }
+  .repeat-details .dr-source {
+    display: block;
+  }
+  .dr-grid .dr-pulls {
+    align-self: center;
+  }
+  .dr-who,
+  .dr-kb {
+    gap: var(--sp-4);
+  }
+  .repeat-grid {
+    grid-template-columns: minmax(0, 1fr) 42px 46px 48px 12px;
+    grid-template-areas:
+      'player count first deaths icon'
+      'spell count first deaths icon';
+  }
+  .repeat-grid > :nth-child(3) { grid-area: count; }
+  .repeat-grid > :nth-child(4) { grid-area: first; }
+  .repeat-grid > :nth-child(5) { grid-area: deaths; }
+  .repeat-grid > :nth-child(6) { grid-area: icon; }
+}
+
+@media (max-width: 369px) {
+  .deaths-toolbar {
+    font-size: var(--fs-meta);
+  }
+  .deaths-toolbar .seg button {
+    padding-inline: var(--sp-2);
+  }
+}

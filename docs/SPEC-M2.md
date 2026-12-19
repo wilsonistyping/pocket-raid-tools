@@ -388,6 +388,8 @@ wins) and `?fresh=1`. The key must match `pullId:actorId:offsetMs` with all thre
 Grayscale chrome, **color is data only**, deaths red, sharp/angular (radius 0), no pills,
 icons + tooltips over text+color chips, <100ms interactions.
 
+### Original design (superseded)
+
 - **Deaths tab** added to the main view tabs (alongside Cooldowns). Roster sidebar + encounter
   bar are shared chrome (parent §3) — reuse as-is.
 - **Death list:** dense rows (match Timeline density), grouped by pull. Each row: class-icon +
@@ -411,9 +413,40 @@ icons + tooltips over text+color chips, <100ms interactions.
   controls follow DESIGN.md (icon + tooltip, label-row/icon-row stacking like the M1 filters; no
   pills). Richer slicing (free-form event filtering) still belongs to M4.
 
+### Current behavior
+
+- **List.** One row per death, newest pull first. Columns: pull, order within the pull (1st,
+  2nd, ...), time to a tenth of a second, phase, player, killing blow, source, hit, overkill and
+  the number of pulls where the same player died to the same ability. Pages of 50. A banner shows
+  when WCL's death count exceeds the loaded list.
+- **Views.** Deaths, Latest pull and Repeats (§5). Repeats groups a player and killing blow, with
+  pulls, first deaths and matching deaths, and expands to the deaths behind it.
+- **Filters.** The player comes from the roster rail. The rest are a multi-select **Killed by**
+  ability filter, **First deaths per pull** (hide each pull's deaths after the Nth by time, to cut
+  the trailing deaths after a wipe is called) and the scope All / No-fault / Hide no-fault. The
+  preventability filter is the no-fault scope only. All of it runs on the list tier.
+- **Drawer.** Shows the killing blow, absorbed damage, overkill, any death-save or no-fault note,
+  up to five hits and defense evidence (§5). Step buttons move between deaths to the same
+  ability for this player. With a known killing blow, **Compare damage** opens the victim's
+  timeline for that effect. Missing effects offer Defaults (`docs/SPEC-M3.md` §8).
+- **Links.** `/<code>/encounter/<id>/<difficulty>/deaths[/player/<actor>][/death/<key>]` restores
+  the player filter and exact death on reload or browser navigation. A player filter must match
+  the key's actor. A missing pull or player offers All deaths. A skull opens the drawer on its
+  timeline. Opening a list row and choosing Compare damage each add a browser history entry.
+  Within the same encounter and player filter, Back also restores the list filters, view, page
+  and expanded repeat. These extra settings are local to the encounter.
+- **Loading.** `useEncounterDeaths` loads the list when Deaths is active or a death is open.
+  Detail loads by key even before the list arrives. If that exact death is missing, the drawer
+  hides cached details and offers Close. Transient errors allow Retry. Refresh bypasses the cache
+  for visible data, including a death opened from a skull. The hook ignores late responses and
+  resumes ordinary reads when the visible data is current. A failed detail refresh keeps Retry uncached
+  while it remains open. Closing it after the list refreshes lets the next player use the cache.
+
 ---
 
 ## 9. Build sequence
+
+Original build sequence. The readiness rules in §5 supersede the proposed verdict rollup.
 
 1. **Core types + normalizer skeleton** (`deaths.ts`) with the signal functions, unit-exercised
    against a saved real event fixture from `tHWrbwRdF68JxNLG` (parent allows a non-authoritative
@@ -423,9 +456,9 @@ icons + tooltips over text+color chips, <100ms interactions.
    (`[VERIFY]` table schema here, first.)
 3. **Detail-tier endpoint** (`/deaths/:deathKey`): DamageTaken + Buffs window → populate
    `recentDamage` + active defenses for one death.
-4. **Reuse cast timeline** for available-unused + externals (extend cast normalize w/ `targetID`).
+4. **Reuse cast timeline** for possible readiness and externals (retain `targetID`).
 5. **Signals + rollup** (cheap signals in the list tier, full set in detail); tune thresholds
-   against real deaths in the test report.
+   against real deaths in the test report. *(Superseded by the §5 decision.)*
 6. **Web: Deaths tab + filterable list + lazy detail drawer**, DESIGN.md-compliant; wire timeline
    skull → drawer; client-cache detail per death for the session.
 7. **Verify** via Playwright on `tHWrbwRdF68JxNLG` (722 deaths): typecheck + web build pass,
