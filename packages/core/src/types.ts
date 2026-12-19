@@ -441,6 +441,8 @@ export interface WclEvent {
 export interface CooldownUse {
   pullId: number;
   actorId: number;
+  /** Raid casts merged across distinct enemies. Includes the first cast's actorId. */
+  casterIds?: number[];
   abilityId: number;
   abilityName: string;
   category: AbilityCategory;
@@ -590,9 +592,8 @@ export interface EncounterCooldownTimeline {
   pulls: TimelinePull[];
   /**
    * How the Boss row was produced (`docs/SPEC-BOSS-ROW-AUTO.md` §7). `curated` is the hand-checked
-   * whitelist; `derived` was computed from this report's own enemy casts, so it is noisier and the
-   * UI should say so. Absent when there is no Boss row, or for dungeons, which scope enemy casts by
-   * NPC instead of by ability.
+   * whitelist. `derived` comes from this report's enemy casts. Absent when no abilities are
+   * tracked or for dungeons, which scope enemy casts by NPC.
    */
   bossRowSource?: 'curated' | 'derived';
 }
@@ -756,13 +757,15 @@ export interface DamageTakenMark {
   unmitigatedAmount?: number;
   /** Shield-eaten portion; a fully-absorbed hit (amount 0, absorbed > 0) still registers. Summed. */
   absorbed?: number;
-  /** > 0 means the hit was lethal (ties to the M2 death); the max over a coalesced window. */
+  /** Excess damage. A cheat death can log overkill without a corresponding death. */
   overkill?: number;
+  /** Matched death marker, in original pull time even on a phase-aligned axis. */
+  deathOffsetMs?: number;
   /** 1 for a discrete hit; N for a coalesced DoT window. */
   hitCount: number;
   /** Tick-window span (ms) when coalesced (drawn as the faint bar); absent for a single hit. */
   durationMs?: number;
-  /** Amount as a fraction (0..1) of the victim's max HP, when resolvable. Reserved (omitted in v1). */
+  /** Fraction of the victim's max HP at impact. A multi-hit window can exceed one. */
   hpPctMax?: number;
   /** The source actor (boss / NPC / environment) that dealt it. */
   sourceId?: number;
@@ -770,18 +773,17 @@ export interface DamageTakenMark {
 }
 
 /**
- * One mechanic in the picker — the Tier-1 ranked list, aggregated from the DamageTaken table's
- * per-player ability breakdowns (`buildDamageMechanics`). Ranked by `total`.
+ * One damage effect in WCL's encounter-wide DamageTaken table viewed by ability.
  */
 export interface DamageMechanic {
   /** The damage-effect spellID. */
   abilityId: number;
   name: string;
   icon?: string;
-  /** Total damage taken by the raid this encounter. */
+  /** WCL total before absorbs, including overkill. */
   total: number;
-  /** Distinct players hit (a spread / soak read), from the table aggregation. */
-  victimCount: number;
+  /** Distinct players hit. Only known once the hit stream has loaded. */
+  victimCount?: number;
   /**
    * Default-selected in the picker: name-matched against the encounter's boss-cast whitelist
    * (`bossAbilities.ts`) OR among the top mechanics by total (excluding melee/auto). SPEC-M3 §5.

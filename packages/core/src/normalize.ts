@@ -287,12 +287,19 @@ function collapse(
   key: (u: CooldownUse) => string,
 ): CooldownUse[] {
   if (windowMs == null) return uses;
-  const lastAt = new Map<string, number>();
+  const last = new Map<string, CooldownUse>();
   return uses.filter((u) => {
     const k = key(u);
-    const prev = lastAt.get(k);
-    if (prev != null && u.offsetMs - prev < windowMs) return false;
-    lastAt.set(k, u.offsetMs);
+    const prev = last.get(k);
+    if (prev && u.offsetMs - prev.offsetMs < windowMs) {
+      // Only raid siblings can share a key across actors, e.g. both Caustic Waves casters.
+      if (u.actorId !== prev.actorId) {
+        const casters = (prev.casterIds ??= [prev.actorId]);
+        if (!casters.includes(u.actorId)) casters.push(u.actorId);
+      }
+      return false;
+    }
+    last.set(k, u);
     return true;
   });
 }

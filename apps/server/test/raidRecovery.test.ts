@@ -2,7 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { WclEvent } from '@raid/core';
 import fatalHits from './fixtures/raid/fatal-hits.json';
+import damage from './fixtures/raid/damage-cache.json';
 
 // WCL sometimes answers 200 with `report: null`, a table of null, a page without its events list or
 // cursor, or a cursor that does not advance. Raid reads must fail on those without caching them, so
@@ -19,10 +21,11 @@ vi.mock('../src/wcl/auth.js', () => ({ getAccessToken: vi.fn(async () => 'test-t
 
 const { clearCache, loadAbilityMap } = await import('../src/cache/db.js');
 const { wclRequest } = await import('../src/wcl/client.js');
-const { REPORT_QUERY } = await import('../src/wcl/queries.js');
+const { PLAYER_DETAILS_QUERY, REPORT_QUERY } = await import('../src/wcl/queries.js');
 const { getReportMeta } = await import('../src/services/report.js');
 const { getEncounterCooldowns, fetchEvents, trackedCastFilter } = await import('../src/services/cooldowns.js');
 const { getEncounterDeaths, getDeathDetail } = await import('../src/services/deaths.js');
+const { getDamageMechanics, getDamageTimeline } = await import('../src/services/damageTaken.js');
 const { app } = await import('../src/index.js');
 
 // Coiled Altar pulls 37 and 39, one captured death each.
@@ -44,6 +47,9 @@ const deathWorld = {
     gameID: e.ability.guid, name: e.ability.name, icon: e.ability.abilityIcon,
   }))),
 };
+
+// Midnight Falls pulls 4 and 5, for Damage taken.
+const HEAVENS_GLAIVES = 1254076;
 
 const page = (data: unknown[], next: number | null = null) =>
   ({ reportData: { report: { events: { data, nextPageTimestamp: next } } } });
@@ -89,6 +95,28 @@ function respondDeathWorld(op: string, v: Record<string, any>): unknown {
   }
 }
 
+function respondDamageWorld(op: string, v: Record<string, any>): unknown {
+  const inFights = (e: { fight?: number }) => v.fightIDs.includes(e.fight);
+  const ids = /ability\.id in \(([^)]*)\)/.exec(v.filter ?? '')?.[1]?.split(',').map((s) => Number(s.trim()));
+  const inIds = (e: { abilityGameID?: number }) => !ids || ids.includes(e.abilityGameID!);
+  switch (op) {
+    case 'Report':
+      return { reportData: { report: { code: v.code, ...damage.report } } };
+    case 'PlayerDetails':
+      return { reportData: { report: { playerDetails: { data: { playerDetails: damage.playerDetails } } } } };
+    case 'DamageAbilities':
+      return { reportData: { report: { table: { data: { entries: damage.tables.scoped } } } } };
+    case 'EnemyCasts':
+      return page(damage.casts.filter((e) => inFights(e) && inIds(e)));
+    case 'Events':
+      return page(v.dataType === 'Deaths' ? damage.deaths.filter(inFights) : []);
+    case 'ReviewEvents':
+      return page((damage.damageEvents as WclEvent[]).filter((e) => inFights(e) && inIds(e)));
+    default:
+      throw new Error(`unmocked operation ${op}`);
+  }
+}
+
 beforeEach(() => {
   clearCache();
   calls.length = 0;
@@ -100,7 +128,7 @@ beforeEach(() => {
     calls.push(call);
     const replaced = fault(call);
     if (replaced !== undefined) return replaced;
-    return respondDeathWorld(op, vars);
+    return vars.code === damage.code ? respondDamageWorld(op, vars) : respondDeathWorld(op, vars);
   });
 });
 
@@ -143,6 +171,87 @@ describe('raid report metadata', () => {
     fault = none;
     expect(await getReportMeta(CODE)).toEqual(good);
     expect(drain()).toEqual([]);
+  });
+
+  it.each([
+    ['missing fights', { fights: null }],
+    ['null fight', { fights: [null] }],
+    ['missing roster', { masterData: null }],
+    ['null actor', { masterData: { actors: [null] } }],
+    ['null ability', { masterData: { actors: [], abilities: [null] } }],
+  ])('retries a malformed report with %s', async (_, change) => {
+    fault = on('Report', { reportData: { report: { ...damage.report, ...change } } });
+    await expect(getDamageMechanics(damage.code, damage.encounterID)).rejects.toThrow(/incomplete report/);
+    expect(drain()).toEqual(['Report']);
+    fault = none;
+    expect((await getDamageMechanics(damage.code, damage.encounterID)).mechanics.length).toBeGreaterThan(0);
+    expect(count(drain(), 'Report')).toBe(1);
+  });
+});
+
+describe('optional raid player details', () => {
+  const timeline = (fresh = false) => getDamageTimeline(damage.code, damage.encounterID, [HEAVENS_GLAIVES], { fresh });
+  const player = (result: Awaited<ReturnType<typeof timeline>>) =>
+    result.pulls.find((p) => p.pullId === 5)!.players.find((p) => p.actorId === 15)!;
+
+  it('uses one fresh playerDetails response when raid and report have the exact same fights', async () => {
+    for (const read of [
+      () => timeline(true),
+      () => getEncounterDeaths(CODE, ENCOUNTER, { fresh: true }),
+      () => getEncounterCooldowns(CODE, ENCOUNTER, { fresh: true }),
+    ]) {
+      await read();
+      expect(count(drain(), 'PlayerDetails')).toBe(1);
+    }
+  });
+
+  it.each([
+    ['null report', NO_REPORT],
+    ['null details', { reportData: { report: { playerDetails: null } } }],
+    ['null player', { reportData: { report: { playerDetails: { data: { playerDetails: { dps: [null] } } } } } }],
+  ])('keeps marks on a %s and retries only the player data', async (_, bad) => {
+    const good = await baseline(() => timeline());
+    expect(player(good).role).toBe('dps');
+    fault = on('PlayerDetails', bad);
+    const partial = await timeline();
+    expect(player(partial).role).toBeUndefined();
+    expect(player(partial).marks).toEqual(player(good).marks);
+    expect(count(drain(), 'PlayerDetails')).toBe(1);
+    fault = none;
+    expect(await timeline()).toEqual(good);
+    expect(drain()).toEqual(['PlayerDetails']);
+    await timeline();
+    expect(drain()).toEqual([]);
+  });
+
+  it('repairs a previously cached null role response and preserves it through a failed refresh', async () => {
+    const good = await timeline();
+    const vars = calls.find((c) => c.label === 'PlayerDetails')!.vars;
+    fault = on('PlayerDetails', NO_REPORT);
+    await wclRequest(PLAYER_DETAILS_QUERY, vars, { refresh: true });
+    drain();
+    fault = none;
+    expect(await timeline()).toEqual(good);
+    expect(drain()).toEqual(['PlayerDetails']);
+    fault = on('PlayerDetails', NO_REPORT);
+    expect(player(await timeline(true)).role).toBeUndefined();
+    drain();
+    fault = none;
+    expect(await timeline()).toEqual(good);
+    expect(drain()).toEqual([]);
+  });
+
+  it('repairs the encounter roles independently of report-wide specs when fight lists differ', async () => {
+    const report = { ...damage.report, fights: [...damage.report.fights, p37.fight] };
+    const changedReport = on('Report', { reportData: { report: { code: damage.code, ...report } } });
+    fault = (c) => c.label === 'PlayerDetails' && c.vars.fightIDs.length === 2 ? NO_REPORT : changedReport(c);
+    expect(player(await timeline()).role).toBeUndefined();
+    expect(calls.filter((c) => c.label === 'PlayerDetails').map((c) => c.vars.fightIDs))
+      .toEqual([[4, 5, 37], [4, 5]]);
+    drain();
+    fault = none;
+    expect(player(await timeline()).role).toBe('dps');
+    expect(calls.map((c) => [c.label, c.vars.fightIDs])).toEqual([['PlayerDetails', [4, 5]]]);
   });
 });
 
@@ -308,6 +417,56 @@ describe('deaths', () => {
 
     fault = none;
     expect(await list()).toEqual(before);
+    expect(drain()).toEqual([]);
+  });
+});
+
+describe('damage taken', () => {
+  const mechanics = (fresh = false) => getDamageMechanics(damage.code, damage.encounterID, { fresh });
+  const timeline = () => getDamageTimeline(damage.code, damage.encounterID, [HEAVENS_GLAIVES]);
+
+  it.each([
+    ['null ability table', NO_TABLE],
+    ['null mechanic', table(null)],
+    ['missing total', table({ guid: HEAVENS_GLAIVES })],
+  ])('a %s fails the picker, and a retry pays only for the table', async (_, bad) => {
+    const good = await baseline(() => mechanics());
+
+    fault = on('DamageAbilities', bad);
+    await expect(mechanics()).rejects.toThrow(/damage ability table/);
+    drain();
+
+    fault = none;
+    expect(await mechanics()).toEqual(good);
+    expect(drain()).toEqual(['DamageAbilities']);
+    await mechanics();
+    expect(drain()).toEqual([]);
+  });
+
+  it('a damage-hit page with no report fails the marks, and a retry pays only for that page', async () => {
+    const good = await baseline(timeline);
+
+    fault = on('ReviewEvents', NO_REPORT);
+    await expect(timeline()).rejects.toThrow(/incomplete events page/);
+    drain();
+
+    fault = none;
+    expect(await timeline()).toEqual(good);
+    expect(drain()).toEqual(['ReviewEvents']);
+    await timeline();
+    expect(drain()).toEqual([]);
+  });
+
+  it('a failed fresh refresh leaves the cached table intact', async () => {
+    const before = await mechanics();
+    drain();
+
+    fault = on('DamageAbilities', NO_TABLE);
+    await expect(mechanics(true)).rejects.toThrow('Missing damage ability table');
+    drain();
+
+    fault = none;
+    expect(await mechanics()).toEqual(before);
     expect(drain()).toEqual([]);
   });
 });

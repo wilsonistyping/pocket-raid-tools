@@ -19,6 +19,8 @@ const NAMES: Record<number, string> = {
   1296021: 'Blink Nova',
   1296025: 'Blink Nova',
   1284103: 'Possession Barrage',
+  1311807: 'Caustic Waves',
+  1319282: 'Caustic Waves',
 };
 
 const opts = {
@@ -39,6 +41,7 @@ describe('boss row sibling dedupe', () => {
     ];
     const out = normalizeBossCasts(events, { ...opts, siblingDedupeMs: 1000 });
     expect(out.map((u) => u.offsetMs)).toEqual([9300, 21900]);
+    expect(out.every((u) => u.casterIds === undefined)).toBe(true);
   });
 
   it('keeps sibling ids that are a real recast apart', () => {
@@ -52,6 +55,19 @@ describe('boss row sibling dedupe', () => {
     const events = [cast(1277101, 30, 100), cast(1277002, 30.2, 101)];
     const out = normalizeBossCasts(events, { ...opts, siblingDedupeMs: 1000 });
     expect(out).toHaveLength(1);
+    expect(out[0]?.casterIds).toEqual([100, 101]);
+  });
+
+  it('keeps both Caustic Waves casters on the first mark, without leaking into a later cast', () => {
+    // On fight 6, Gore Rattle and Ula'tek both cast at exactly 55.994s.
+    const events = [
+      cast(1311807, 55.994, 113), cast(1319282, 55.994, 111),
+      cast(1319282, 55.994, 111), cast(1319282, 56.994, 111),
+    ];
+    const out = normalizeBossCasts(events, { ...opts, siblingDedupeMs: 1000 });
+    expect(out).toHaveLength(2);
+    expect(out[0]).toMatchObject({ actorId: 113, abilityId: 1311807, offsetMs: 55994, casterIds: [113, 111] });
+    expect(out[1]?.casterIds).toBeUndefined();
   });
 
   it('leaves the row untouched when no window is given', () => {

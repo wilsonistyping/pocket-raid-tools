@@ -234,14 +234,20 @@ export const DEATHS_TABLE_QUERY = /* GraphQL */ `
 `;
 
 /**
- * The DamageTaken *table* for a set of fights — the M3.1 mechanic-discovery query. Unlike the Deaths
- * table (capped, queried per-fight), this aggregates **by victim** (one entry per friendly player,
- * each with a nested `abilities[]` damage-taken breakdown), so the entry count is bounded by the
- * roster (~20-25), not by events: a single all-fights query is complete and cheap. No `hostilityType`
- * (the default subject is the friendlies, i.e. damage *taken* by the raid). `table` is opaque JSON
- * (`{ data: { entries: [...] } }`). Aggregate the nested abilities across entries for the ranked
- * mechanic list (see core `buildDamageMechanics`).
+ * The default view groups by victim and caps each victim's ability list at five. The player
+ * summary uses that view. Raid mechanic discovery needs the encounter-wide ability view.
  */
+export const DAMAGE_ABILITIES_QUERY = /* GraphQL */ `
+  query DamageAbilities($code: String!, $start: Float!, $end: Float!, $fightIDs: [Int]!, $filter: String!) {
+    reportData {
+      report(code: $code) {
+        table(dataType: DamageTaken, viewBy: Ability, startTime: $start, endTime: $end,
+          fightIDs: $fightIDs, filterExpression: $filter)
+      }
+    }
+  }
+`;
+
 export const DAMAGE_TAKEN_TABLE_QUERY = /* GraphQL */ `
   query DamageTakenTable($code: String!, $start: Float!, $end: Float!, $fightIDs: [Int]!) {
     reportData {
