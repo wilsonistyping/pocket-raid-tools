@@ -755,6 +755,8 @@ export interface DamageTakenMark {
   absorbed?: number;
   /** > 0 means the hit was lethal (ties to the M2 death); the max over a coalesced window. */
   overkill?: number;
+  /** Matched death marker, in original pull time even on a phase-aligned axis. */
+  deathOffsetMs?: number;
   /** 1 for a discrete hit; N for a coalesced DoT window. */
   hitCount: number;
   /** Tick-window span (ms) when coalesced (drawn as the faint bar); absent for a single hit. */

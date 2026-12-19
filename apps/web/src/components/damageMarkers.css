@@ -1,0 +1,149 @@
+.timeline .tl-dmg {
+  cursor: pointer;
+}
+
+.timeline .tl-dmg:focus-visible {
+  z-index: var(--z-cast-sel);
+  outline: none;
+}
+
+.timeline .tl-dmg:focus-visible .tl-cast-img {
+  outline: 2px solid var(--outline-sel);
+  outline-offset: -2px;
+}
+
+/* Keep the hit's center accessible when its skull shares the same timestamp. */
+.tl-track:has(.tl-dmg) .tl-skull {
+  left: var(--sp-2);
+}
+
+/* Center the expanded touch target on the icon, independent of the amount label. */
+@media (hover: none), (pointer: coarse) {
+  .timeline .tl-dmg::after {
+    left: calc(var(--ic-cast) / 2);
+  }
+}
+@media (max-width: 639px) {
+  .timeline .tl-dmg::after {
+    left: calc(var(--ic-xs) / 2);
+  }
+}
+
+.damage-stats {
+  color: var(--text);
+  font-size: var(--fs-ui);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.damage-identity,
+.damage-meta,
+.damage-controls {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-6);
+}
+
+.damage-identity strong {
+  font-size: var(--fs-base);
+  flex: 1;
+}
+
+.damage-identity > span:last-child,
+.damage-meta,
+.damage-stats dt,
+.damage-stats dd span {
+  color: var(--muted);
+}
+
+.damage-identity > span:last-child {
+  white-space: nowrap;
+}
+
+.damage-meta {
+  justify-content: space-between;
+  margin-block: var(--sp-4);
+}
+
+.damage-meta > span:last-child {
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.damage-stats dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--sp-2) var(--sp-8);
+  margin: 0;
+}
+
+.damage-stats dd {
+  margin: 0;
+  text-align: right;
+  font-weight: 600;
+}
+
+.damage-stats dd span {
+  font-weight: 400;
+}
+
+/* The header already identifies the spell, even when its remote description is missing. */
+.spell-tip-head:has(.damage-stats) + .spell-tip-body .whtt-name,
+.spell-tip-head:has(.damage-stats) + .spell-tip-body .whtt-name + br {
+  display: none;
+}
+
+.sheet.sheet--damage {
+  max-width: 440px;
+  max-height: min(65dvh, 480px);
+  margin-inline: auto;
+}
+
+.damage-controls {
+  padding-left: var(--sp-14);
+  font-variant-numeric: tabular-nums;
+  margin-bottom: var(--sp-6);
+  border-bottom: 1px solid var(--border-strong);
+}
+
+.damage-controls > span:first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.damage-controls button {
+  padding: 0;
+  width: var(--ic-xl);
+  height: var(--ic-xl);
+  font-size: var(--fs-hero);
+  border: none;
+}
+
+.damage-controls button:hover {
+  background: var(--surface-3);
+}
+
+.damage-death {
+  width: 100%;
+  margin-top: var(--sp-6);
+  color: var(--danger);
+}
+
+.sheet--damage .spell-card {
+  margin-top: var(--sp-8);
+  padding-top: var(--sp-8);
+  border-top: 1px solid var(--border-strong);
+}
+
+/* The log already names the mechanic if there is no external description. */
+.sheet--damage .spell-tip-note {
+  display: none;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .damage-controls button,
+  .damage-death {
+    min-width: var(--touch-target);
+    min-height: var(--touch-target);
+  }
+}

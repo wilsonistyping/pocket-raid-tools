@@ -9,6 +9,8 @@ import { useLongPress } from '../hooks/useLongPress.js';
 import { useStripActionsTarget } from './LayoutShell.js';
 import { TL_LABEL_W, useBreakpoint, usePointerKind } from '../responsive.js';
 import { ICON } from '../tokens.js';
+import { SpellIcon } from './SpellIcon.js';
+import './damageMarkers.css';
 
 /**
  * A marker the timeline can draw: a cooldown cast (M1) or a damage-taken instance (M3.1). Both share
@@ -110,7 +112,7 @@ interface Props {
   anchorMs?: number;
   selectedUseKey?: string | null;
   onSelectUse?: (use: CooldownUse) => void;
-  /** Click a death skull → open its M2 detail (rowId + death offset identify the death). */
+  /** A skull or linked hit opens M2 detail using the original pull-relative death time. */
   onDeathClick?: (rowId: string | number, offsetMs: number) => void;
   /** Abilities picked for a batch filter operation (shift-click). */
   selectedAbilities?: Set<number>;
@@ -151,28 +153,87 @@ export function useKey(u: TimelineMark): string {
   return `${u.pullId}:${u.actorId}:${u.abilityId}:${u.offsetMs}`;
 }
 
-/**
- * Styled header for a damage mark's tooltip (the M3.1 stats), shown above the spell's Wowhead card
- * in the shared interactive tooltip. Lethal reads in the death-red data color.
- */
-function damageHeader(m: DamageTakenMark): ReactNode {
+// Preserve sub-second ordering for hits which land inside the same icon, even at full zoom.
+function hitTime(ms: number) {
+  return `${mmss(ms - ms % 1000)}.${String(ms % 1000).padStart(3, '0')}`;
+}
+
+const damageNumber = new Intl.NumberFormat('en-US');
+
+/** Render only for the active hover/sheet. A window's damage is already summed across its hits. */
+function DamageStats({ mark: m, startMs = 0 }: { mark: DamageTakenMark; startMs?: number }) {
+  const start = m.offsetMs - startMs;
+  const source = m.sourceName ?? (m.sourceId != null ? `#${m.sourceId}` : undefined);
   return (
-    <div className="dmg-tip">
-      <div className="dmg-tip-amt">
-        {fmtAmount(m.amount)} <span className="dmg-tip-unit">taken</span>
-        {m.hitCount > 1 ? <span className="dmg-tip-x"> ×{m.hitCount}</span> : null}
+    <div className="damage-stats">
+      <div className="damage-identity">
+        <SpellIcon slug={m.icon} size={ICON.md} />
+        <strong>{m.abilityName}</strong>
+        <span>{hitTime(start)}{m.durationMs ? `–${hitTime(start + m.durationMs)}` : ''}</span>
       </div>
-      <div className="dmg-tip-meta">
-        {m.overkill ? <span className="dmg-tip-lethal">LETHAL +{fmtAmount(m.overkill)}</span> : null}
-        {m.absorbed ? <span>{fmtAmount(m.absorbed)} absorbed</span> : null}
-        {m.unmitigatedAmount && m.unmitigatedAmount > m.amount ? (
-          <span>{fmtAmount(m.unmitigatedAmount)} unmit</span>
-        ) : null}
-        {m.hitCount > 1 && m.durationMs ? <span>over {(m.durationMs / 1000).toFixed(1)}s</span> : null}
-        <span>@ {mmss(m.offsetMs)}</span>
-        {m.sourceName ? <span>from {m.sourceName}</span> : null}
+      <div className="damage-meta">
+        {source && <span>{source}</span>}
+        <span>{m.hitCount} {m.hitCount === 1 ? 'hit' : 'hits'}</span>
       </div>
+      <dl>
+        <dt>Damage taken</dt>
+        <dd>
+          {damageNumber.format(m.amount)}
+          {m.hpPctMax != null && <span> ({(m.hpPctMax * 100).toFixed(1)}% max HP)</span>}
+        </dd>
+        {m.absorbed != null && <><dt>Absorbed</dt><dd>{damageNumber.format(m.absorbed)}</dd></>}
+        {m.unmitigatedAmount != null && (
+          <><dt>Unmitigated</dt><dd>{damageNumber.format(m.unmitigatedAmount)}</dd></>
+        )}
+        {m.overkill != null && (
+          <><dt>Overkill</dt><dd className={m.overkill > 0 ? 'dmg-tip-lethal' : ''}>{damageNumber.format(m.overkill)}</dd></>
+        )}
+      </dl>
     </div>
+  );
+}
+
+interface DamageSelection {
+  row: TimelineRow;
+  marks: DamageTakenMark[];
+  index: number;
+}
+
+function DamageInspector({ selection, onClose, onDeathClick }: {
+  selection: DamageSelection;
+  onClose: () => void;
+  onDeathClick: Props['onDeathClick'];
+}) {
+  const { row, marks } = selection;
+  const [index, setIndex] = useState(selection.index);
+  const mark = marks[index]!;
+  const death = mark.deathOffsetMs;
+  return (
+    <Sheet label="Damage taken" variant="damage" onClose={onClose}>
+      <div className="damage-controls">
+        <span>{row.labelMain}</span>
+        {marks.length > 1 && (
+          <>
+            <button type="button" aria-label="Previous damage event" onClick={() => setIndex((index + marks.length - 1) % marks.length)}>‹</button>
+            <span>{index + 1} / {marks.length}</span>
+            <button type="button" aria-label="Next damage event" onClick={() => setIndex((index + 1) % marks.length)}>›</button>
+          </>
+        )}
+        <button type="button" aria-label="Close" onClick={onClose}>×</button>
+      </div>
+      <div className="spell-sheet spell-sheet--named">
+        <div aria-live="polite" aria-atomic="true">
+          <DamageStats mark={mark} startMs={row.startMs} />
+          {death != null && onDeathClick && (
+            <button type="button" className="damage-death" onClick={() => {
+              onClose();
+              onDeathClick(row.id, death);
+            }}>Death details</button>
+          )}
+        </div>
+        <SpellCard key={mark.abilityId} id={mark.abilityId} />
+      </div>
+    </Sheet>
   );
 }
 
@@ -461,10 +522,24 @@ export function Timeline({
   // A drag ends with a synthetic click on whatever the pointer is over — swallow
   // it (capture phase) so panning doesn't select a cast or clear the selection.
   function onClickCapture(e: React.MouseEvent) {
+    if (e.detail === 0) return; // Keyboard or a forwarded hit below.
     if (dragged.current) {
       e.preventDefault();
       e.stopPropagation();
       dragged.current = false;
+      return;
+    }
+    // A 44px touch target can cover the next row's 16px icon. Prefer the painted
+    // icon/skull under the pointer, keeping the padding tappable everywhere else.
+    const target = (e.target as Element).closest('button');
+    if (!target?.matches('.tl-dmg, .tl-death-btn')) return;
+    if (target.matches('.tl-death-btn') ? !scrollRef.current?.querySelector('.tl-dmg') : fine) return;
+    const painted = document.elementsFromPoint(e.clientX, e.clientY)
+      .find((el) => el.matches('.tl-dmg .tl-cast-img, .tl-death-btn .tl-skull, .tl-dmg-amt'));
+    const intended = painted?.closest('button');
+    if (intended && intended !== target) {
+      e.stopPropagation();
+      intended.click();
     }
   }
   function resetZoom() {
@@ -518,13 +593,11 @@ export function Timeline({
   const { anchorProps, tooltip } = useSpellTooltip();
 
   // ---- Touch: tap-to-inspect + long-press filter ops (RESPONSIVE.md #5.2, #4.6) ----------------
-  // `named` = the header already names the spell (cast inspects), so the sheet can drop the
-  // Wowhead body's duplicate bold name; damage inspects rely on the body for identity (#49).
+  const [damage, setDamage] = useState<DamageSelection | null>(null);
   const [inspect, setInspect] = useState<{
     id: number;
     title: string;
     header?: ReactNode;
-    named?: boolean;
   } | null>(null);
   // Long-press on a marker = the right-click filter menu. Delegated from the timeline root (one
   // listener set, works for every marker in the render loop); the post-press click is swallowed.
@@ -586,7 +659,6 @@ export function Timeline({
               id: u.variantId ?? u.abilityId,
               title: u.abilityName,
               header: castHeader(u),
-              named: true,
             });
         }}
         onContextMenu={
@@ -605,33 +677,46 @@ export function Timeline({
     );
   };
 
-  /**
-   * One damage-taken marker (M3.1): the mechanic icon at hit time, an amount label, and a native
-   * tooltip with the damage detail. A lethal hit (overkill) reads in the death-red data color; a
-   * fully-absorbed hit reads dimmed/outlined ("landed but shielded"). Non-interactive (the mechanic
-   * bar drives filtering); the faint coalesced-window bar is drawn by the shared duration-window pass.
-   */
-  const renderDamage = (m: DamageTakenMark, idx: number, hideTime: boolean) => {
-    const lethal = (m.overkill ?? 0) > 0;
+  // Resolve collisions at activation, once per click rather than once per marker per pan.
+  // Use the actual hit width on touch where the invisible target extends beyond the icon.
+  function inspectDamage(row: TimelineRow, mark: DamageTakenMark, button: HTMLButtonElement) {
+    const width = fine ? (tier === 'phone' ? ICON.xs : ICON.cast)
+      : parseFloat(getComputedStyle(button).getPropertyValue('--touch-target')) || ICON.cast;
+    const marks = row.uses.filter((u): u is DamageTakenMark =>
+      isDamageMark(u) && (Math.abs(u.offsetMs - mark.offsetMs) * pxPerSec / 1000 < width),
+    );
+    setDamage({ row, marks, index: marks.indexOf(mark) });
+  }
+
+  const renderDamage = (row: TimelineRow, m: DamageTakenMark, idx: number, hideTime: boolean) => {
+    const lethal = m.deathOffsetMs != null || (m.overkill ?? 0) > 0;
     const absorbedOnly = m.amount === 0 && (m.absorbed ?? 0) > 0;
+    const time = m.offsetMs - (row.startMs ?? 0);
     return (
-      <div
+      <button
+        type="button"
         key={`${useKey(m)}:${idx}`}
         className={`tl-cast tl-dmg${lethal ? ' tl-dmg-lethal' : ''}${absorbedOnly ? ' tl-dmg-absorbed' : ''}`}
+        aria-haspopup="dialog"
+        aria-label={`${m.abilityName}, ${hitTime(time)}, ${m.amount} taken${lethal ? ', lethal' : absorbedOnly ? ', fully absorbed' : ''}`}
         style={{ left: `${pct(m.offsetMs, maxMs)}%` }}
-        onClick={
-          fine ? undefined : () => setInspect({ id: m.abilityId, title: m.abilityName, header: damageHeader(m) })
-        }
-        {...anchorProps(m.abilityId, damageHeader(m))}
+        onClick={(e) => inspectDamage(row, m, e.currentTarget)}
+        onFocus={(e) => {
+          // Keyboard focus can move past the clipped edge of a zoomed track.
+          if (!e.currentTarget.matches(':focus-visible') || zoom <= 1 || !innerW) return;
+          const x = pct(m.offsetMs, maxMs) / 100 * innerW * zoom;
+          if (x < panX || x > panX + innerW) setPanX(clamp(x - innerW / 2, 0, panMax(zoom)));
+        }}
+        {...anchorProps(m.abilityId, <DamageStats mark={m} startMs={row.startMs} />)}
       >
         <CastIcon icon={m.icon} onFail={markIconFailed} />
         {!hideTime && (
           <span className="tl-cast-time tl-dmg-amt">
             {fmtAmount(m.amount)}
-            {m.hitCount > 1 ? `×${m.hitCount}` : ''}
+            {m.hitCount > 1 ? ` (${m.hitCount})` : ''}
           </span>
         )}
-      </div>
+      </button>
     );
   };
 
@@ -898,20 +983,21 @@ export function Timeline({
                   type="button"
                   className="tl-death tl-death-btn"
                   style={{ left: `${pct(d, maxMs)}%` }}
-                  title={`Died at ${fmtT(d)} — open death detail`}
-                  onClick={() => onDeathClick(row.id, d)}
+                  title={`Died at ${mmss(d - (row.startMs ?? 0))} — open death detail`}
+                  aria-label={`Death details at ${mmss(d - (row.startMs ?? 0))}`}
+                  onClick={() => onDeathClick(row.id, d - (row.startMs ?? 0))}
                 >
                   <span className="tl-skull">💀</span>
                 </button>
               ) : (
-                <div key={`d-${i}`} className="tl-death" style={{ left: `${pct(d, maxMs)}%` }} title={`Died at ${fmtT(d)}`}>
+                <div key={`d-${i}`} className="tl-death" style={{ left: `${pct(d, maxMs)}%` }} title={`Died at ${mmss(d - (row.startMs ?? 0))}`}>
                   <span className="tl-skull">💀</span>
                 </div>
               ),
             )}
             {/* markers — cooldown casts (M1) or damage-taken hits (M3.1) */}
             {row.uses.map((u, i) =>
-              isDamageMark(u) ? renderDamage(u, i, hideTime) : renderCast(u, i, hideTime),
+              isDamageMark(u) ? renderDamage(row, u, i, hideTime) : renderCast(u, i, hideTime),
             )}
             {row.uses.length === 0 && <div className="tl-empty">{emptyLabel ?? 'no tracked casts'}</div>}
           </div>
@@ -920,7 +1006,10 @@ export function Timeline({
         );
       })}
       </div>
-      {tooltip}
+      {!damage && tooltip}
+      {damage && (
+        <DamageInspector selection={damage} onClose={() => setDamage(null)} onDeathClick={onDeathClick} />
+      )}
       {/* Segment mob-roster card: every creature in the hovered pull, with head-counts. */}
       {bandTip &&
         createPortal(
@@ -953,7 +1042,7 @@ export function Timeline({
           bottom sheet (RESPONSIVE.md #5.2). */}
       {inspect && (
         <Sheet label={inspect.title} variant="spell" onClose={() => setInspect(null)}>
-          <div className={`spell-sheet${inspect.named ? ' spell-sheet--named' : ''}`}>
+          <div className="spell-sheet spell-sheet--named">
             <SpellCard id={inspect.id} header={inspect.header} />
           </div>
         </Sheet>

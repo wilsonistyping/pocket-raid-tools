@@ -1,0 +1,111 @@
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { DamageTakenMark } from '@raid/core';
+import { Timeline, type TimelineRow } from '../src/components/Timeline.js';
+
+const pointer = vi.hoisted(() => ({ kind: 'fine' }));
+vi.mock('../src/responsive.js', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../src/responsive.js')>(),
+  usePointerKind: () => pointer.kind,
+}));
+vi.mock('../src/api.js', () => ({ api: { spellTooltip: async () => null } }));
+
+// Synthetic test row. Its first two icons overlap at 10px/s. Both time and the
+// death skull have already shifted 20s to align the row, but the linked death has not.
+const hit: DamageTakenMark = {
+  kind: 'damage', abilityName: 'Storm', abilityId: 2, actorId: 7, pullId: 19,
+  offsetMs: 32_003, amount: 94_732, absorbed: 2_090, unmitigatedAmount: 101_500,
+  overkill: 1_431, sourceName: 'Cloud', hitCount: 3, durationMs: 1_300,
+  deathOffsetMs: 13_312, hpPctMax: 0.712,
+};
+const shielded: DamageTakenMark = {
+  kind: 'damage', abilityName: 'Wave', abilityId: 3, actorId: 7, pullId: 19,
+  offsetMs: 32_003, amount: 0, absorbed: 8_133, hitCount: 1, hpPctMax: 0,
+};
+const row: TimelineRow = {
+  id: 19, labelMain: 'Pull 2', durationMs: 90_000, startMs: 20_000, deaths: [33_312],
+  uses: [hit, shielded, { ...hit, abilityName: 'Rain', offsetMs: 70_000, deathOffsetMs: undefined }],
+};
+
+beforeEach(() => {
+  pointer.kind = 'fine';
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1050);
+  vi.stubGlobal('ResizeObserver', class {
+    constructor(private callback: () => void) {}
+    observe() { this.callback(); }
+    disconnect() {}
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+describe('Damage taken timeline', () => {
+  it('shows precise hover data in pull time, without relying on a Wowhead description', async () => {
+    render(<Timeline rows={[row]} maxMs={90_000} anchorMs={35_000} />);
+    const storm = screen.getByRole('button', { name: /Storm, 0:12.003/ });
+    fireEvent.mouseEnter(storm);
+    await screen.findByText('Storm');
+    for (const stat of ['0:12.003–0:13.303', 'Cloud', '3 hits', '94,732', '(71.2% max HP)', '2,090', '101,500', '1,431']) {
+      expect(screen.getByText(stat)).toBeTruthy();
+    }
+  });
+
+  it('inspects both overlapping hits and opens only the linked death in original time', async () => {
+    const open = vi.fn();
+    render(<Timeline rows={[row]} maxMs={90_000} anchorMs={35_000} onDeathClick={open} />);
+    const wave = screen.getByRole('button', { name: /Wave.*fully absorbed/ });
+    wave.focus();
+    wave.click();
+    const panel = within(await screen.findByRole('dialog'));
+    expect(panel.getByText('Wave')).toBeTruthy();
+    expect(panel.getByText('2 / 2')).toBeTruthy();
+    expect(panel.getByText('8,133')).toBeTruthy();
+    expect(panel.getByText('(0.0% max HP)')).toBeTruthy();
+    expect(panel.queryByText('Death details')).toBeNull();
+    fireEvent.click(panel.getByRole('button', { name: 'Previous damage event' }));
+    expect(panel.getByText('Storm')).toBeTruthy();
+    fireEvent.click(panel.getByRole('button', { name: 'Death details' }));
+    expect(open).toHaveBeenCalledWith(19, 13_312);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(wave);
+    fireEvent.click(screen.getByRole('button', { name: 'Death details at 0:13' }));
+    expect(open).toHaveBeenNthCalledWith(2, 19, 13_312);
+  });
+
+  it('keeps unmatched lethal damage inspectable without offering an unrelated death', async () => {
+    pointer.kind = 'coarse';
+    render(<Timeline rows={[row]} maxMs={90_000} onDeathClick={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: /Rain.*lethal/ }));
+    const panel = within(screen.getByRole('dialog'));
+    expect(await panel.findByText('Rain')).toBeTruthy();
+    expect(panel.getByText('Overkill')).toBeTruthy();
+    expect(panel.queryByText('Death details')).toBeNull();
+    expect(panel.queryByRole('button', { name: 'Next damage event' })).toBeNull();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('prefers the visible hit when an adjacent row’s expanded touch target covers it', async () => {
+    pointer.kind = 'coarse';
+    const other = { ...row, id: 20, labelMain: 'Pull 3', uses: [shielded] };
+    render(<Timeline rows={[row, other]} maxMs={90_000} />);
+    const storm = screen.getByRole('button', { name: /Storm/ });
+    const coveredBy = screen.getAllByRole('button', { name: /Wave/ })[1]!;
+    Object.defineProperty(document, 'elementsFromPoint', {
+      configurable: true,
+      value: () => [coveredBy, storm.querySelector('.tl-cast-img'), storm],
+    });
+    try {
+      fireEvent.click(coveredBy, { detail: 1 });
+      const panel = within(screen.getByRole('dialog'));
+      expect(await panel.findByText('Storm')).toBeTruthy();
+      expect(panel.getByText('Pull 2')).toBeTruthy();
+    } finally {
+      Reflect.deleteProperty(document, 'elementsFromPoint');
+    }
+  });
+});
