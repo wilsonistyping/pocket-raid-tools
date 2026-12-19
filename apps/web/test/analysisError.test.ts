@@ -13,6 +13,15 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+it('only treats the exact missing death diagnostic as a stale detail', () => {
+  const missing = 'Death 39:138:407511 not found in encounter 3429';
+  expect(analysisError(missing, 'full details')).toBe('This death isn’t in the log.');
+  expect(analysisError(missing, 'deaths')).toBe('Couldn’t load deaths.');
+  for (const error of ['404 Not Found', 'Death not found', `Warcraft Logs request failed: ${missing}`, `${missing}.`]) {
+    expect(analysisError(error, 'full details')).toBe('Couldn’t load full details.');
+  }
+});
+
 it.each([
   [429, 'Too many requests from this connection. Wait a moment and try again.', 'Too many requests. Try again in a minute.'],
   [429, 'Warcraft Logs rate limit reached. It resets hourly — already-loaded reports keep working from cache.',

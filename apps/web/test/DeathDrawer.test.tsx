@@ -124,6 +124,18 @@ describe('Death detail', () => {
     expect(screen.queryByText(/was active/)).toBeNull();
   });
 
+  it('closes a missing death without offering retry or showing stale evidence', () => {
+    const onClose = vi.fn();
+    const error = `Death ${death.key} not found in encounter 3429`;
+    render(<DeathDrawer {...props} error={error} onClose={onClose} onRetry={vi.fn()} />);
+    const alert = within(screen.getByRole('alert'));
+    expect(alert.getByText('This death isn’t in the log.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+    expect(screen.queryByText('Killing blow')).toBeNull();
+    fireEvent.click(alert.getByRole('button', { name: 'Close' }));
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
   it('keeps the summary and retry usable after a detail failure without inventing missing evidence', () => {
     const onRetry = vi.fn();
     const summary = { ...death, detailed: false, killingBlow: venom, defenses: [], recentDamage: [] };

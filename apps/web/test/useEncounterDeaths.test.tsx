@@ -134,6 +134,48 @@ describe('useEncounterDeaths', () => {
     expect(result.current.deathDetail).toBe(C);
   });
 
+  it('replaces cached evidence with an absent death until the report changes', async () => {
+    const { result, rerender } = setup({ active: true });
+    await settle(() => listCalls[0]!.resolve(LIST));
+    act(() => result.current.openDeath(A));
+    await settle(() => detailCalls[0]!.resolve(full(A)));
+    act(() => result.current.refreshDeaths());
+    const missing = `Death ${A.key} not found in encounter ${ENC.encounterID}`;
+    await settle(() => detailCalls[1]!.reject(new Error(missing)));
+    expect(result.current.detailError).toBe(missing);
+    expect(result.current.deathDetail).toBeNull();
+    await settle(() => listCalls[1]!.resolve(LIST));
+    expect(result.current.deathDetail).toBeNull();
+
+    act(() => result.current.openDeath(B));
+    expect(result.current.deathDetail).toBe(B);
+    expect(detailCalls[2]!.fresh).toBe(false);
+    act(() => result.current.openDeath(A));
+    expect(result.current.deathDetail).toBeNull();
+    expect(result.current.detailError).toBe(missing);
+    expect(detailKeys()).toEqual([A.key, A.key, B.key]);
+
+    rerender({ active: true, end: 2000 });
+    expect(result.current.detailError).toBeNull();
+    expect(result.current.deathDetail).toBeNull();
+    await settle(() => detailCalls[3]!.resolve(full(A)));
+    expect(result.current.deathDetail).toEqual(full(A));
+  });
+
+  it('keeps the cached detail when a refresh fails temporarily', async () => {
+    const { result } = setup({ active: true });
+    await settle(() => listCalls[0]!.resolve(LIST));
+    act(() => result.current.openDeath(A));
+    await settle(() => detailCalls[0]!.resolve(full(A)));
+    act(() => result.current.refreshDeaths());
+    await settle(() => detailCalls[1]!.reject(new Error('503 Service Unavailable')));
+    expect(result.current.deathDetail).toEqual(full(A));
+    expect(result.current.detailError).toBe('503 Service Unavailable');
+    act(() => result.current.retryDetail());
+    expect(result.current.detailLoading).toBe(true);
+    expect(detailCalls[2]!.fresh).toBe(true);
+  });
+
   it('shows the opened row at once and reuses loaded and pending details', async () => {
     const { result } = setup({ active: true });
     await settle(() => listCalls[0]!.resolve(LIST));

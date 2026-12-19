@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import type { DeathReport, EncounterDeaths } from '@raid/core';
 import { api, type EncounterRef } from '../api.js';
-import { analysisDiagnostic } from '../analysisError.js';
+import { analysisDiagnostic, isMissingDeath } from '../analysisError.js';
 
 export interface EncounterDeathsState {
   /** The list tier, carried over a reload until the next list lands. */
@@ -11,7 +11,7 @@ export interface EncounterDeathsState {
   retryDeaths: () => void;
   refreshDeaths: () => void;
   selectedDeathKey: string | null;
-  /** The detail tier once loaded, else the list-tier row for the selected key. */
+  /** The detail tier or its list row, unless the detail lookup ruled out this key. */
   deathDetail: DeathReport | null;
   detailLoading: boolean;
   detailError: string | null;
@@ -37,8 +37,8 @@ interface State {
   listGen: number;
   listBusy: boolean;
   listError: string | null;
-  /** Detail tier per death key, tagged with the generation that loaded it. */
-  details: ReadonlyMap<string, { report: DeathReport; gen: number }>;
+  /** Confirmed absences are cacheable lookup results, unlike transient failures. */
+  details: ReadonlyMap<string, { report: DeathReport; gen: number } | { report: null; gen: number; error: string }>;
   inflight: ReadonlySet<string>;
   failed: ReadonlyMap<string, string>;
   selected: string | null;
@@ -98,7 +98,14 @@ function createStore(code: string, encounter: EncounterRef, reportEnd: number) {
     api.deathDetail(code, encounter, key, { fresh, signal: controller.signal }).then(
       (report) =>
         land(gen, (s) => settled({ ...s, details: new Map(s.details).set(key, { report, gen }), inflight: done(s) })),
-      (e) => land(gen, (s) => ({ ...s, inflight: done(s), failed: new Map(s.failed).set(key, analysisDiagnostic(e)) })),
+      (e) => land(gen, (s) => {
+        const error = analysisDiagnostic(e);
+        if (isMissingDeath(error)) {
+          const details = new Map(s.details).set(key, { report: null, gen, error });
+          return settled({ ...s, details, inflight: done(s) });
+        }
+        return { ...s, inflight: done(s), failed: new Map(s.failed).set(key, error) };
+      }),
     );
   }
 
@@ -213,12 +220,15 @@ export function useEncounterDeaths(
   const retryDetail = useCallback(() => store.retryDetail(), [store]);
 
   const key = s.selected;
-  const deathDetail =
-    key == null
-      ? null
-      : (s.details.get(key)?.report ??
-        s.list?.deaths.find((d) => d.key === key) ??
-        (s.opened?.key === key ? s.opened : null));
+  let deathDetail: DeathReport | null = null;
+  let detailError: string | null = null;
+  if (key != null) {
+    const detail = s.details.get(key);
+    deathDetail = detail
+      ? detail.report
+      : (s.list?.deaths.find((d) => d.key === key) ?? (s.opened?.key === key ? s.opened : null));
+    detailError = detail?.report === null && detail.gen === s.gen ? detail.error : (s.failed.get(key) ?? null);
+  }
   return {
     deaths: s.list,
     deathsLoading: s.listBusy,
@@ -228,7 +238,7 @@ export function useEncounterDeaths(
     selectedDeathKey: key,
     deathDetail,
     detailLoading: key != null && s.inflight.has(key),
-    detailError: key == null ? null : (s.failed.get(key) ?? null),
+    detailError,
     openDeath,
     openDeathKey,
     closeDeath,
