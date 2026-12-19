@@ -27,12 +27,17 @@ export interface EncounterDamage {
 
 /**
  * One generation is one view of the report: a moved report end or a Refresh starts the next, and a
- * response from an older generation is dropped. The shown list and timeline carry over until the new
- * generation replaces them, so a live poll never blanks the view.
+ * response from an older generation is dropped. The shown list and the selected marks carry over until
+ * the new generation replaces them, so a live poll never blanks the view. Marks (and headcounts) of an
+ * id that is neither selected nor loaded this generation are dropped, so picking it again never shows
+ * an older report.
  */
 interface State {
   gen: number;
-  /** This generation's reads bypass the server cache. */
+  /**
+   * A Refresh is owed: reads bypass the server cache until one lands with nothing in flight and no
+   * error, then go back to plain reads (the fresh reads rewrote the shared WCL pages in the cache).
+   */
   fresh: boolean;
   mechanics: DamageMechanic[] | null;
   mechanicsGen: number;
@@ -58,14 +63,60 @@ const union = (a: ReadonlySet<number>, ids: number[]) => new Set([...a, ...ids])
 const minus = (a: ReadonlySet<number>, ids: number[]) => new Set([...a].filter((id) => !ids.includes(id)));
 const byMark = (a: DamageTakenMark, b: DamageTakenMark) => a.offsetMs - b.offsetMs || a.abilityId - b.abilityId;
 
-/** Next list's order and membership; a victim count the next list omits carries over. */
-function mergeMechanics(prev: DamageMechanic[] | null | undefined, next: DamageMechanic[]): DamageMechanic[] {
-  const old = new Map(prev?.map((m) => [m.abilityId, m]));
+/**
+ * The next list's order and membership. Victim counts are `next`'s own for the ids it loaded (none
+ * means nobody was hit) and `prev`'s for the rest.
+ */
+function mergeMechanics(
+  prev: DamageMechanic[] | null | undefined,
+  next: DamageMechanic[],
+  loaded: ReadonlySet<number>,
+): DamageMechanic[] {
+  const old = new Map(prev?.map((m) => [m.abilityId, m.victimCount]));
   return next.map((m) => {
-    const victimCount = m.victimCount ?? old.get(m.abilityId)?.victimCount;
-    return victimCount === m.victimCount ? m : { ...m, victimCount };
+    const victimCount = loaded.has(m.abilityId) ? m.victimCount : old.get(m.abilityId);
+    return victimCount === m.victimCount ? m : withCount(m, victimCount);
   });
 }
+
+function withCount(m: DamageMechanic, victimCount: number | undefined): DamageMechanic {
+  const { victimCount: _, ...rest } = m;
+  return victimCount == null ? rest : { ...rest, victimCount };
+}
+
+/** Drop marks and victim counts for ids outside `keep`. Returns `tl` itself when nothing goes. */
+function pruneTimeline(tl: EncounterDamageTimeline | null, keep: (id: number) => boolean) {
+  if (!tl) return tl;
+  const stale = (id: number) => !keep(id);
+  const marksGo = tl.pulls.some((p) => p.players.some((pl) => pl.marks.some((m) => stale(m.abilityId))));
+  const countsGo = tl.mechanics.some((m) => m.victimCount != null && stale(m.abilityId));
+  if (!marksGo && !countsGo) return tl;
+  return {
+    ...tl,
+    mechanics: countsGo
+      ? tl.mechanics.map((m) => (m.victimCount != null && stale(m.abilityId) ? withCount(m, undefined) : m))
+      : tl.mechanics,
+    pulls: marksGo
+      ? tl.pulls.map((pull) => ({
+          ...pull,
+          players: pull.players.map((p) =>
+            p.marks.some((m) => stale(m.abilityId)) ? { ...p, marks: p.marks.filter((m) => keep(m.abilityId)) } : p,
+          ),
+        }))
+      : tl.pulls,
+  };
+}
+
+/** Keep marks only for ids still selected (carried while they reload) or loaded this generation. */
+const pruned = (s: State): State => {
+  const timeline = pruneTimeline(s.timeline, (id) => s.selected.has(id) || s.loaded.has(id));
+  return timeline === s.timeline ? s : { ...s, timeline };
+};
+
+const busy = (s: State) => s.mechanicsBusy || s.skeletonBusy || s.inflight.size > 0;
+const errored = (s: State) => s.mechanicsError != null || s.skeletonError != null || s.failed.size > 0;
+/** After a response lands: a Refresh is paid once everything it owed is in, error-free. */
+const settled = (s: State): State => (s.fresh && !busy(s) && !errored(s) ? { ...s, fresh: false } : s);
 
 /**
  * Lay a response carrying marks for `ids` over the shown timeline. The response's pulls and rows win;
@@ -79,7 +130,7 @@ function mergeTimeline(
   const basePulls = new Map(base?.pulls.map((p) => [p.pullId, p]));
   return {
     ...next,
-    mechanics: mergeMechanics(base?.mechanics, next.mechanics),
+    mechanics: mergeMechanics(base?.mechanics, next.mechanics, ids),
     pulls: next.pulls.map((pull) => {
       const kept = new Map<number, PlayerPullDamage>();
       for (const p of basePulls.get(pull.pullId)?.players ?? []) {
@@ -121,8 +172,6 @@ function initialState(): State {
   };
 }
 
-const busy = (s: State) => s.mechanicsBusy || s.skeletonBusy || s.inflight.size > 0;
-
 /** All damage-taken state for one report encounter at one difficulty. */
 function createStore(code: string, encounter: EncounterRef, reportEnd: number) {
   let state = initialState();
@@ -146,13 +195,15 @@ function createStore(code: string, encounter: EncounterRef, reportEnd: number) {
     set({ ...state, mechanicsBusy: true });
     api.damageMechanics(code, encounter, { fresh, signal: controller.signal }).then(
       (res) =>
-        land(gen, (s) => ({
-          ...s,
-          mechanics: mergeMechanics(s.mechanics, res.mechanics),
-          mechanicsGen: gen,
-          mechanicsBusy: false,
-          ...(!s.seeded && { selected: new Set(defaultDamageIds(res.mechanics)), seeded: true }),
-        })),
+        land(gen, (s) =>
+          settled({
+            ...s,
+            mechanics: res.mechanics,
+            mechanicsGen: gen,
+            mechanicsBusy: false,
+            ...(!s.seeded && { selected: new Set(defaultDamageIds(res.mechanics)), seeded: true }),
+          }),
+        ),
       (e) => land(gen, (s) => ({ ...s, mechanicsBusy: false, mechanicsError: errMsg(e) })),
     );
   }
@@ -163,22 +214,26 @@ function createStore(code: string, encounter: EncounterRef, reportEnd: number) {
     set({ ...state, inflight: union(state.inflight, ids), skeletonBusy: state.skeletonBusy || skeleton });
     api.damageTimeline(code, encounter, ids, { fresh, signal: controller.signal }).then(
       (tl) =>
-        land(gen, (s) => ({
-          ...s,
-          timeline: mergeTimeline(s.timeline, tl, new Set(ids)),
-          timelineGen: gen,
-          loaded: union(s.loaded, ids),
-          inflight: minus(s.inflight, ids),
-          skeletonBusy: skeleton ? false : s.skeletonBusy,
-        })),
+        land(gen, (s) =>
+          settled({
+            ...s,
+            timeline: mergeTimeline(s.timeline, tl, new Set(ids)),
+            timelineGen: gen,
+            loaded: union(s.loaded, ids),
+            inflight: minus(s.inflight, ids),
+            skeletonBusy: skeleton ? false : s.skeletonBusy,
+          }),
+        ),
       (e) =>
-        land(gen, (s) => ({
-          ...s,
-          inflight: minus(s.inflight, ids),
-          // An id deselected while in flight just stays unloaded: no error to show, nothing to retry.
-          failed: new Map([...s.failed, ...ids.filter((id) => s.selected.has(id)).map((id) => [id, errMsg(e)] as const)]),
-          ...(skeleton && { skeletonBusy: false, skeletonError: errMsg(e) }),
-        })),
+        land(gen, (s) =>
+          pruned({
+            ...s,
+            inflight: minus(s.inflight, ids),
+            // An id deselected while in flight just stays unloaded: no error to show, nothing to retry.
+            failed: new Map([...s.failed, ...ids.filter((id) => s.selected.has(id)).map((id) => [id, errMsg(e)] as const)]),
+            ...(skeleton && { skeletonBusy: false, skeletonError: errMsg(e) }),
+          }),
+        ),
     );
   }
 
@@ -206,7 +261,7 @@ function createStore(code: string, encounter: EncounterRef, reportEnd: number) {
       const selected = typeof action === 'function' ? action(state.selected) : action;
       // Dropping a failed id clears its error; selecting it again is a fresh attempt.
       const failed = new Map([...state.failed].filter(([id]) => selected.has(id)));
-      set({ ...state, selected, seeded: true, failed });
+      set(pruned({ ...state, selected, seeded: true, failed }));
     },
     retry() {
       set({ ...state, mechanicsError: null, skeletonError: null, failed: new Map() });
@@ -214,11 +269,11 @@ function createStore(code: string, encounter: EncounterRef, reportEnd: number) {
     invalidate(fresh: boolean) {
       controller.abort();
       controller = new AbortController();
-      set({
+      set(pruned({
         ...state,
         gen: state.gen + 1,
-        // A superseded Refresh still owes the caller uncached data.
-        fresh: fresh || (state.fresh && busy(state)),
+        // An unpaid Refresh (pending, failed or superseded) still owes the caller uncached data.
+        fresh: fresh || state.fresh,
         mechanicsBusy: false,
         mechanicsError: null,
         loaded: new Set(),
@@ -226,7 +281,7 @@ function createStore(code: string, encounter: EncounterRef, reportEnd: number) {
         skeletonBusy: false,
         skeletonError: null,
         failed: new Map(),
-      });
+      }));
     },
     reportEnd,
     attach() {
@@ -277,7 +332,11 @@ export function useEncounterDamage(
   // Only the section on screen reloads uncached; otherwise the next visit reads plainly.
   const refreshDamage = useCallback(() => store.invalidate(active), [store, active]);
 
-  const mechanics = s.mechanics ?? s.timeline?.mechanics;
+  // Tier 1 carries no headcounts (WCL's ability table caps its targets); they come from loaded marks.
+  const mechanics = useMemo(() => {
+    if (!s.mechanics) return s.timeline?.mechanics;
+    return s.timeline ? mergeMechanics(s.timeline.mechanics, s.mechanics, new Set()) : s.mechanics;
+  }, [s.mechanics, s.timeline]);
   const unlistedDmg = useMemo(() => {
     if (!mechanics) return [];
     const listed = new Set(mechanics.map((m) => m.abilityId));

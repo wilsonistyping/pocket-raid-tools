@@ -21,6 +21,8 @@ const MECHANICS: DamageMechanic[] = [
   { abilityId: SPLINTER, name: 'Starsplinter', total: 9660544, victimCount: 3 },
 ];
 const NAMES = new Map(MECHANICS.map((m) => [m.abilityId, m.name]));
+/** The Tier 1 list as the server sends it: WCL's ability table caps targets, so it carries no headcount. */
+const TABLE: DamageMechanic[] = MECHANICS.map(({ victimCount: _, ...m }) => m);
 
 const mark = (pullId: number, actorId: number, abilityId: number, offsetMs: number): DamageTakenMark => ({
   kind: 'damage',
@@ -46,10 +48,15 @@ const ACTORS = new Map([[11, 'Mashio'], [12, 'Vyre'], [13, 'Ari']]);
 
 /** What the server answers for `abilities=ids`: every pull and roster row, marks only for those ids. */
 function serve(ids: number[], pullIds = [3, 7]): EncounterDamageTimeline {
+  // Like the server, a headcount only for requested ids that were hit in these pulls.
+  const hit = MARKS.filter((m) => pullIds.includes(m.pullId) && ids.includes(m.abilityId));
   return {
     encounterID: 3183,
     encounterName: "L'ura",
-    mechanics: MECHANICS,
+    mechanics: TABLE.map((m) => {
+      const victims = new Set(hit.filter((h) => h.abilityId === m.abilityId).map((h) => h.actorId)).size;
+      return victims ? { ...m, victimCount: victims } : m;
+    }),
     pulls: pullIds.map((pullId, i) => {
       const marks = MARKS.filter((m) => m.pullId === pullId && ids.includes(m.abilityId));
       const actorIds = new Set([11, 12, ...marks.map((m) => m.actorId)]);
@@ -69,7 +76,7 @@ function serve(ids: number[], pullIds = [3, 7]): EncounterDamageTimeline {
     }),
   };
 }
-const listed = (mechanics = MECHANICS): DamageMechanicsResponse => ({ encounterID: 3183, encounterName: "L'ura", mechanics });
+const listed = (mechanics = TABLE): DamageMechanicsResponse => ({ encounterID: 3183, encounterName: "L'ura", mechanics });
 
 interface Call<T> {
   fresh: boolean;
@@ -143,7 +150,7 @@ describe('useEncounterDamage', () => {
     expect(result.current.damageLoading).toBe(true);
 
     await settle(() => mechCalls[0]!.resolve(listed()));
-    expect(result.current.mechanics).toEqual(MECHANICS);
+    expect(result.current.mechanics).toEqual(TABLE);
     expect([...result.current.selectedDmg]).toEqual([SKY]);
     expect(tlCalls.map((c) => [c.ids, c.fresh])).toEqual([[[SKY], false]]);
 
@@ -156,6 +163,8 @@ describe('useEncounterDamage', () => {
     expect(result.current.damageLoading).toBe(false);
     expect(result.current.damageError).toBeNull();
     expect(marksOf(result.current.damageTimeline, 3, 11)).toEqual([[SKY, 5000]]);
+    // The headcount comes from the loaded hits; the list itself has none.
+    expect(result.current.mechanics.map((m) => m.victimCount)).toEqual([2, undefined, undefined]);
   });
 
   it('keeps a selection made before opening and reports an id the list lacks', async () => {
@@ -264,11 +273,9 @@ describe('useEncounterDamage', () => {
     expect(result.current.damageTimeline).toBe(shown);
     expect(result.current.damageError).toBeNull();
 
-    // The new list omits a victim count; the known one is kept.
-    const [sky, ...rest] = MECHANICS;
-    const { victimCount: _, ...skyWithout } = sky!;
-    await settle(() => mechCalls[1]!.resolve(listed([skyWithout as DamageMechanic, ...rest])));
-    expect(result.current.mechanics[0]!.victimCount).toBe(22);
+    // The new list lands before the marks: the shown headcount stays until they replace it.
+    await settle(() => mechCalls[1]!.resolve(listed()));
+    expect(result.current.mechanics[0]!.victimCount).toBe(2);
     await settle(() => tlCalls[2]!.resolve(serve([SKY, GLAIVES], [3, 7, 9])));
     expect(result.current.damageTimeline?.pulls.map((p) => p.pullId)).toEqual([3, 7, 9]);
     expect(marksOf(result.current.damageTimeline, 9, 11)).toEqual([[SKY, 400]]);
@@ -294,6 +301,84 @@ describe('useEncounterDamage', () => {
     rerender({ active: true });
     expect(mechCalls.slice(2).map((c) => c.fresh)).toEqual([false]);
     expect(tlCalls.slice(2).map((c) => [c.ids, c.fresh])).toEqual([[[SKY], false]]);
+  });
+
+  it('reads plainly again once a Refresh has landed', async () => {
+    const { result, rerender } = await loaded();
+    act(() => result.current.refreshDamage());
+    await settle(() => mechCalls[1]!.resolve(listed()));
+    await settle(() => tlCalls[1]!.resolve(serve([SKY])));
+
+    act(() => result.current.setSelectedDmg(toggle(GLAIVES)));
+    expect(tlCalls.slice(2).map((c) => [c.ids, c.fresh])).toEqual([[[GLAIVES], false]]);
+    await settle(() => tlCalls[2]!.resolve(serve([GLAIVES])));
+    rerender({ active: true, end: 2000 });
+    expect(mechCalls.slice(2).map((c) => c.fresh)).toEqual([false]);
+    expect(tlCalls.slice(3).map((c) => [c.ids, c.fresh])).toEqual([[[SKY, GLAIVES], false]]);
+  });
+
+  it('keeps a Refresh uncached until it lands: pending picks, a poll on top and retries', async () => {
+    const { result, rerender } = await loaded();
+    act(() => result.current.refreshDamage());
+    // A pick during the Refresh joins it, so its pulls match the rest of the view.
+    act(() => result.current.setSelectedDmg(toggle(GLAIVES)));
+    expect(tlCalls.slice(1).map((c) => [c.ids, c.fresh])).toEqual([[[SKY], true], [[GLAIVES], true]]);
+
+    rerender({ active: true, end: 2000 });
+    expect(mechCalls.slice(2).map((c) => c.fresh)).toEqual([true]);
+    expect(tlCalls.slice(3).map((c) => [c.ids, c.fresh])).toEqual([[[SKY, GLAIVES], true]]);
+    await settle(() => mechCalls[2]!.resolve(listed()));
+    await settle(() => tlCalls[3]!.reject(new Error('503 Service Unavailable')));
+    expect(result.current.damageError).toBe('503 Service Unavailable');
+    expect(marksOf(result.current.damageTimeline, 3, 11)).toEqual([[SKY, 5000]]);
+    expect(result.current.selectedDmg).toEqual(new Set([SKY, GLAIVES]));
+
+    rerender({ active: true, enc: { ...ENC }, end: 2000 });
+    expect(tlCalls).toHaveLength(4);
+    act(() => result.current.retryDamage());
+    expect(tlCalls.slice(4).map((c) => [c.ids, c.fresh])).toEqual([[[SKY, GLAIVES], true]]);
+    await settle(() => tlCalls[4]!.resolve(serve([SKY, GLAIVES])));
+    expect(result.current.damageError).toBeNull();
+
+    act(() => result.current.setSelectedDmg(toggle(SPLINTER)));
+    expect(tlCalls.slice(5).map((c) => [c.ids, c.fresh])).toEqual([[[SPLINTER], false]]);
+    expect(mechCalls).toHaveLength(3);
+  });
+
+  it('never brings back an older reload\'s marks or headcount for a mechanic picked again', async () => {
+    const { result, rerender } = await loaded();
+    act(() => result.current.setSelectedDmg(toggle(GLAIVES)));
+    await settle(() => tlCalls[1]!.resolve(serve([GLAIVES])));
+    act(() => result.current.setSelectedDmg(toggle(GLAIVES)));
+    // Unpicked but loaded this generation: picking it again reuses it.
+    act(() => result.current.setSelectedDmg(toggle(GLAIVES)));
+    expect(tlCalls).toHaveLength(2);
+    act(() => result.current.setSelectedDmg(toggle(GLAIVES)));
+
+    rerender({ active: true, end: 2000 });
+    expect(tlCalls.slice(2).map((c) => c.ids)).toEqual([[SKY]]);
+    act(() => result.current.setSelectedDmg(toggle(GLAIVES)));
+    expect(tlCalls.slice(3).map((c) => c.ids)).toEqual([[GLAIVES]]);
+    const glaives = () => result.current.mechanics.find((m) => m.abilityId === GLAIVES)!;
+    // Still picked from before the reload, Shattered Sky keeps its marks while the new ones load.
+    expect(marksOf(result.current.damageTimeline, 3, 11)).toEqual([[SKY, 5000]]);
+    expect(glaives().victimCount).toBeUndefined();
+    expect(result.current.mechanics[0]!.victimCount).toBe(2);
+
+    await settle(() => tlCalls[3]!.reject(new Error('Could not reach the server.')));
+    expect(marksOf(result.current.damageTimeline, 3, 11)).toEqual([[SKY, 5000]]);
+    expect(glaives().victimCount).toBeUndefined();
+
+    // A picked mechanic that fails, then is dropped, leaves nothing behind either.
+    act(() => result.current.setSelectedDmg(toggle(GLAIVES)));
+    act(() => result.current.setSelectedDmg(toggle(GLAIVES)));
+    await settle(() => tlCalls[4]!.resolve(serve([GLAIVES], [9])));
+    // Hit by nothing in the new pulls: no headcount, and no older one carried in its place.
+    expect(glaives().victimCount).toBeUndefined();
+    await settle(() => tlCalls[2]!.resolve(serve([SKY], [3, 7, 9])));
+    expect(marksOf(result.current.damageTimeline, 3, 11)).toEqual([[SKY, 5000]]);
+    expect(marksOf(result.current.damageTimeline, 9, 11)).toEqual([[SKY, 400]]);
+    expect(result.current.mechanics[0]!.victimCount).toBe(2);
   });
 
   it('loads the pull rows without marks when the encounter lists no mechanics', async () => {
