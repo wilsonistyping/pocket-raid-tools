@@ -10,13 +10,23 @@
  * cache answers the same both times.
  */
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
-import { isAbsolute, resolve } from 'node:path';
+import { existsSync, statSync } from 'node:fs';
+import type { Statement } from 'better-sqlite3';
+import type { DeathReport, WclDamageByAbility } from '@raid/core';
+import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const repoRoot = resolve(fileURLToPath(import.meta.url), '../../../..');
-const dbPath = process.env.CACHE_DB_PATH && (isAbsolute(process.env.CACHE_DB_PATH) ? process.env.CACHE_DB_PATH : resolve(repoRoot, process.env.CACHE_DB_PATH));
-if (!dbPath || dbPath === resolve(repoRoot, 'data/cache.sqlite') || !existsSync(dbPath)) {
+const dbPath = process.env.CACHE_DB_PATH && resolve(repoRoot, process.env.CACHE_DB_PATH);
+const original = resolve(repoRoot, 'data/cache.sqlite');
+function isOriginal(file: string) {
+  // Compare file identity as Windows permits multiple spellings of a path, plus links.
+  if (!existsSync(original)) return false;
+  const a = statSync(file, { bigint: true });
+  const b = statSync(original, { bigint: true });
+  return a.dev === b.dev && a.ino === b.ino;
+}
+if (!dbPath || !existsSync(dbPath) || isOriginal(dbPath)) {
   console.error('Set CACHE_DB_PATH to a warmed copy of the cache, e.g. CACHE_DB_PATH=data/raid-qa/qa.sqlite (not data/cache.sqlite).');
   process.exit(2);
 }
@@ -29,20 +39,20 @@ const { default: Database } = await import('better-sqlite3');
 const lookups: { key: string; hit: boolean }[] = [];
 const prepare = Database.prototype.prepare;
 Database.prototype.prepare = function (this: unknown, sql: string) {
-  const stmt = prepare.call(this, sql) as any;
-  if (sql.includes('FROM cache WHERE key')) {
+  const stmt = prepare.call(this, sql) as Statement<[string]>;
+  if (stmt.reader && sql.includes('FROM cache WHERE key')) {
     const get = stmt.get.bind(stmt);
     stmt.get = (key: string) => { const row = get(key); lookups.push({ key, hit: !!row }); return row; };
   }
   return stmt;
 } as typeof prepare;
 
-const { getEncounterMeta } = await import('../src/services/report.ts');
-const { getEncounterCooldowns } = await import('../src/services/cooldowns.ts');
-const { getDamageMechanics, getDamageTimeline } = await import('../src/services/damageTaken.ts');
-const { getEncounterDeaths, getDeathDetail } = await import('../src/services/deaths.ts');
-const { wclRequest } = await import('../src/wcl/client.ts');
-const { DAMAGE_ABILITIES_QUERY } = await import('../src/wcl/queries.ts');
+const { getEncounterMeta } = await import('../src/services/report.js');
+const { getEncounterCooldowns } = await import('../src/services/cooldowns.js');
+const { getDamageMechanics, getDamageTimeline } = await import('../src/services/damageTaken.js');
+const { getEncounterDeaths, getDeathDetail } = await import('../src/services/deaths.js');
+const { wclRequest } = await import('../src/wcl/client.js');
+const { DAMAGE_ABILITIES_QUERY } = await import('../src/wcl/queries.js');
 
 const SCOPE = "target.type = 'player' and (source.disposition = 'enemy' or source.name = 'Environment')";
 const GLAIVES = 1254076;
@@ -63,21 +73,23 @@ for (const arg of process.argv.slice(2)) {
 /** Rows checked on the list only; their detail is not in the warmed cache. */
 const LIST_ONLY = new Set(['24:3:44062', '25:3:44034']);
 /** Death rows worth reading by hand, keyed `pull:actor:offsetMs`. Each runs on the list row and the detail. */
-const deathChecks: Record<string, Record<string, (v: any, detail: boolean) => void>> = {
+const deathChecks: Record<string, Record<string, (v: DeathReport, detail: boolean) => void>> = {
   q: {
     '37:138:168260': (v) => { // Discipline, Dreadful Presence
       assert.equal(v.spec, 'Discipline');
+      assert(v.killingBlow);
       assert.deepEqual([v.killingBlow.abilityId, v.killingBlow.amount, v.killingBlow.overkill, v.killingBlow.offsetMs], [1288635, 37387, 34849, 168250]);
       assert(!JSON.stringify(v).includes('Dispersion'));
-      assert(v.signals.some((s: any) => s.code === 'readiness_unknown'));
+      assert(v.signals.some((s) => s.code === 'readiness_unknown'));
     },
   },
   l: {
     '4:5:9162': (v, detail) => { // Shadow, personal Dispersion active
       assert.equal(v.spec, 'Shadow');
-      if (detail) assert(v.defenses.some((d: any) => d.name === 'Dispersion' && d.state === 'active'));
+      if (detail) assert(v.defenses.some((d) => d.name === 'Dispersion' && d.state === 'active'));
     },
     '5:15:56643': (v) => { // Heaven's Glaives, pull 5
+      assert(v.killingBlow);
       assert.deepEqual(
         [v.killingBlow.abilityId, v.killingBlow.offsetMs, v.killingBlow.amount, v.killingBlow.absorbed, v.killingBlow.overkill],
         [GLAIVES, 56626, 108013, 15521, 31679],
@@ -86,17 +98,18 @@ const deathChecks: Record<string, Record<string, (v: any, detail: boolean) => vo
   },
   n: {
     '21:13:75825': (v, detail) => { // personal Barkskin plus external Ironbark
-      if (detail) assert.deepEqual(v.defenses.filter((d: any) => d.state === 'active').map((d: any) => [d.name, d.fromActorId, d.kind]), [['Barkskin', 13, 'personal'], ['Ironbark', 9, 'external']]);
+      if (detail) assert.deepEqual(v.defenses.filter((d) => d.state === 'active').map((d) => [d.name, d.fromActorId, d.kind]), [['Barkskin', 13, 'personal'], ['Ironbark', 9, 'external']]);
     },
-    '42:22:147464': (v, detail) => { // death save: the delayed hit lands after the save fades
+    '42:22:147464': (v, detail) => { // The lethal impact precedes the death save's expiry.
+      assert(v.killingBlow);
       assert.equal(v.killingBlow.deathSave, 'Shroud of Purgatory');
       assert.equal(v.killingBlow.offsetMs, 144460);
-      assert(!v.defenses.some((d: any) => d.name === 'Anti-Magic Shell' && d.state === 'possible'));
+      assert(!v.defenses.some((d) => d.name === 'Anti-Magic Shell' && d.state === 'possible'));
       if (detail) assert.deepEqual([v.killingBlow.amount, v.killingBlow.absorbed], [126610, 259915]);
       else assert.equal(v.killingBlow.amount, undefined);
     },
-    '24:3:44062': (v) => assert(!v.defenses.some((d: any) => d.abilityId === 642 && d.state === 'possible')),
-    '25:3:44034': (v) => assert(!v.defenses.some((d: any) => d.abilityId === 642 && d.state === 'possible')),
+    '24:3:44062': (v) => assert(!v.defenses.some((d) => d.abilityId === 642 && d.state === 'possible')),
+    '25:3:44034': (v) => assert(!v.defenses.some((d) => d.abilityId === 642 && d.state === 'possible')),
   },
 };
 
@@ -122,16 +135,20 @@ async function verify(r: Raid) {
 
   // Raw WCL scoped table, with the exact variables the service sends so it is the same cache row.
   const { pulls } = encounter;
-  const table = (await wclRequest<any>(DAMAGE_ABILITIES_QUERY, {
+  type Entry = WclDamageByAbility & { hitCount?: number; tickCount?: number; totalReduced: number };
+  type Table = { reportData: { report: { table: { data: { entries: Entry[] } } } } };
+  const table = (await wclRequest<Table>(DAMAGE_ABILITIES_QUERY, {
     code, start: Math.min(...pulls.map((f) => f.startTime)), end: Math.max(...pulls.map((f) => f.endTime)),
     fightIDs: pulls.map((f) => f.id), filter: SCOPE,
-  })).reportData.report.table.data.entries as any[];
+  })).reportData.report.table.data.entries;
+  assert(ids.length > 0, 'Expected at least one default mechanic');
 
   const first = await tracked(() => getDamageTimeline(code, r.encounterID, ids, opts(r)));
   const second = await tracked(() => getDamageTimeline(code, r.encounterID, [...ids].reverse().concat(ids[0]!), opts(r)));
   const data = first.value;
   assert.deepEqual(second.value, data, 'equivalent selection returns the same timeline');
   assert.deepEqual([...second.keys].sort(), [...first.keys].sort(), 'equivalent selection reads the same cache keys');
+  assert(first.keys.size > 0, 'No cache reads recorded');
   assert.equal(second.misses, 0);
 
   for (const p of data.pulls) {
@@ -192,5 +209,7 @@ for (const r of raids) {
     if (/network blocked|Missing WCL/.test(msg)) console.log(`     ${r.id}: not in the cache. Open its Damage taken and Deaths views once with network on ${process.env.CACHE_DB_PATH}, then rerun.`);
   }
 }
-console.log(`fetch attempts ${fetches}, misses ${lookups.filter((l) => !l.hit).length}, lookups ${lookups.length}`);
-process.exit(failed ? 1 : 0);
+const misses = lookups.filter((l) => !l.hit).length;
+console.log(`fetch attempts ${fetches}, misses ${misses}, lookups ${lookups.length}`);
+if (fetches || misses) console.error('Cache incomplete. Warm the missing report data before replaying offline.');
+process.exitCode = failed || fetches || misses || !lookups.length ? 1 : 0;
