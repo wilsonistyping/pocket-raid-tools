@@ -47,15 +47,9 @@ type Section = 'byPlayer' | 'byPull' | 'deaths' | 'damage' | 'review';
 /** Damage-taken sub-mode: by pull (rows = players) or by player (rows = pulls). */
 type DamageMode = 'byPull' | 'byPlayer';
 
-// Deaths and Damage taken aren't polished enough for the public deployment yet: hidden from
-// production builds, still reachable in local dev. Drop this gate once they're ready to ship.
-const SHOW_WIP_SECTIONS = import.meta.env.DEV;
-
 // Slack around a dungeon segment's window when attributing enemy casts to it: WCL's pull
 // boundaries trail the actual engage/disengage by a beat, so edge casts stay with their pack.
 const SEG_GRACE_MS = 1500;
-const isWipSection = (s: Section) => s === 'deaths' || s === 'damage';
-
 
 const ROLE_ORDER: Record<Role, number> = { tank: 0, healer: 1, dps: 2 };
 const ROLE_LABEL: Record<Role, string> = { tank: 'Tanks', healer: 'Healers', dps: 'DPS' };
@@ -189,6 +183,7 @@ export function EncounterView({
   // Keystone runs (SPEC-MPLUS): the group's kind branches labels (run vs pull), the result
   // color channel, segment bands, and the by-run default section.
   const isDungeon = group?.kind === 'dungeon';
+  const showAnalysis = group?.kind === 'raid' || import.meta.env.DEV;
   const [dismissedLink, setDismissedLink] = useState<number>();
   const linkError = useMemo(() => routeNav && group && routeNav.seq !== dismissedLink
     ? missingRaidTarget(routeNav, group) : undefined, [routeNav, group, dismissedLink]);
@@ -204,7 +199,7 @@ export function EncounterView({
   const [section, setSection] = useState<Section>(() => {
     // A dungeon's primary lens is the run itself (rows = the 5 players); across-runs is secondary.
     const s = initialSection ?? (isDungeon ? 'byPull' : 'byPlayer');
-    return !SHOW_WIP_SECTIONS && isWipSection(s) ? 'byPlayer' : s;
+    return !showAnalysis && (s === 'deaths' || s === 'damage') ? 'byPlayer' : s;
   });
   // Both timelines use the report's chronological fight order. Resolve the URL before either lands.
   const pullIndex = (id?: number | null) => Math.max(0, group?.pulls.findIndex((p) => p.id === id) ?? -1);
@@ -1226,7 +1221,7 @@ export function EncounterView({
     { key: 'byPull', label: isDungeon ? 'Run' : 'Pull', icon: SECTION_GLYPHS.byPull },
     { key: 'byPlayer', label: 'Player', icon: SECTION_GLYPHS.byPlayer },
     ...(reviewAvailable ? [{ key: 'review', label: 'Review', icon: SECTION_GLYPHS.review }] : []),
-    ...(SHOW_WIP_SECTIONS
+    ...(showAnalysis
       ? [
           { key: 'deaths', label: 'Deaths', icon: SECTION_GLYPHS.deaths },
           { key: 'damage', label: 'Damage taken', short: 'Damage', icon: SECTION_GLYPHS.damage },
