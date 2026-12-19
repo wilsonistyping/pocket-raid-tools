@@ -68,29 +68,38 @@ function stats(name, times) {
 async function measure(page, result, name, from, to, apply, restore = apply) {
   const [selector, before, start = before] = from;
   const [nextSelector, after, end = after] = to;
-  assert(before > 0 && after >= 0 && (before !== after || selector !== nextSelector),
-    name + ' needs a change in content');
+  assert.notDeepEqual([selector, before, from[3]], [nextSelector, after, to[3]], name + ' needs a change in content');
   const onRequest = (req) => {
-    if (/\/encounters\/\d+\/(?:deaths|damage-taken)/.test(req.url())) {
+    if (['fetch', 'xhr'].includes(req.resourceType())) {
       result.errors.push('Unexpected fetch during ' + name + ': ' + req.url());
     }
   };
   page.on('request', onRequest);
-  const data = await page.evaluate(async ({ samples, from, to, apply, restore }) => {
+  const data = await page.evaluate(async ({ samples, from, to, apply, restore, phone }) => {
     const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
-    const count = (selector) => document.querySelectorAll(selector).length;
-    async function time(button, [selector, expected], [previous]) {
+    async function time(button, [selector, expected, , { keys, text, header } = {}], [previous]) {
+      // Picking a player or pull closes the phone rail. Let it reopen and paint before timing.
+      if (phone && button && /^\.(roster-|pull-row)/.test(button)) {
+        document.querySelector('.rail-chip').click();
+        await frame();
+        await frame();
+      }
       const el = button && document.querySelector(button);
       if (button && (!el?.checkVisibility() || el.disabled)) throw new Error('Unavailable ' + button);
-      // A full page of deaths and a full page of repeats have the same length.
-      const ready = () => count(selector) === expected && (previous === selector || !document.querySelector(previous));
+      const ready = () => {
+        const matches = document.querySelectorAll(selector);
+        return matches.length === expected && (previous === selector || !document.querySelector(previous))
+          && (!header || document.querySelector(header))
+          && (!text || matches[0].firstChild?.textContent === text)
+          && (!keys || keys.every((key, i) => matches[i].dataset.deathKey === key));
+      };
       const start = performance.now();
       if (el) el.click();
       else document.body.toggleAttribute('data-bench-control');
       await frame();
       while (!ready()) {
         if (performance.now() - start > 5000) {
-          throw new Error(button + ' expected ' + expected + ' ' + selector + ', got ' + count(selector));
+          throw new Error(button + ' expected ' + expected + ' matching ' + selector + ', got ' + document.querySelectorAll(selector).length);
         }
         await frame();
       }
@@ -100,10 +109,11 @@ async function measure(page, result, name, from, to, apply, restore = apply) {
       return +elapsed.toFixed(1);
     }
     const control = [], forward = [], reverse = [];
-    if (count(from[0]) !== from[1]) throw new Error('Expected ' + from[1] + ' ' + from[0] + ', got ' + count(from[0]));
+    let icons;
     for (let i = 0; i <= samples; i++) {
       const floor = await time(null, from, to);
       const on = await time(apply, to, from);
+      if (i === 0) icons = await window.checkBenchIcons();
       const off = await time(restore, from, to);
       if (i > 0) { // First pair warms both directions.
         control.push(floor);
@@ -112,8 +122,9 @@ async function measure(page, result, name, from, to, apply, restore = apply) {
       }
     }
     document.body.removeAttribute('data-bench-control');
-    return { control, forward, reverse };
-  }, { samples, from, to, apply, restore }).finally(() => page.off('request', onRequest));
+    return { control, forward, reverse, icons };
+  }, { samples, from, to, apply, restore, phone: result.phone }).finally(() => page.off('request', onRequest));
+  result.icons[name === 'death repeats' ? 'repeats' : name] = data.icons;
   result.interactions.push(
     stats(name + ' control', data.control),
     stats(name + ' ' + start + '→' + end, data.forward),
@@ -121,8 +132,8 @@ async function measure(page, result, name, from, to, apply, restore = apply) {
   );
 }
 
-async function checkIcons(page) {
-  return page.evaluate(async () => {
+function installIconCheck() {
+  window.checkBenchIcons = async () => {
     const images = Array.from(document.images);
     // Include offscreen lazy art in the checks and warm the image cache outside the samples.
     for (const image of images) if (!image.complete) image.loading = 'eager';
@@ -133,12 +144,15 @@ async function checkIcons(page) {
       broken: images.filter((i) => i.complete && !i.naturalWidth).map((i) => i.src),
       fallbacks: document.querySelectorAll('.spell-icon--fallback, .tl-cast-fallback').length,
     };
-  });
+  };
 }
 
-async function benchmarkDeaths(page, result, { deaths, totalDeaths }) {
+const playerButton = (name) => `.roster-row[aria-label="${name}"]`;
+
+async function benchmarkDeaths(page, result, { deaths, totalDeaths }, latestId) {
   if (totalDeaths != null) assert.equal(deaths.length, totalDeaths, 'Incomplete death list');
   if (result.phone) await page.locator('.rail-chip').click();
+  const player = await page.locator('.roster-row.is-active .roster-name').textContent();
   await page.locator('.roster-all').click();
   await page.locator('.death-row').first().waitFor();
   const groups = new Map();
@@ -149,28 +163,51 @@ async function benchmarkDeaths(page, result, { deaths, totalDeaths }) {
     groups.get(key).add(d.pullId);
   }
   const repeats = [...groups.values()].filter((pulls) => pulls.size > 1).length;
-  const firstDeaths = new Set(deaths.map((d) => d.pullId)).size;
+  deaths.sort((a, b) => b.pullNumber - a.pullNumber || a.offsetMs - b.offsetMs);
+  const first = deaths.filter((d, i) => d.pullId !== deaths[i - 1]?.pullId);
+  const latest = deaths.filter((d) => d.pullId === latestId);
+  const noFault = deaths.filter((d) => d.preventability === 'no_fault');
+  const personal = deaths.filter((d) => d.name === player);
+  assert(personal.length, 'No deaths for the selected player');
   const pageSize = 50;
   const rows = Math.min(pageSize, deaths.length);
+  const pageOf = (matches, label, empty = 'No deaths match these filters.') => {
+    const keys = matches.slice(0, pageSize).map((d) => d.key);
+    return keys.length ? ['.death-row', keys.length, label, { keys }] : ['.deaths-empty', 1, label, { text: empty }];
+  };
+  const all = pageOf(deaths);
   const list = '.deaths-toolbar .seg button:first-child';
   const repeat = '.deaths-toolbar .seg button:last-child';
   assert.equal(await page.locator(list).textContent(), 'Deaths ' + deaths.length);
   assert.equal(await page.locator(repeat).textContent(), 'Repeats ' + repeats);
   assert(repeats > 0, 'No repeated killing blows across pulls');
-  result.deaths = { total: deaths.length, rows, firstDeaths, repeats };
+  result.deaths = { total: deaths.length, rows, firstDeaths: first.length, repeats,
+    actorId: personal[0].actorId, personal: personal.length, latest: latest.length, noFault: noFault.length };
+  result.icons.deaths = await page.evaluate(() => window.checkBenchIcons());
+  await measure(page, result, 'death player', all, pageOf(personal), playerButton(player), '.roster-all');
   if (result.phone) await page.locator('.filter-open').click();
-  result.icons.deaths = await checkIcons(page);
-  // With 50+ first deaths the page stays full. Count only rows with a first-death order then.
-  const row = firstDeaths >= pageSize ? '.death-row .dr-order strong' : '.death-row';
-  assert.equal(await page.locator('.death-row').count(), rows);
-  await measure(page, result, 'death rows', [row, await page.locator(row).count()], [row, Math.min(pageSize, firstDeaths)],
+  await measure(page, result, 'death rows', all, pageOf(first),
     '[aria-label="Increase cutoff"]', '[aria-label="Decrease cutoff"]');
+  await measure(page, result, 'death scope', pageOf(deaths, 'all'), pageOf(noFault, 'no-fault'),
+    '.deaths-filters .seg button:nth-child(2)', '.deaths-filters .seg button:first-child');
+  await page.locator('.deaths-filters .iconselect-trigger').click();
+  const option = '.deaths-filters .iconselect-menu li:nth-child(2) button';
+  const label = await page.locator(option + ' .iconselect-label').textContent();
+  const blow = deaths.find(({ killingBlow: kb }) => kb && (label === kb.abilityName || label === kb.abilityName + ' #' + kb.abilityId));
+  assert(blow, 'Missing killing blow ' + label);
+  const ability = blow.killingBlow.abilityId;
+  const killed = deaths.filter((d) => d.killingBlow?.abilityId === ability);
+  Object.assign(result.deaths, { ability, killed: killed.length });
+  await measure(page, result, 'killing blow', pageOf(deaths, 'all'), pageOf(killed, ability), option);
+  await page.locator('.deaths-filters .iconselect-trigger').click();
   if (result.phone) await page.keyboard.press('Escape');
 
-  await page.locator(repeat).click();
-  result.icons.repeats = await checkIcons(page);
-  await page.locator(list).click();
-  await measure(page, result, 'death repeats', ['.death-row', rows, 'list'],
+  await measure(page, result, 'latest pull', pageOf(deaths, 'all'), pageOf(latest, 'latest', 'No matching deaths on the latest pull.'),
+    '.deaths-toolbar .seg button:nth-child(2)', list);
+  assert(deaths.length > pageSize, 'Need multiple pages of deaths');
+  await measure(page, result, 'death page', pageOf(deaths, 1), pageOf(deaths.slice(pageSize), 2),
+    '.deaths-pages [aria-label="Next page"]', '.deaths-pages [aria-label="Previous page"]');
+  await measure(page, result, 'death repeats', pageOf(deaths, 'list'),
     ['.repeat-row', Math.min(pageSize, repeats), 'repeats'], repeat, list);
 }
 
@@ -186,6 +223,42 @@ async function benchmarkMechanic(page, result, name, marks) {
   await measure(page, result, name, ['.tl-dmg', marks.length], ['.tl-dmg', marks.length - removed], mechanic);
   if (result.phone) await page.keyboard.press('Escape');
   return { ability, removed };
+}
+
+async function benchmarkInspector(page, result, selected) {
+  const mark = await page.locator('.tl-dmg').first().evaluate((button) => ({
+    actorId: Number(button.closest('.tl-row').querySelector('.tl-label').dataset.jumpId),
+    label: button.ariaLabel,
+  }));
+  const player = selected.players.find((p) => p.actorId === mark.actorId);
+  const hit = player.marks[0];
+  assert(mark.label.startsWith(hit.abilityName + ', ') && mark.label.includes(', ' + hit.amount + ' taken'));
+  // The first open loads a spell tooltip. Exercise the same local hit with the card cached.
+  await page.locator('.tl-dmg').first().evaluate((button) => button.click());
+  const sheet = page.locator('.sheet--damage');
+  await sheet.locator('.spell-card').waitFor();
+  await sheet.getByText('Loading…', { exact: true }).waitFor({ state: 'hidden' });
+  assert.equal(await sheet.locator('.damage-identity strong').textContent(), hit.abilityName);
+  const close = '.sheet--damage [aria-label="Close"]';
+  await page.locator(close).click();
+  const stats = '.sheet--damage .damage-stats dd:first-of-type';
+  const text = hit.amount.toLocaleString('en-US');
+  await measure(page, result, 'damage inspector', [stats, 0, 'closed'], [stats, 1, 'open', { text }], '.tl-dmg', close);
+}
+
+// Pick a busy alternative with a distinct number of marks, so the old board cannot pass.
+async function benchmarkSelection(page, result, mode, current, others) {
+  const alternate = others.filter((choice) => choice.count > 0 && choice.count !== current.count)
+    .sort((a, b) => b.count - a.count)[0];
+  assert(alternate, 'No distinct damage ' + mode);
+  const button = (p) => mode === 'pull' ? `.pull-row[title="${p.label}"]` : playerButton(p.name);
+  const board = (p) => {
+    const attr = mode === 'pull' ? 'data-pull-id' : 'data-actor-id';
+    return ['.tl-dmg', p.count, p.count, { header: `.dmg-${mode}head[${attr}="${p.id}"]` }];
+  };
+  await measure(page, result, 'damage ' + mode, board(current), board(alternate),
+    button(alternate), button(current));
+  return { id: alternate.id, marks: alternate.count };
 }
 
 async function benchmarkAlignment(page, result, attended) {
@@ -240,11 +313,17 @@ async function run(page, result) {
     assert.equal(String(data.encounterID), encounter);
     return data;
   }
-  await page.goto(`${opts.base}/${report}/encounter/${encounter}/${difficulty}`, { waitUntil: 'domcontentloaded' });
+  await page.addInitScript(installIconCheck);
+  const [meta] = await Promise.all([
+    page.waitForResponse((r) => new URL(r.url()).pathname === `/api/reports/${report}`, { timeout: 180_000 }),
+    page.goto(`${opts.base}/${report}/encounter/${encounter}/${difficulty}`, { waitUntil: 'domcontentloaded' }),
+  ]);
+  const group = (await meta.json()).encounters.find((g) =>
+    String(g.encounterID) === encounter && String(g.difficulty) === difficulty);
   result.dev = await page.locator('script[src*="@vite/client"]').count() > 0;
   assert(opts.smoke || !result.dev, 'Use the production build or --smoke');
   await page.locator('.timeline').waitFor({ timeout: 180_000 });
-  await benchmarkDeaths(page, result, await load(/^Deaths$/, 'deaths'));
+  await benchmarkDeaths(page, result, await load(/^Deaths$/, 'deaths'), group.pulls.at(-1).id);
 
   const { pulls, mechanics } = await load(/^Damage( taken)?$/i, 'damage-taken');
   assert(pulls.length >= 30, 'Need at least 30 pulls');
@@ -262,8 +341,14 @@ async function run(page, result) {
   assert(selected, 'Selected pull missing from damage timeline');
   const marks = selected.players.flatMap((p) => p.marks);
   result.damage = { pulls: pulls.length, pullId, mechanics: picker.length, marks: marks.length };
-  result.icons.damage = await checkIcons(page);
+  result.icons.damage = await page.evaluate(() => window.checkBenchIcons());
   Object.assign(result.damage, await benchmarkMechanic(page, result, 'damage marks', marks));
+  const pullChoices = pulls.map((p) => ({
+    id: p.pullId, label: p.label, count: p.players.reduce((n, a) => n + a.marks.length, 0),
+  }));
+  result.damage.otherPull = await benchmarkSelection(page, result, 'pull',
+    pullChoices.find((p) => p.id === pullId), pullChoices);
+  await benchmarkInspector(page, result, selected);
 
   const player = '.dmg-modeseg button:last-child';
   const pull = '.dmg-modeseg button:first-child';
@@ -274,8 +359,15 @@ async function run(page, result) {
   Object.assign(result.damage, { actorId, attended: attended.length, playerMarks: playerMarks.length });
   assert(attended.length >= 30, `Player ${actorId} attended only ${attended.length} pulls, need at least 30`);
   assert.equal(await page.locator('.tl-row .pull-num').count(), attended.length);
-  result.icons.player = await checkIcons(page);
+  result.icons.player = await page.evaluate(() => window.checkBenchIcons());
   await measure(page, result, 'player/pull marks', ['.tl-dmg', playerMarks.length], ['.tl-dmg', marks.length], pull, player);
+  const players = new Map();
+  for (const p of pulls) for (const a of p.players) {
+    if (!players.has(a.actorId)) players.set(a.actorId, { id: a.actorId, name: a.name, count: 0 });
+    players.get(a.actorId).count += a.marks.length;
+  }
+  result.damage.otherPlayer = await benchmarkSelection(page, result, 'player',
+    players.get(actorId), [...players.values()]);
   if (phone) await page.locator('.filter-open').click();
   result.damage.playerFilter = await benchmarkMechanic(page, result, 'player damage marks', playerMarks);
   await benchmarkAlignment(page, result, attended);
@@ -313,6 +405,8 @@ try {
       result.overBudget = overBudget.map(({ name, p95 }) => ({ name, p95 }));
       for (const [view, icons] of Object.entries(result.icons)) {
         if (icons.pending) errors.push(view + ' pending icons: ' + icons.pending);
+        if (icons.fallbacks) errors.push(view + ' fallback icons: ' + icons.fallbacks);
+        if (icons.broken.length) errors.push(view + ' broken icons: ' + icons.broken.length);
       }
       const file = join(opts.out, `${opts.label}-${report}-${encounter}-${opts.difficulty}-${device}${opts.smoke ? '-smoke' : ''}.json`);
       writeFileSync(file, JSON.stringify(result, null, 2) + '\n');
