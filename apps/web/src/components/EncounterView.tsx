@@ -24,7 +24,7 @@ import { SpellFilter, CategoryTabs, PULL_TABS, type PullTab } from './SpellFilte
 import { SpellIcon } from './SpellIcon.js';
 import { useEncounterDeaths } from '../hooks/useEncounterDeaths.js';
 import { useEncounterDamage } from '../hooks/useEncounterDamage.js';
-import { DeathsView } from './DeathsView.js';
+import { DeathsView, type DeathsViewMemory } from './DeathsView.js';
 import { DeathDrawer } from './DeathDrawer.js';
 import { DamageMechanicBar, DamageSummary, defaultDamageIds } from './DamageMechanicBar.js';
 import { ContextMenu, type MenuItem } from './ContextMenu.js';
@@ -224,6 +224,7 @@ export function EncounterView({
   const [selectedUse, setSelectedUse] = useState<CooldownUse | null>(null);
 
   const [deathPlayer, setDeathPlayer] = useState<number | null>(initialSection === 'deaths' ? initialActorId ?? null : null);
+  const deathsViewMemory = useRef<DeathsViewMemory | null>(null);
   const {
     deaths, deathsLoading, deathsError, retryDeaths, refreshDeaths,
     selectedDeathKey, deathDetail, detailLoading, detailError, openDeath, openDeathKey, closeDeath, retryDetail,
@@ -1599,6 +1600,7 @@ export function EncounterView({
 
           {section === 'deaths' && (
             <DeathsView
+              memory={deathsViewMemory}
               deaths={deaths?.deaths ?? null}
               loading={deathsLoading}
               error={deathsError ? 'Couldn’t load deaths.' : null}
