@@ -76,16 +76,21 @@ describe('Damage taken timeline', () => {
     expect(open).toHaveBeenNthCalledWith(2, 19, 13_312);
   });
 
-  it('keeps unmatched lethal damage inspectable without offering an unrelated death', async () => {
+  it('shows overkill without lethal styling or a death link when the player survived', async () => {
     pointer.kind = 'coarse';
     render(<Timeline rows={[row]} maxMs={90_000} onDeathClick={vi.fn()} />);
-    fireEvent.click(screen.getByRole('button', { name: /Rain.*lethal/ }));
+    const rain = screen.getByRole('button', { name: /Rain/ });
+    expect(rain.getAttribute('aria-label')).not.toContain('lethal');
+    expect(rain.classList.contains('tl-dmg-lethal')).toBe(false);
+    expect(screen.getByRole('button', { name: /Storm.*lethal/ })).toBeTruthy();
+    fireEvent.click(rain);
     const panel = within(screen.getByRole('dialog'));
     expect(await panel.findByText('Rain')).toBeTruthy();
     expect(panel.getByText('Overkill')).toBeTruthy();
+    expect(panel.getByText('1,431').classList.contains('dmg-tip-lethal')).toBe(false);
     expect(panel.queryByText('Death details')).toBeNull();
     expect(panel.queryByRole('button', { name: 'Next damage event' })).toBeNull();
-    fireEvent.keyDown(window, { key: 'Escape' });
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 

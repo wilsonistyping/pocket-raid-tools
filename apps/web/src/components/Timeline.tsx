@@ -186,7 +186,7 @@ function DamageStats({ mark: m, startMs = 0 }: { mark: DamageTakenMark; startMs?
           <><dt>Unmitigated</dt><dd>{damageNumber.format(m.unmitigatedAmount)}</dd></>
         )}
         {m.overkill != null && (
-          <><dt>Overkill</dt><dd className={m.overkill > 0 ? 'dmg-tip-lethal' : ''}>{damageNumber.format(m.overkill)}</dd></>
+          <><dt>Overkill</dt><dd className={m.deathOffsetMs != null && m.overkill > 0 ? 'dmg-tip-lethal' : ''}>{damageNumber.format(m.overkill)}</dd></>
         )}
       </dl>
     </div>
@@ -689,7 +689,7 @@ export function Timeline({
   }
 
   const renderDamage = (row: TimelineRow, m: DamageTakenMark, idx: number, hideTime: boolean) => {
-    const lethal = m.deathOffsetMs != null || (m.overkill ?? 0) > 0;
+    const lethal = m.deathOffsetMs != null;
     const absorbedOnly = m.amount === 0 && (m.absorbed ?? 0) > 0;
     const time = m.offsetMs - (row.startMs ?? 0);
     return (
