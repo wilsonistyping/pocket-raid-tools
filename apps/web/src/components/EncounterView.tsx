@@ -27,7 +27,7 @@ import { SpellFilter, CategoryTabs, PULL_TABS, type PullTab } from './SpellFilte
 import { SpellIcon } from './SpellIcon.js';
 import { DeathsView } from './DeathsView.js';
 import { DeathDrawer } from './DeathDrawer.js';
-import { DamageMechanicBar } from './DamageMechanicBar.js';
+import { DamageMechanicBar, defaultDamageIds } from './DamageMechanicBar.js';
 import { ContextMenu, type MenuItem } from './ContextMenu.js';
 import { Timeline, useKey, type TimelineBand, type TimelineRow } from './Timeline.js';
 import { LayoutShell } from './LayoutShell.js';
@@ -378,9 +378,7 @@ export function EncounterView({
     try {
       const res = await api.damageMechanics(report.code, encounter, { fresh });
       setMechanics(res.mechanics);
-      const marquee = res.mechanics.filter((m) => m.marquee).map((m) => m.abilityId);
-      // Always show something: fall back to the single top mechanic if nothing is marquee.
-      const ids = marquee.length ? marquee : res.mechanics.slice(0, 1).map((m) => m.abilityId);
+      const ids = defaultDamageIds(res.mechanics);
       setSelectedDmg(new Set(ids));
       const tl = await api.damageTimeline(report.code, encounter, ids, { fresh });
       setDamageTimeline(tl);
@@ -966,13 +964,6 @@ export function EncounterView({
     setSelectedDmg((prev) => {
       const next = new Set(prev);
       next.has(abilityId) ? next.delete(abilityId) : next.add(abilityId);
-      return next;
-    });
-  }
-  function toggleAllMechanics(ids: number[], makeVisible: boolean) {
-    setSelectedDmg((prev) => {
-      const next = new Set(prev);
-      for (const id of ids) (makeVisible ? next.add(id) : next.delete(id));
       return next;
     });
   }
@@ -1808,7 +1799,7 @@ export function EncounterView({
                     mechanics={mechanics}
                     selected={selectedDmg}
                     onToggle={toggleMechanic}
-                    onToggleAll={toggleAllMechanics}
+                    onSelectOnly={(ids) => setSelectedDmg(new Set(ids))}
                   />
                 </FilterSlot>
               )}
