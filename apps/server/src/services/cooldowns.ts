@@ -24,6 +24,7 @@ import type {
 } from '@raid/core';
 import { wclRequest } from '../wcl/client.js';
 import {
+  REVIEW_EVENTS_QUERY,
   EVENTS_QUERY,
   EVENTS_BY_ACTOR_QUERY,
   ENEMY_CASTS_QUERY,
@@ -67,17 +68,21 @@ export async function fetchEvents(
   sourceID?: number,
 ): Promise<WclEvent[]> {
   const all: WclEvent[] = [];
+  // Reuse the resource-bearing events query for per-hit HP. On these All events, filter by
+  // actual damage as well as the victim/source scope. Fully absorbed hits stay, misses drop.
+  const damage = sourceID == null && dataType === 'DamageTaken';
+  const query = damage ? REVIEW_EVENTS_QUERY : sourceID != null ? EVENTS_BY_ACTOR_QUERY : EVENTS_QUERY;
   let cursor = start;
   for (let page = 0; page < 200; page++) {
     const data = await wclRequest<EventsQueryResult>(
-      sourceID == null ? EVENTS_QUERY : EVENTS_BY_ACTOR_QUERY,
+      query,
       {
         code,
         start: cursor,
         end,
         fightIDs,
-        dataType,
-        filter,
+        ...(damage ? {} : { dataType }),
+        filter: damage ? `type = 'damage'${filter ? ` and (${filter})` : ''}` : filter,
         ...(sourceID == null ? {} : { sourceID }),
       },
       { refresh: fresh },

@@ -1,9 +1,7 @@
 /**
  * M3.1 damage-taken normalizers (see docs/SPEC-M3.md). Two pure builders:
  *
- *  - `buildDamageMechanics` aggregates the WCL DamageTaken *table* (one entry per victim, each with a
- *    nested per-ability breakdown) into the encounter-wide ranked mechanic list that backs the picker,
- *    flagging the marquee (default-on) mechanics.
+ *  - `buildDamageMechanics` ranks the complete WCL ability table and flags marquee mechanics.
  *  - `normalizeDamageTaken` turns the per-pull DamageTaken *events* into `DamageTakenMark`s, coalescing
  *    sustained trains (DoT ticks, 1 s pulses) into windows while separate impacts stay separate marks,
  *    and links each death to the one hit that killed.
@@ -41,24 +39,24 @@ export const TRAIN_MIN_GAP_MS = 500;
 /** How many top-by-total mechanics are marquee (default-on) when not name-matched. SPEC-M3 §5. */
 const MARQUEE_TOP_N = 4;
 
-/**
- * Spell ids the DamageTaken table surfaces that are NOT enemy mechanics — friendly self-inflicted
- * damage (a class's own talent ticking on its owner), which pollutes the mechanic picker. Curated by
- * id from real reports (never model memory), the inverse of the `bossAbilities` whitelist. Extend as
- * more surface.
- */
-const NON_MECHANIC_IDS = new Set<number>([
-  210380, // Blessing of Dawn — Paladin self-damage, not a boss mechanic
+/** Player self-damage sometimes logged under Environment, even with the enemy source filter. */
+const NON_MECHANIC_IDS = new Set([
+  210380, // Blessing of Dawn
+  32409, // Shadow Word: Death backlash (The Coiled Altar and Ula'tek)
 ]);
 
-/** A name-only resolver (WCL masterData override) for mechanic identity. */
 export type DamageAbilityResolver = (abilityId: number) => { name?: string; icon?: string } | undefined;
 
-// ---------------------------------------------------------------------------
-// Tier 1 — the mechanic list (from the DamageTaken table)
-// ---------------------------------------------------------------------------
+/** Per-victim table rows still used for the player summary. WCL limits abilities to the top five. */
+export interface WclDamageTakenEntry {
+  id: number;
+  name: string;
+  type?: string;
+  icon?: string;
+  total?: number;
+  abilities?: WclDamageTakenAbility[];
+}
 
-/** One ability in a victim's table breakdown (the nested `abilities[]`). */
 export interface WclDamageTakenAbility {
   guid: number;
   name: string;
@@ -68,64 +66,45 @@ export interface WclDamageTakenAbility {
   icon?: string;
 }
 
-/** One entry in the DamageTaken table — a victim, with their per-ability damage-taken breakdown. */
-export interface WclDamageTakenEntry {
-  id: number; // report actor id of the victim
+/** A top-level entry from DamageTaken viewed by Ability. Its nested targets are also capped. */
+export interface WclDamageByAbility {
+  guid: number;
   name: string;
-  type?: string; // class token
-  icon?: string; // spec icon
-  total?: number;
-  abilities?: WclDamageTakenAbility[];
+  abilityIcon?: string;
+  total: number;
 }
 
-/** Normalize a mechanic name for matching (case/punctuation-insensitive). */
-function normName(s: string): string {
-  return s.toLowerCase().replace(/[^a-z0-9]/g, '');
+function normName(name: string): string {
+  return name.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 }
 
-/** Melee / auto-attack style abilities — excluded from the marquee defaults (kept in the full list). */
-function isMeleeName(name: string): boolean {
-  const n = normName(name);
-  return n === 'melee' || n === 'swing' || n.startsWith('autoattack') || n.startsWith('autoshot');
-}
-
-/**
- * Aggregate the table's per-victim ability breakdowns into the encounter-wide mechanic list, ranked
- * by total damage. `marqueeNames` are the encounter's boss-cast names (`bossAbilities.ts`); a mechanic
- * is marquee when its name matches one of those OR it is among the top {@link MARQUEE_TOP_N} by total
- * (excluding melee/auto), so the dominant raid mechanics default on even when unnamed in the whitelist.
- */
+/** Rank damage-effect IDs. A cast can share a name with several distinct damage effects. */
 export function buildDamageMechanics(args: {
-  entries: WclDamageTakenEntry[];
+  entries: WclDamageByAbility[];
   resolve?: DamageAbilityResolver;
   marqueeNames?: string[];
 }): DamageMechanic[] {
-  const agg = new Map<number, { total: number; victims: Set<number>; name: string; icon?: string }>();
-  for (const victim of args.entries) {
-    for (const a of victim.abilities ?? []) {
-      if (NON_MECHANIC_IDS.has(a.guid)) continue; // drop friendly self-damage (e.g. Blessing of Dawn)
-      const cur = agg.get(a.guid) ?? { total: 0, victims: new Set<number>(), name: a.name, icon: iconSlug(a.icon) };
-      cur.total += a.total ?? 0;
-      cur.victims.add(victim.id);
-      agg.set(a.guid, cur);
-    }
+  const names = new Set(args.marqueeNames?.map(normName).filter(Boolean));
+  const list: DamageMechanic[] = [];
+  for (const row of args.entries) {
+    // Table total includes absorbed damage. A row made entirely of misses has no impact.
+    if (!(row.total > 0) || !Number.isSafeInteger(row.guid) || row.guid <= 0 || NON_MECHANIC_IDS.has(row.guid)) continue;
+    const live = args.resolve?.(row.guid);
+    list.push({
+      abilityId: row.guid,
+      name: live?.name || row.name || `#${row.guid}`,
+      icon: iconSlug(live?.icon || row.abilityIcon),
+      total: row.total,
+    });
   }
-
-  const list: DamageMechanic[] = [...agg.entries()].map(([abilityId, v]) => {
-    const over = args.resolve?.(abilityId);
-    return {
-      abilityId,
-      name: over?.name ?? v.name,
-      icon: over?.icon ?? v.icon,
-      total: v.total,
-      victimCount: v.victims.size,
-    };
-  });
-  list.sort((a, b) => b.total - a.total);
-
-  const marqueeNameSet = new Set((args.marqueeNames ?? []).map(normName));
-  const topIds = new Set(list.filter((m) => !isMeleeName(m.name)).slice(0, MARQUEE_TOP_N).map((m) => m.abilityId));
-  for (const m of list) m.marquee = marqueeNameSet.has(normName(m.name)) || topIds.has(m.abilityId);
+  list.sort((a, b) => b.total - a.total || a.abilityId - b.abilityId);
+  let ranked = 0;
+  for (const mechanic of list) {
+    const name = normName(mechanic.name);
+    const auto = mechanic.abilityId === 1 || /^(melee$|swing$|autoattack|autoshot)/.test(name);
+    if (!auto) ranked++;
+    mechanic.marquee = !auto && (ranked <= MARQUEE_TOP_N || names.has(name));
+  }
   return list;
 }
 

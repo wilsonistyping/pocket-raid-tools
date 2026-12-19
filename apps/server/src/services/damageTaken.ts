@@ -2,12 +2,11 @@ import {
   buildDamageMechanics,
   normalizeDamageTaken,
   buildEncounterDamageTimeline,
-  bossAbilitiesFor,
   findEncounterGroup,
 } from '@raid/core';
 import type {
   WclEvent,
-  WclDamageTakenEntry,
+  WclDamageByAbility,
   EncounterGroup,
   ReportMeta,
   DamageMechanic,
@@ -15,13 +14,13 @@ import type {
   EncounterDamageTimeline,
 } from '@raid/core';
 import { wclRequest } from '../wcl/client.js';
-import { DAMAGE_TAKEN_TABLE_QUERY } from '../wcl/queries.js';
+import { DAMAGE_ABILITIES_QUERY } from '../wcl/queries.js';
 import { getReportMeta } from './report.js';
-import { fetchEvents, getRoleMap, getBossUsesByPull, getDeathsByPull } from './cooldowns.js';
+import { fetchEvents, getRoleMap, getRaidBossRow, getRaidBossAbilities, getDeathsByPull, groupByFight } from './cooldowns.js';
 
 interface DamageTableResult {
   reportData: {
-    report: { table: { data?: { entries?: WclDamageTakenEntry[] } } | null } | null;
+    report: { table: { data?: { entries?: WclDamageByAbility[] } } | null } | null;
   };
 }
 
@@ -34,26 +33,33 @@ function makeDamageResolver(meta: ReportMeta): (id: number) => { name?: string; 
   };
 }
 
-/** Fetch + aggregate the encounter's DamageTaken table into the ranked, marquee-flagged mechanic list. */
+// The default subject is friendly: scope the literal event direction in the filter. Enemy-only
+// would drop e.g. Radiance and Deadly Venom, which WCL assigns to the Environment.
+const DAMAGE_SCOPE = "target.type = 'player' and (source.disposition = 'enemy' or source.name = 'Environment')";
+
 async function loadMechanics(
   code: string,
   encounter: EncounterGroup,
   meta: ReportMeta,
   fresh: boolean,
+  bossRow = getRaidBossAbilities(code, encounter, meta, fresh),
 ): Promise<DamageMechanic[]> {
   const fightIDs = encounter.pulls.map((f) => f.id);
   const start = Math.min(...encounter.pulls.map((f) => f.startTime));
   const end = Math.max(...encounter.pulls.map((f) => f.endTime));
-  const res = await wclRequest<DamageTableResult>(
-    DAMAGE_TAKEN_TABLE_QUERY,
-    { code, start, end, fightIDs },
-    { refresh: fresh },
-  );
-  const entries = res.reportData.report?.table?.data?.entries ?? [];
-  // Marquee defaults: name-match the boss-cast whitelist (#11) — the cast names, since cast ids
-  // differ from damage ids (SPEC-M3 §5) — union top-N by total (handled in core).
-  const marqueeNames = bossAbilitiesFor(encounter.encounterID).map((b) => b.name);
-  return buildDamageMechanics({ entries, resolve: makeDamageResolver(meta), marqueeNames });
+  const [res, { abilities }] = await Promise.all([
+    wclRequest<DamageTableResult>(
+      DAMAGE_ABILITIES_QUERY,
+      { code, start, end, fightIDs, filter: DAMAGE_SCOPE },
+      { refresh: fresh },
+    ),
+    bossRow,
+  ]);
+  const entries = res.reportData.report?.table?.data?.entries;
+  if (!Array.isArray(entries)) throw new Error('Missing damage ability table');
+  return buildDamageMechanics({
+    entries, resolve: makeDamageResolver(meta), marqueeNames: abilities.map((b) => b.name),
+  });
 }
 
 /** M3.1 Tier 1: the ranked damage-mechanic list for the picker. */
@@ -98,44 +104,51 @@ export async function getDamageTimeline(
   const actorName = (id: number) => nameById.get(id);
   const masterResolve = makeDamageResolver(meta);
 
-  const ids = [...new Set(abilityIds.filter((n) => Number.isFinite(n)))];
-  const filter = ids.length ? `ability.id in (${ids.join(', ')})` : null;
-
-  const [mechanics, bossUsesByPull, deathsByPull, roleMap, damageEvents] = await Promise.all([
-    loadMechanics(code, encounter, meta, fresh),
-    getBossUsesByPull(code, encounter, meta, fresh),
+  // Use the exact same cast resolution for defaults and the reference row, including when the
+  // encounter has no curated seed. Stable order keeps equivalent selections on one cache key.
+  const boss = getRaidBossRow(code, encounter, meta, fresh);
+  const mechanicsRequest = loadMechanics(code, encounter, meta, fresh, boss);
+  const damageRequest = mechanicsRequest.then((mechanics) => {
+    const requested = new Set(abilityIds);
+    const ids = mechanics.map((m) => m.abilityId).filter((id) => requested.has(id)).sort((a, b) => a - b);
+    if (!ids.length) return [] as WclEvent[];
+    const filter = `${DAMAGE_SCOPE} and ability.id in (${ids.join(', ')})`;
+    return fetchEvents(code, fightIDs, start, end, 'DamageTaken', filter, fresh);
+  });
+  const [mechanics, { usesByPull: bossUsesByPull }, deathsByPull, roleMap, damageEvents] = await Promise.all([
+    mechanicsRequest,
+    boss,
     getDeathsByPull(code, encounter, fresh),
     getRoleMap(code, fightIDs, fresh),
-    filter
-      ? fetchEvents(code, fightIDs, start, end, 'DamageTaken', filter, fresh)
-      : Promise.resolve([] as WclEvent[]),
+    damageRequest,
   ]);
 
   // Marks resolve name/icon from masterData, falling back to the mechanic list (guaranteed to carry
   // them from the table) so a mark never renders nameless even if masterData lacks the id.
   const mechById = new Map(mechanics.map((m) => [m.abilityId, { name: m.name, icon: m.icon }]));
-  const resolve = (id: number) => masterResolve(id) ?? mechById.get(id);
+  const resolve = (id: number) => mechById.get(id) ?? masterResolve(id);
 
-  const eventsByPull = new Map<number, WclEvent[]>();
-  for (const e of damageEvents) {
-    if (e.fight == null) continue;
-    const list = eventsByPull.get(e.fight);
-    if (list) list.push(e);
-    else eventsByPull.set(e.fight, [e]);
-  }
+  const eventsByPull = groupByFight(damageEvents);
   const marksByPull = new Map<number, DamageTakenMark[]>();
+  const victims = new Map<number, Set<number>>();
   for (const fight of encounter.pulls) {
-    marksByPull.set(
-      fight.id,
-      normalizeDamageTaken(eventsByPull.get(fight.id) ?? [], {
-        pullId: fight.id,
-        pullStart: fight.startTime,
-        resolve,
-        isPlayer,
-        actorName,
-      }),
-    );
+    const marks = normalizeDamageTaken(eventsByPull.get(fight.id) ?? [], {
+      pullId: fight.id,
+      pullStart: fight.startTime,
+      resolve,
+      isPlayer,
+      actorName,
+      deaths: deathsByPull.get(fight.id) ?? [],
+    });
+    marksByPull.set(fight.id, marks);
+    for (const mark of marks) {
+      let actors = victims.get(mark.abilityId);
+      if (!actors) victims.set(mark.abilityId, (actors = new Set()));
+      actors.add(mark.actorId);
+    }
   }
+  // Ability tables list only the top five targets. Only the events can establish a full headcount.
+  for (const m of mechanics) m.victimCount = victims.get(m.abilityId)?.size;
 
   return buildEncounterDamageTimeline({
     encounter,
