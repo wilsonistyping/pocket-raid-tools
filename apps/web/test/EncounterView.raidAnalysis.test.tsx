@@ -198,6 +198,18 @@ it.each([[37, 'P2'], [38, 'Pull']] as const)('keeps the originating pull %i in v
   expect(document.activeElement?.getAttribute('data-jump-id')).toBe(String(id));
 });
 
+it('counts only listed damage effects when a link includes a same-name cast ID', async () => {
+  const routeNav = { seq: 1, section: 'damage' as const, actorId: 15, abilityIds: [1253915, 1254076, 1249797] };
+  render(<EncounterView {...props} initialSection="damage" initialActorId={15} routeNav={routeNav} />);
+  expect(await screen.findByText(/Heaven's Glaives #1253915/)).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Mechanics 2 of 3 selected' })).toBeTruthy();
+  expect(screen.getByText('Hit on 1/1 pull')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'All' }).hasAttribute('disabled')).toBe(false);
+  click('All');
+  await screen.findByRole('button', { name: 'Mechanics All selected' });
+  expect(screen.queryByText(/Heaven's Glaives #1253915/)).toBeNull();
+});
+
 it('keeps raid names and attendance when cooldowns and player roles are unavailable', async () => {
   vi.mocked(api.encounterCooldowns).mockRejectedValue(new Error('Cooldowns unavailable'));
   const route = { seq: 1, section: 'damage' as const, pullId: 5, abilityIds: [1254076] };

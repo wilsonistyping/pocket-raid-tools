@@ -1135,10 +1135,14 @@ export function EncounterView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [abilityMenu, hiddenAbilities, selectedAbilities, scopeAbilityIds, pointerKind]);
 
+  // Keep unresolved link IDs in the URL and warning, out of the picker and hit counts.
+  const listedDmg = unlistedDmg.length
+    ? new Set([...selectedDmg].filter((id) => !unlistedDmg.includes(id)))
+    : selectedDmg;
   const damagePicker = (
     <DamageMechanicBar
       mechanics={mechanics}
-      selected={selectedDmg}
+      selected={listedDmg}
       onToggle={toggleMechanic}
       onSelectOnly={(ids) => setSelectedDmg(new Set(ids))}
     />
@@ -1146,10 +1150,10 @@ export function EncounterView({
   const damageSummary = (
     <DamageSummary
       mechanics={mechanics}
-      selected={selectedDmg}
+      selected={listedDmg}
       rows={damageRows}
       byPlayer={dmgMode === 'byPlayer'}
-      ready={!!damageTimeline && !damageLoading && !damageError && !unlistedDmg.length}
+      ready={!!damageTimeline && !damageLoading && !damageError}
     />
   );
 
@@ -1708,8 +1712,8 @@ export function EncounterView({
               {damageLoading && <div className="banner" role="status">Loading damage…</div>}
               {!!unlistedDmg.length && !damageError && !damageLoading && (
                 <div className="banner" role="status">
-                  No damage events for {unlistedDmg.map((id) =>
-                    report.abilities.find((a) => a.gameID === id)?.name ?? `spell #${id}`,
+                  No matching damage for {unlistedDmg.map((id) =>
+                    `${report.abilities.find((a) => a.gameID === id)?.name ?? 'spell'} #${id}`,
                   ).join(', ')}.
                   <button className="banner-action" onClick={() => setSelectedDmg(new Set(defaultDamageIds(mechanics)))}>
                     Defaults
