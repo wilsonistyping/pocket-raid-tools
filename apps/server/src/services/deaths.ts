@@ -20,7 +20,7 @@ import { wclRequest } from '../wcl/client.js';
 import { DEATHS_TABLE_QUERY, TARGET_EVENTS_QUERY } from '../wcl/queries.js';
 import { loadAbilityMap } from '../cache/db.js';
 import { getReportMeta } from './report.js';
-import { fetchEvents, getRoleMap, makeAbilityResolver } from './cooldowns.js';
+import { fetchEvents, getDeathsByPull, getRoleMap, makeAbilityResolver } from './cooldowns.js';
 
 interface DeathsTableResult {
   reportData: {
@@ -139,9 +139,10 @@ export async function getEncounterDeaths(
   const resolve = makeAbilityResolver(meta, abilityMap);
   const kit = [...abilityMap.values()].filter((d) => isDefenseCategory(d.category));
 
-  const [roleMap, castsByFight] = await Promise.all([
+  const [roleMap, castsByFight, markersByFight] = await Promise.all([
     getRoleMap(code, fightIDs, fresh),
     loadCastsByFight(code, encounter, resolve, [...abilityMap.keys()], fresh),
+    getDeathsByPull(code, encounter, fresh),
   ]);
 
   const entriesByFight = new Map<number, WclDeathEntry[]>();
@@ -154,7 +155,11 @@ export async function getEncounterDeaths(
     entriesByFight.set(fight.id, res.reportData.report?.table?.data?.entries ?? []);
   });
 
-  return buildDeathList({ encounter, actors: meta.actors, entriesByFight, castsByFight, kit, roleMap });
+  const spells = new Map(meta.abilities.map((a) => [a.gameID, a]));
+  return buildDeathList({
+    encounter, actors: meta.actors, entriesByFight, castsByFight, kit, roleMap, markersByFight,
+    resolveAbility: (id) => spells.get(id),
+  });
 }
 
 /**

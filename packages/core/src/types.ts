@@ -607,9 +607,14 @@ export interface KillingBlow {
   abilityName: string;
   icon?: string;
   /** Boss/add that dealt it. */
+  sourceId?: number;
   sourceName?: string;
+  /** Time of impact, which can precede the death marker. */
+  offsetMs?: number;
   /** Damage of the lethal hit, when resolvable from the death-window events. */
   amount?: number;
+  absorbed?: number;
+  unmitigated?: number;
   /** How far past 0 hp the blow landed — a burst-size signal. */
   overkill?: number;
 }
@@ -633,6 +638,7 @@ export interface DamageTakenEntry {
   abilityId: number;
   abilityName: string;
   icon?: string;
+  sourceId?: number;
   sourceName?: string;
   amount: number;
   unmitigated?: number;

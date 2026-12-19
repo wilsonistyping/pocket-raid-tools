@@ -27,6 +27,8 @@ export type BossAbilityResolver = (abilityId: number) => BossAbilityDef | undefi
 export interface DeathRecord {
   actorId: number;
   offsetMs: number;
+  killerId?: number;
+  abilityId?: number;
 }
 
 /** True when a fight is a Mythic+ keystone run (one long fight per run; SPEC-MPLUS §3). */

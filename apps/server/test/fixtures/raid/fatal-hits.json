@@ -1,0 +1,883 @@
+[
+  {
+    "fight": {
+      "id": 37,
+      "name": "The Coiled Altar",
+      "encounterID": 3429,
+      "startTime": 6191085,
+      "endTime": 6379641,
+      "difficulty": 3,
+      "kill": false,
+      "fightPercentage": 72.18,
+      "phaseTransitions": [
+        {
+          "id": 1,
+          "startTime": 6191085
+        },
+        {
+          "id": 2,
+          "startTime": 6319559
+        }
+      ]
+    },
+    "actors": [
+      {
+        "id": 138,
+        "name": "Player138",
+        "type": "Player",
+        "subType": "Priest",
+        "spec": "Discipline"
+      },
+      {
+        "id": 320,
+        "name": "Hex Lord Malacrass",
+        "type": "NPC",
+        "subType": "Boss"
+      },
+      {
+        "id": 321,
+        "name": "Manifestation of Dread",
+        "type": "NPC",
+        "subType": "NPC"
+      }
+    ],
+    "entry": {
+      "id": 138,
+      "type": "Priest",
+      "icon": "Priest-Discipline",
+      "timestamp": 6359345,
+      "fight": 37,
+      "overkill": 34849,
+      "events": [
+        {
+          "timestamp": 6359335,
+          "type": "damage",
+          "sourceID": 320,
+          "sourceIsFriendly": false,
+          "targetID": 138,
+          "targetIsFriendly": true,
+          "ability": {
+            "name": "Dreadful Presence",
+            "guid": 1288635,
+            "type": 32,
+            "abilityIcon": "ability_warlock_shadowfurytga.jpg"
+          },
+          "fight": 37,
+          "hitType": 1,
+          "amount": 37387,
+          "mitigated": 13557,
+          "unmitigatedAmount": 85793,
+          "overkill": 34849,
+          "isAoE": true
+        },
+        {
+          "timestamp": 6358822,
+          "type": "damage",
+          "sourceID": 321,
+          "sourceInstance": 5,
+          "sourceIsFriendly": false,
+          "targetID": 138,
+          "targetIsFriendly": true,
+          "ability": {
+            "name": "Despair",
+            "guid": 1307009,
+            "type": 32,
+            "abilityIcon": "spell_misc_emotionafraid.jpg"
+          },
+          "fight": 37,
+          "hitType": 1,
+          "amount": 149829,
+          "mitigated": 22752,
+          "unmitigatedAmount": 172581,
+          "isAoE": false
+        },
+        {
+          "timestamp": 6358546,
+          "type": "damage",
+          "sourceID": 321,
+          "sourceInstance": 5,
+          "sourceIsFriendly": false,
+          "targetID": 138,
+          "targetIsFriendly": true,
+          "ability": {
+            "name": "Despair",
+            "guid": 1307009,
+            "type": 32,
+            "abilityIcon": "spell_misc_emotionafraid.jpg"
+          },
+          "fight": 37,
+          "hitType": 1,
+          "amount": 149897,
+          "mitigated": 22762,
+          "unmitigatedAmount": 172659,
+          "isAoE": false
+        }
+      ],
+      "killingBlow": {
+        "name": "Dreadful Presence",
+        "guid": 1288635,
+        "type": 32,
+        "abilityIcon": "ability_warlock_shadowfurytga.jpg"
+      },
+      "name": "Player138",
+      "damage": {
+        "total": 1072176,
+        "abilities": [
+          {
+            "guid": 1307009,
+            "name": "Despair",
+            "total": 589768,
+            "type": 32,
+            "icon": "spell_misc_emotionafraid.jpg"
+          },
+          {
+            "guid": 1288635,
+            "name": "Dreadful Presence",
+            "total": 482408,
+            "totalReduced": 386768,
+            "type": 32,
+            "icon": "ability_warlock_shadowfurytga.jpg"
+          }
+        ],
+        "sources": [
+          {
+            "name": "Manifestation of Dread",
+            "total": 589768,
+            "type": "NPC"
+          },
+          {
+            "name": "Hex Lord Malacrass",
+            "total": 482408,
+            "totalReduced": 386768,
+            "type": "Boss"
+          }
+        ]
+      }
+    },
+    "marker": {
+      "timestamp": 6359345,
+      "type": "death",
+      "sourceID": -1,
+      "targetID": 138,
+      "abilityGameID": 0,
+      "fight": 37,
+      "killerID": 320,
+      "killingAbilityGameID": 1288635
+    }
+  },
+  {
+    "fight": {
+      "id": 39,
+      "name": "The Coiled Altar",
+      "encounterID": 3429,
+      "startTime": 6956487,
+      "endTime": 7364474,
+      "difficulty": 3,
+      "kill": false,
+      "fightPercentage": 8.69,
+      "phaseTransitions": [
+        {
+          "id": 1,
+          "startTime": 6956487
+        },
+        {
+          "id": 2,
+          "startTime": 7057220
+        },
+        {
+          "id": 3,
+          "startTime": 7159669
+        },
+        {
+          "id": 4,
+          "startTime": 7197750
+        }
+      ]
+    },
+    "actors": [
+      {
+        "id": 9,
+        "name": "Player9",
+        "type": "Player",
+        "subType": "Druid",
+        "spec": "Balance"
+      },
+      {
+        "id": 316,
+        "name": "Zul'jan",
+        "type": "NPC",
+        "subType": "Boss"
+      }
+    ],
+    "entry": {
+      "id": 9,
+      "type": "Druid",
+      "icon": "Druid-Balance",
+      "timestamp": 7344130,
+      "fight": 39,
+      "overkill": 2924079,
+      "events": [
+        {
+          "timestamp": 7344067,
+          "type": "damage",
+          "sourceID": 316,
+          "sourceIsFriendly": false,
+          "targetID": 9,
+          "targetIsFriendly": true,
+          "ability": {
+            "name": "Melee",
+            "guid": 1,
+            "type": 1,
+            "abilityIcon": "inv_axe_02.jpg"
+          },
+          "fight": 39,
+          "hitType": 1,
+          "amount": 3204883,
+          "mitigated": 1147495,
+          "unmitigatedAmount": 4352378,
+          "isAoE": false
+        },
+        {
+          "timestamp": 7344067,
+          "type": "damage",
+          "sourceID": 316,
+          "sourceIsFriendly": false,
+          "targetID": 9,
+          "targetIsFriendly": true,
+          "ability": {
+            "name": "Melee",
+            "guid": 1,
+            "type": 1,
+            "abilityIcon": "inv_axe_02.jpg"
+          },
+          "fight": 39,
+          "hitType": 1,
+          "amount": 197764,
+          "mitigated": 1127770,
+          "unmitigatedAmount": 4277562,
+          "overkill": 2924079,
+          "absorbed": 27949,
+          "isAoE": false
+        },
+        {
+          "timestamp": 7344066,
+          "type": "damage",
+          "sourceID": 316,
+          "sourceIsFriendly": false,
+          "targetID": 9,
+          "targetIsFriendly": true,
+          "ability": {
+            "name": "Coalesced Venom",
+            "guid": 1282408,
+            "type": 8,
+            "abilityIcon": "inv_ability_poison_orb.jpg"
+          },
+          "fight": 39,
+          "hitType": 1,
+          "amount": 14034,
+          "mitigated": 5602,
+          "unmitigatedAmount": 33670,
+          "absorbed": 14034,
+          "isAoE": true
+        }
+      ],
+      "killingBlow": {
+        "name": "Melee",
+        "guid": 1,
+        "type": 1,
+        "abilityIcon": "inv_axe_02.jpg"
+      },
+      "name": "Player9",
+      "damage": {
+        "total": 7356471,
+        "abilities": [
+          {
+            "guid": 1,
+            "name": "Melee",
+            "total": 6354675,
+            "totalReduced": 6326726,
+            "type": 1,
+            "icon": "inv_axe_02.jpg"
+          },
+          {
+            "guid": 1282408,
+            "name": "Coalesced Venom",
+            "total": 968766,
+            "totalReduced": 753871,
+            "type": 8,
+            "icon": "inv_ability_poison_orb.jpg"
+          },
+          {
+            "guid": 1282288,
+            "name": "Volatile Venom",
+            "total": 33030,
+            "totalReduced": 31639,
+            "type": 8,
+            "icon": "ability_creature_disease_02.jpg"
+          }
+        ],
+        "sources": [
+          {
+            "name": "Zul'jan",
+            "total": 7356471,
+            "totalReduced": 7112236,
+            "type": "Boss"
+          }
+        ]
+      }
+    },
+    "marker": {
+      "timestamp": 7344130,
+      "type": "death",
+      "sourceID": -1,
+      "targetID": 9,
+      "abilityGameID": 0,
+      "fight": 39,
+      "killerID": 316,
+      "killingAbilityGameID": 1
+    }
+  },
+  {
+    "fight": {
+      "id": 39,
+      "name": "The Coiled Altar",
+      "encounterID": 3429,
+      "startTime": 6956487,
+      "endTime": 7364474,
+      "difficulty": 3,
+      "kill": false,
+      "fightPercentage": 8.69,
+      "phaseTransitions": [
+        {
+          "id": 1,
+          "startTime": 6956487
+        },
+        {
+          "id": 2,
+          "startTime": 7057220
+        },
+        {
+          "id": 3,
+          "startTime": 7159669
+        },
+        {
+          "id": 4,
+          "startTime": 7197750
+        }
+      ]
+    },
+    "actors": [
+      {
+        "id": 1,
+        "name": "Player1",
+        "type": "Player",
+        "subType": "DeathKnight",
+        "spec": "Blood"
+      },
+      {
+        "id": 320,
+        "name": "Hex Lord Malacrass",
+        "type": "NPC",
+        "subType": "Boss"
+      }
+    ],
+    "entry": {
+      "id": 1,
+      "type": "DeathKnight",
+      "icon": "DeathKnight-Blood",
+      "timestamp": 7154309,
+      "fight": 39,
+      "overkill": 0,
+      "events": [
+        {
+          "timestamp": 7154298,
+          "type": "instakill",
+          "sourceID": 1,
+          "sourceIsFriendly": true,
+          "targetID": 1,
+          "targetIsFriendly": true,
+          "ability": {
+            "name": "Purgatory",
+            "guid": 123982,
+            "type": 1,
+            "abilityIcon": "inv_misc_shadowegg.jpg"
+          },
+          "fight": 39
+        },
+        {
+          "timestamp": 7154219,
+          "type": "damage",
+          "sourceID": 320,
+          "sourceIsFriendly": false,
+          "targetID": 1,
+          "targetIsFriendly": true,
+          "ability": {
+            "name": "Dreadful Presence",
+            "guid": 1288635,
+            "type": 32,
+            "abilityIcon": "ability_warlock_shadowfurytga.jpg"
+          },
+          "fight": 39,
+          "hitType": 1,
+          "amount": 0,
+          "mitigated": 24274,
+          "unmitigatedAmount": 86461,
+          "absorbed": 62187,
+          "isAoE": false
+        },
+        {
+          "timestamp": 7152210,
+          "type": "damage",
+          "sourceID": 320,
+          "sourceIsFriendly": false,
+          "targetID": 1,
+          "targetIsFriendly": true,
+          "ability": {
+            "name": "Soul Sever",
+            "guid": 1312630,
+            "type": 32,
+            "abilityIcon": "ability_demonhunter_soulcleave2.jpg"
+          },
+          "fight": 39,
+          "hitType": 1,
+          "amount": 0,
+          "mitigated": 32541,
+          "unmitigatedAmount": 125513,
+          "absorbed": 92972,
+          "isAoE": false
+        }
+      ],
+      "killingBlow": {
+        "name": "Gravebound",
+        "guid": 1297906,
+        "type": 32,
+        "abilityIcon": "ability_demonhunter_shatteredsouls.jpg"
+      },
+      "name": "Player1",
+      "damage": {
+        "total": 16766255,
+        "abilities": [
+          {
+            "guid": 1297906,
+            "name": "Gravebound",
+            "total": 15431616,
+            "totalReduced": 971054,
+            "type": 32,
+            "icon": "ability_demonhunter_shatteredsouls.jpg"
+          },
+          {
+            "guid": 1312630,
+            "name": "Soul Sever",
+            "total": 757283,
+            "totalReduced": 664311,
+            "type": 32,
+            "icon": "ability_demonhunter_soulcleave2.jpg"
+          },
+          {
+            "guid": 1288635,
+            "name": "Dreadful Presence",
+            "total": 571361,
+            "totalReduced": 347863,
+            "type": 32,
+            "icon": "ability_warlock_shadowfurytga.jpg"
+          },
+          {
+            "guid": 1287955,
+            "name": "Rune of Void-Tainted Shell",
+            "total": 5995,
+            "type": 106,
+            "icon": "ability_rhyolith_magmaflow_wave.jpg"
+          }
+        ],
+        "sources": [
+          {
+            "name": "Hex Lord Malacrass",
+            "total": 16760260,
+            "totalReduced": 1983228,
+            "type": "Boss"
+          },
+          {
+            "name": "Player",
+            "total": 5995,
+            "type": "DeathKnight"
+          }
+        ]
+      }
+    },
+    "marker": {
+      "timestamp": 7154309,
+      "type": "death",
+      "sourceID": -1,
+      "targetID": 1,
+      "abilityGameID": 0,
+      "fight": 39,
+      "killerID": 320,
+      "killingAbilityGameID": 1297906,
+      "deathSaveAbilityGameID": 116888,
+      "deathSaveTime": 7151219
+    }
+  },
+  {
+    "fight": {
+      "id": 5,
+      "name": "Midnight Falls",
+      "encounterID": 3183,
+      "startTime": 1116340,
+      "endTime": 1212046,
+      "difficulty": 5,
+      "kill": false,
+      "fightPercentage": 86.52,
+      "phaseTransitions": [
+        {
+          "id": 1,
+          "startTime": 1116340
+        }
+      ]
+    },
+    "actors": [
+      {
+        "id": 15,
+        "name": "Player15",
+        "type": "Player",
+        "subType": "Warlock",
+        "spec": "Demonology"
+      },
+      {
+        "id": 63,
+        "name": "L'ura",
+        "type": "NPC",
+        "subType": "Boss"
+      }
+    ],
+    "entry": {
+      "id": 15,
+      "type": "Warlock",
+      "icon": "Warlock-Demonology",
+      "timestamp": 1172983,
+      "fight": 5,
+      "overkill": 31679,
+      "events": [
+        {
+          "timestamp": 1172966,
+          "type": "damage",
+          "sourceID": 63,
+          "sourceIsFriendly": false,
+          "targetID": 15,
+          "targetIsFriendly": true,
+          "ability": {
+            "name": "Heaven's Glaives",
+            "guid": 1254076,
+            "type": 106,
+            "abilityIcon": "inv_glaive_1h_darknaaru_d_01.jpg"
+          },
+          "fight": 5,
+          "hitType": 1,
+          "amount": 108013,
+          "mitigated": 13321,
+          "unmitigatedAmount": 168534,
+          "overkill": 31679,
+          "absorbed": 15521,
+          "isAoE": false
+        },
+        {
+          "timestamp": 1172853,
+          "type": "damage",
+          "sourceID": 63,
+          "sourceIsFriendly": false,
+          "targetID": 15,
+          "targetIsFriendly": true,
+          "ability": {
+            "name": "Heaven's Glaives",
+            "guid": 1254076,
+            "type": 106,
+            "abilityIcon": "inv_glaive_1h_darknaaru_d_01.jpg"
+          },
+          "fight": 5,
+          "hitType": 1,
+          "amount": 139692,
+          "mitigated": 13321,
+          "unmitigatedAmount": 168534,
+          "absorbed": 15521,
+          "isAoE": false
+        },
+        {
+          "timestamp": 1172852,
+          "type": "damage",
+          "sourceID": 15,
+          "sourceIsFriendly": true,
+          "targetID": 15,
+          "targetIsFriendly": true,
+          "ability": {
+            "name": "Fel Armor",
+            "guid": 387846,
+            "type": 32,
+            "abilityIcon": "spell_shadow_felarmour.jpg"
+          },
+          "fight": 5,
+          "hitType": 1,
+          "amount": 322,
+          "unmitigatedAmount": 357,
+          "absorbed": 35,
+          "isAoE": false,
+          "tick": true
+        }
+      ],
+      "killingBlow": {
+        "name": "Heaven's Glaives",
+        "guid": 1254076,
+        "type": 106,
+        "abilityIcon": "inv_glaive_1h_darknaaru_d_01.jpg"
+      },
+      "name": "Player15",
+      "damage": {
+        "total": 786371,
+        "abilities": [
+          {
+            "guid": 1254076,
+            "name": "Heaven's Glaives",
+            "total": 620853,
+            "totalReduced": 553753,
+            "type": 106,
+            "icon": "inv_glaive_1h_darknaaru_d_01.jpg"
+          },
+          {
+            "guid": 1249797,
+            "name": "Shattered Sky",
+            "total": 162975,
+            "totalReduced": 128036,
+            "type": 32,
+            "icon": "spell_holy_elunesgrace.jpg"
+          },
+          {
+            "guid": 387846,
+            "name": "Fel Armor",
+            "total": 2543,
+            "totalReduced": 766,
+            "type": 32,
+            "icon": "spell_shadow_felarmour.jpg"
+          }
+        ],
+        "sources": [
+          {
+            "name": "L'ura",
+            "total": 783828,
+            "totalReduced": 681789,
+            "type": "Boss"
+          },
+          {
+            "name": "Player",
+            "total": 2543,
+            "totalReduced": 766,
+            "type": "Warlock"
+          }
+        ]
+      }
+    },
+    "marker": {
+      "timestamp": 1172983,
+      "type": "death",
+      "sourceID": -1,
+      "targetID": 15,
+      "abilityGameID": 0,
+      "fight": 5,
+      "killerID": 63,
+      "killingAbilityGameID": 1254076
+    }
+  },
+  {
+    "fight": {
+      "id": 8,
+      "name": "Ula'tek",
+      "encounterID": 3492,
+      "startTime": 2785844,
+      "endTime": 2861832,
+      "difficulty": 5,
+      "kill": false,
+      "fightPercentage": 93.57,
+      "phaseTransitions": [
+        {
+          "id": 1,
+          "startTime": 2785844
+        }
+      ]
+    },
+    "actors": [
+      {
+        "id": 6,
+        "name": "Player6",
+        "type": "Player",
+        "subType": "Mage",
+        "spec": "Arcane"
+      },
+      {
+        "id": 111,
+        "name": "Ula'tek",
+        "type": "NPC",
+        "subType": "Boss"
+      }
+    ],
+    "entry": {
+      "id": 6,
+      "type": "Mage",
+      "icon": "Mage-Arcane",
+      "timestamp": 2853367,
+      "fight": 8,
+      "overkill": 367301,
+      "events": [
+        {
+          "timestamp": 2853349,
+          "type": "damage",
+          "sourceID": 111,
+          "sourceIsFriendly": false,
+          "targetID": 6,
+          "targetIsFriendly": true,
+          "ability": {
+            "name": "Caustic Waves",
+            "guid": 1292403,
+            "type": 8,
+            "abilityIcon": "inv_ability_poison_wave.jpg"
+          },
+          "fight": 8,
+          "hitType": 1,
+          "amount": 33287,
+          "mitigated": 110592,
+          "unmitigatedAmount": 514269,
+          "overkill": 326390,
+          "absorbed": 44000,
+          "isAoE": false,
+          "tick": true,
+          "targetMarker": 3
+        },
+        {
+          "timestamp": 2852844,
+          "type": "damage",
+          "sourceID": 6,
+          "sourceIsFriendly": true,
+          "targetID": 6,
+          "targetIsFriendly": true,
+          "ability": {
+            "name": "Refraction",
+            "guid": 1309786,
+            "type": 64,
+            "abilityIcon": "inv_112_arcane_buff.jpg"
+          },
+          "fight": 8,
+          "hitType": 1,
+          "amount": 18088,
+          "unmitigatedAmount": 59594,
+          "overkill": 40911,
+          "absorbed": 595,
+          "isAoE": false,
+          "tick": true,
+          "sourceMarker": 3,
+          "targetMarker": 3
+        },
+        {
+          "timestamp": 2852843,
+          "type": "damage",
+          "sourceID": 111,
+          "sourceIsFriendly": false,
+          "targetID": 6,
+          "targetIsFriendly": true,
+          "ability": {
+            "name": "Necrotic Vapors",
+            "guid": 1286835,
+            "type": 8,
+            "abilityIcon": "ability_creature_poison_06.jpg"
+          },
+          "fight": 8,
+          "hitType": 1,
+          "amount": 33056,
+          "mitigated": 14472,
+          "unmitigatedAmount": 51570,
+          "absorbed": 4042,
+          "isAoE": true,
+          "targetMarker": 3
+        }
+      ],
+      "killingBlow": {
+        "name": "Caustic Waves",
+        "guid": 1292403,
+        "type": 8,
+        "abilityIcon": "inv_ability_poison_wave.jpg"
+      },
+      "name": "Player6",
+      "damage": {
+        "total": 2037567,
+        "abilities": [
+          {
+            "guid": 1292403,
+            "name": "Caustic Waves",
+            "total": 1536492,
+            "totalReduced": 1076444,
+            "type": 8,
+            "icon": "inv_ability_poison_wave.jpg"
+          },
+          {
+            "guid": 1308275,
+            "name": "Putrid Membrane",
+            "total": 152647,
+            "totalReduced": 107150,
+            "type": 8,
+            "icon": "achievement_halloween_rottenegg_01.jpg"
+          },
+          {
+            "guid": 1309786,
+            "name": "Refraction",
+            "total": 152339,
+            "totalReduced": 134199,
+            "type": 64,
+            "icon": "inv_112_arcane_buff.jpg"
+          },
+          {
+            "guid": 1286835,
+            "name": "Necrotic Vapors",
+            "total": 110914,
+            "totalReduced": 78835,
+            "type": 8,
+            "icon": "ability_creature_poison_06.jpg"
+          },
+          {
+            "guid": 1297338,
+            "name": "Deadly Venom",
+            "total": 85175,
+            "totalReduced": 75892,
+            "type": 8,
+            "icon": "ability_creature_poison_06.jpg"
+          }
+        ],
+        "sources": [
+          {
+            "name": "Ula'tek",
+            "total": 1800053,
+            "totalReduced": 1262429,
+            "type": "Boss"
+          },
+          {
+            "name": "Player",
+            "total": 152339,
+            "totalReduced": 134199,
+            "type": "Mage"
+          },
+          {
+            "name": "Environment",
+            "total": 85175,
+            "totalReduced": 75892,
+            "type": "NPC"
+          }
+        ]
+      }
+    },
+    "marker": {
+      "timestamp": 2853367,
+      "type": "death",
+      "sourceID": -1,
+      "targetID": 6,
+      "abilityGameID": 0,
+      "fight": 8,
+      "killerID": 111,
+      "killingAbilityGameID": 1292403,
+      "targetMarker": 3
+    }
+  }
+]
