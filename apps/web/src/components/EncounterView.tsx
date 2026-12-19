@@ -94,18 +94,17 @@ function errMsg(e: unknown): string {
 }
 
 /** Route steering for a mounted EncounterView (popstate replay; `seq` marks each navigation). */
-export interface EncounterRouteNav {
+export interface EncounterRouteNav extends EncounterRouteSub {
   seq: number;
-  section?: 'byPlayer' | 'byPull';
-  actorId?: number;
-  pullId?: number;
 }
 
 /** The canonical sub-route of the current selection, reported back for the URL. */
 export interface EncounterRouteSub {
-  section?: 'byPlayer' | 'byPull';
+  section?: 'byPlayer' | 'byPull' | 'deaths' | 'damage';
   actorId?: number;
   pullId?: number;
+  deathKey?: string;
+  abilityIds?: number[];
 }
 
 export interface EncounterViewProps {
