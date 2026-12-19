@@ -29,8 +29,8 @@ export interface EncounterDeathsState {
 interface State {
   gen: number;
   /**
-   * A Refresh is owed: reads bypass the server cache until one lands with nothing in flight and no
-   * error on screen, then go back to plain reads (the fresh reads rewrote the shared WCL pages).
+   * Bypass the server cache until the refreshed list lands and no detail is pending or showing
+   * a transient error. The fresh reads rewrote the shared WCL pages.
    */
   fresh: boolean;
   list: EncounterDeaths | null;
@@ -47,11 +47,12 @@ interface State {
 }
 
 const without = <K, V>(m: ReadonlyMap<K, V>, k: K) => new Map([...m].filter(([key]) => key !== k));
-const busy = (s: State) => s.listBusy || s.inflight.size > 0;
-/** An error the caller shows; a closed death's failure is retried by reopening it. */
-const errored = (s: State) => s.listError != null || (s.selected != null && s.failed.has(s.selected));
-/** After a response lands: a Refresh is paid once everything it owed is in, error-free. */
-const settled = (s: State): State => (s.fresh && !busy(s) && !errored(s) ? { ...s, fresh: false } : s);
+/** Recheck when a response lands or a failed detail leaves the screen. */
+function settled(s: State): State {
+  if (!s.fresh || s.listGen !== s.gen || s.inflight.size > 0) return s;
+  if (s.selected != null && s.failed.has(s.selected)) return s;
+  return { ...s, fresh: false };
+}
 
 function createStore(code: string, encounter: EncounterRef, reportEnd: number) {
   let state: State = {
@@ -104,7 +105,7 @@ function createStore(code: string, encounter: EncounterRef, reportEnd: number) {
           const details = new Map(s.details).set(key, { report: null, gen, error });
           return settled({ ...s, details, inflight: done(s) });
         }
-        return { ...s, inflight: done(s), failed: new Map(s.failed).set(key, error) };
+        return settled({ ...s, inflight: done(s), failed: new Map(s.failed).set(key, error) });
       }),
     );
   }
@@ -133,11 +134,12 @@ function createStore(code: string, encounter: EncounterRef, reportEnd: number) {
     /** Reopening a failed death is a new attempt. */
     open(key: string, row: DeathReport | null) {
       const opened = row ?? (state.opened?.key === key ? state.opened : null);
-      set({ ...state, selected: key, opened, failed: without(state.failed, key) });
+      const next = { ...state, selected: key, opened, failed: without(state.failed, key) };
+      set(state.selected === key ? next : settled(next));
       sync();
     },
     close() {
-      set({ ...state, selected: null, opened: null });
+      set(settled({ ...state, selected: null, opened: null }));
     },
     retryList() {
       set({ ...state, listError: null });

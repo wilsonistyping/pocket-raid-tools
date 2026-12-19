@@ -337,6 +337,30 @@ describe('useEncounterDeaths', () => {
     expect(listCalls).toHaveLength(2);
   });
 
+  it.each(['before closing', 'after closing', 'before switching'])(
+    'resumes plain reads when a refreshed detail fails %s',
+    async (timing) => {
+      const { result, rerender } = setup({ active: true });
+      await settle(() => listCalls[0]!.resolve(LIST));
+      act(() => result.current.openDeath(A));
+      await settle(() => detailCalls[0]!.resolve(full(A)));
+      act(() => result.current.refreshDeaths());
+      await settle(() => listCalls[1]!.resolve(LIST));
+
+      if (timing === 'after closing') act(() => result.current.closeDeath());
+      await settle(() => detailCalls[1]!.reject(new Error('503 Service Unavailable')));
+      if (timing === 'before closing') act(() => result.current.closeDeath());
+
+      if (timing === 'before switching') {
+        act(() => result.current.openDeath(B));
+        expect(detailCalls.slice(2).map((c) => [c.key, c.fresh])).toEqual([[B.key, false]]);
+      } else {
+        rerender({ active: true, end: 2000 });
+        expect(listCalls.slice(2).map((c) => c.fresh)).toEqual([false]);
+      }
+    },
+  );
+
   it('keeps a Refresh uncached until it lands: pending opens and retries', async () => {
     const { result } = setup({ active: true });
     await settle(() => listCalls[0]!.resolve(LIST));
