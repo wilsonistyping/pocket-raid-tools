@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useReducer, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { CooldownUse, DamageTakenMark, PhaseMarker, SegmentEnemy } from '@raid/core';
+import { pullTime } from '../align.js';
 import { mmss, relMmss, fmtAmount } from '../format.js';
 import { useSpellTooltip, SpellCard } from './SpellTooltip.js';
 import { NpcIcon, JournalBossIcon } from './NpcIcon.js';
@@ -634,8 +635,9 @@ export function Timeline({
    * 4,443 of them were `display: none`, which is 22% of the page's nodes built, styled and
    * reconciled to paint nothing. Same pixels either way, so the branch is free of visual risk.
    */
-  const renderCast = (u: CooldownUse, idx: number, hideTime: boolean) => {
-    const key = useKey(u);
+  const renderCast = (row: TimelineRow, u: CooldownUse, idx: number, hideTime: boolean) => {
+    const cast = pullTime(u, row.startMs);
+    const key = useKey(cast);
     const selected = selectedUseKey === key;
     const picked = selectedAbilities?.has(u.abilityId) ?? false;
     return (
@@ -648,7 +650,7 @@ export function Timeline({
         data-ability-name={u.abilityName}
         onClick={(e) => {
           if (fine) {
-            e.shiftKey && onToggleSelect ? onToggleSelect(u.abilityId) : onSelectUse?.(u);
+            e.shiftKey && onToggleSelect ? onToggleSelect(u.abilityId) : onSelectUse?.(cast);
             return;
           }
           // Touch: while a batch selection is active, taps toggle membership (selection mode,
@@ -970,7 +972,8 @@ export function Timeline({
                   className="tl-window"
                   style={{
                     left: `${pct(u.offsetMs, maxMs)}%`,
-                    width: `${pct(u.durationMs, maxMs)}%`,
+                    width: `${pct(Math.min(u.durationMs, row.durationMs - u.offsetMs), maxMs)}%`,
+                    minWidth: 0,
                   }}
                 />
               ) : null,
@@ -997,7 +1000,7 @@ export function Timeline({
             )}
             {/* markers — cooldown casts (M1) or damage-taken hits (M3.1) */}
             {row.uses.map((u, i) =>
-              isDamageMark(u) ? renderDamage(row, u, i, hideTime) : renderCast(u, i, hideTime),
+              isDamageMark(u) ? renderDamage(row, u, i, hideTime) : renderCast(row, u, i, hideTime),
             )}
             {row.uses.length === 0 && <div className="tl-empty">{emptyLabel ?? 'no tracked casts'}</div>}
           </div>

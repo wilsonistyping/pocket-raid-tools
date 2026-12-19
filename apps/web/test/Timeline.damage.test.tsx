@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { DamageTakenMark } from '@raid/core';
-import { Timeline, type TimelineRow } from '../src/components/Timeline.js';
+import type { CooldownUse, DamageTakenMark } from '@raid/core';
+import { Timeline, useKey, type TimelineRow } from '../src/components/Timeline.js';
 
 const pointer = vi.hoisted(() => ({ kind: 'fine' }));
 vi.mock('../src/responsive.js', async (importOriginal) => ({
@@ -113,4 +113,24 @@ describe('Damage taken timeline', () => {
       Reflect.deleteProperty(document, 'elementsFromPoint');
     }
   });
+});
+
+const cast: CooldownUse = {
+  abilityId: 8, actorId: 4, abilityName: 'Shelter', category: 'defensive_personal',
+  lane: 'defensive', pullId: 19, offsetMs: 65_000, durationMs: 15_000,
+};
+const shifted = { ...cast, offsetMs: 85_000 };
+
+it('keeps selections in pull time and clips the painted duration at the shifted pull end', () => {
+  const select = vi.fn();
+  const { container } = render(
+    <Timeline rows={[{ ...row, uses: [shifted] }]} maxMs={100_000} anchorMs={35_000}
+      selectedUseKey={useKey(cast)} onSelectUse={select} />,
+  );
+  const button = container.querySelector<HTMLButtonElement>('.tl-cast')!;
+  expect(button.classList.contains('is-selected')).toBe(true);
+  expect(button.style.left).toBe('85%');
+  expect(container.querySelector<HTMLElement>('.tl-window')!.style.width).toBe('5%');
+  fireEvent.click(button);
+  expect(select).toHaveBeenCalledWith(cast);
 });
