@@ -193,7 +193,7 @@ export function survivalAudit(opts: AuditArgs): Pick<DeathReport, 'defenses' | '
       sinceLastUseMs: impact - c.offsetMs,
     });
   }
-  const signals: PreventabilitySignal[] = death.signals.filter((s) => s.code === 'no_fault' || s.code === 'repeated_source');
+  const signals: PreventabilitySignal[] = death.signals.filter((s) => s.code === 'no_fault');
   for (const d of defenses) {
     if (d.state === 'possible') {
       signals.push({
