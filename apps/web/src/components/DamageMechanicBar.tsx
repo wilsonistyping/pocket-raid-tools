@@ -45,7 +45,8 @@ export function DamageMechanicBar({ mechanics, selected, onToggle, onToggleAll }
           const header = (
             <div className="dmg-tip">
               <div className="dmg-tip-amt">
-                {fmtAmount(m.total)} <span className="dmg-tip-unit">to {m.victimCount} {players}</span>
+                {fmtAmount(m.total)}
+                {m.victimCount != null && <span className="dmg-tip-unit"> to {m.victimCount} {players}</span>}
               </div>
             </div>
           );

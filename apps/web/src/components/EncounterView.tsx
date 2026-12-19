@@ -1805,7 +1805,7 @@ export function EncounterView({
               {mechanics.length > 0 && (
                 <FilterSlot label="Damage view options">
                   <DamageMechanicBar
-                    mechanics={mechanics}
+                    mechanics={damageTimeline?.mechanics ?? mechanics}
                     selected={selectedDmg}
                     onToggle={toggleMechanic}
                     onToggleAll={toggleAllMechanics}
