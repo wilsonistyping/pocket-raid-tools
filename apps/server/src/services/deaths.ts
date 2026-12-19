@@ -78,12 +78,18 @@ function fetchTargetEvents(
 
 type DeathOptions = { fresh?: boolean; difficulty?: number };
 
+/** The key is not `pullId:actorId:offsetMs`. The route answers 400. */
+export class DeathKeyError extends Error {}
+/** A well-formed key names a death the log no longer holds. The route answers 404. */
+export class DeathNotFoundError extends Error {}
+class PullNotFoundError extends Error {}
+
 /** Reuse the exact timeline and loadout cache keys. Detail needs only its own fight's table. */
 async function loadDeaths(code: string, encounterID: number, opts: DeathOptions, onlyPullId?: number) {
   const fresh = opts.fresh ?? false;
   const { meta, encounter, roles } = await getEncounterMeta(code, encounterID, opts);
   const pulls = encounter.pulls.filter((f) => onlyPullId == null || f.id === onlyPullId);
-  if (!pulls.length) throw new Error('Pull not found in this encounter');
+  if (!pulls.length) throw new PullNotFoundError('Pull not found in this encounter');
 
   const fightIDs = encounter.pulls.map((f) => f.id);
   const start = encounter.pulls[0]!.startTime;
@@ -142,12 +148,15 @@ export async function getEncounterDeaths(
 export async function getDeathDetail(
   code: string, encounterID: number, key: string, opts: DeathOptions = {},
 ): Promise<DeathReport> {
-  if (!/^\d+:\d+:\d+$/.test(key)) throw new Error('Invalid death key');
+  if (!/^\d+:\d+:\d+$/.test(key)) throw new DeathKeyError('Invalid death key');
   const fresh = opts.fresh ?? false;
+  const notFound = () => new DeathNotFoundError(`Death ${key} not found in encounter ${encounterID}`);
   const { list, encounter, actors, resolveAbility, castsByFight, kit } =
-    await loadDeaths(code, encounterID, opts, Number(key.split(':')[0]));
+    await loadDeaths(code, encounterID, opts, Number(key.split(':')[0])).catch((err) => {
+      throw err instanceof PullNotFoundError ? notFound() : err;
+    });
   const death = list.deaths.find((d) => d.key === key);
-  if (!death) throw new Error(`Death ${key} not found in encounter ${encounterID}`);
+  if (!death) throw notFound();
   const fight = encounter.pulls.find((f) => f.id === death.pullId)!;
   const deathTs = fight.startTime + death.offsetMs;
   const windowStart = Math.max(fight.startTime, deathTs - PRE_DEATH_WINDOW_MS);

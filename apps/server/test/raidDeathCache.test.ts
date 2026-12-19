@@ -9,9 +9,13 @@ import fatalHits from './fixtures/raid/fatal-hits.json';
 process.env.CACHE_DB_PATH = join(mkdtempSync(join(tmpdir(), 'prt-raid-death-cache-')), 'test.sqlite');
 
 const { requestMock } = vi.hoisted(() => ({ requestMock: vi.fn() }));
-vi.mock('graphql-request', () => ({ GraphQLClient: class { request = requestMock; } }));
-vi.mock('../src/wcl/auth.js', () => ({ getAccessToken: vi.fn(async () => 'test-token') }));
+vi.mock('graphql-request', () => ({
+  GraphQLClient: class { request = requestMock; },
+  ClientError: class ClientError extends Error {},
+}));
+vi.mock('../src/wcl/auth.js', () => ({ getAccessToken: vi.fn(async () => 'test-token'), verifyAuth: vi.fn() }));
 
+const { app } = await import('../src/index.js');
 const { clearCache } = await import('../src/cache/db.js');
 const { getEncounterCooldowns } = await import('../src/services/cooldowns.js');
 const { getEncounterDeaths, getDeathDetail } = await import('../src/services/deaths.js');
@@ -286,5 +290,55 @@ describe('partial failures', () => {
   it('rejects a malformed death key before spending any upstream call', async () => {
     await expect(getDeathDetail('CODE', ENCOUNTER, '37:abc')).rejects.toThrow('Invalid death key');
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe('death detail route status', () => {
+  const get = (key: string, signal?: AbortSignal) => app.request(new Request(
+    `http://localhost/api/reports/CODE/encounters/${ENCOUNTER}/deaths/${encodeURIComponent(key)}`, { signal },
+  ));
+  const OFFSET_37 = Number(KEY_37.split(':')[2]);
+
+  it('answers 400 with the exact diagnostic for a malformed key, before any upstream call', async () => {
+    const res = await get('37:abc');
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'Invalid death key' });
+    expect(calls).toHaveLength(0);
+  });
+
+  it.each([
+    ['a death the pull no longer holds', `37:${p37.entry.id}:${OFFSET_37 + 1}`],
+    ['a pull the encounter no longer holds', `999:${p37.entry.id}:${OFFSET_37}`],
+  ])('answers 404 with the exact diagnostic for %s', async (_name, key) => {
+    const res = await get(key);
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: `Death ${key} not found in encounter ${ENCOUNTER}` });
+  });
+
+  it('keeps a WCL failure at 502 and leaves the cache clean for the retry', async () => {
+    failWhen = (c) => (c.op === 'DeathsTable' ? new Error('WCL 502') : undefined);
+    const failed = await get(KEY_37);
+    expect(failed.status).toBe(502);
+    expect(await failed.json()).toEqual({ error: 'WCL 502' });
+
+    failWhen = () => undefined;
+    const ok = await get(KEY_37);
+    expect(ok.status).toBe(200);
+    expect(((await ok.json()) as { key: string }).key).toBe(KEY_37);
+  });
+
+  it('a 404 does not poison later reads of a death that exists', async () => {
+    expect((await get(`37:${p37.entry.id}:${OFFSET_37 + 1}`)).status).toBe(404);
+    expect((await get(KEY_37)).status).toBe(200);
+  });
+
+  it('answers 499 when the caller aborts', async () => {
+    const controller = new AbortController();
+    requestMock.mockReset();
+    requestMock.mockImplementationOnce(async () => {
+      controller.abort();
+      return { reportData: { report: null } };
+    });
+    expect((await get(KEY_37, controller.signal)).status).toBe(499);
   });
 });
