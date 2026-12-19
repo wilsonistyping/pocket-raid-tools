@@ -16,7 +16,9 @@ import { wclRequest } from '../wcl/client.js';
 import { DEATHS_TABLE_QUERY, TARGET_EVENTS_QUERY } from '../wcl/queries.js';
 import { loadAbilityMap } from '../cache/db.js';
 import { getReportMeta } from './report.js';
-import { fetchEvents, getDeathsByPull, getRoleMap, groupByFight, makeAbilityResolver, trackedCastFilter } from './cooldowns.js';
+import {
+  fetchEvents, followEventPages, getDeathsByPull, getRoleMap, groupByFight, makeAbilityResolver, trackedCastFilter,
+} from './cooldowns.js';
 
 interface DeathsTableResult {
   reportData: {
@@ -26,11 +28,7 @@ interface DeathsTableResult {
   };
 }
 
-interface TargetEventsResult {
-  reportData: {
-    report: { events: { data: WclEvent[]; nextPageTimestamp: number | null } } | null;
-  };
-}
+const tableEntries = (res: DeathsTableResult | undefined) => res?.reportData?.report?.table?.data?.entries;
 
 /** Run an async mapper over `items` with a bounded concurrency. */
 async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
@@ -51,7 +49,7 @@ async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promis
  * report actor id of the player the events happen *to* — see TARGET_EVENTS_QUERY for why this is
  * passed as the query's `sourceID` under the Friendlies perspective.
  */
-async function fetchTargetEvents(
+function fetchTargetEvents(
   code: string,
   fightIDs: number[],
   start: number,
@@ -60,22 +58,13 @@ async function fetchTargetEvents(
   victimId: number,
   fresh: boolean,
 ): Promise<WclEvent[]> {
-  const all: WclEvent[] = [];
-  let cursor = start;
-  for (let page = 0; page < 50; page++) {
-    const res = await wclRequest<TargetEventsResult>(
-      TARGET_EVENTS_QUERY,
-      { code, start: cursor, end, fightIDs, dataType, sourceID: victimId },
-      { refresh: fresh },
-    );
-    const events = res.reportData.report?.events;
-    if (!events) throw new Error(`Missing ${dataType} events for this death`);
-    all.push(...events.data);
-    if (events.nextPageTimestamp == null) return all;
-    if (events.nextPageTimestamp <= cursor) break;
-    cursor = events.nextPageTimestamp;
-  }
-  throw new Error(`Incomplete ${dataType} history for this death`);
+  return followEventPages(
+    TARGET_EVENTS_QUERY,
+    (cursor) => ({ code, start: cursor, end, fightIDs, dataType, sourceID: victimId }),
+    start,
+    fresh,
+    true,
+  );
 }
 
 type DeathOptions = { fresh?: boolean; difficulty?: number };
@@ -96,24 +85,26 @@ async function loadDeaths(code: string, encounterID: number, opts: DeathOptions,
   const resolve = makeAbilityResolver(meta, abilityMap);
   const spells = new Map(meta.abilities.map((a) => [a.gameID, a]));
   const kit = [...abilityMap.keys()].map((id) => resolve(id)!);
+  const strict = encounter.kind === 'raid';
   const entriesByFight = new Map<number, WclDeathEntry[]>();
   const [roleMap, castEvents, markersByFight, combatants] = await Promise.all([
     getRoleMap(code, fightIDs, fresh),
-    fetchEvents(code, fightIDs, start, end, 'Casts', trackedCastFilter(abilityMap), fresh),
+    fetchEvents(code, fightIDs, start, end, 'Casts', trackedCastFilter(abilityMap), fresh, { strict }),
     getDeathsByPull(code, encounter, fresh),
     // Missing build data only removes cross-pull evidence. Casts on this pull still stand.
     encounter.kind === 'raid'
-      ? fetchEvents(code, fightIDs, start, end, 'CombatantInfo', null, fresh).catch(() => [])
+      ? fetchEvents(code, fightIDs, start, end, 'CombatantInfo', null, fresh, { strict }).catch(() => [])
       : Promise.resolve([]),
     mapLimit(pulls, 6, async (fight) => {
       const res = await wclRequest<DeathsTableResult>(
         DEATHS_TABLE_QUERY,
         { code, start: fight.startTime, end: fight.endTime, fightIDs: [fight.id] },
-        { refresh: fresh },
+        {
+          refresh: fresh,
+          validate: (r) => (Array.isArray(tableEntries(r)) ? undefined : `Missing death table for fight ${fight.id}`),
+        },
       );
-      const entries = res.reportData.report?.table?.data?.entries;
-      if (!Array.isArray(entries)) throw new Error(`Missing death table for fight ${fight.id}`);
-      entriesByFight.set(fight.id, entries);
+      entriesByFight.set(fight.id, tableEntries(res)!);
     }),
   ]);
   const byFight = groupByFight(castEvents);

@@ -24,6 +24,8 @@ interface DamageTableResult {
   };
 }
 
+const tableEntries = (res: DamageTableResult | undefined) => res?.reportData?.report?.table?.data?.entries;
+
 /** Name/icon resolver from WCL masterData (current per patch), overriding the table's cosmetics. */
 function makeDamageResolver(meta: ReportMeta): (id: number) => { name?: string; icon?: string } | undefined {
   const wclAbility = new Map(meta.abilities.map((a) => [a.gameID, a]));
@@ -51,14 +53,15 @@ async function loadMechanics(
     wclRequest<DamageTableResult>(
       DAMAGE_ABILITIES_QUERY,
       { code, start, end, fightIDs, filter: DAMAGE_SCOPE },
-      { refresh: fresh },
+      {
+        refresh: fresh,
+        validate: (r) => (Array.isArray(tableEntries(r)) ? undefined : 'Missing damage ability table'),
+      },
     ),
     bossRow,
   ]);
-  const entries = res.reportData.report?.table?.data?.entries;
-  if (!Array.isArray(entries)) throw new Error('Missing damage ability table');
   return buildDamageMechanics({
-    entries, resolve: makeDamageResolver(meta), marqueeNames: abilities.map((b) => b.name),
+    entries: tableEntries(res)!, resolve: makeDamageResolver(meta), marqueeNames: abilities.map((b) => b.name),
   });
 }
 
@@ -113,7 +116,9 @@ export async function getDamageTimeline(
     const ids = mechanics.map((m) => m.abilityId).filter((id) => requested.has(id)).sort((a, b) => a - b);
     if (!ids.length) return [] as WclEvent[];
     const filter = `${DAMAGE_SCOPE} and ability.id in (${ids.join(', ')})`;
-    return fetchEvents(code, fightIDs, start, end, 'DamageTaken', filter, fresh);
+    return fetchEvents(code, fightIDs, start, end, 'DamageTaken', filter, fresh, {
+      strict: encounter.kind === 'raid',
+    });
   });
   const [mechanics, { usesByPull: bossUsesByPull }, deathsByPull, roleMap, damageEvents] = await Promise.all([
     mechanicsRequest,

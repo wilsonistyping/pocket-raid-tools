@@ -35,7 +35,7 @@ import { loadAbilityMap } from '../cache/db.js';
 import { getDungeonDisplayIds, normalizeName } from './mdt.js';
 import { getReportMeta } from './report.js';
 
-interface EventsQueryResult {
+export interface EventsQueryResult {
   reportData: {
     report: {
       events: {
@@ -44,6 +44,57 @@ interface EventsQueryResult {
       };
     } | null;
   };
+}
+
+/**
+ * Why an events page cannot be trusted, or undefined when it can. A good page carries an events
+ * list and a cursor that is null (the end) or past the one it was asked for. Anything else, such as
+ * `report: null`, a dropped field or a cursor that stands still, is a WCL fault: cached, it would
+ * replay a short or empty stream on every later read.
+ */
+export function eventsPageProblem(res: EventsQueryResult | undefined, cursor: number): string | undefined {
+  const events = res?.reportData?.report?.events;
+  if (!events || !Array.isArray(events.data) || events.nextPageTimestamp === undefined) {
+    return 'Warcraft Logs returned an incomplete events page';
+  }
+  const next = events.nextPageTimestamp;
+  if (next === null || (typeof next === 'number' && next > cursor)) return undefined;
+  return 'Warcraft Logs events paging stopped advancing';
+}
+
+const MAX_EVENT_PAGES = 200;
+
+/**
+ * Follow one events stream across pages. `vars` builds each page's variables in their cache-key
+ * order. `strict` (raid reads) rejects a bad page before it is cached and fails a stream longer than
+ * the page cap, so a WCL fault fails this read and a plain retry refetches only the bad page,
+ * instead of every later read drawing a cut-off timeline. Lenient is the loop dungeon and Compare
+ * rows shipped with.
+ */
+export async function followEventPages(
+  query: string,
+  vars: (cursor: number) => Record<string, unknown>,
+  start: number,
+  fresh: boolean,
+  strict: boolean,
+): Promise<WclEvent[]> {
+  const all: WclEvent[] = [];
+  let cursor = start;
+  for (let page = 0; page < MAX_EVENT_PAGES; page++) {
+    const at = cursor;
+    const data = await wclRequest<EventsQueryResult>(
+      query,
+      vars(at),
+      strict ? { refresh: fresh, validate: (res) => eventsPageProblem(res, at) } : { refresh: fresh },
+    );
+    const events = data.reportData.report?.events;
+    if (!events) return all;
+    all.push(...events.data);
+    if (events.nextPageTimestamp == null) return all;
+    cursor = events.nextPageTimestamp;
+  }
+  if (strict) throw new Error(`Warcraft Logs returned more than ${MAX_EVENT_PAGES} event pages`);
+  return all;
 }
 
 /**
@@ -59,42 +110,39 @@ export async function fetchEvents(
   dataType: 'Casts' | 'Deaths' | 'DamageTaken' | 'Interrupts' | 'CombatantInfo',
   filter: string | null,
   fresh: boolean,
-  /**
-   * Scope to one actor server-side (M+ Compare rows). Omitted = every friendly, which is the
-   * existing behaviour: the query and variables stay byte-identical, so cached responses for every
-   * report keep hitting. Passing it switches to EVENTS_BY_ACTOR_QUERY (a separate cache family) so
-   * scoping cannot orphan the unscoped cache. For Deaths this scopes to the DYING actor; see
-   * EVENTS_BY_ACTOR_QUERY.
-   */
-  sourceID?: number,
+  opts: {
+    /**
+     * Scope to one actor server-side (M+ Compare rows). Omitted = every friendly, which is the
+     * existing behaviour: the query and variables stay byte-identical, so cached responses for
+     * every report keep hitting. Passing it switches to EVENTS_BY_ACTOR_QUERY (a separate cache
+     * family) so scoping cannot orphan the unscoped cache. For Deaths this scopes to the DYING
+     * actor; see EVENTS_BY_ACTOR_QUERY.
+     */
+    sourceID?: number;
+    /** See {@link followEventPages}. Raid reads pass true. */
+    strict?: boolean;
+  } = {},
 ): Promise<WclEvent[]> {
-  const all: WclEvent[] = [];
+  const { sourceID, strict = false } = opts;
   // Reuse the resource-bearing events query for per-hit HP. On these All events, filter by
   // actual damage as well as the victim/source scope. Fully absorbed hits stay, misses drop.
   const damage = sourceID == null && dataType === 'DamageTaken';
   const query = damage ? REVIEW_EVENTS_QUERY : sourceID != null ? EVENTS_BY_ACTOR_QUERY : EVENTS_QUERY;
-  let cursor = start;
-  for (let page = 0; page < 200; page++) {
-    const data = await wclRequest<EventsQueryResult>(
-      query,
-      {
-        code,
-        start: cursor,
-        end,
-        fightIDs,
-        ...(damage ? {} : { dataType }),
-        filter: damage ? `type = 'damage'${filter ? ` and (${filter})` : ''}` : filter,
-        ...(sourceID == null ? {} : { sourceID }),
-      },
-      { refresh: fresh },
-    );
-    const events = data.reportData.report?.events;
-    if (!events) break;
-    all.push(...events.data);
-    if (events.nextPageTimestamp == null) break;
-    cursor = events.nextPageTimestamp;
-  }
-  return all;
+  return followEventPages(
+    query,
+    (cursor) => ({
+      code,
+      start: cursor,
+      end,
+      fightIDs,
+      ...(damage ? {} : { dataType }),
+      filter: damage ? `type = 'damage'${filter ? ` and (${filter})` : ''}` : filter,
+      ...(sourceID == null ? {} : { sourceID }),
+    }),
+    start,
+    fresh,
+    strict,
+  );
 }
 
 /** Pull enemy (boss/add) cast events across a set of fights, following pagination. */
@@ -105,22 +153,16 @@ export async function fetchEnemyCasts(
   end: number,
   filter: string | null,
   fresh: boolean,
+  /** See {@link followEventPages}. The raid Boss row passes true. */
+  strict = false,
 ): Promise<WclEvent[]> {
-  const all: WclEvent[] = [];
-  let cursor = start;
-  for (let page = 0; page < 200; page++) {
-    const data = await wclRequest<EventsQueryResult>(
-      ENEMY_CASTS_QUERY,
-      { code, start: cursor, end, fightIDs, filter },
-      { refresh: fresh },
-    );
-    const events = data.reportData.report?.events;
-    if (!events) break;
-    all.push(...events.data);
-    if (events.nextPageTimestamp == null) break;
-    cursor = events.nextPageTimestamp;
-  }
-  return all;
+  return followEventPages(
+    ENEMY_CASTS_QUERY,
+    (cursor) => ({ code, start: cursor, end, fightIDs, filter }),
+    start,
+    fresh,
+    strict,
+  );
 }
 
 /**
@@ -297,7 +339,7 @@ async function loadRaidBossRow(
   const seed = bossAbilitiesFor(encounter.encounterID);
   const start = Math.min(...encounter.pulls.map((f) => f.startTime));
   const end = Math.max(...encounter.pulls.map((f) => f.endTime));
-  const events = await fetchEnemyCasts(code, fightIDs, start, end, raidBossFilter(seed), fresh);
+  const events = await fetchEnemyCasts(code, fightIDs, start, end, raidBossFilter(seed), fresh, true);
   return buildRaidBossRow(events, encounter.pulls, meta, seed);
 }
 
@@ -526,7 +568,10 @@ export async function buildCooldowns(
   const end = Math.max(...pulls.map((f) => f.endTime));
 
   const [castEvents, deathsByPull, roleMap, dungeonEnemyEvents, bossRow] = await Promise.all([
-    fetchEvents(code, fightIDs, start, end, 'Casts', filter, fresh, sourceActorId),
+    fetchEvents(code, fightIDs, start, end, 'Casts', filter, fresh, {
+      sourceID: sourceActorId,
+      strict: !isDungeon,
+    }),
     includeDeaths
       ? getDeathsByPull(code, scoped, fresh, { sourceActorId })
       : Promise.resolve(new Map<number, DeathRecord[]>()),
@@ -651,16 +696,10 @@ export async function getDeathsByPull(
   const fightIDs = encounter.pulls.map((f) => f.id);
   const start = Math.min(...encounter.pulls.map((f) => f.startTime));
   const end = Math.max(...encounter.pulls.map((f) => f.endTime));
-  const deathEvents = await fetchEvents(
-    code,
-    fightIDs,
-    start,
-    end,
-    'Deaths',
-    null,
-    fresh,
-    opts.sourceActorId,
-  );
+  const deathEvents = await fetchEvents(code, fightIDs, start, end, 'Deaths', null, fresh, {
+    sourceID: opts.sourceActorId,
+    strict: encounter.kind === 'raid',
+  });
   const fightStart = new Map(encounter.pulls.map((f) => [f.id, f.startTime]));
   const deathsByPull = new Map<number, DeathRecord[]>();
   for (const e of deathEvents) {
