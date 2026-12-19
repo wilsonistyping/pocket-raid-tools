@@ -274,4 +274,3 @@ describe('Deaths list context across a remount', () => {
     sheet.remove();
   });
 });
-
