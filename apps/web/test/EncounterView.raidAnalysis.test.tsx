@@ -92,6 +92,31 @@ afterEach(() => {
   window.history.replaceState(null, '', '/');
 });
 
+it.each([
+  ['/deaths/player/9999', 'All deaths', 'deaths'],
+  ['/deaths/player/15/death/4:15:56643', 'All deaths', 'deaths'],
+  ['/damage/pull/9999/abilities/1254076', 'First pull', 'damage/pull/4/abilities/1254076'],
+  ['/damage/player/9999/abilities/1254076', 'First pull', 'damage/pull/4/abilities/1254076'],
+])('keeps a stale link %s out of another player’s results until recovery', async (tail, action, expected) => {
+  vi.mocked(api.report).mockResolvedValue(report);
+  const path = `/${code}/encounter/${encounterID}/mythic`;
+  window.history.replaceState(null, '', path + tail);
+  render(<App />);
+  await screen.findByRole('alert');
+  expect(window.location.pathname).toBe(path + tail);
+  expect(api.encounterDeaths).not.toHaveBeenCalled();
+  expect(api.deathDetail).not.toHaveBeenCalled();
+  expect(api.damageTimeline).not.toHaveBeenCalled();
+  expect(screen.queryByText('No deaths.')).toBeNull();
+  click(action);
+  if (action === 'All deaths') await screen.findByRole('button', { name: firstRow });
+  else {
+    await screen.findByText(/players hit/);
+    expect(document.querySelector('.dmg-pullhead')?.getAttribute('data-pull-id')).toBe('4');
+  }
+  expect(window.location.pathname).toBe(`${path}/${expected}`);
+});
+
 it('waits for Retry on a failed list and keeps the selected summary through a detail retry', async () => {
   vi.mocked(api.encounterDeaths).mockRejectedValueOnce(new Error('List unavailable'));
   vi.mocked(api.deathDetail).mockRejectedValueOnce(new Error('Detail unavailable'));
