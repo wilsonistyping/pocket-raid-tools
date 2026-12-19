@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type {
   CooldownUse,
+  DeathReport,
   EncounterCooldownTimeline,
-  EncounterDamageTimeline,
-  DamageMechanic,
   DamageTakenMark,
   PullDamageTimeline,
   ReportMeta,
@@ -25,9 +24,10 @@ import { PlayerHeader, type TrackedAbility } from './PlayerHeader.js';
 import { SpellFilter, CategoryTabs, PULL_TABS, type PullTab } from './SpellFilter.js';
 import { SpellIcon } from './SpellIcon.js';
 import { useEncounterDeaths } from '../hooks/useEncounterDeaths.js';
+import { useEncounterDamage } from '../hooks/useEncounterDamage.js';
 import { DeathsView, type DeathsViewMemory } from './DeathsView.js';
 import { DeathDrawer } from './DeathDrawer.js';
-import { DamageMechanicBar } from './DamageMechanicBar.js';
+import { DamageMechanicBar, DamageSummary, defaultDamageIds } from './DamageMechanicBar.js';
 import { ContextMenu, type MenuItem } from './ContextMenu.js';
 import { Timeline, useKey, type TimelineBand, type TimelineRow } from './Timeline.js';
 import { LayoutShell } from './LayoutShell.js';
@@ -36,7 +36,7 @@ import type { SectionDef } from './SectionNav.js';
 import { useBreakpoint, usePointerKind } from '../responsive.js';
 import { BossIcon } from './BossIcon.js';
 import { healthPct, mmss, pct2sf, progressPct } from '../format.js';
-import { alignToPhase, phaseOptions, type Alignment, type PhaseOption } from '../align.js';
+import { alignedRow, bossReference, comparePulls, phaseOptions, type Alignment, type PhaseOption } from '../align.js';
 import { atlasUrl, bossPctColor, classColor, classOrder, difficultyLabel, keystoneResultColor, keystoneResultLabel, playerIconSlug, talentBackgroundAtlas } from '../wow.js';
 import { ICON, COLOR } from '../tokens.js';
 
@@ -46,15 +46,9 @@ type Section = 'byPlayer' | 'byPull' | 'deaths' | 'damage' | 'review';
 /** Damage-taken sub-mode: by pull (rows = players) or by player (rows = pulls). */
 type DamageMode = 'byPull' | 'byPlayer';
 
-// Deaths and Damage taken aren't polished enough for the public deployment yet: hidden from
-// production builds, still reachable in local dev. Drop this gate once they're ready to ship.
-const SHOW_WIP_SECTIONS = import.meta.env.DEV;
-
 // Slack around a dungeon segment's window when attributing enemy casts to it: WCL's pull
 // boundaries trail the actual engage/disengage by a beat, so edge casts stay with their pack.
 const SEG_GRACE_MS = 1500;
-const isWipSection = (s: Section) => s === 'deaths' || s === 'damage';
-
 
 const ROLE_ORDER: Record<Role, number> = { tank: 0, healer: 1, dps: 2 };
 const ROLE_LABEL: Record<Role, string> = { tank: 'Tanks', healer: 'Healers', dps: 'DPS' };
@@ -88,10 +82,6 @@ const SECTION_GLYPHS: Record<Section, ReactNode> = {
   // A square map frame with a crosshair: the top-down position map.
   review: glyph('M2.5 2.5h11v11h-11ZM8 2.5v3.5M8 10v3.5M2.5 8H6M10 8h3.5'),
 };
-
-function errMsg(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
-}
 
 /** Route steering for a mounted EncounterView (popstate replay; `seq` marks each navigation). */
 export interface EncounterRouteNav {
@@ -133,6 +123,26 @@ export interface EncounterViewProps {
   onBack?: () => void;
 }
 
+/** The same reference, alignment and pinned placement for cooldown and damage comparisons. */
+function withBoss(
+  rows: TimelineRow[], pulls: (TimelinePull | PullDamageTimeline)[], encounterID: number,
+  name: string, alignment?: Alignment | null,
+): TimelineRow[] {
+  const ref = bossReference(pulls, alignment ?? null);
+  if (!ref) return rows;
+  const boss: TimelineRow = {
+    id: 'boss', sticky: true,
+    labelMain: (
+      <span className="row-player">
+        <BossIcon encounterID={encounterID} name={name} size={ICON.xs} />
+        <span>{alignment === undefined ? name : `Boss, pull ${ref.pullNumber}`}</span>
+      </span>
+    ),
+    ...alignedRow(ref, alignment ?? null, ref.bossUses),
+  };
+  return [boss, ...rows];
+}
+
 /**
  * The full per-encounter analysis surface: the context bar (section tabs + encounter switcher),
  * the left rail (roster or pull list), and the cooldown / deaths views. Owns all encounter-scoped
@@ -160,21 +170,29 @@ export function EncounterView({
   // Keystone runs (SPEC-MPLUS): the group's kind branches labels (run vs pull), the result
   // color channel, segment bands, and the by-run default section.
   const isDungeon = group?.kind === 'dungeon';
+  const showAnalysis = import.meta.env.DEV;
+  const castSource = useMemo(() => {
+    if (isDungeon) return undefined;
+    const names = new Map(report.actors.map((actor) => [actor.id, actor.name]));
+    return (id: number) => names.get(id);
+  }, [report.actors, isDungeon]);
 
   const [section, setSection] = useState<Section>(() => {
     // A dungeon's primary lens is the run itself (rows = the 5 players); across-runs is secondary.
     const s = initialSection ?? (isDungeon ? 'byPull' : 'byPlayer');
-    return !SHOW_WIP_SECTIONS && isWipSection(s) ? 'byPlayer' : s;
+    return !showAnalysis && (s === 'deaths' || s === 'damage') ? 'byPlayer' : s;
   });
-  const [selectedPullIdx, setSelectedPullIdx] = useState(0);
+  // Both timelines use the report's chronological fight order. Resolve the URL before either lands.
+  const pullIndex = (id?: number | null) => Math.max(0, group?.pulls.findIndex((p) => p.id === id) ?? -1);
+  const [selectedPullIdx, setSelectedPullIdx] = useState(() => pullIndex(initialPullId));
   // Focused run segment (dungeon by-run view): zooms the timeline to the segment and shows its
   // boss/lieutenant cast row. Null = the full run. Reset when the run or section changes.
   const [focusSegId, setFocusSegId] = useState<number | null>(null);
   useEffect(() => setFocusSegId(null), [selectedPullIdx, section]);
   const [selectedActorId, setSelectedActorId] = useState<number | null>(initialActorId ?? null);
   // Across-pulls phase alignment (comments.md #10): null = align to pull start (the default),
-  // otherwise the WCL phase id every pull is shifted to share.
-  const [alignPhase, setAlignPhase] = useState<number | null>(null);
+  // otherwise the phase and visit every visible pull is shifted to share.
+  const [alignPhase, setAlignPhase] = useState<string | null>(null);
   const [hiddenAbilities, setHiddenAbilities] = useState<Set<number>>(new Set());
   // By-player mirrors the by-pull single-select tabs (filter behavior parity): one category at a
   // time; `hiddenAbilities` is derived to hide every other. The tab is the sticky part — it carries
@@ -209,18 +227,14 @@ export function EncounterView({
     selectedDeathKey, deathDetail, detailLoading, detailError, openDeath, openDeathKey, closeDeath, retryDetail,
   } = useEncounterDeaths(report.code, encounter, section === 'deaths', report.endTime);
 
-  // ---- M3.1 damage-taken state --------------------------------------------
-  const [dmgMode, setDmgMode] = useState<DamageMode>('byPull');
-  const [mechanics, setMechanics] = useState<DamageMechanic[]>([]);
-  const [damageTimeline, setDamageTimeline] = useState<EncounterDamageTimeline | null>(null);
-  const [damageLoading, setDamageLoading] = useState(false);
-  const [damageError, setDamageError] = useState<string | null>(null);
-  // Mechanic ids currently shown on the timeline (seeded from the marquee defaults on first load).
-  const [selectedDmg, setSelectedDmg] = useState<Set<number>>(new Set());
-  // Which mechanic ids the loaded `damageTimeline` actually carries marks for — so toggling within
-  // this set filters client-side (<100ms) and only a never-fetched mechanic triggers a refetch.
-  const loadedDmg = useRef<Set<number>>(new Set());
-  const mechanicsLoaded = useRef(false);
+  const [dmgMode, setDmgMode] = useState<DamageMode>(
+    initialSection === 'damage' && initialActorId != null ? 'byPlayer' : 'byPull',
+  );
+  const [comparedDeathKey, setComparedDeathKey] = useState<string>();
+  const {
+    mechanics, selectedDmg, setSelectedDmg, damageTimeline, damageLoading,
+    damageError, retryDamage, refreshDamage, unlistedDmg,
+  } = useEncounterDamage(report.code, encounter, section === 'damage', report.endTime);
 
   // ---- Review tools state (docs/SPEC-ULATEK-REVIEW.md) --------------------
   // Only encounters with registered tools ask the server at all; the section is listed only once
@@ -232,8 +246,6 @@ export function EncounterView({
   // Bumped by Refresh: the Review section drops its window cache and refetches fresh.
   const [reviewRefreshSeq, setReviewRefreshSeq] = useState(0);
 
-  // Deep-link pull id is consumed once, after the timeline arrives.
-  const pendingPullId = useRef<number | null | undefined>(initialPullId);
   // The player we last applied the category tab for; lets per-ability filter toggles persist while
   // on the same player, and re-derives the tab's hidden set when a different player is selected.
   const defaultedFor = useRef<number | null>(null);
@@ -308,28 +320,6 @@ export function EncounterView({
       .finally(() => setTaxReady(true));
   }, []);
 
-  /** Load the damage-taken mechanic list + the marquee mechanics' marks (M3.1 Tier 1 -> Tier 2). */
-  async function loadDamage(fresh: boolean): Promise<void> {
-    setDamageLoading(true);
-    setDamageError(null);
-    try {
-      const res = await api.damageMechanics(report.code, encounter, { fresh });
-      setMechanics(res.mechanics);
-      const marquee = res.mechanics.filter((m) => m.marquee).map((m) => m.abilityId);
-      // Always show something: fall back to the single top mechanic if nothing is marquee.
-      const ids = marquee.length ? marquee : res.mechanics.slice(0, 1).map((m) => m.abilityId);
-      setSelectedDmg(new Set(ids));
-      const tl = await api.damageTimeline(report.code, encounter, ids, { fresh });
-      setDamageTimeline(tl);
-      loadedDmg.current = new Set(ids);
-      mechanicsLoaded.current = true;
-    } catch (e) {
-      setDamageError(errMsg(e));
-    } finally {
-      setDamageLoading(false);
-    }
-  }
-
   /** Load the review index. A failure on first load leaves the section unlisted; a failed
       refresh keeps the index already shown. */
   async function loadReviewIndex(fresh: boolean): Promise<void> {
@@ -344,11 +334,8 @@ export function EncounterView({
   async function refresh() {
     setRefreshing(true);
     refreshDeaths();
+    refreshDamage();
     await loadTimeline(true);
-    if (section === 'damage') {
-      mechanicsLoaded.current = false;
-      await loadDamage(true);
-    }
     if (reviewDef) {
       await loadReviewIndex(true);
       // The Review section drops its window cache and refetches what it shows, fresh.
@@ -443,14 +430,6 @@ export function EncounterView({
     [timeline],
   );
 
-  // Resolve the deep-linked pull (fight id) to its index once the timeline is in.
-  useEffect(() => {
-    if (!timeline || pendingPullId.current == null) return;
-    const idx = timeline.pulls.findIndex((p) => p.pullId === pendingPullId.current);
-    pendingPullId.current = null;
-    if (idx >= 0) setSelectedPullIdx(idx);
-  }, [timeline]);
-
   // ---- URL routing (browser back/forward through pull → player → summary) --
 
   // Apply a route replay (popstate within this encounter): steer section/player/pull in place, so
@@ -461,41 +440,33 @@ export function EncounterView({
     appliedRouteSeq.current = routeNav.seq;
     if (routeNav.section) setSection(routeNav.section);
     if (routeNav.actorId != null) setSelectedActorId(routeNav.actorId);
-    if (routeNav.pullId != null) {
-      const idx = timeline?.pulls.findIndex((p) => p.pullId === routeNav.pullId) ?? -1;
-      if (idx >= 0) setSelectedPullIdx(idx);
-      else pendingPullId.current = routeNav.pullId; // timeline not in yet
-    }
-  }, [routeNav, timeline]);
+    if (routeNav.pullId != null) setSelectedPullIdx(pullIndex(routeNav.pullId));
+  }, [routeNav]);
 
-  // Keep the URL a truthful deep link for the current selection (replaceState — ordinary
-  // selection changes shouldn't grow the history stack; the deliberate jumps push explicitly).
+  const pullId = group?.pulls[selectedPullIdx]?.id;
   useEffect(() => {
     if (!onRouteSync) return;
     if (section === 'byPlayer' && selectedActorId != null) {
-      onRouteSync({ section: 'byPlayer', actorId: selectedActorId }, 'replace');
+      onRouteSync({ section, actorId: selectedActorId }, 'replace');
     } else if (section === 'byPull') {
-      const pull = timeline?.pulls[selectedPullIdx];
-      onRouteSync({ section: 'byPull', pullId: pull?.pullId }, 'replace');
+      onRouteSync({ section, pullId }, 'replace');
     } else {
       onRouteSync({}, 'replace');
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- sync on selection changes only
-  }, [section, selectedActorId, selectedPullIdx, timeline]);
+  }, [onRouteSync, section, selectedActorId, pullId]);
 
-  /** By-pull row label → the by-player view for that player (a pushed history step: Back returns
-      to the pull). The flow the routes exist for: pull → player → summary. */
-  function openPlayerView(actorId: number) {
+  /** A player jump must keep its originating pull visible, even after an earlier phase comparison. */
+  function openPlayerView(actorId: number, pull: TimelinePull | PullDamageTimeline, target: 'damage' | 'byPlayer') {
+    closeDeath();
+    setAlignPhase((key) => key && phaseOptions([pull]).some((phase) => phase.key === key) ? key : null);
     setSelectedActorId(actorId);
-    setSection('byPlayer');
-    onRouteSync?.({ section: 'byPlayer', actorId }, 'push');
+    if (target === 'damage') {
+      setDmgMode('byPlayer');
+    } else {
+      setSection('byPlayer');
+      onRouteSync?.({ section: 'byPlayer', actorId }, 'push');
+    }
   }
-
-  // Lazily load the damage-taken mechanics + marquee marks the first time the Damage tab opens.
-  useEffect(() => {
-    if (section === 'damage' && !mechanicsLoaded.current && !damageLoading) void loadDamage(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [section]);
 
   // The review index decides whether the section is listed at all, so it loads with the view (only
   // for encounters with registered tools). The waves window is lazy: fetched on entry, per pull.
@@ -517,25 +488,6 @@ export function EncounterView({
   useEffect(() => {
     if (section === 'review' && !reviewAvailable) setSection('byPull');
   }, [section, reviewAvailable]);
-
-  // When a never-fetched mechanic is enabled, refetch the union (loaded ∪ selected). Toggling within
-  // the already-fetched set filters client-side (<100ms), so this only fires for genuinely new ids.
-  useEffect(() => {
-    if (section !== 'damage' || !mechanicsLoaded.current) return;
-    const missing = [...selectedDmg].some((id) => !loadedDmg.current.has(id));
-    if (!missing) return;
-    const union = new Set<number>([...loadedDmg.current, ...selectedDmg]);
-    setDamageLoading(true);
-    api
-      .damageTimeline(report.code, encounter, [...union])
-      .then((tl) => {
-        setDamageTimeline(tl);
-        loadedDmg.current = union;
-      })
-      .catch((e) => setDamageError(errMsg(e)))
-      .finally(() => setDamageLoading(false));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedDmg, section]);
 
   // Click anywhere that isn't an ability icon / lane label / the context menu → clear the
   // shift-selection (standard "click empty space to deselect"). Only active while a selection
@@ -672,18 +624,11 @@ export function EncounterView({
     return () => ro.disconnect();
   }, [section, selectedActorId, playerAbilities, tier, selectedAbilities]);
 
-  const maxMs = useMemo(
-    () => Math.max(1, ...(timeline?.pulls ?? []).map((p) => p.durationMs)),
-    [timeline],
+  const comparison = useMemo(
+    () => comparePulls(timeline?.pulls ?? [], isDungeon ? null : selectedActorId, alignPhase),
+    [timeline, selectedActorId, isDungeon, alignPhase],
   );
-
-  // Phase-alignment derived state (#10). Options come from the phases actually seen in this
-  // report's pulls; a stale selection (e.g. after a refresh drops a phase) falls back to pull start.
-  const alignOptions = useMemo(() => phaseOptions(timeline?.pulls ?? []), [timeline]);
-  const alignment = useMemo(() => {
-    if (alignPhase == null || !timeline || !alignOptions.some((o) => o.id === alignPhase)) return null;
-    return alignToPhase(timeline.pulls, alignPhase);
-  }, [timeline, alignPhase, alignOptions]);
+  const { alignment, options: alignOptions, maxMs } = comparison;
 
   // Boss-mechanic ids across the encounter. Boss-ability customization (the old BossAbilityBar
   // filter, comments.md #11) is paused — the boss row always shows every mechanic. This set only
@@ -741,7 +686,7 @@ export function EncounterView({
           deaths: p.deaths,
           phases,
           bands,
-          onLabelClick: () => openPlayerView(p.actorId),
+          onLabelClick: () => openPlayerView(p.actorId, pull, 'byPlayer'),
         }));
       if (isDungeon) {
         // The enemy row is always on for a run (the M+ analog of the raid boss row): each
@@ -787,38 +732,16 @@ export function EncounterView({
         }
         return playerRows;
       }
-      // Boss mechanics row at the top (Lorrgs layout): the boss's major casts above the raid, so
-      // player cooldowns read against the mechanic that prompted them. Only when tracked.
-      if (pull.bossUses.length > 0) {
-        const bossRow: TimelineRow = {
-          id: 'boss',
-          group: 'Boss',
-          labelMain: (
-            <span className="row-player">
-              <BossIcon encounterID={encounterID} name={timeline.encounterName} size={ICON.xs} />
-              <span>{timeline.encounterName}</span>
-            </span>
-          ),
-          durationMs: pull.durationMs,
-          uses: pull.bossUses,
-          phases: pull.phases,
-        };
-        return [bossRow, ...playerRows];
-      }
-      return playerRows;
+      return withBoss(playerRows, [pull], encounterID, timeline.encounterName);
     }
 
-    // acrossPulls: rows are pulls, for the one selected player. With phase alignment on (#10),
-    // every pull shifts right so the anchor phase starts on one shared vertical; pulls that never
-    // reached it drop out (the align bar reports the count).
-    const pulls = alignment ? timeline.pulls.filter((p) => alignment.deltas.has(p.pullId)) : timeline.pulls;
-    const shift = (pull: TimelinePull) => alignment?.deltas.get(pull.pullId) ?? 0;
+    const pulls = comparison.visible;
     const playerRows: TimelineRow[] = pulls.map((pull) => {
       const player = pull.players.find((p) => p.actorId === selectedActorId);
       const ks = pull.keystone;
       const col = ks ? keystoneResultColor(ks.result) : bossPctColor(progressPct(pull), pull.kill);
       const maxPhase = pull.phases.length ? pull.phases[pull.phases.length - 1]!.name : 'P1';
-      const d = shift(pull);
+      const projected = alignedRow(pull, alignment, (player?.uses ?? []).filter(pass), player?.deaths);
       return {
         id: pull.pullId,
         labelMain: (
@@ -834,11 +757,8 @@ export function EncounterView({
             {mmss(pull.durationMs)} · {ks ? keystoneResultLabel(ks.result, ks.bonus) : maxPhase}
           </span>
         ),
-        startMs: d || undefined,
-        durationMs: pull.durationMs + d,
-        uses: (player?.uses ?? []).filter(pass).map((u) => (d ? { ...u, offsetMs: u.offsetMs + d } : u)),
-        deaths: d ? player?.deaths?.map((x) => x + d) : player?.deaths,
-        phases: isDungeon ? undefined : d ? pull.phases.map((ph) => ({ ...ph, offsetMs: ph.offsetMs + d })) : pull.phases,
+        ...projected,
+        phases: isDungeon ? undefined : projected.phases,
         bands: isDungeon ? segBands(pull) : undefined,
         accent: pull.kill ? COLOR.green : undefined,
       };
@@ -846,35 +766,8 @@ export function EncounterView({
     // Dungeon runs carry their mechanics context in the segment bands themselves; the raid boss
     // reference row (whitelist-driven) doesn't apply.
     if (isDungeon) return playerRows;
-    // A single boss reference row at the very top (#11), drawn from the longest pull (fullest
-    // mechanic coverage; spans the shared axis) — under alignment, the pull whose shifted end
-    // reaches furthest, shifted like any other row so its mechanics line up with the anchor.
-    if (pulls.length) {
-      const ref = pulls.reduce((a, b) => (b.durationMs + shift(b) > a.durationMs + shift(a) ? b : a));
-      const bossUses = ref.bossUses;
-      if (bossUses.length) {
-        const d = shift(ref);
-        const bossRow: TimelineRow = {
-          id: 'boss',
-          // Pinned below the ruler (no group header, which would scroll away); the boss icon +
-          // name in the row label identify it.
-          sticky: true,
-          labelMain: (
-            <span className="row-player">
-              <BossIcon encounterID={encounterID} name={timeline.encounterName} size={ICON.xs} />
-              <span>{timeline.encounterName}</span>
-            </span>
-          ),
-          startMs: d || undefined,
-          durationMs: ref.durationMs + d,
-          uses: d ? ref.bossUses.map((u) => ({ ...u, offsetMs: u.offsetMs + d })) : bossUses,
-          phases: d ? ref.phases.map((ph) => ({ ...ph, offsetMs: ph.offsetMs + d })) : ref.phases,
-        };
-        return [bossRow, ...playerRows];
-      }
-    }
-    return playerRows;
-  }, [timeline, section, selectedPullIdx, selectedActorId, hiddenAbilities, hiddenPullAbilities, encounterID, tier, alignment, isDungeon, focusSegId]);
+    return withBoss(playerRows, pulls, encounterID, timeline.encounterName, alignment);
+  }, [timeline, section, selectedPullIdx, selectedActorId, hiddenAbilities, hiddenPullAbilities, encounterID, tier, comparison, alignment, isDungeon, focusSegId]);
 
   const selectedPull = timeline?.pulls[selectedPullIdx] ?? null;
   const axisMax =
@@ -901,48 +794,27 @@ export function EncounterView({
   const toggleFocusSeg = (key: string | number) =>
     setFocusSegId((prev) => (prev === Number(key) ? null : Number(key)));
   // Aligned mode labels the shared anchor in the ruler (the per-row green phase lines all meet it).
-  const alignedAxisPhase = alignment
-    ? [{ id: alignPhase!, name: alignOptions.find((o) => o.id === alignPhase)?.name ?? 'P?', offsetMs: alignment.anchorMs }]
-    : undefined;
+  const alignedAxisPhase = alignment ? [alignment.anchor] : undefined;
   const axisPhases = section === 'byPull' ? selectedPull?.phases : alignedAxisPhase;
 
   // ---- M3.1 damage-taken derived ------------------------------------------
   function toggleMechanic(abilityId: number) {
     setSelectedDmg((prev) => {
-      const next = new Set(prev);
+      const next = new Set([...prev].filter((id) => !unlistedDmg.includes(id)));
       next.has(abilityId) ? next.delete(abilityId) : next.add(abilityId);
-      return next;
-    });
-  }
-  function toggleAllMechanics(ids: number[], makeVisible: boolean) {
-    setSelectedDmg((prev) => {
-      const next = new Set(prev);
-      for (const id of ids) (makeVisible ? next.add(id) : next.delete(id));
       return next;
     });
   }
 
   const damageSelectedPull = damageTimeline?.pulls[selectedPullIdx] ?? damageTimeline?.pulls[0] ?? null;
-  const damageMaxMs = useMemo(
-    () => Math.max(1, ...(damageTimeline?.pulls ?? []).map((p) => p.durationMs)),
-    [damageTimeline],
+  const damageComparison = useMemo(
+    () => comparePulls(damageTimeline?.pulls ?? [], selectedActorId, alignPhase),
+    [damageTimeline, selectedActorId, alignPhase],
   );
-  // Phase alignment for the damage by-player view (#10 follow-up). Shares the alignPhase selection
-  // with the cooldown view, but computes its own deltas over the damage payload's pulls.
-  const dmgAlignOptions = useMemo(() => phaseOptions(damageTimeline?.pulls ?? []), [damageTimeline]);
-  const dmgAlignment = useMemo(() => {
-    if (dmgMode !== 'byPlayer' || alignPhase == null || !damageTimeline) return null;
-    if (!dmgAlignOptions.some((o) => o.id === alignPhase)) return null;
-    return alignToPhase(damageTimeline.pulls, alignPhase);
-  }, [damageTimeline, dmgMode, alignPhase, dmgAlignOptions]);
-  const damageAxisMax =
-    dmgMode === 'byPull' ? (damageSelectedPull?.durationMs ?? damageMaxMs) : (dmgAlignment?.maxMs ?? damageMaxMs);
-  const damageAxisPhases =
-    dmgMode === 'byPull'
-      ? damageSelectedPull?.phases
-      : dmgAlignment
-        ? [{ id: alignPhase!, name: dmgAlignOptions.find((o) => o.id === alignPhase)?.name ?? 'P?', offsetMs: dmgAlignment.anchorMs }]
-        : undefined;
+  const { alignment: dmgAlignment, options: dmgAlignOptions } = damageComparison;
+  const damageAxisMax = dmgMode === 'byPull' ? (damageSelectedPull?.durationMs ?? 1) : damageComparison.maxMs;
+  const damageAxisPhases = dmgMode === 'byPull' ? damageSelectedPull?.phases
+    : dmgAlignment ? [dmgAlignment.anchor] : undefined;
 
   // Rows for the damage timeline: by pull (rows = players of the selected pull) or by player (rows =
   // pulls for the selected player). Marks are filtered to the selected mechanics; the boss-cast row,
@@ -957,14 +829,14 @@ export function EncounterView({
       const playerRows: TimelineRow[] = [...pull.players]
         .sort(
           (a, b) =>
-            (ROLE_ORDER[a.role ?? 'dps'] - ROLE_ORDER[b.role ?? 'dps']) ||
+            ((a.role ? ROLE_ORDER[a.role] : 3) - (b.role ? ROLE_ORDER[b.role] : 3)) ||
             classOrder(a.class).localeCompare(classOrder(b.class)) ||
             (a.spec ?? '').localeCompare(b.spec ?? '') ||
             a.name.localeCompare(b.name),
         )
         .map((p) => ({
           id: p.actorId,
-          group: ROLE_LABEL[p.role ?? 'dps'],
+          group: p.role ? ROLE_LABEL[p.role] : 'Role unknown',
           labelMain: (
             <span className="row-player">
               <SpellIcon slug={playerIconSlug(p.class, p.spec)} size={ICON.xs} title={p.class} fallbackColor={classColor(p.class)} />
@@ -975,43 +847,17 @@ export function EncounterView({
           uses: p.marks.filter(markPass),
           deaths: p.deaths,
           phases: pull.phases,
-          // Same gesture as the cooldown by-pull view: the label jumps to this player's rows
-          // (within the damage section, so the mechanic context is kept).
-          onLabelClick: () => {
-            setSelectedActorId(p.actorId);
-            setDmgMode('byPlayer');
-          },
+          onLabelClick: () => openPlayerView(p.actorId, pull, 'damage'),
         }));
-      if (pull.bossUses.length > 0) {
-        const bossRow: TimelineRow = {
-          id: 'boss',
-          group: 'Boss',
-          labelMain: (
-            <span className="row-player">
-              <BossIcon encounterID={encounterID} name={damageTimeline.encounterName} size={ICON.xs} />
-              <span>{damageTimeline.encounterName}</span>
-            </span>
-          ),
-          durationMs: pull.durationMs,
-          uses: pull.bossUses,
-          phases: pull.phases,
-        };
-        return [bossRow, ...playerRows];
-      }
-      return playerRows;
+      return withBoss(playerRows, [pull], encounterID, damageTimeline.encounterName);
     }
 
-    // byPlayer: rows are pulls, for the one selected player. Phase alignment (#10) shifts pulls
-    // exactly like the cooldown across-pulls view; unreached pulls drop out.
-    const pulls = dmgAlignment
-      ? damageTimeline.pulls.filter((p) => dmgAlignment.deltas.has(p.pullId))
-      : damageTimeline.pulls;
-    const shift = (pull: PullDamageTimeline) => dmgAlignment?.deltas.get(pull.pullId) ?? 0;
+    if (selectedActorId == null) return [];
+    const pulls = damageComparison.visible;
     const playerRows: TimelineRow[] = pulls.map((pull) => {
       const player = pull.players.find((p) => p.actorId === selectedActorId);
       const col = bossPctColor(progressPct(pull), pull.kill);
       const maxPhase = pull.phases.length ? pull.phases[pull.phases.length - 1]!.name : 'P1';
-      const d = shift(pull);
       return {
         id: pull.pullId,
         labelMain: (
@@ -1027,38 +873,18 @@ export function EncounterView({
             {mmss(pull.durationMs)} · {maxPhase}
           </span>
         ),
-        startMs: d || undefined,
-        durationMs: pull.durationMs + d,
-        uses: (player?.marks ?? []).filter(markPass).map((m) => (d ? { ...m, offsetMs: m.offsetMs + d } : m)),
-        deaths: d ? player?.deaths?.map((x) => x + d) : player?.deaths,
-        phases: d ? pull.phases.map((ph) => ({ ...ph, offsetMs: ph.offsetMs + d })) : pull.phases,
+        ...alignedRow(pull, dmgAlignment, (player?.marks ?? []).filter(markPass), player?.deaths),
+        labelTitle: `View pull ${pull.pullNumber}`,
+        onLabelClick: () => {
+          closeDeath();
+          setSelectedPullIdx(damageTimeline.pulls.indexOf(pull));
+          setDmgMode('byPull');
+        },
         accent: pull.kill ? COLOR.green : undefined,
       };
     });
-    if (pulls.length) {
-      const ref = pulls.reduce((a, b) => (b.durationMs + shift(b) > a.durationMs + shift(a) ? b : a));
-      const bossUses = ref.bossUses;
-      if (bossUses.length) {
-        const d = shift(ref);
-        const bossRow: TimelineRow = {
-          id: 'boss',
-          sticky: true,
-          labelMain: (
-            <span className="row-player">
-              <BossIcon encounterID={encounterID} name={damageTimeline.encounterName} size={ICON.xs} />
-              <span>{damageTimeline.encounterName}</span>
-            </span>
-          ),
-          startMs: d || undefined,
-          durationMs: ref.durationMs + d,
-          uses: d ? bossUses.map((u) => ({ ...u, offsetMs: u.offsetMs + d })) : bossUses,
-          phases: d ? ref.phases.map((ph) => ({ ...ph, offsetMs: ph.offsetMs + d })) : ref.phases,
-        };
-        return [bossRow, ...playerRows];
-      }
-    }
-    return playerRows;
-  }, [damageTimeline, dmgMode, selectedPullIdx, selectedActorId, selectedDmg, encounterID, tier, dmgAlignment]);
+    return withBoss(playerRows, pulls, encounterID, damageTimeline.encounterName, dmgAlignment);
+  }, [damageTimeline, dmgMode, selectedPullIdx, selectedActorId, selectedDmg, encounterID, tier, dmgAlignment, damageComparison, onRouteSync, closeDeath]);
 
   // Distinct abilities cast in the selected pull (the by-pull spell-selection filter).
   const pullAbilities = useMemo<TrackedAbility[]>(() => {
@@ -1264,16 +1090,38 @@ export function EncounterView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [abilityMenu, hiddenAbilities, selectedAbilities, scopeAbilityIds, pointerKind]);
 
+  // Keep unresolved link IDs in the URL and warning, out of the picker and hit counts.
+  const listedDmg = unlistedDmg.length
+    ? new Set([...selectedDmg].filter((id) => !unlistedDmg.includes(id)))
+    : selectedDmg;
+  const damagePicker = (
+    <DamageMechanicBar
+      mechanics={mechanics}
+      selected={listedDmg}
+      onToggle={toggleMechanic}
+      onSelectOnly={(ids) => setSelectedDmg(new Set(ids))}
+    />
+  );
+  const damageSummary = (
+    <DamageSummary
+      mechanics={mechanics}
+      selected={listedDmg}
+      rows={damageRows}
+      byPlayer={dmgMode === 'byPlayer'}
+      ready={!!damageTimeline && !damageLoading && !damageError}
+    />
+  );
+
   // A death skull on the cooldown timeline opens the same M2 detail drawer. The row id identifies
   // the pull (across-pulls) or the player (by-pull); the other comes from the current selection.
   function onTimelineDeathClick(rowId: string | number, offsetMs: number) {
+    setComparedDeathKey(undefined);
     // The row id is a player id in the by-pull layouts (the pull is the selection) and a pull id in
     // the by-player layouts (the player is the selection) — same for cooldowns and damage-taken.
     const perPlayerRow = section === 'byPlayer' || (section === 'damage' && dmgMode === 'byPlayer');
     if (perPlayerRow) {
       if (selectedActorId == null) return;
-      const shift = (section === 'damage' ? dmgAlignment : alignment)?.deltas.get(Number(rowId)) ?? 0;
-      openDeathKey(`${rowId}:${selectedActorId}:${offsetMs - shift}`);
+      openDeathKey(`${rowId}:${selectedActorId}:${offsetMs}`);
     } else {
       const pulls = section === 'damage' ? damageTimeline?.pulls : timeline?.pulls;
       const pull = pulls?.[selectedPullIdx] ?? pulls?.[0];
@@ -1288,6 +1136,25 @@ export function EncounterView({
       d.actorId === deathDetail?.actorId && d.killingBlow?.abilityId === abilityId,
     ) ?? [];
   }, [deaths, deathDetail]);
+
+  function compareDeath(death: DeathReport) {
+    if (!death.killingBlow) return;
+    closeDeath();
+    setComparedDeathKey(death.key);
+    // A previous phase choice can otherwise hide the fatal pull entirely.
+    setAlignPhase(null);
+    setSelectedActorId(death.actorId);
+    setSelectedDmg(new Set([death.killingBlow.abilityId]));
+    setSelectedPullIdx(pullIndex(death.pullId));
+    setDmgMode('byPlayer');
+    setSection('damage');
+  }
+
+  function changeDamageMode(next: DamageMode) {
+    if (next === dmgMode) return;
+    closeDeath();
+    setDmgMode(next);
+  }
 
   const difficulty = group?.difficulty;
 
@@ -1305,12 +1172,11 @@ export function EncounterView({
     setSection(next);
   }
 
-
   const sections: SectionDef[] = [
     { key: 'byPull', label: isDungeon ? 'Run' : 'Pull', icon: SECTION_GLYPHS.byPull },
     { key: 'byPlayer', label: 'Player', icon: SECTION_GLYPHS.byPlayer },
     ...(reviewAvailable ? [{ key: 'review', label: 'Review', icon: SECTION_GLYPHS.review }] : []),
-    ...(SHOW_WIP_SECTIONS
+    ...(showAnalysis
       ? [
           { key: 'deaths', label: 'Deaths', icon: SECTION_GLYPHS.deaths },
           { key: 'damage', label: 'Damage taken', short: 'Damage', icon: SECTION_GLYPHS.damage },
@@ -1492,7 +1358,12 @@ export function EncounterView({
             </div>
           </>
         }
-        banner={error ? <div className="banner error">{error}</div> : undefined}
+        banner={error ? (
+          <div role="alert" className="banner error">
+            {error}
+            <button className="banner-action" onClick={() => void loadTimeline(false)}>Retry</button>
+          </div>
+        ) : undefined}
         rail={{
           node: railNode,
           summary: railSummary,
@@ -1511,6 +1382,7 @@ export function EncounterView({
                     onClose={closeDeath}
                     related={relatedDeaths}
                     onRelated={openDeath}
+                    onCompare={showAnalysis && !isDungeon ? compareDeath : undefined}
                   />
                 ),
                 onClose: closeDeath,
@@ -1564,7 +1436,7 @@ export function EncounterView({
               )}
               {/* Phase alignment (#10): shift every pull so a chosen transition shares one vertical.
                   Only offered when the encounter actually phases and there's more than one pull. */}
-              {alignOptions.length > 0 && (timeline?.pulls.length ?? 0) > 1 && (
+              {alignOptions.length > 0 && comparison.attended > 1 && (
                 <AlignBar
                   options={alignOptions}
                   alignment={alignment}
@@ -1585,6 +1457,7 @@ export function EncounterView({
                   })()}
                 >
                   <Timeline
+                    castSource={castSource}
                     rows={rows}
                     maxMs={axisMax}
                     axisPhases={axisPhases}
@@ -1598,7 +1471,7 @@ export function EncounterView({
                   />
                 </div>
               ) : (
-                <div className="banner">{loading ? 'Loading…' : 'No data.'}</div>
+                !error && <div className="banner">{loading ? 'Loading…' : 'No data.'}</div>
               )}
             </>
           )}
@@ -1678,6 +1551,7 @@ export function EncounterView({
               )}
               {timeline ? (
                 <Timeline
+                  castSource={castSource}
                   rows={rows}
                   maxMs={axisMax}
                   axisPhases={axisPhases}
@@ -1693,7 +1567,7 @@ export function EncounterView({
                   onAbilityMenu={openAbilityMenu}
                 />
               ) : (
-                <div className="banner">{loading ? 'Loading…' : 'No data.'}</div>
+                !error && <div className="banner">{loading ? 'Loading…' : 'No data.'}</div>
               )}
             </>
           )}
@@ -1733,15 +1607,16 @@ export function EncounterView({
             <>
               <div className="dmg-subnav">
                 <div className="seg dmg-modeseg">
-                  <button className={dmgMode === 'byPull' ? 'is-active' : ''} onClick={() => setDmgMode('byPull')}>
+                  <button className={dmgMode === 'byPull' ? 'is-active' : ''} aria-pressed={dmgMode === 'byPull'} onClick={() => changeDamageMode('byPull')}>
                     Pull
                   </button>
-                  <button className={dmgMode === 'byPlayer' ? 'is-active' : ''} onClick={() => setDmgMode('byPlayer')}>
+                  <button className={dmgMode === 'byPlayer' ? 'is-active' : ''} aria-pressed={dmgMode === 'byPlayer'}
+                    disabled={!selectedMember} onClick={() => changeDamageMode('byPlayer')}>
                     Player
                   </button>
                 </div>
                 {dmgMode === 'byPull' && damageSelectedPull && (
-                  <div className="bypull-head dmg-pullhead">
+                  <div className="bypull-head dmg-pullhead" data-pull-id={damageSelectedPull.pullId}>
                     <span className="bypull-title">{damageSelectedPull.label}</span>
                     <span
                       className="bypull-pct"
@@ -1757,7 +1632,7 @@ export function EncounterView({
                   </div>
                 )}
                 {dmgMode === 'byPlayer' && selectedMember && (
-                  <div className="dmg-playerhead">
+                  <div className="dmg-playerhead" data-actor-id={selectedMember.actorId}>
                     <SpellIcon
                       slug={playerIconSlug(selectedMember.class, selectedMember.spec)}
                       size={ICON.sm}
@@ -1767,10 +1642,29 @@ export function EncounterView({
                     <span style={{ color: classColor(selectedMember.class) }}>{selectedMember.name}</span>
                   </div>
                 )}
+                {mechanics.length > 0 && (tier === 'desktop' ? damageSummary : (
+                  <FilterSlot label="Damage view options" trigger={damageSummary}>{damagePicker}</FilterSlot>
+                ))}
               </div>
-              {damageError && <div className="banner error">{damageError}</div>}
+              {damageError && (
+                <div role="alert" className="banner error">
+                  {analysisError(damageError, 'damage taken')}
+                  <button className="banner-action" onClick={retryDamage}>Retry</button>
+                </div>
+              )}
+              {damageLoading && <div className="banner" role="status">Loading damage…</div>}
+              {!!unlistedDmg.length && !damageError && !damageLoading && (
+                <div className="banner" role="status">
+                  No matching damage for {unlistedDmg.map((id) =>
+                    `${report.abilities.find((a) => a.gameID === id)?.name ?? 'spell'} #${id}`,
+                  ).join(', ')}.
+                  <button className="banner-action" onClick={() => setSelectedDmg(new Set(defaultDamageIds(mechanics)))}>
+                    Defaults
+                  </button>
+                </div>
+              )}
               {/* Phase alignment (#10) applies to the damage by-player view too. */}
-              {dmgMode === 'byPlayer' && dmgAlignOptions.length > 0 && (damageTimeline?.pulls.length ?? 0) > 1 && (
+              {dmgMode === 'byPlayer' && dmgAlignOptions.length > 0 && damageComparison.attended > 1 && (
                 <AlignBar
                   options={dmgAlignOptions}
                   alignment={dmgAlignment}
@@ -1778,34 +1672,23 @@ export function EncounterView({
                   onPick={setAlignPhase}
                 />
               )}
-              {mechanics.length > 0 && (
-                <FilterSlot label="Damage view options">
-                  <DamageMechanicBar
-                    mechanics={damageTimeline?.mechanics ?? mechanics}
-                    selected={selectedDmg}
-                    onToggle={toggleMechanic}
-                    onToggleAll={toggleAllMechanics}
-                  />
-                </FilterSlot>
+              {tier === 'desktop' && mechanics.length > 0 && damagePicker}
+              {damageTimeline && !damageError && !damageLoading && !mechanics.length && !unlistedDmg.length && (
+                <div className="banner" role="status">No incoming damage recorded.</div>
               )}
               {damageTimeline ? (
                 <Timeline
+                  castSource={castSource}
                   rows={damageRows}
                   maxMs={damageAxisMax}
                   axisPhases={damageAxisPhases}
-                  anchorMs={dmgAlignment?.anchorMs}
+                  anchorMs={dmgMode === 'byPlayer' ? dmgAlignment?.anchorMs : undefined}
                   onDeathClick={onTimelineDeathClick}
-                  emptyLabel={
-                    selectedDmg.size === 0
-                      ? tier === 'desktop'
-                        ? 'pick a mechanic above'
-                        : 'pick a mechanic in view options'
-                      : 'no damage taken'
-                  }
+                  revealDeathKey={comparedDeathKey}
+                  rowJump={{ mode: dmgMode, originId: dmgMode === 'byPull' ? damageSelectedPull?.pullId : selectedActorId }}
+                  emptyLabel=""
                 />
-              ) : (
-                <div className="banner">{damageError ? 'No data.' : 'Loading…'}</div>
-              )}
+              ) : null}
             </>
           )}
       </LayoutShell>
@@ -1836,8 +1719,8 @@ function AlignBar({
 }: {
   options: PhaseOption[];
   alignment: Alignment | null;
-  alignPhase: number | null;
-  onPick: (id: number | null) => void;
+  alignPhase: string | null;
+  onPick: (id: string | null) => void;
 }) {
   return (
     <div className="align-bar">
@@ -1845,6 +1728,7 @@ function AlignBar({
       <div className="seg align-seg">
         <button
           className={alignment == null ? 'is-active' : ''}
+          aria-pressed={!alignment}
           onClick={() => onPick(null)}
           title="Align pulls to their start"
         >
@@ -1852,15 +1736,19 @@ function AlignBar({
         </button>
         {options.map((o) => (
           <button
-            key={o.id}
-            className={alignment && alignPhase === o.id ? 'is-active' : ''}
-            onClick={() => onPick(o.id)}
+            key={o.key}
+            aria-pressed={!!alignment && alignPhase === o.key}
+            className={alignment && alignPhase === o.key ? 'is-active' : ''}
+            onClick={() => onPick(o.key)}
             title={`Align pulls to the start of ${o.name}`}
           >
             {o.name}
           </button>
         ))}
       </div>
+      {alignment && alignment.aligned < alignment.total && (
+        <span className="align-count">{alignment.aligned} of {alignment.total} pulls</span>
+      )}
     </div>
   );
 }

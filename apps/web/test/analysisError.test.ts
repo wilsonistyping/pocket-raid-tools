@@ -2,6 +2,8 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { analysisError } from '../src/analysisError.js';
 import { useEncounterDeaths } from '../src/hooks/useEncounterDeaths.js';
+import { useEncounterDamage } from '../src/hooks/useEncounterDamage.js';
+import { api } from '../src/api.js';
 
 const code = 'QxhvCpGFWrPL64Rg';
 const encounter = { encounterID: 3429, difficulty: 3 };
@@ -38,4 +40,17 @@ it.each([
   await waitFor(() => expect(result.current.deaths?.totalDeaths).toBe(0));
   expect(result.current.deathsError).toBeNull();
   expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+it('keeps failed damage reads stopped even if the error has no message', async () => {
+  const mechanics = vi.spyOn(api, 'damageMechanics').mockRejectedValueOnce(new Error())
+    .mockRejectedValueOnce(new Error('429 Too Many Requests'));
+  const { result, rerender } = renderHook(() => useEncounterDamage(code, encounter, true, 1000));
+  const message = () => analysisError(result.current.damageError, 'damage taken');
+  await waitFor(() => expect(message()).toBe('Couldn’t load damage taken.'));
+  rerender();
+  expect(mechanics).toHaveBeenCalledOnce();
+  act(() => result.current.retryDamage());
+  await waitFor(() => expect(message()).toBe('Too many requests. Try again later.'));
+  expect(mechanics).toHaveBeenCalledTimes(2);
 });

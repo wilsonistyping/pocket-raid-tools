@@ -410,38 +410,53 @@ Grayscale chrome, **color is data only**, deaths red, sharp/angular (radius 0), 
 tooltips over text+color chips, `<100ms` interactions. The view is built almost entirely from
 existing components.
 
-- **New "Damage taken" view**, a peer of Cooldowns and Deaths (parent §3 IA). It carries a **By pull
-  / By player** sub-toggle defaulting to **By pull** (the #45 ask). `[CONFIRM]` the exact tab
-  arrangement: the current `EncounterView` flattens the cooldown view into two top-level tabs
-  (By player / By pull) plus Deaths; the cleanest reconciliation is to group the damage view's two
-  sub-modes under one "Damage taken" tab with a local segmented control, leaving the cooldown tabs
-  as-is. Roster sidebar (By player) and pull sidebar (By pull) are the existing shared chrome,
-  reused unchanged.
-- **Mechanic bar** above the timeline: reuse the **`BossAbilityBar`** pattern (comments.md #11). Each
-  chip is a mechanic icon + name, toggleable, ranked by impact (total damage / hit count), marquee
-  ones on by default. Right-click isolate / hide reuses the existing `ContextMenu` ability-menu
-  plumbing. This is the damage analogue of the cooldown lane filter, but mechanic-keyed (like the
-  boss bar) rather than lane-keyed, because damage mechanics have no Defensive/Offensive lanes.
-- **Timeline** (reuse `Timeline.tsx`): one row per player (By pull) or per pull (By player). Each
-  damage mark is the mechanic's **spell icon at the hit offset** (the #45 core), with:
-  - **No duration window** behind the icon (a hit is an instant, not a buff).
-  - A **damage-specific tooltip** (amount / unmitigated / absorbed / overkill / % max HP, mono
-    numbers) instead of the Wowhead cooldown tooltip. `[CONFIRM]` whether to also offer the Wowhead
-    spell tooltip on a modifier, reusing `useSpellTooltip`.
-  - **Magnitude as data-color, not decoration:** a **lethal** hit (overkill > 0) uses the death-red
-    data color and ties to the M2 death (clicking it can open the death drawer, reusing
-    `onDeathClick` wiring). A **fully-absorbed** hit (amount 0, absorbed > 0) renders dimmed /
-    outlined to read as "landed but shielded." Optional subtle weighting by `hpPctMax`. No new hues:
-    every treatment is an existing token (`--danger`, elevation/shade), honoring DESIGN.md
-    "color is data only."
-  - **Boss-cast reference row** at top (reuse `bossUses` + the #11 row), so a cast and the hits it
-    produces line up. **Phase markers** and **death skulls** reuse the existing row treatment.
-- **Empty / fallback states:** if the encounter has no enemy DamageTaken (rare), say so plainly. If
-  the marquee match falls back to top-by-damage (§5), the picker still lists everything; nothing is
-  hidden.
-- **Performance:** the marks are pre-filtered server-side to the selected mechanics, so a pull row
-  holds few icons; the same virtualization/memoization the cooldown timeline uses holds the `<100ms`
-  budget on a 30-pull encounter (parent §10).
+- **"Damage taken" section** (short label "Damage"), a peer of Pull, Player and Deaths in the section
+  nav, carrying a local **Pull / Player** toggle that defaults to **Pull**. The cooldown sections are
+  unchanged. The pull rail (Pull mode) and the roster (Player mode) are the existing shared chrome.
+  `[DECIDED]` (§11 #5).
+- **Compare damage** from a raid death opens Player mode for the victim with only the killing-blow
+  effect selected. It clears phase alignment and focuses the linked lethal hit when available.
+  A missing effect shows its id and any known spell name, with a Defaults action. The URL records the victim and
+  effect. The original death stays in browser history when opened from the Deaths list.
+- **Mechanic bar** above the timeline, in the filter slot (`DamageMechanicBar`): one option per
+  mechanic with its spell icon, name, total damage and a check, in ranked order. Controls: Defaults,
+  All, None, a search by name or spell id, a per-option Only button, and a right-click (long-press on
+  touch) menu with Show only and Show/Hide. The icon opens the spell card. A duplicate name shows its
+  spell id. This is the damage analogue of the cooldown lane filter, mechanic-keyed rather than
+  lane-keyed.
+- **Summary.** Count visible players hit in Pull mode or visible pulls hit in Player mode. Several
+  hits on one row count once. Each linked death counts separately. Counts are hidden while loading,
+  on error or when no selected effect matches the table. A link can mix valid and unknown ids.
+  Only matched effects contribute to the selection count, hit summary and marks.
+- **Timeline** (reuse `Timeline.tsx`): one row per player (Pull) or per pull (Player). Each mark is
+  the mechanic’s **spell icon at the hit offset**. Space permitting, the amount appears beside it with
+  a hit count for multi-hit windows. The count drops first when the gap narrows. A fatal amount
+  still appears after a dense volley when it fits. A window draws a faint duration bar.
+  - **Tooltip / inspector.** Hover shows the mark's damage stats over the Wowhead spell card; a click
+    or tap opens an inspector sheet with the same stats and the spell card, stepping through the
+    marks within the icon’s hit area. On touch this includes the padding around the icon.
+    The inspector shows the source, hit count, damage taken (with % max HP when measured), absorbed,
+    unmitigated, overkill, and the time range of a window. A linked death adds a Death details action
+    that opens the Deaths drawer.
+  - **Magnitude as data-color, not decoration:** a mark with a linked death (`deathOffsetMs`) uses the
+    death-red data color. A **fully-absorbed** hit (amount 0, absorbed > 0) renders dimmed so it reads
+    as "landed but shielded." No new hues: every treatment is an existing token (`--danger`,
+    elevation/shade).
+  - **Boss-cast reference row** pinned at top (the cooldown timeline's `bossUses`), so a cast and the
+    hits it produces line up. **Phase markers** and **death skulls** reuse the existing row
+    treatment.
+- **Player mode rows** are the pulls the selected player attended (a pull where they sat out is
+  omitted, which differs from a pull where they took no selected damage). Each row label shows the
+  pull number, boss %, duration and last phase; clicking it jumps to that pull in Pull mode. Pull mode
+  orders players by role, class, spec, then name; clicking a player label jumps to Player mode.
+- **Phase alignment (#10)** is offered in Player mode when the encounter phases and more than one
+  attended pull exists. Choosing a phase visit shifts every row so that visit shares one vertical;
+  the boss row then uses the visible pull with the most time after the anchor that has boss casts
+  (labelled "Boss, pull N"). Marks shift with their row, while `deathOffsetMs` and window lengths stay
+  in pull time, and tooltips report pull time.
+- **Empty states.** An empty mechanic list shows “No incoming damage recorded.” Clearing the
+  selection keeps the timeline context and removes damage marks. A loaded effect with no hits in
+  the visible rows shows zero in the summary.
 
 ---
 
@@ -449,27 +464,21 @@ existing components.
 
 Each step is an **atomic commit** (CLAUDE.md). Steps 1 to 5 are server/core; 6 is web; 7 verifies.
 
-1. **Core types + normalizer skeleton** (`damageTaken.ts`): the §4 types and pure
-   `normalizeDamageTaken` / `buildDamageMechanics` / `buildEncounterDamageTimeline`, exercised
-   against a captured real DamageTaken fixture from the L'ura pulls of `tHWrbwRdF68JxNLG` (parent
-   allows a non-authoritative offline fixture for logic/rendering tests only: real, captured, never
-   fabricated).
-2. **Tier-1 table query + mechanic service + `/damage-taken/mechanics` endpoint.** `[VERIFY]` the
-   DamageTaken **table** shape and any entry cap **first**, on the real report. Confirm ranked
-   mechanics, names, icons resolve.
-3. **Tier-2 ability-filtered events query + marks service + `/damage-taken` endpoint.** `[VERIFY]`
-   `hostilityType: Enemies` + `targetID` returns per-player hits of the selected ids on the real
-   report (Heaven's Glaives specifically).
-4. **Marquee default selection** (§5): name-match the table mechanics against `bossAbilities.ts` for
-   L'ura; tune the top-by-damage fallback against the real report.
-5. **Reuse boss/phase/death context:** wire the cached `bossUses`, phases, and deaths into the
-   payload so the marks render in context with no extra queries.
-6. **Web: Damage-taken view** (By pull primary, By player secondary), mechanic bar (BossAbilityBar
-   pattern), Timeline reuse with damage tooltip + lethal/absorbed treatment, client-side marks cache.
-   DESIGN.md-compliant.
-7. **Verify** via Playwright on `tHWrbwRdF68JxNLG` L'ura: typecheck + web build pass, 0 console
-   errors, 0 broken icons, Heaven's Glaives marks land at sensible fight-times per pull, lethal hits
-   tie to real M2 deaths, p95 interaction `<100ms`.
+1. **Core types + normalizer** (`damageTaken.ts`): the §4 types and pure `normalizeDamageTaken` /
+   `buildDamageMechanics` / `buildEncounterDamageTimeline`, exercised against sanitized captured
+   fixtures (`apps/server/test/fixtures/raid/`; real, captured, never fabricated).
+2. **Tier-1 table query + mechanic service + `/damage-taken/mechanics` endpoint** (`viewBy: Ability`).
+3. **Tier-2 ability-filtered events query + marks service + `/damage-taken` endpoint**, with
+   resources for `hpPctMax`.
+4. **Marquee default selection** (§5): name-match against the boss row plus the top four by total.
+5. **Reuse boss/phase/death context:** the cached boss row, phases and deaths in the payload, with
+   fatal linking in the normalizer.
+6. **Web: Damage taken view** (Pull and Player modes), mechanic bar, Timeline reuse with damage
+   tooltip and lethal/absorbed treatment, client-side per-mechanic cache, phase alignment, shareable
+   path.
+7. **Verify** on the Midnight Falls report: typecheck and web build pass, 0 console errors, 0 broken
+   icons, Heaven's Glaives marks land at sensible fight-times per pull, lethal marks tie to real M2
+   deaths, p95 interaction `<100ms`.
 
 ---
 
