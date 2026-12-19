@@ -1,10 +1,7 @@
 # Pocket Raid Tools (PRT): M3 Damage-Taken Timeline Spec
 
-**Status:** BUILT (2026-06-29), reworked through 2026-12-19 · core + server + web on real data.
-The Damage taken section is a dev-only section (`SHOW_WIP_SECTIONS` in `EncounterView.tsx`); production
-builds hide it with Deaths. · **Owner:** Wilson
-**Parent:** `docs/SPEC.md` (§4 M3, §5 WCL mapping, §6 model, §9 UI). This is the dedicated spec the
-parent requires before M3 code. **Source request:** `comments/comments.md` #45.
+**Status:** Included in local production builds for raids (2026-12-19). **Owner:** Wilson
+**Parent:** `docs/SPEC.md` (§4 M3, §5 WCL mapping, §6 model, §9 UI). **Source request:** `comments/comments.md` #45.
 
 > A by-pull (and across-pull) timeline for **damage taken** instead of player cooldowns: each
 > tracked mechanic shows on the timeline as an icon on a player's row at the moment that player
@@ -14,14 +11,13 @@ parent requires before M3 code. **Source request:** `comments/comments.md` #45.
 `[ASSUMPTION]` marks a default we will run with unless you change it. `[CONFIRM]` marks a decision
 to settle before or during build. `[VERIFY]` marks a WCL schema detail to confirm against the live
 API at build time (never sourced from model memory: CLAUDE.md rule). `[DECIDED]` marks a locked
-owner decision (see §11). `[CORRECTED]` marks a first-build statement the shipped behavior replaced.
+owner decision (see §11). `[CORRECTED]` marks a first-build statement the current behavior replaced.
 
 ---
 
 ## 0. Where this sits in the roadmap
 
-Parent §4 defines **M3 as "Damage taken & avoidable"** and says it needs its own full spec. That
-milestone has two clearly separable halves, and #45 asks for the first:
+Parent §4 splits **M3** into two parts.
 
 - **M3.1 (this spec): the damage-taken timeline.** Show *what* hit each player and *when*, as an
   icon-on-a-row timeline, per pull and across pulls. No judgement about whether a hit was avoidable.
@@ -29,11 +25,6 @@ milestone has two clearly separable halves, and #45 asks for the first:
   per-encounter rule set that labels a specific hit "avoidable" (parent §4 M3, §12). This is M3's
   hard linchpin and is **out of scope here**, exactly as M2 surfaced what killed a player without
   asserting avoidability (`SPEC-M2.md` §1, §11).
-
-Splitting M3 this way means M3.1 ships real analytical value fast (the #45 ask) on data we already
-know how to fetch, while the harder curation problem gets its own spec. `[DECIDED]` (owner,
-2026-06-29) #45 is built as M3.1, with avoidable classification deferred to a separate M3.2 follow-up;
-this follows the parent's milestone structure and the existing per-milestone spec pattern.
 
 ---
 
@@ -213,23 +204,26 @@ death) is **not** lethal.
 - **Boss casts** for the reference row come from `getRaidBossRow` (`services/cooldowns.ts`), the
   same function and the same `ENEMY_CASTS_QUERY` request the cooldown timeline uses: the curated seed
   when the encounter has one, otherwise the derived row (`docs/SPEC-BOSS-ROW-AUTO.md`), with the same
-  1 s same-name sibling dedupe. The two views therefore cannot disagree about which mechanics a boss
-  cast or when.
+  rule for merging simultaneous casts. Same-name casts less than 1 s from the first share one
+  marker at its offset. When multiple actors cast it, `casterIds` retains every distinct caster
+  including the first. Both timelines show the distinct names, falling back to actor ids.
 - **Phases** come from `fight.phaseTransitions` (transitions after the fight start, labelled by
-  `phaseLabel`); **deaths** from `getDeathsByPull`; **roles** from `getRoleMap`. No new query for
-  any of them.
+  `phaseLabel`). **Deaths** come from `getDeathsByPull`. **Roles** come from `getEncounterMeta`
+  when the report and encounter cover identical fights in the same order, otherwise from
+  `getRoleMap`. Missing player details leave roles unknown and preserve attendance.
 - **Request set (cache cold).** The picker costs one Report, one PlayerDetails and one DamageTable
   request, plus one unfiltered EnemyCasts request when the encounter has no boss seed. A timeline
-  adds one Deaths, one EnemyCasts (seed-filtered, or unfiltered when the row is derived) and one
-  DamageHits request. All are cached by `(query, variables)`; `?fresh=1` re-requests every query the response uses and
-  writes the result back for later plain reads (parent §5).
+  adds the Deaths stream, seed-filtered EnemyCasts for a curated boss, encounter PlayerDetails if
+  the report scope differs and DamageHits for listed selections. A derived row reuses the picker’s
+  EnemyCasts query. Event streams can span pages. All are cached by `(query, variables)`.
+  `?fresh=1` re-requests the queries the response uses and updates the cache (parent §5).
 
 ---
 
 ## 4. Domain model (additions to `packages/core/src/types.ts`)
 
 Source-agnostic, mirroring the M1 timeline shapes so the renderer and the Timeline component can be
-reused. These are the shipped shapes.
+reused.
 
 ```ts
 /** One damage-taken instance (or a sustained window) on a player within a pull. kind = 'damage'
@@ -361,8 +355,8 @@ Defaults control), and a duplicate name shows its spell id.
     `fetchEvents(..., 'DamageTaken', ...)` (§3). `DAMAGE_TAKEN_TABLE_QUERY` stays for the player
     summary only.
   - `services/damageTaken.ts`: `getDamageMechanics` (Tier 1) and `getDamageTimeline` (Tier 2).
-    Reuses `getReportMeta`, `getRoleMap`, `getRaidBossRow`, `getRaidBossAbilities` and
-    `getDeathsByPull` from the cooldown and deaths services.
+    Reuses `getEncounterMeta` from `report.ts` and `getRoleMap`, `getRaidBossRow`,
+    `getRaidBossAbilities` and `getDeathsByPull` from `cooldowns.ts`.
   - `index.ts`: the routes in §7.
 - **No DB migration.** The mechanic list is derived per request from the report (immutable,
   cached), not stored.
@@ -395,11 +389,15 @@ request and switching back to an earlier selection costs nothing.
 section is active, applies the marquee default once (a selection the user already made is never
 replaced), then requests the ids it has not loaded, in one request, and lays each response over the
 timeline it already holds so marks for other ids carry over regardless of fetch order. Toggling a
-loaded mechanic filters client-side and spends no request; re-enabling one is instant. A refresh or a
-moved report end starts a new generation: responses from an older generation are dropped, and the
-shown data stays until the new one replaces it. A failed request waits for an explicit retry. The
-selection and view are also carried by the shareable path
-`.../damage[/player/<id>|/pull/<fightId>][/abilities/<ids>|none]` (ids ascending; raid encounters only).
+loaded mechanic filters client-side. Refresh and changes to the report end invalidate old requests.
+Only selected marks and headcounts carry over while reloading. Refresh bypasses the server cache
+for the active view until the reads succeed. A failed request waits for Retry or reselection.
+
+**Raid links.** `.../damage[/player/<id>|/pull/<fightId>][/abilities/<ids>|none]` restores the
+player or pull and the selected effects on reload, Back and Forward. IDs are unique and sorted
+numerically. Omitting the abilities segment uses defaults. `/abilities/none` keeps the selection
+empty. Changing filters replaces the current history entry. A row jump adds an entry and keeps
+the selected effects. A stale player or pull shows an error with a First pull action.
 
 ---
 
@@ -412,13 +410,20 @@ existing components.
 - **"Damage taken" section** (short label "Damage"), a peer of Pull, Player and Deaths in the section
   nav, carrying a local **Pull / Player** toggle that defaults to **Pull**. The cooldown sections are
   unchanged. The pull rail (Pull mode) and the roster (Player mode) are the existing shared chrome.
-  `[DECIDED]` (§11 #5). The section is registered only when `SHOW_WIP_SECTIONS` is on.
+  `[DECIDED]` (§11 #5).
+- **Compare damage** from a raid death opens Player mode for the victim with only the killing-blow
+  effect selected. It clears phase alignment and focuses the linked lethal hit when available.
+  A missing effect shows its name or spell id and offers Defaults. The URL records the victim and
+  effect. The original death stays in browser history when opened from the Deaths list.
 - **Mechanic bar** above the timeline, in the filter slot (`DamageMechanicBar`): one option per
   mechanic with its spell icon, name, total damage and a check, in ranked order. Controls: Defaults,
   All, None, a search by name or spell id, a per-option Only button, and a right-click (long-press on
   touch) menu with Show only and Show/Hide. The icon opens the spell card. A duplicate name shows its
   spell id. This is the damage analogue of the cooldown lane filter, mechanic-keyed rather than
   lane-keyed.
+- **Summary.** Count visible players hit in Pull mode or visible pulls hit in Player mode. Several
+  hits on one row count once. Count each linked death separately. Hide counts while loading, on
+  error or when any selected effect is missing.
 - **Timeline** (reuse `Timeline.tsx`): one row per player (Pull) or per pull (Player). Each mark is
   the mechanic's **spell icon at the hit offset**, with the damage amount beside it and the hit count
   in parentheses when a window holds more than one hit. A window draws the faint duration bar.
@@ -443,18 +448,15 @@ existing components.
   the boss row then uses the visible pull with the most time after the anchor that has boss casts
   (labelled "Boss, pull N"). Marks shift with their row, while `deathOffsetMs` and window lengths stay
   in pull time, and tooltips report pull time.
-- **Empty states:** with no mechanic selected the timeline says to pick one; with a selection and no
-  marks it says no damage was taken.
-- **Performance:** the marks are pre-filtered server-side to the selected mechanics, so a pull row
-  holds few icons; the same virtualization/memoization the cooldown timeline uses holds the `<100ms`
-  budget on a 30-pull encounter (parent §10).
+- **Empty states.** An empty mechanic list shows “No incoming damage recorded.” Clearing the
+  selection keeps the timeline context and removes damage marks. A loaded effect with no hits in
+  the visible rows shows zero in the summary.
 
 ---
 
 ## 9. Build sequence
 
 Each step is an **atomic commit** (CLAUDE.md). Steps 1 to 5 are server/core; 6 is web; 7 verifies.
-All steps shipped; the sequence is kept as the record of the dependency order.
 
 1. **Core types + normalizer** (`damageTaken.ts`): the §4 types and pure `normalizeDamageTaken` /
    `buildDamageMechanics` / `buildEncounterDamageTimeline`, exercised against sanitized captured
@@ -522,7 +524,7 @@ All steps shipped; the sequence is kept as the record of the dependency order.
    Enemies returns 0). `targetID` = friendly victim. The scope is the literal direction (§3).
 8. `[VERIFIED 2026-06-29]` **Window grouping is required** (Shattered Sky ~300 ticks/player/pull).
    The first rule (coalesce same-ability hits within 1500 ms) merged Heaven's Glaives volleys, so the
-   shipped rule keeps close non-tick impacts apart and infers sustained cadences (§3 Grouping).
+   current rule keeps close non-tick impacts apart and infers sustained cadences (§3 Grouping).
 9. `[VERIFIED]` The **cast-vs-damage id gap is real** (Heaven's Glaives cast `1253915` vs damage
    `1254076`; Dark Rune cast `1249609` vs damage `1249594`): name-matching catches it where
    id-matching would not. `[CORRECTED 2026-12-19]` Heaven's Glaives **does** have a damage entry (the
