@@ -1,0 +1,292 @@
+import { StrictMode, type ReactNode } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, renderHook } from '@testing-library/react';
+import type { DeathReport, EncounterDeaths } from '@raid/core';
+import { api, type EncounterRef } from '../src/api.js';
+import { useEncounterDeaths } from '../src/hooks/useEncounterDeaths.js';
+
+vi.mock('../src/api.js', () => ({
+  api: { encounterDeaths: vi.fn(), deathDetail: vi.fn() },
+}));
+
+const death = (pullId: number, actorId: number, offsetMs: number, detailed = false): DeathReport => ({
+  key: `${pullId}:${actorId}:${offsetMs}`,
+  pullId,
+  pullNumber: pullId,
+  actorId,
+  name: `Player ${actorId}`,
+  offsetMs,
+  damageBreakdown: [],
+  recentDamage: [],
+  defenses: [],
+  signals: [],
+  preventability: 'unknown',
+  detailed,
+});
+// Two deaths of one player on one pull, seconds apart: a skull must open the exact one.
+const A = death(3, 11, 41_200);
+const B = death(3, 11, 47_900);
+const C = death(7, 12, 12_000);
+const full = (d: DeathReport): DeathReport => ({ ...d, detailed: true });
+const LIST: EncounterDeaths = { encounterID: 3183, encounterName: "L'ura", deaths: [A, B, C], totalDeaths: 3 };
+
+interface Call<T> {
+  fresh: boolean;
+  signal: AbortSignal;
+  resolve: (v: T) => void;
+  reject: (e: unknown) => void;
+}
+let listCalls: Call<EncounterDeaths>[] = [];
+let detailCalls: (Call<DeathReport> & { key: string })[] = [];
+
+beforeEach(() => {
+  listCalls = [];
+  detailCalls = [];
+  // Deferred responses; aborting does not settle a call, so a test can deliver it late.
+  vi.mocked(api.encounterDeaths).mockImplementation(
+    (_code, _enc, opts = {}) =>
+      new Promise((resolve, reject) => listCalls.push({ fresh: !!opts.fresh, signal: opts.signal!, resolve, reject })),
+  );
+  vi.mocked(api.deathDetail).mockImplementation(
+    (_code, _enc, key, opts = {}) =>
+      new Promise((resolve, reject) =>
+        detailCalls.push({ key, fresh: !!opts.fresh, signal: opts.signal!, resolve, reject }),
+      ),
+  );
+});
+afterEach(() => vi.clearAllMocks());
+
+const ENC: EncounterRef = { encounterID: 3183, difficulty: 5 };
+interface Props {
+  active: boolean;
+  enc?: EncounterRef;
+  end?: number;
+}
+const strict = ({ children }: { children: ReactNode }) => <StrictMode>{children}</StrictMode>;
+function setup(initial: Props) {
+  return renderHook(({ active, enc = ENC, end = 1000 }: Props) => useEncounterDeaths('tHWrbwRdF68JxNLG', enc, active, end), {
+    initialProps: initial,
+    wrapper: strict,
+  });
+}
+const settle = (fn: () => void) => act(async () => fn());
+const detailKeys = () => detailCalls.map((c) => c.key);
+
+describe('useEncounterDeaths', () => {
+  it('loads the list only when the section opens, once under StrictMode and equivalent props', async () => {
+    const { result, rerender } = setup({ active: false });
+    expect(listCalls).toHaveLength(0);
+    expect(result.current.deaths).toBeNull();
+
+    rerender({ active: true });
+    expect(listCalls).toHaveLength(1);
+    expect(result.current.deathsLoading).toBe(true);
+    await settle(() => listCalls[0]!.resolve(LIST));
+    expect(result.current.deaths).toBe(LIST);
+    expect(result.current.deathsLoading).toBe(false);
+
+    const retry = result.current.retryDeaths;
+    rerender({ active: false, enc: { ...ENC } });
+    rerender({ active: true, enc: { ...ENC } });
+    expect(listCalls).toHaveLength(1);
+    expect(detailCalls).toHaveLength(0);
+    expect(result.current.retryDeaths).toBe(retry);
+  });
+
+  it('opens a skull by exact key from another section, fetching list and detail in parallel', async () => {
+    const { result } = setup({ active: false });
+    act(() => result.current.openDeathKey(B.key));
+    expect(result.current.selectedDeathKey).toBe(B.key);
+    expect(result.current.detailLoading).toBe(true);
+    expect(result.current.deathDetail).toBeNull();
+    expect(listCalls).toHaveLength(1);
+    expect(detailKeys()).toEqual([B.key]);
+
+    // The list tier shows while the detail is on its way; never the neighbouring death A.
+    await settle(() => listCalls[0]!.resolve(LIST));
+    expect(result.current.deathDetail).toBe(B);
+    expect(result.current.detailLoading).toBe(true);
+    await settle(() => detailCalls[0]!.resolve(full(B)));
+    expect(result.current.deathDetail).toEqual(full(B));
+    expect(result.current.detailLoading).toBe(false);
+    expect(listCalls).toHaveLength(1);
+    expect(detailCalls).toHaveLength(1);
+  });
+
+  it('keeps whichever tier succeeds when the other fails', async () => {
+    const { result } = setup({ active: false });
+    act(() => result.current.openDeathKey(A.key));
+    await settle(() => listCalls[0]!.reject(new Error('503 Service Unavailable')));
+    await settle(() => detailCalls[0]!.resolve(full(A)));
+    expect(result.current.deathsError).toBe('503 Service Unavailable');
+    expect(result.current.deathDetail).toEqual(full(A));
+    expect(result.current.detailError).toBeNull();
+
+    act(() => result.current.openDeathKey(C.key));
+    expect(listCalls).toHaveLength(1);
+    act(() => result.current.retryDeaths());
+    expect(listCalls).toHaveLength(2);
+    await settle(() => listCalls[1]!.resolve(LIST));
+    await settle(() => detailCalls[1]!.reject(new Error('Death not found')));
+    expect(result.current.deaths).toBe(LIST);
+    expect(result.current.deathsError).toBeNull();
+    expect(result.current.detailError).toBe('Death not found');
+    expect(result.current.deathDetail).toBe(C);
+  });
+
+  it('shows the opened row at once and reuses loaded and pending details', async () => {
+    const { result } = setup({ active: true });
+    await settle(() => listCalls[0]!.resolve(LIST));
+
+    act(() => result.current.openDeath(A));
+    expect(result.current.deathDetail).toBe(A);
+    expect(result.current.detailLoading).toBe(true);
+    await settle(() => detailCalls[0]!.resolve(full(A)));
+
+    // B pending, switch away and back: one request, no stale state on the way.
+    act(() => result.current.openDeath(B));
+    act(() => result.current.openDeath(A));
+    expect(result.current.deathDetail).toEqual(full(A));
+    expect(result.current.detailLoading).toBe(false);
+    act(() => result.current.openDeath(B));
+    expect(result.current.detailLoading).toBe(true);
+    expect(detailKeys()).toEqual([A.key, B.key]);
+    await settle(() => detailCalls[1]!.resolve(full(B)));
+    expect(result.current.deathDetail).toEqual(full(B));
+
+    act(() => result.current.closeDeath());
+    act(() => result.current.openDeathKey(A.key));
+    expect(result.current.deathDetail).toEqual(full(A));
+    expect(detailCalls).toHaveLength(2);
+    expect(listCalls).toHaveLength(1);
+  });
+
+  it('never shows a late response or error for a death that is no longer selected', async () => {
+    const { result } = setup({ active: true });
+    await settle(() => listCalls[0]!.resolve(LIST));
+    act(() => result.current.openDeath(A));
+    act(() => result.current.openDeath(B));
+    await settle(() => detailCalls[0]!.reject(new Error('429 Too Many Requests')));
+    expect(result.current.selectedDeathKey).toBe(B.key);
+    expect(result.current.detailError).toBeNull();
+    expect(result.current.detailLoading).toBe(true);
+    expect(result.current.deathDetail).toBe(B);
+
+    act(() => result.current.closeDeath());
+    await settle(() => detailCalls[1]!.resolve(full(B)));
+    expect(result.current.deathDetail).toBeNull();
+    expect(result.current.detailLoading).toBe(false);
+
+    // Reopening the failed death is a new attempt.
+    act(() => result.current.openDeath(A));
+    expect(result.current.detailError).toBeNull();
+    expect(detailKeys()).toEqual([A.key, B.key, A.key]);
+  });
+
+  it('waits for an explicit retry after a detail failure', async () => {
+    const { result, rerender } = setup({ active: true });
+    await settle(() => listCalls[0]!.resolve(LIST));
+    act(() => result.current.openDeath(C));
+    await settle(() => detailCalls[0]!.reject(new Error('Could not reach the server.')));
+    expect(result.current.detailError).toBe('Could not reach the server.');
+    expect(result.current.detailLoading).toBe(false);
+    expect(result.current.deathDetail).toBe(C);
+
+    rerender({ active: false, enc: { ...ENC } });
+    rerender({ active: true, enc: { ...ENC } });
+    expect(detailCalls).toHaveLength(1);
+
+    act(() => result.current.retryDetail());
+    expect(result.current.detailError).toBeNull();
+    expect(result.current.detailLoading).toBe(true);
+    await settle(() => detailCalls[1]!.resolve(full(C)));
+    expect(result.current.deathDetail).toEqual(full(C));
+  });
+
+  it('reloads with plain reads when the report grows, keeping the open death', async () => {
+    const { result, rerender } = setup({ active: true });
+    await settle(() => listCalls[0]!.resolve(LIST));
+    act(() => result.current.openDeath(A));
+    await settle(() => detailCalls[0]!.resolve(full(A)));
+    act(() => result.current.openDeath(B));
+
+    rerender({ active: true, end: 2000 });
+    expect(detailCalls[1]!.signal.aborted).toBe(true);
+    expect(listCalls.slice(1).map((c) => c.fresh)).toEqual([false]);
+    expect(detailCalls.slice(2).map((c) => [c.key, c.fresh])).toEqual([[B.key, false]]);
+    expect(result.current.selectedDeathKey).toBe(B.key);
+    expect(result.current.deaths).toBe(LIST);
+    expect(result.current.deathDetail).toBe(B);
+
+    // The aborted generation's responses are dropped.
+    await settle(() => detailCalls[1]!.resolve({ ...full(B), name: 'stale' }));
+    await settle(() => listCalls[0]!.reject(new Error('aborted')));
+    expect(result.current.deathDetail).toBe(B);
+    expect(result.current.deathsError).toBeNull();
+
+    const grown = { ...LIST, deaths: [...LIST.deaths, death(9, 13, 5000)], totalDeaths: 4 };
+    await settle(() => listCalls[1]!.resolve(grown));
+    await settle(() => detailCalls[2]!.resolve(full(B)));
+    expect(result.current.deaths).toBe(grown);
+    expect(result.current.deathDetail).toEqual(full(B));
+
+    // A's detail is from the older report: reopening refetches it.
+    act(() => result.current.openDeath(A));
+    expect(result.current.deathDetail).toEqual(full(A));
+    expect(result.current.detailLoading).toBe(true);
+    expect(detailKeys().slice(3)).toEqual([A.key]);
+  });
+
+  it('refreshes the open section uncached and a closed one plainly on its next read', async () => {
+    const { result, rerender } = setup({ active: true });
+    await settle(() => listCalls[0]!.resolve(LIST));
+    act(() => result.current.openDeath(A));
+    act(() => result.current.refreshDeaths());
+    expect(listCalls.slice(1).map((c) => c.fresh)).toEqual([true]);
+    expect(detailCalls.map((c) => [c.key, c.fresh])).toEqual([
+      [A.key, false],
+      [A.key, true],
+    ]);
+    expect(result.current.selectedDeathKey).toBe(A.key);
+    await settle(() => listCalls[1]!.resolve(LIST));
+    await settle(() => detailCalls[1]!.resolve(full(A)));
+    rerender({ active: true, enc: { ...ENC } });
+    expect(listCalls).toHaveLength(2);
+    expect(detailCalls).toHaveLength(2);
+
+    act(() => result.current.closeDeath());
+    rerender({ active: false });
+    act(() => result.current.refreshDeaths());
+    expect(listCalls).toHaveLength(2);
+    rerender({ active: true });
+    expect(listCalls.slice(2).map((c) => c.fresh)).toEqual([false]);
+  });
+
+  it('starts over for another encounter scope', async () => {
+    const { result, rerender } = setup({ active: true });
+    await settle(() => listCalls[0]!.resolve(LIST));
+    act(() => result.current.openDeath(A));
+    await settle(() => detailCalls[0]!.resolve(full(A)));
+
+    rerender({ active: true, enc: { ...ENC, difficulty: 4 } });
+    await act(async () => {});
+    expect(listCalls[0]!.signal.aborted).toBe(true);
+    expect(result.current.deaths).toBeNull();
+    expect(result.current.selectedDeathKey).toBeNull();
+    expect(listCalls).toHaveLength(2);
+    act(() => result.current.openDeathKey(A.key));
+    expect(detailKeys()).toEqual([A.key, A.key]);
+  });
+
+  it('cancels in-flight requests on unmount and ignores what arrives after', async () => {
+    const { result, unmount } = setup({ active: false });
+    act(() => result.current.openDeathKey(A.key));
+    const before = result.current;
+    unmount();
+    await act(async () => {});
+    expect(listCalls[0]!.signal.aborted).toBe(true);
+    expect(detailCalls[0]!.signal.aborted).toBe(true);
+    await settle(() => detailCalls[0]!.resolve(full(A)));
+    expect(result.current).toBe(before);
+  });
+});
