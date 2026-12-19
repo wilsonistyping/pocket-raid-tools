@@ -3,7 +3,7 @@ import { readFileSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { BossAbilityDef, CooldownUse, ReportMeta, WclEvent } from '@raid/core';
+import type { BossAbilityDef, CooldownUse, ReportMeta, WclDamageByAbility, WclEvent } from '@raid/core';
 
 /**
  * The cooldown timeline and the Damage taken view must draw one raid Boss row: same mechanics,
@@ -26,12 +26,17 @@ const fixture = JSON.parse(
   readFileSync(fileURLToPath(new URL('./fixtures/raid/boss-row.json', import.meta.url)), 'utf8'),
 ) as { cases: Case[] };
 const [ALTAR, EXPLORERS, ULATEK] = fixture.cases as [Case, Case, Case];
+// Dimensius pulls 73–74, completed enemy casts only, plus the encounter's ten highest damage
+// totals. Keep NPC instances for rate filtering. Report identity and player data are stripped.
+const dimensius = JSON.parse(
+  readFileSync(new URL('./fixtures/raid/dimensius.json', import.meta.url), 'utf8'),
+) as { meta: ReportMeta; events: WclEvent[]; entries: WclDamageByAbility[] };
 
 const seedByEncounter = new Map(fixture.cases.map((c) => [c.meta.encounters[0]!.encounterID, c.seed]));
 vi.mock('@raid/core', async (importOriginal) => {
   const core = await importOriginal<typeof import('@raid/core')>();
   // The seed as captured, so later curation edits cannot change what the capture answered.
-  return { ...core, bossAbilitiesFor: (id: number) => seedByEncounter.get(id) ?? [] };
+  return { ...core, bossAbilitiesFor: (id: number) => seedByEncounter.get(id) ?? core.bossAbilitiesFor(id) };
 });
 
 const upstream = vi.fn<(query: string, variables: Record<string, unknown>) => unknown>();
@@ -44,14 +49,15 @@ vi.mock('graphql-request', () => ({
 }));
 vi.mock('../src/wcl/auth.js', () => ({ getAccessToken: async () => 'test-token' }));
 
-const { ENEMY_CASTS_QUERY, EVENTS_QUERY, PLAYER_DETAILS_QUERY } = await import('../src/wcl/queries.js');
+const { DAMAGE_ABILITIES_QUERY, ENEMY_CASTS_QUERY, EVENTS_QUERY, PLAYER_DETAILS_QUERY } =
+  await import('../src/wcl/queries.js');
 const { buildCooldowns, getBossUsesByPull, getRaidBossRow, getRaidBossAbilities } = await import(
   '../src/services/cooldowns.js'
 );
 
 const page = (data: unknown[]) => ({ reportData: { report: { events: { data, nextPageTimestamp: null } } } });
 
-function capturedVariables(c: Case) {
+function capturedVariables(c: Pick<Case, 'meta' | 'filter'>) {
   const pulls = c.meta.encounters[0]!.pulls;
   return {
     code: c.meta.code,
@@ -65,6 +71,15 @@ function capturedVariables(c: Case) {
 beforeEach(() => {
   upstream.mockReset();
   upstream.mockImplementation((query, variables) => {
+    if (variables.code === dimensius.meta.code) {
+      if (query === ENEMY_CASTS_QUERY) {
+        expect(variables).toEqual(capturedVariables({ meta: dimensius.meta, filter: null }));
+        return page(dimensius.events);
+      }
+      if (query === DAMAGE_ABILITIES_QUERY) {
+        return { reportData: { report: { table: { data: { entries: dimensius.entries } } } } };
+      }
+    }
     if (query === ENEMY_CASTS_QUERY) {
       const c = fixture.cases.find((x) => x.meta.code === variables.code && x.filter === variables.filter);
       if (!c || JSON.stringify(variables) !== JSON.stringify(capturedVariables(c))) {
@@ -122,6 +137,35 @@ describe.each([
       }
     }
   });
+});
+
+it('matches Dimensius marks and discovers damage effects by cast name outside the tier registry', async (ctx) => {
+  const { tierForEncounter } = await import('@raid/core');
+  const report = await import('../src/services/report.js');
+  const { getDamageMechanics, getDamageTimeline } = await import('../src/services/damageTaken.js');
+  const { meta } = dimensius;
+  const encounter = meta.encounters[0]!;
+  const { encounterID } = encounter;
+  expect(tierForEncounter(encounterID)).toBeUndefined();
+  const lookup = vi.spyOn(report, 'getEncounterMeta').mockResolvedValue({ meta, encounter, roles: undefined });
+  ctx.onTestFinished(() => lookup.mockRestore());
+
+  const picker = await getDamageMechanics(meta.code, encounterID);
+  const damage = await getDamageTimeline(meta.code, encounterID, []);
+  const cooldowns = await buildCooldowns(meta.code, meta, encounter, { fightIDs: [73, 74] });
+  expect(cooldowns.bossRowSource).toBe('derived');
+  expect(damage.pulls.map((p) => p.bossUses)).toEqual(cooldowns.pulls.map((p) => p.bossUses));
+  expect(damage.pulls.map((p) => [p.pullId, p.bossUses?.map((u) => u.offsetMs)])).toEqual([
+    [73, [1691, 12463]],
+    [74, [1948, 12557, 28664, 33585, 67129, 69956, 71165, 72504, 91807, 96712]],
+  ]);
+  expect(damage.pulls[0]!.bossUses?.[0]).toMatchObject({ abilityId: 1231005, abilityName: 'Fission' });
+  // Fission damage has a different spell ID and ranks below the four automatic defaults.
+  for (const { mechanics } of [picker, damage]) {
+    expect(mechanics.find((m) => m.abilityId === 1231194)).toMatchObject({ name: 'Fission', marquee: true });
+    expect(mechanics.find((m) => m.abilityId === 1243702)).toMatchObject({ name: 'Antimatter', marquee: false });
+  }
+  expect(upstream.mock.calls.filter(([q]) => q === ENEMY_CASTS_QUERY)).toHaveLength(1);
 });
 
 describe('sibling ids', () => {
