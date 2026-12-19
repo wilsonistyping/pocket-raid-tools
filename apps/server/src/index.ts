@@ -472,9 +472,11 @@ app.get('/api/reports/:code/encounters/:encounterID/deaths', async (c) => {
   const freshParam = c.req.query('fresh');
   const fresh = freshParam === '1' || freshParam === 'true';
   try {
-    return c.json(await getEncounterDeaths(code, encounterID, { fresh, difficulty: difficultyParam(c) }));
+    return c.json(await runInRequest(c.req.raw.signal, () =>
+      getEncounterDeaths(code, encounterID, { fresh, difficulty: difficultyParam(c) }),
+    ));
   } catch (err) {
-    return fail(c, err);
+    return abortOr(c, err);
   }
 });
 
@@ -490,9 +492,11 @@ app.get('/api/reports/:code/encounters/:encounterID/deaths/:key', async (c) => {
   const freshParam = c.req.query('fresh');
   const fresh = freshParam === '1' || freshParam === 'true';
   try {
-    return c.json(await getDeathDetail(code, encounterID, key, { fresh, difficulty: difficultyParam(c) }));
+    return c.json(await runInRequest(c.req.raw.signal, () =>
+      getDeathDetail(code, encounterID, key, { fresh, difficulty: difficultyParam(c) }),
+    ));
   } catch (err) {
-    return fail(c, err);
+    return abortOr(c, err);
   }
 });
 
@@ -506,9 +510,11 @@ app.get('/api/reports/:code/encounters/:encounterID/damage-taken/mechanics', asy
   const freshParam = c.req.query('fresh');
   const fresh = freshParam === '1' || freshParam === 'true';
   try {
-    return c.json(await getDamageMechanics(code, encounterID, { fresh, difficulty: difficultyParam(c) }));
+    return c.json(await runInRequest(c.req.raw.signal, () =>
+      getDamageMechanics(code, encounterID, { fresh, difficulty: difficultyParam(c) }),
+    ));
   } catch (err) {
-    return fail(c, err);
+    return abortOr(c, err);
   }
 });
 
@@ -527,9 +533,11 @@ app.get('/api/reports/:code/encounters/:encounterID/damage-taken', async (c) => 
   const freshParam = c.req.query('fresh');
   const fresh = freshParam === '1' || freshParam === 'true';
   try {
-    return c.json(await getDamageTimeline(code, encounterID, abilityIds, { fresh, difficulty: difficultyParam(c) }));
+    return c.json(await runInRequest(c.req.raw.signal, () =>
+      getDamageTimeline(code, encounterID, abilityIds, { fresh, difficulty: difficultyParam(c) }),
+    ));
   } catch (err) {
-    return fail(c, err);
+    return abortOr(c, err);
   }
 });
 
