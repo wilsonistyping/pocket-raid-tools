@@ -82,17 +82,16 @@ export function SpellCard({
     onDataRef.current?.();
   }, [data]);
 
-  const open = () =>
-    window.open(
-      subject?.kind === 'item'
-        ? `https://www.wowhead.com/item=${id}${subject.bonus?.length ? `?bonus=${subject.bonus.join(':')}` : ''}`
-        : `https://www.wowhead.com/spell=${id}`,
-      '_blank',
-      'noopener,noreferrer',
-    );
+  const href = subject?.kind === 'item'
+    ? `https://www.wowhead.com/item=${id}${subject.bonus?.length ? `?bonus=${subject.bonus.join(':')}` : ''}`
+    : `https://www.wowhead.com/spell=${id}`;
+  const open = (e: React.MouseEvent) => {
+    if (e.target instanceof Element && e.target.closest('a[href]')) return;
+    window.open(href, '_blank', 'noopener,noreferrer');
+  };
 
   return (
-    <div className="spell-card" onClick={open} role="link" aria-label="Open on Wowhead">
+    <div className="spell-card" onClick={open}>
       {header && <div className="spell-tip-head">{header}</div>}
       {data === undefined ? (
         <div className="spell-tip-note">Loading…</div>
@@ -102,9 +101,24 @@ export function SpellCard({
         header ? null : <div className="spell-tip-note">No Wowhead tooltip.</div>
       ) : (
         // Trusted source (our server proxies Wowhead, same as power.js already injects).
-        <div className="spell-tip-body" dangerouslySetInnerHTML={{ __html: data.tooltip }} />
+        <div
+          className="spell-tip-body"
+          // CSS already ignores embedded links for taps. Keep them out of keyboard navigation too.
+          ref={(body) => body?.querySelectorAll('a').forEach((a) => a.removeAttribute('href'))}
+          dangerouslySetInnerHTML={{ __html: data.tooltip }}
+        />
       )}
-      <div className="spell-tip-foot">Open on Wowhead ↗</div>
+      <a
+        className="spell-tip-foot"
+        href={href}
+        target="_blank"
+        rel="noopener noreferrer"
+        data-disable-wowhead-tooltip="true"
+        aria-label="Open on Wowhead"
+        style={{ display: 'block', textDecoration: 'none' }}
+      >
+        Open on Wowhead ↗
+      </a>
     </div>
   );
 }
