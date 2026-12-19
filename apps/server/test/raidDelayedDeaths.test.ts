@@ -1,0 +1,74 @@
+import { describe, expect, it } from 'vitest';
+import { buildDeathDetail, buildDeathList, deathRecord, normalizeCasts, SEED_ABILITIES } from '@raid/core';
+import type { WclEvent } from '@raid/core';
+import captures from './fixtures/raid/delayed-deaths.json';
+
+// Ula'tek and Midnight Falls. Each death marker names an earlier, non-overkill hit.
+// Retain simultaneous absorbs and five later hits to guard against selecting the final event.
+function replay(i: number, extra: WclEvent[] = []) {
+  const { marker, entry, fight, casts, hits } = captures[i]!;
+  const rec = deathRecord(marker, fight.startTime)!;
+  const resolve = (id: number) => SEED_ABILITIES.find((d) => d.id === id);
+  const ctx = { pullId: fight.id, pullStart: fight.startTime, resolve };
+  const uses = normalizeCasts(casts, ctx);
+  const death = buildDeathList({
+    encounter: { encounterID: fight.encounterID, name: fight.name, pulls: [fight] },
+    actors: [{ id: entry.id, type: 'Player', subType: entry.type, name: entry.name }],
+    castsByFight: new Map([[fight.id, uses]]), markersByFight: new Map([[fight.id, [rec]]]),
+    entriesByFight: new Map([[fight.id, [entry]]]), kit: SEED_ABILITIES,
+    resolveAbility: (id) => id === marker.deathSaveAbilityGameID ? { name: 'Shroud of Purgatory' } : undefined,
+  }).deaths[0]!;
+  const events = [...hits, ...extra];
+  const detail = buildDeathDetail({
+    death, fightStart: fight.startTime, deathTs: marker.timestamp, encounterName: fight.name,
+    damageEvents: events, buffEvents: [], victimCasts: uses, externalsOnVictim: [],
+    resolveAbility: resolve, actorName: () => undefined, kit: SEED_ABILITIES,
+  });
+  return { impact: marker.deathSaveTime - fight.startTime, death, detail };
+}
+
+describe('delayed deaths', () => {
+  it.each([
+    [0, 126610, 259915, 48707, 58448],
+    [1, 132152, 137002, 55233, 88171],
+    [2, 14860, 282290, 55233, 87876],
+  ])('times defenses at the triggering hit on capture %i', (i, amount, absorbed, abilityId, sinceLastUseMs) => {
+    const { death, detail, impact } = replay(i);
+    for (const report of [death, detail]) {
+      expect(report.killingBlow).toMatchObject({ offsetMs: impact, deathSave: 'Shroud of Purgatory' });
+      expect(report.defenses.find((d) => d.abilityId === abilityId)).toMatchObject({ state: 'cast', sinceLastUseMs });
+      expect(report.recentDamage.every((h) => h.offsetMs <= impact)).toBe(true);
+    }
+    expect(detail.killingBlow).toMatchObject({ amount, absorbed, overkill: undefined });
+    expect(detail.recentDamage).toContainEqual(expect.objectContaining({ offsetMs: impact, amount }));
+    if (i === 2) expect(detail.defenses.find((d) => d.abilityId === 48707)?.sinceLastUseMs).toBe(88361);
+  });
+
+  it('keeps ambiguous trigger amounts unknown rather than taking a later hit', () => {
+    const { hits, marker } = captures[0]!;
+    const simultaneous = hits.find((e) => e.timestamp === marker.deathSaveTime)!;
+    const { detail } = replay(0, [{ ...simultaneous, amount: 1 }]);
+    expect(detail.killingBlow?.amount).toBeUndefined();
+  });
+
+  it('ignores an impossible trigger outside the victim’s life', () => {
+    const { fight, marker } = captures[0]!;
+    for (const ts of [fight.startTime - 1, marker.timestamp + 1]) {
+      expect(deathRecord({ ...marker, deathSaveTime: ts }, fight.startTime)?.deathSaveOffsetMs).toBeUndefined();
+    }
+  });
+
+  it('keeps the nested Environment source from a Deaths-table event', () => {
+    const hit = {
+      timestamp: 2856550, type: 'damage', source: { name: 'Environment', id: -1 },
+      targetID: 9, ability: { name: 'Deadly Venom', guid: 1297338 }, fight: 8, amount: 86648,
+    };
+    const fight = { id: 8, startTime: 2785692, endTime: 2865000 };
+    const result = buildDeathList({
+      encounter: { encounterID: 3492, name: "Ula'tek", pulls: [fight] },
+      actors: [{ id: 9, type: 'Player', name: 'Player9' }], castsByFight: new Map(), kit: [],
+      entriesByFight: new Map([[8, [{ id: 9, name: 'Player9', timestamp: 2856614, fight: 8, events: [hit] }]]]),
+    });
+    expect(result.deaths[0]?.recentDamage).toMatchObject([{ sourceId: -1, sourceName: 'Environment' }]);
+  });
+});

@@ -27,6 +27,27 @@ export type BossAbilityResolver = (abilityId: number) => BossAbilityDef | undefi
 export interface DeathRecord {
   actorId: number;
   offsetMs: number;
+  killerId?: number;
+  killerInstance?: number;
+  abilityId?: number;
+  /** Trigger of a recorded death save, before the eventual death (e.g. Shroud of Purgatory). */
+  deathSaveOffsetMs?: number;
+  deathSaveAbilityId?: number;
+}
+
+export function deathRecord(event: WclEvent, start: number): DeathRecord | undefined {
+  if (event.type !== 'death' || event.targetID == null) return undefined;
+  const trigger = event.deathSaveTime;
+  const delayed = typeof trigger === 'number' && trigger >= start && trigger <= event.timestamp;
+  return {
+    actorId: event.targetID,
+    offsetMs: Math.max(0, event.timestamp - start),
+    killerId: typeof event.killerID === 'number' ? event.killerID : undefined,
+    killerInstance: typeof event.killerInstance === 'number' ? event.killerInstance : undefined,
+    abilityId: typeof event.killingAbilityGameID === 'number' ? event.killingAbilityGameID : undefined,
+    deathSaveOffsetMs: delayed ? trigger - start : undefined,
+    deathSaveAbilityId: delayed && typeof event.deathSaveAbilityGameID === 'number' ? event.deathSaveAbilityGameID : undefined,
+  };
 }
 
 /** True when a fight is a Mythic+ keystone run (one long fight per run; SPEC-MPLUS §3). */

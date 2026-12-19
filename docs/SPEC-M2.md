@@ -1,68 +1,47 @@
 # Pocket Raid Tools (PRT) — M2 Death Analysis Spec
 
-**Status:** BUILT & verified (2026-06-28) · **Owner:** Wilson
-**Parent:** `docs/SPEC.md` (§4 M2, §5 WCL mapping, §6 model, §9 UI). This is the dedicated
-spec the parent required before M2 code; M2 has since shipped — see §10 (all criteria met).
+**Status:** Available in development builds for raids. **Owner:** Wilson
+**Parent:** `docs/SPEC.md` (§4 M2, §5 WCL mapping, §6 model, §9 UI).
 
-> Reconstruct each death and answer the analyst's real question: **what killed this player,
-> and was it preventable?** — not as a black-box score, but as an explainable list of facts.
-
-`[ASSUMPTION]` marks a default we'll run with unless you change it. `[CONFIRM]` marks a
-decision to settle before/while building. `[VERIFY]` marks a WCL schema detail to confirm
-against the live API at build time (never sourced from model memory — CLAUDE.md rule).
-`[DECIDED]` marks a decision the owner has locked (see §11).
-
-**Locked decisions (2026-06-28):** avoidable-mechanic classification is **deferred to M3**;
-data fetch is **two-tier (lazy per-death detail)**; v1 ships **player + source + preventability**
-filtering. See §11 for the full record.
+The log cannot establish fault from tool availability. Only curated no-fault deaths carry a
+verdict (§5, §11). Sections marked **Original design** are historical.
 
 ---
 
 ## 1. Goal & scope
 
-Per parent §1, this is a **troubleshooting** tool: the death view exists to find *why* a pull
-failed and *who* needs to change behavior. M2 answers, per death:
-
 1. **What was the killing blow** (ability, source, amount, overkill, absorbed)?
 2. **What was the damage sequence** leading into it (the last few seconds)?
-3. **What survival tools were active or available** — personal defensive up? external received?
-   absorb present? immunity off cooldown?
-4. **Was it preventable**, expressed as *explainable signals* (took avoidable mechanic /
-   defensive available-but-unused / no external / massive unavoidable burst), not a verdict.
+3. **What protection was active** at impact and who provided it?
+4. **What else may have been ready**, given the player's casts and build (§5)?
 
 **In scope (M2):**
-- A **Deaths view** (new main tab) + click-through death detail.
+- A **Deaths view** with filters for player, killing blow, death order and no-fault status.
 - Killing-blow + pre-death damage window reconstruction from real WCL events.
-- "Active defenses" (buffs/absorbs on the victim at death) and "available-but-unused"
-  reasoning, **reusing the M1 taxonomy + cast timeline**.
-- An **explainable preventability panel** — a list of factual signals with severities.
-- Wiring the existing death markers on the M1 cooldown timeline to open this detail.
+- A survival audit using victim auras, tracked casts and the M1 taxonomy.
+- The same detail drawer for deaths opened from cooldowns or Damage taken.
 
 **Out of scope (deferred):**
-- `[DECIDED]` The **curated per-encounter "avoidable mechanic" rule set** — that's M3's linchpin
-  (parent §4 M3). M2 surfaces *what* hit you and *how much*; it does **not** assert "this specific
-  ability was avoidable" until M3 supplies that classification. M2's preventability signals
-  lean on tool-usage facts (defensive up? external? overkill size?), which need no avoidable flag.
+- `[DECIDED]` Avoidable-mechanic classification is deferred to M3.2.
 - Healer-coverage attribution ("was a healer watching you") — interesting but noisy; revisit later.
-- Cross-pull death *aggregation* analytics ("you die to X on 60% of pulls") — `[CONFIRM]` whether
-  this belongs in M2 or M4. Default: ship per-death first, add a simple recurrence rollup if cheap.
+- Cross-pull statistics beyond the client-side Repeats view (§8) stay in M4.
 
 ---
 
 ## 2. User journey (parent §2 step 6, elaborated)
 
 1. Analyst has the encounter loaded (M1). Switches to the **Deaths** tab.
-2. Sees deaths grouped by pull (most-recent or worst pull first), each row: victim (class
+2. Sees deaths grouped by pull (newest first), each row: victim (class
    color + class icon), time `m:ss`, phase, killing-blow icon, overkill magnitude.
 3. Clicks a death → **detail drawer** (right rail, reusing M1's drawer slot):
    - **Killing blow:** icon + name + source, amount, overkill, absorbed.
-   - **Pre-death timeline:** the last N seconds of damage taken as a compact sequence
-     (icons + amounts), with the victim's own defensive casts overlaid.
-   - **Survival audit:** what was active (absorb/defensive/external) and what was
-     **available-but-unused** (personal CD off cooldown, external never received).
-   - **Preventability signals:** the explainable list (§5).
-4. From the M1 cooldown timeline, clicking a **death marker** (skull) opens the same detail —
-   one death model, two entry points.
+   - **Recent hits:** up to five hits including the fatal one, as a table of time before
+     death, ability, source and damage. (Original design: a compact timeline with the victim's
+     defensive casts overlaid.)
+   - **Survival audit:** what was active (personal, immunity, external, raid), the casts made
+     before impact, and the options that **may have been ready** (§5).
+   - **Signals:** the curated no-fault note when one applies (§5).
+4. From either timeline, a **death marker** (skull) opens the same detail.
 
 ---
 
@@ -73,7 +52,7 @@ query** for all deaths, then a **scoped detail query** per death only when opene
 deaths in a progression report this keeps both the rate-limit cost and the client payload small —
 the list is light, detail is paid for only on the deaths an analyst actually inspects.)
 
-### Tier 1 — death list (one batched query per encounter)
+### Tier 1: death list (original design: one batched query per encounter)
 - **`report.table(dataType: Deaths, fightIDs: [...])`** → for every death: victim id/name,
   death timestamp, **killing-blow ability** (name/guid/icon), **overkill**, and a damage-taken
   summary for the death window. `[VERIFY]` exact field names/shape against the live schema —
@@ -83,19 +62,59 @@ the list is light, detail is paid for only on the deaths an analyst actually ins
   for marker offsets (have it), table for blow/overkill detail.
 - This tier alone powers the Deaths **list** and enriches the existing timeline skull tooltips.
 
+**Current behavior:**
+- **One table query per pull** (`fightIDs: [pull]`, at most 6 in flight), because the all-fights
+  table caps near 200 entries. A pull whose response has no `entries` array is an error, never an
+  empty list.
+- **Table entry fields in use:** `id` (report actor), `name`, `type` (class), `icon`
+  (pull-scoped `Class-Spec`, the source of the spec on that pull), `timestamp`, `fight`,
+  `overkill`, `killingBlow` (`name`, `guid`, `abilityIcon`), `damage` (`total`, `abilities[]`,
+  `sources[]`) and `events[]`, the embedded lethal sequence. Embedded events carry nested
+  `source { id, name }` and `ability { name, guid, abilityIcon }`, so an Environment hit reads as
+  source `-1` / "Environment".
+- **The Deaths events stream is the authority for who killed and when.** Each `death` event
+  carries `killerID`, `killerInstance`, `killingAbilityGameID` and, for a delayed death, the
+  `deathSaveTime` and `deathSaveAbilityGameID` of the aura that intercepted the original blow
+  (for example Shroud of Purgatory). A death joins its table entry by
+  `pullId:actorId:offsetMs`. A player the table omitted still gets a row from the marker, so every
+  skull stays navigable. Non-player actors are skipped.
+- **The table's first damage source is not necessarily the killer.** The killing blow is the
+  marker's ability and source, and its amount, absorb and overkill come from the one matching hit
+  (§5, Fatal hit). When no hit matches, those numbers stay empty. They are never borrowed from
+  another spell.
+
 ### Tier 2 — per-death detail (scoped, lazy, cached per death)
-Fetched when a death is opened; bounded to a small window so points stay tiny:
-- **`events(dataType: DamageTaken, targetID: <victim>, startTime: death - W, endTime: death)`**
-  → the pre-death damage sequence (ability, source, amount, unmitigated, absorbed, overkill).
-  `W` = pre-death window, `[ASSUMPTION]` **10s** (configurable constant).
-- **Active defenses at death:** the victim's auras in `[death-W, death]`. `[CONFIRM]` source —
-  either `events(dataType: Buffs, targetID)` (begin/refresh/remove → reconstruct what's active)
-  or `report.table(dataType: Buffs, ...)`. Prefer the events stream for precise active-at-T.
-  `[VERIFY]` schema. Cross-reference aura ids against the taxonomy to label them
-  (personal/external/immunity/absorb).
-- **Externals received:** cast events with `targetID == victim` and category `defensive_external`
-  in the window — note that M1's `normalizeCasts` currently **drops `targetID`**; M2 needs it
-  (see §6 changes). Reuse the already-cached Casts stream from M1 rather than re-querying.
+- **Victim scoping.** Both streams are `events(hostilityType: Friendlies, sourceID: <victim>)`.
+  WCL binds the friendly subject to `sourceID` whatever the damage direction. `Enemies` +
+  `targetID` returns the victim's outgoing damage, and `Friendlies` + `targetID` returns only
+  self-buffs and drops externals cast on them. This replaces the earlier build note that
+  `DamageTaken` needs `hostilityType: Enemies`. Pages are followed to the end; a missing page or a cursor
+  that does not advance is an error, never a shorter history.
+- **Damage window.** `[death - 10s, death]` (`PRE_DEATH_WINDOW_MS`), clamped to the pull start.
+  Hits at or before the victim's previous death on the same pull are dropped, so a resurrected
+  player's earlier life never shows. The drawer shows the **last five** hits by time, with the
+  fatal hit kept in the set (§5, Fatal hit). When the window is empty, the table's embedded lethal
+  events stand in.
+- **Buffs window.** Pull start to death, not the damage window. An aura applied before the window
+  is still active inside it.
+- **Aura ids differ from cast ids for some spells.** Taxonomy `aliases` cover most. Four pairs are
+  mapped explicitly, taken from paired casts and buff streams: Rallying Cry 97462 → 97463,
+  Fortifying Brew 115203 → 120954, Blur 198589 → 212800, Anti-Magic Zone 51052 → 145629. An aura
+  is an effect, never an extra press.
+- **Active at impact.** An aura is active if it was applied, refreshed or stacked at or
+  before impact and not removed before it. WCL clears auras during death cleanup, sometimes 1 ms
+  before the fatal hit, so the fatal damage event's own `buffs` snapshot (aura ids joined by `.`)
+  also counts as evidence even after a removal.
+- **Who cast it comes from the aura, not the nearest cast.** The aura's `sourceID` names the
+  caster. In a captured Obsidian Scales (363916) death, the nearest cast in time was from player 7
+  and the aura came from player 10. For personal, immunity and external effects, a different
+  caster means **External**. A self-cast external counts as **Personal**. An absent or nonpositive
+  caster id leaves the source unknown. The same rules apply to external casts on the victim.
+- **Externals cast on the victim** come from the cast stream's `targetID`, which `normalizeCasts`
+  now keeps. A press that buffs an ally and also logs a self-targeted event at the same instant
+  (Power Infusion) is folded to the ally-targeted marker. An external cast inside the 10 s before
+  impact, after the previous death, is listed as a cast unless its aura is already listed as
+  active.
 
 ### Reuse, not re-fetch
 The M1 cooldown service already caches the Casts + Deaths streams per `(query,variables)`.
@@ -103,21 +122,36 @@ M2's detail tier reuses those cached responses for the victim's own casts and de
 only DamageTaken + Buffs are genuinely new queries. Caching is immutable-report-safe; `?fresh=1`
 bypasses for live reports, same as M1.
 
+The list tier also reuses the M1 `Casts` stream, the `Deaths` events and a
+`CombatantInfo` stream (raid encounters only; if it fails, only cross-pull evidence is lost).
+`?fresh=1` refreshes the cached responses and writes them back instead of skipping the cache, so
+the next viewer reads the repaired entry.
+
 ---
 
 ## 4. Domain model (additions to `packages/core/src/types.ts`)
 
-Source-agnostic, mirroring the M1 shapes. Names indicative; finalize during build.
+Source-agnostic, mirroring the M1 shapes. The block below is the current model. `types.ts` is the
+source of truth. What the original design had and the code does not: `hitType`,
+`DefenseUse.remainingMs`, the `available_unused` state, and a preventability rollup beyond
+`no_fault` and `unknown`.
 
 ```ts
 /** The fatal hit. */
 interface KillingBlow {
   abilityId: number; abilityName: string; icon?: string;
-  sourceId?: number; sourceName?: string;     // boss/add that dealt it
-  amount: number;                              // damage of the blow
+  sourceId?: number; sourceName?: string;      // boss/add that dealt it; -1 = Environment
+  sourceInstance?: number;                     // separates two copies of one NPC
+  deathSave?: string;                          // aura that delayed the death, e.g. Shroud of Purgatory
+  offsetMs?: number;                           // time of impact; precedes the death time on a delayed death
+  amount?: number;                             // the lethal hit, when exactly one hit matches
+  absorbed?: number; unmitigated?: number;
   overkill?: number;                           // how far past 0 hp (burst size signal)
-  absorbed?: number;
-  hitType?: number;                            // crit/normal (WCL code)
+}
+
+/** One ability's share of the death-window damage (table aggregate, list tier). */
+interface DamageSourceEntry {
+  abilityId: number; abilityName: string; icon?: string; sourceName?: string; total: number;
 }
 
 /** One entry in the pre-death damage sequence. */
@@ -125,67 +159,75 @@ interface DamageTakenEntry {
   offsetMs: number;                            // from pull start (consistent with CooldownUse)
   msBeforeDeath: number;                       // convenience for the drawer
   abilityId: number; abilityName: string; icon?: string;
-  sourceId?: number; sourceName?: string;
+  sourceId?: number; sourceInstance?: number; sourceName?: string;
   amount: number; unmitigated?: number; absorbed?: number; overkill?: number;
 }
 
 /** A survival tool relevant to the death. */
-type DefenseKind = 'personal' | 'external' | 'immunity' | 'absorb' | 'raid_cd';
-interface ActiveDefense {
+type DefenseKind = 'personal' | 'external' | 'immunity' | 'raid_cd' | 'absorb' | 'unknown';
+interface DefenseUse {
   abilityId: number; name: string; icon?: string; kind: DefenseKind;
-  state: 'active' | 'available_unused';        // up at death, vs off-cd-and-not-used
-  // for active: when it started / remaining; for available_unused: how long since last use
-  sinceLastUseMs?: number; remainingMs?: number;
+  state: 'active'      // aura up at impact
+       | 'cast'        // pressed before impact (or cast on the victim)
+       | 'possible';   // the player's own casts suggest it may have been ready
+  fromActorId?: number; fromActorName?: string; // caster id, with a name for other actors
+  sinceLastUseMs?: number;                     // cast to impact
+  cooldownMs?: number;                         // nominal taxonomy cooldown
+  observedPull?: number;                       // another pull where the same build pressed it
 }
 
-/** An explainable preventability finding — NOT a verdict. */
+/** An explainable finding. A fact with its numbers, never a score. */
 type SignalSeverity = 'info' | 'warn' | 'crit';
-interface PreventabilitySignal {
-  code: string;                                // stable key, e.g. 'personal_defensive_unused'
-  severity: SignalSeverity;
-  label: string;                               // short, human ("Shield Wall was available")
-  detail?: string;                             // one-line elaboration with the numbers
-}
+interface PreventabilitySignal { code: string; severity: SignalSeverity; label: string; detail?: string }
+
+/** The log does not establish preventability. Only explicit encounter exemptions are scored. */
+type Preventability = 'no_fault' | 'unknown';
 
 /** Full reconstruction of one death. */
 interface DeathReport {
+  key: string;                                 // `${pullId}:${actorId}:${offsetMs}`
   pullId: number; pullNumber: number;
-  actorId: number; name: string; class?: string; role?: Role;
+  actorId: number; name: string; class?: string; spec?: string; role?: Role;
   offsetMs: number;                            // death time from pull start
-  phase?: string;                              // phase label at death, from phaseTransitions
+  phase?: string;                              // phase label at the death time, from phaseTransitions
   killingBlow?: KillingBlow;
-  recentDamage: DamageTakenEntry[];            // populated in the detail tier
-  defenses: ActiveDefense[];                   // active + available_unused
+  damageBreakdown: DamageSourceEntry[];        // list tier, from the table
+  recentDamage: DamageTakenEntry[];            // embedded lethal events; widened in the detail tier
+  previousDeathMs?: number;                    // earlier death this pull; bounds this life
+  defenses: DefenseUse[];                      // casts in the list tier, plus auras in detail
   signals: PreventabilitySignal[];
-  preventability: 'likely' | 'partly' | 'unlikely' | 'no_fault' | 'unknown'; // rollup of signals, explainable
+  preventability: Preventability;
+  detailed: boolean;                           // detail tier merged
 }
 
-/** Encounter-level payload (list tier; detail merged in lazily or returned whole — see §7). */
+/** Encounter-level payload (list tier). */
 interface EncounterDeaths {
   encounterID: number; encounterName: string;
-  deaths: DeathReport[];                       // across all pulls, chronological
+  deaths: DeathReport[];                       // across all pulls, by pull then time
+  totalDeaths: number;                         // WCL's count; the UI shows any gap
 }
 ```
 
 ---
 
-## 5. Preventability heuristic (explainable, deterministic)
+## 5. Preventability
 
 The product principle (parent §1, §12): **explainable, not magic.** Each death yields a list of
-factual `PreventabilitySignal`s derived from data we already have; the `preventability` rollup is
-a transparent function of those signals, and the UI always shows the signals — never just the label.
+facts derived from data we already have, and the UI shows the facts, never just a label.
+
+### Original design (superseded)
 
 **Signals (v1):**
 
-| code | severity | fires when | data source |
-|---|---|---|---|
-| `personal_defensive_unused` | warn | victim's class kit has a personal defensive whose `cooldownSec` had elapsed (or never used this pull) at death | M1 taxonomy + cast timeline |
-| `immunity_available` | warn | victim had an immunity (e.g. Ice Block) off cooldown and unused | taxonomy + casts |
-| `no_external` | info | no `defensive_external` buff active and none cast on victim in window | buffs + targeted casts |
-| `defensive_active_still_died` | info | a personal defensive *was* active and they still died (burst exceeded mitigation) | active defenses |
-| `massive_overkill` | info | overkill ≫ victim max HP fraction → likely one-shot/unavoidable burst | killing blow |
-| `chip_death` | warn | death from accumulated small hits (no single dominant blow) → healing/defensive pacing issue | damage window |
-| `repeated_source` | info | same killing-blow ability across many of this player's deaths (recurrence) | list-tier rollup |
+| code | severity | fires when | data source | shipped as |
+|---|---|---|---|---|
+| `personal_defensive_unused` | warn | victim's class kit has a personal defensive whose `cooldownSec` had elapsed (or never used this pull) at death | M1 taxonomy + cast timeline | `possible_defensive`, info, worded "may have been ready" |
+| `immunity_available` | warn | victim had an immunity (e.g. Ice Block) off cooldown and unused | taxonomy + casts | same `possible_defensive` |
+| `no_external` | info | no `defensive_external` buff active and none cast on victim in window | buffs + targeted casts | dropped |
+| `defensive_active_still_died` | info | a personal defensive *was* active and they still died (burst exceeded mitigation) | active defenses | `defensive_active`, info, without the "still died" inference |
+| `massive_overkill` | info | overkill ≫ victim max HP fraction → likely one-shot/unavoidable burst | killing blow | dropped; overkill shows as a number |
+| `chip_death` | warn | death from accumulated small hits (no single dominant blow) → healing/defensive pacing issue | damage window | dropped |
+| `repeated_source` | info | same killing-blow ability across many of this player's deaths (recurrence) | list-tier rollup | the client-side Repeats view; the server never emits the signal |
 
 **Rollup (explainable, `[CONFIRM]` thresholds):**
 - `likely` preventable — a `warn` signal present (defensive/immunity available-but-unused).
@@ -203,9 +245,109 @@ This ties to the recurring spell-pass chore (`project-spell-pass-reminder`). We 
 infer cooldown availability from model memory — only from `AbilityDef.cooldownSec` in the
 versioned taxonomy; where it's absent, downgrade the signal to `unknown`, don't guess.
 
+### Decision: no inferred blame (2026-07-02, #47; core 2026-12-19)
+
+The `likely`, `partly` and `unlikely` verdicts were computed from tool availability and burst size.
+Neither says who was at fault: the log records casts and auras, not intent, and the taxonomy's
+base cooldown excludes charges, resets and modifiers.
+
+- **UI (2026-07-02).** Only curated no-fault deaths render a verdict: a badge on the list row, the
+  No-fault / Hide no-fault scope, and the curated note in the drawer. The survival audit stays,
+  as facts.
+- **Core (2026-12-19).** `Preventability` is `'no_fault' | 'unknown'`. Nothing else is computed.
+- **No new tuning.** No overkill fraction, chip threshold or cooldown comes from model memory.
+  Cooldowns are `AbilityDef.cooldownSec` from the versioned taxonomy; aura ids are the pairs
+  observed in WCL (§3). Reintroducing a verdict needs a new decision and real-log evidence.
+
+### Current behavior
+
+**No-fault.** `NO_FAULT_MECHANICS` in `packages/core/src/deaths.ts` lists Dissonance, Terminate
+and Naaru's Lament for L'ura. The boss matches on the encounter name or the killing-blow source
+("Midnight Falls" is the encounter; many of these are sourced to "Environment"), and the ability
+matches by name. A match sets `preventability: 'no_fault'`, replaces the signals with the curated
+note, and suppresses `possible` options and `readiness_unknown`. Other encounters are not curated
+(`docs/TODO.md`).
+
+**Fatal hit.** The marker names the victim, ability and killer. Among the victim's hits for that
+ability, source and source instance:
+- with no death save, the fatal hit is the latest one with overkill, the larger overkill winning a
+  tie at the same instant;
+- with a death save, the intercepted hit shows no overkill in the captured logs, so the fatal hit
+  is the single damaging hit at the logged trigger time. Two damaging hits at that instant (a full
+  absorb beside it is common) leave the amount unknown instead of choosing one.
+
+The killing blow takes the hit's source, time, amount, absorb, unmitigated amount and overkill.
+Other simultaneous hits stay separate rows. The M3 damage timeline links the same hit by the same
+rule (`fatalImpact`), so the two views agree.
+
+**Delayed deaths.** `killingBlow.offsetMs` is the time of impact and `offsetMs` is the death time,
+which can be later by the length of the save. Hits after impact are not shown. Defenses, casts and
+`sinceLastUseMs` are measured to impact, and the aura snapshot comes from the impact hit. The
+drawer says the save delayed death by the difference.
+
+**One life.** A resurrection on the same pull creates a second death. `previousDeathMs` bounds each
+life: earlier hits, auras and external casts are left out, and a press from an earlier life is not
+listed as a cast this life. It still counts for cooldown arithmetic, because the cooldown kept
+running.
+
+**Defense evidence** (`survivalAudit`, list tier from casts and builds, detail tier adds auras):
+- `active`: the aura was up at impact (§3). The aura is not counted as a press.
+- `cast`: the victim pressed a personal defensive or immunity this life, before impact, and it
+  does not qualify as `possible`, usually because the nominal cooldown had not elapsed. With no
+  cooldown in the taxonomy, only presses within 10 s of impact are listed.
+  Recent external casts on the victim name the caster when someone else cast them.
+- `possible`: no active aura is known and one of two pieces of evidence holds (below). The label
+  is "Possibly ready" and the drawer notes that charges and cooldown resets can change readiness.
+  - The last press this pull was at least `cooldownSec` before impact. The comparison is exact:
+    120.000 s since a 120 s cooldown is possible, 119.999 s is a cast.
+  - It was never pressed this pull, and the same player pressed it on another pull with an
+    identical talent build (see Per-pull eligibility).
+- Never `possible`: consumables (a Healthstone press does not establish inventory), a death with
+  no known spec, no impact time, a no-fault death, an ability with no taxonomy cooldown, and a
+  hero-talent ability unless the actor's hero spec matches the ability's.
+
+**Forbearance.** Withhold a Divine Shield (642) suggestion when the victim received Blessing of
+Protection (1022), Blessing of Spellwarding (204018) or Lay on Hands (633) in this life on this
+pull, from less than 30 s before impact through impact. At exactly 30 s this restriction ends.
+The cast alone never proves an aura was active. Confirmed protection and prior casts stay visible.
+
+**Per-pull eligibility.** Spec and talents change between pulls, so eligibility is decided per
+death:
+- The kit is `eligibleKit` for the class, the spec on that pull (from the table icon, falling back
+  to the report actor's spec) and the actor's hero spec. A Shadow ability is excluded for a
+  Discipline priest. Spec overrides apply before the defense kind is assigned.
+- A talent entry is not a spell id, and one talent can replace another button. So an uncast option
+  needs a successful press by the same actor on another pull whose `CombatantInfo` matches on spec
+  and on every `nodeID/id/rank` talent entry (order ignored). A different spec, actor or rank, or
+  missing build data, gives no evidence. `observedPull` names that pull.
+
+**Uncertainty.** Unless a curated no-fault note applies, the audit emits `readiness_unknown`
+when it has no `possible` option, even if other defenses were active. The drawer shows “Defensive
+readiness unknown” only after detail loads. A list-tier suggestion can become an active defense
+once the aura data arrives. Without an impact time the drawer labels evidence relative to death.
+
+**Signals now emitted:** `no_fault`, `possible_defensive`, `defensive_active` and
+`readiness_unknown`, all `info`. `warn` and `crit` are unused.
+
+**Repeats.** Recurrence is counted in the web client (`DeathsView`), not the server. A pattern is
+one player and one killing-blow ability. Its count is the number of distinct pulls, so a
+resurrected player dying twice on one pull is one pull. First deaths counts the pulls where the
+death was the pull's first by time. Spell ids that share a name are told apart as "name #id".
+Counts are computed before filters apply, and the Repeats view lists patterns with two or more
+pulls. The drawer steps through deaths to the same ability.
+
 ---
 
 ## 6. Server & core changes
+
+Core holds `deaths.ts` (list and detail builders, fatal-hit resolution, the no-fault
+list), `survival.ts` (the audit and build evidence), `kit.ts` (`eligibleKit`) and `deathRecord` in
+`normalize.ts`. `normalizeCasts` keeps `targetId`. The server's `services/deaths.ts` orchestrates
+both tiers on top of `cooldowns.ts` (`fetchEvents`, `getDeathsByPull`). The queries are
+`DEATHS_TABLE_QUERY` and `TARGET_EVENTS_QUERY` (§3). The web client is `useEncounterDeaths` (list
+and per-death detail cache), `DeathsView` and `DeathDrawer`.
+
+### Original design (superseded)
 
 - **`packages/core`**
   - Add the M2 types (§4) to `types.ts`; export from `index.ts`.
@@ -228,21 +370,16 @@ versioned taxonomy; where it's absent, downgrade the signal to `unknown`, don't 
 
 ## 7. Endpoints
 
-`[DECIDED]` **Two-tier.** A light list endpoint, then a per-death detail endpoint fetched on click.
+Both routes take `?difficulty=N` (a boss shares one encounterID across difficulties,
+so the encounter is `(encounterID, difficulty)`; with none given, the highest difficulty pulled
+wins) and `?fresh=1`. The key must match `pullId:actorId:offsetMs` with all three numeric.
 
-- **`GET /api/reports/:code/encounters/:id/deaths`** — **list tier**: all `DeathReport`s for the
-  encounter with killing blow, overkill, phase, and the *cheap* signals (taxonomy/cast-based) only.
-  `recentDamage` is left empty and `defenses`/full signals are deferred to the detail call. This
-  one query (Deaths table) powers the Deaths list and enriches the timeline skull tooltips.
-  `?fresh=1` bypass for live.
-- **`GET /api/reports/:code/encounters/:id/deaths/:deathKey`** — **detail tier**: the scoped
-  DamageTaken window + active defenses + available-unused reasoning + full signals + rollup for
-  one death. `deathKey` = `pullId:actorId:offsetMs` (stable, derivable client-side from the list).
-  Each detail response is cached per `(query,variables)` like everything else; opening a death
-  twice spends no extra points. `?fresh=1` honored.
-
-The web client fetches the list on tab open, and lazily fetches detail when a death is selected
-(and caches it client-side for the session so re-opening is instant).
+- **`GET /api/reports/:code/encounters/:id/deaths`** returns all `DeathReport`s for the encounter
+  with killing blow, overkill, phase, cast and build evidence, and the table's embedded
+  lethal events in `recentDamage`.
+- **`GET /api/reports/:code/encounters/:id/deaths/:deathKey`** reads the table for that pull only,
+  then adds victim damage and aura evidence for the exact death. A malformed key returns 400.
+  A valid key for an absent pull or death returns 404. A failed upstream read remains retryable.
 
 ---
 
@@ -336,10 +473,18 @@ Each step is an **atomic commit** (CLAUDE.md). Steps 1–5 are server/core; 6 is
 2. `[DECIDED]` **Two-tier fetch.** Light `/deaths` list + lazy `/deaths/:deathKey` detail (§7).
 3. `[DECIDED]` **v1 filtering = player + killing-blow source/ability + preventability** (§8).
 
-**Still open (settle during build, low-risk):**
-4. **Cross-pull recurrence rollup** ("dies to X repeatedly") in M2 vs M4. (`[ASSUMPTION]`: a light
-   `repeated_source` signal in M2; full aggregation later.)
-5. **Active-defense source:** Buffs events vs Buffs table — settle after `[VERIFY]` of the schema.
-6. **Preventability thresholds** (overkill fraction for `massive_overkill`, etc.) — tune on real
-   data; owner reviews the first pass.
-```
+**Later decisions:**
+7. `[DECIDED]` **No inferred blame (2026-07-02, comments.md #47).** The UI shows a fault value only
+   for curated no-fault deaths and keeps the survival audit as facts. Core followed on 2026-12-19:
+   `Preventability` is `no_fault | unknown`, and the `likely`, `partly` and `unlikely` verdicts and
+   their signals no longer exist. The Player Summary page follows the same trim
+   (`docs/SPEC-PLAYER-SUMMARY.md`). Settles item 6 and amends item 3's "preventability" filter to
+   the no-fault scope.
+
+**Open items settled while building:**
+4. **Cross-pull recurrence** → client-side Repeats view over player + killing blow + distinct
+   pulls (§5, §8). No `repeated_source` signal is emitted. Fuller aggregation stays in M4.
+5. **Active-defense source** → Buffs **events**, victim-scoped, pull start to death, plus the
+   fatal hit's buff snapshot (§3).
+6. **Preventability thresholds** → dropped with the verdicts. No overkill fraction or chip
+   threshold ships, and none is to be set from memory (§5).

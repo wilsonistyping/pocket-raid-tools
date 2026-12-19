@@ -22,13 +22,14 @@ const { wclRequest } = await import('../src/wcl/client.js');
 const { REPORT_QUERY } = await import('../src/wcl/queries.js');
 const { getReportMeta } = await import('../src/services/report.js');
 const { getEncounterCooldowns, fetchEvents, trackedCastFilter } = await import('../src/services/cooldowns.js');
-const { getEncounterDeaths } = await import('../src/services/deaths.js');
+const { getEncounterDeaths, getDeathDetail } = await import('../src/services/deaths.js');
 const { app } = await import('../src/index.js');
 
 // Coiled Altar pulls 37 and 39, one captured death each.
 const CODE = 'RECOVERYCODE0001';
 const [p37, p39] = [fatalHits[0]!, fatalHits[1]!];
 const ENCOUNTER = p37.fight.encounterID;
+const KEY_37 = `37:${p37.entry.id}:${p37.marker.timestamp - p37.fight.startTime}`;
 const TABLES: Record<number, typeof p37.entry> = { 37: p37.entry, 39: p39.entry as typeof p37.entry };
 const MARKERS: Record<number, typeof p37.marker> = { 37: p37.marker, 39: p39.marker as typeof p37.marker };
 const FIGHT_IDS = [37, 39];
@@ -47,6 +48,8 @@ const deathWorld = {
 const page = (data: unknown[], next: number | null = null) =>
   ({ reportData: { report: { events: { data, nextPageTimestamp: next } } } });
 const NO_REPORT = { reportData: { report: null } };
+const NO_TABLE = { reportData: { report: { table: null } } };
+const table = (...entries: unknown[]) => ({ reportData: { report: { table: { data: { entries } } } } });
 const NO_EVENTS_LIST = { reportData: { report: { events: { data: null, nextPageTimestamp: null } } } };
 const NO_CURSOR = { reportData: { report: { events: { data: [] } } } };
 const STALLED = (c: Call) => page([], c.vars.start as number);
@@ -239,5 +242,72 @@ describe('cooldown timeline', () => {
 
     fault = none;
     expect((await app.request(url)).status).toBe(200);
+  });
+});
+
+describe('deaths', () => {
+  const list = (fresh = false) => getEncounterDeaths(CODE, ENCOUNTER, { fresh });
+
+  it.each([
+    ['null table', NO_TABLE],
+    ['null death', table(null)],
+    ['missing timestamp', table({ ...p39.entry, timestamp: null })],
+    ['null embedded event', table({ ...p39.entry, events: [null] })],
+    ['null damage source', table({ ...p39.entry, damage: { sources: [null] } })],
+  ])('a %s fails the list, and a retry pays only for that pull', async (_, bad) => {
+    const good = await baseline(() => list());
+
+    fault = (c) => (c.label === 'DeathsTable' && c.vars.fightIDs[0] === 39 ? bad : undefined);
+    await expect(list()).rejects.toThrow(/death table for fight 39/);
+    drain();
+
+    fault = none;
+    expect(await list()).toEqual(good);
+    expect(drain()).toEqual(['DeathsTable']);
+    await list();
+    expect(drain()).toEqual([]);
+  });
+
+  it.each([
+    ['damage page with no report', 'TargetEvents:DamageTaken', NO_REPORT, /incomplete events page/],
+    ['buff page has a null event', 'TargetEvents:Buffs', page([null]), /invalid event/],
+    ['buff page whose cursor stands still', 'TargetEvents:Buffs', STALLED, /stopped advancing/],
+  ])('a detail whose %s fails once, and a retry pays only for that page', async (_, label, bad, message) => {
+    const good = await baseline(() => getDeathDetail(CODE, ENCOUNTER, KEY_37));
+    await list();
+    drain();
+
+    fault = on(label, bad);
+    await expect(getDeathDetail(CODE, ENCOUNTER, KEY_37)).rejects.toThrow(message);
+    expect(count(drain(), label)).toBe(1);
+
+    fault = none;
+    expect(await getDeathDetail(CODE, ENCOUNTER, KEY_37)).toEqual(good);
+    expect(drain()).toEqual([label]);
+  });
+
+  it('a bad build-data page drops only that evidence, and the next read retries it alone', async () => {
+    fault = on('Events:CombatantInfo', NO_REPORT);
+    expect((await list()).deaths).toHaveLength(2);
+    drain();
+
+    fault = none;
+    await list();
+    expect(drain()).toEqual(['Events:CombatantInfo']);
+    await list();
+    expect(drain()).toEqual([]);
+  });
+
+  it('a failed fresh refresh leaves the cached tables and casts intact', async () => {
+    const before = await list();
+    drain();
+
+    fault = (c) => on('DeathsTable', NO_TABLE)(c) ?? on('Events:Casts', NO_REPORT)(c);
+    await expect(list(true)).rejects.toThrow();
+    drain();
+
+    fault = none;
+    expect(await list()).toEqual(before);
+    expect(drain()).toEqual([]);
   });
 });

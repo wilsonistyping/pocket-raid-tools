@@ -1,5 +1,6 @@
 import {
   buildEncounterCooldownTimeline,
+  deathRecord,
   bossAbilitiesFor,
   deriveBossAbilities,
   DEFAULT_MAX_CAST_RATE,
@@ -637,7 +638,8 @@ export async function getDeathsByPull(
     if (e.fight == null || e.targetID == null) continue;
     const st = fightStart.get(e.fight);
     if (st == null) continue;
-    const rec: DeathRecord = { actorId: e.targetID, offsetMs: Math.max(0, e.timestamp - st) };
+    const rec = deathRecord(e, st);
+    if (!rec) continue;
     const list = deathsByPull.get(e.fight);
     if (list) list.push(rec);
     else deathsByPull.set(e.fight, [rec]);
