@@ -211,10 +211,10 @@ death) is **not** lethal.
   `phaseLabel`). **Deaths** come from `getDeathsByPull`. **Roles** come from `getEncounterMeta`
   when the report and encounter cover identical fights in the same order, otherwise from
   `getRoleMap`. Missing player details leave roles unknown and preserve attendance.
-- **Request set (cache cold).** The picker costs one Report, one PlayerDetails and one DamageTable
+- **Request set (cache cold).** The picker costs one Report, one PlayerDetails and one DamageAbilities
   request, plus one unfiltered EnemyCasts request when the encounter has no boss seed. A timeline
   adds the Deaths stream, seed-filtered EnemyCasts for a curated boss, encounter PlayerDetails if
-  the report scope differs and DamageHits for listed selections. A derived row reuses the picker’s
+  the report scope differs and ReviewEvents for listed selections. A derived row reuses the picker’s
   EnemyCasts query. Event streams can span pages. All are cached by `(query, variables)`.
   `?fresh=1` re-requests the queries the response uses and updates the cache (parent §5).
 
@@ -381,9 +381,9 @@ absent or malformed falls back to the highest difficulty, as for every encounter
 mirrors the deaths list/detail split and keeps the picker query trivially cacheable.
 
 **Server cache tiers.** The table, the boss casts and the deaths each cache once per
-`(query, variables)` and are shared by every selection. Each distinct set of requested ids adds one
-DamageHits entry, keyed on the sorted ids, so a reordered, repeated or padded selection is the same
-request and switching back to an earlier selection costs nothing.
+`(query, variables)` and are shared by every selection. The server sorts the requested effect ids,
+removes duplicates and drops ids outside the damage table. Equivalent selections reuse every page
+of the resulting `ReviewEvents` query. A selection with no matching ids skips this query.
 
 **Client cache tiers** (`hooks/useEncounterDamage.ts`). The web client loads the mechanic list when the
 section is active, applies the marquee default once (a selection the user already made is never
@@ -391,13 +391,16 @@ replaced), then requests the ids it has not loaded, in one request, and lays eac
 timeline it already holds so marks for other ids carry over regardless of fetch order. Toggling a
 loaded mechanic filters client-side. Refresh and changes to the report end invalidate old requests.
 Only selected marks and headcounts carry over while reloading. Refresh bypasses the server cache
-for the active view until the reads succeed. A failed request waits for Retry or reselection.
+until the active list and timeline are current. A failed selection waits for Retry or reselection.
+A successful mechanic response also supplies the pull rows, so a late response for an empty
+selection cannot replace the marks or leave an error on screen.
 
 **Raid links.** `.../damage[/player/<id>|/pull/<fightId>][/abilities/<ids>|none]` restores the
 player or pull and the selected effects on reload, Back and Forward. IDs are unique and sorted
 numerically. Omitting the abilities segment uses defaults. `/abilities/none` keeps the selection
 empty. Changing filters replaces the current history entry. A row jump adds an entry and keeps
-the selected effects. A stale player or pull shows an error with a First pull action.
+the selected effects. Jumping to a player keeps the phase alignment if the originating pull
+reached that phase visit, otherwise it returns to pull start. A stale player or pull offers First pull.
 
 ---
 
@@ -413,7 +416,7 @@ existing components.
   `[DECIDED]` (§11 #5).
 - **Compare damage** from a raid death opens Player mode for the victim with only the killing-blow
   effect selected. It clears phase alignment and focuses the linked lethal hit when available.
-  A missing effect shows its name or spell id and offers Defaults. The URL records the victim and
+  A missing effect shows its id and any known spell name, with a Defaults action. The URL records the victim and
   effect. The original death stays in browser history when opened from the Deaths list.
 - **Mechanic bar** above the timeline, in the filter slot (`DamageMechanicBar`): one option per
   mechanic with its spell icon, name, total damage and a check, in ranked order. Controls: Defaults,
@@ -422,14 +425,17 @@ existing components.
   spell id. This is the damage analogue of the cooldown lane filter, mechanic-keyed rather than
   lane-keyed.
 - **Summary.** Count visible players hit in Pull mode or visible pulls hit in Player mode. Several
-  hits on one row count once. Count each linked death separately. Hide counts while loading, on
-  error or when any selected effect is missing.
+  hits on one row count once. Each linked death counts separately. Counts are hidden while loading,
+  on error or when no selected effect matches the table. A link can mix valid and unknown ids.
+  Only matched effects contribute to the selection count, hit summary and marks.
 - **Timeline** (reuse `Timeline.tsx`): one row per player (Pull) or per pull (Player). Each mark is
-  the mechanic's **spell icon at the hit offset**, with the damage amount beside it and the hit count
-  in parentheses when a window holds more than one hit. A window draws the faint duration bar.
+  the mechanic’s **spell icon at the hit offset**. Space permitting, the amount appears beside it with
+  a hit count for multi-hit windows. The count drops first when the gap narrows. A fatal amount
+  still appears after a dense volley when it fits. A window draws a faint duration bar.
   - **Tooltip / inspector.** Hover shows the mark's damage stats over the Wowhead spell card; a click
     or tap opens an inspector sheet with the same stats and the spell card, stepping through the
-    marks within one icon width. Stats: source, hits, damage taken (with % max HP when measured), absorbed,
+    marks within the icon’s hit area. On touch this includes the padding around the icon.
+    The inspector shows the source, hit count, damage taken (with % max HP when measured), absorbed,
     unmitigated, overkill, and the time range of a window. A linked death adds a Death details action
     that opens the Deaths drawer.
   - **Magnitude as data-color, not decoration:** a mark with a linked death (`deathOffsetMs`) uses the

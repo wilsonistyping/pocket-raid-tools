@@ -378,7 +378,8 @@ wins) and `?fresh=1`. The key must match `pullId:actorId:offsetMs` with all thre
   with killing blow, overkill, phase, cast and build evidence, and the table's embedded
   lethal events in `recentDamage`.
 - **`GET /api/reports/:code/encounters/:id/deaths/:deathKey`** reads the table for that pull only,
-  then adds victim damage and aura evidence for the exact death.
+  then adds victim damage and aura evidence for the exact death. A malformed key returns 400.
+  A valid key for an absent pull or death returns 404. A failed upstream read remains retryable.
 
 ---
 
@@ -438,7 +439,8 @@ icons + tooltips over text+color chips, <100ms interactions.
   Detail loads by key even before the list arrives. If that exact death is missing, the drawer
   hides cached details and offers Close. Transient errors allow Retry. Refresh bypasses the cache
   for visible data, including a death opened from a skull. The hook ignores late responses and
-  resumes ordinary reads once the refresh succeeds.
+  resumes ordinary reads when the visible data is current. A failed detail refresh keeps Retry uncached
+  while it remains open. Closing it after the list refreshes lets the next player use the cache.
 
 ---
 
