@@ -35,8 +35,7 @@ export interface EncounterDamage {
 interface State {
   gen: number;
   /**
-   * A Refresh is owed: reads bypass the server cache until one lands with nothing in flight and no
-   * error, then go back to plain reads (the fresh reads rewrote the shared WCL pages in the cache).
+   * A Refresh bypasses the server cache until the list and timeline have both loaded successfully.
    */
   fresh: boolean;
   mechanics: DamageMechanic[] | null;
@@ -114,8 +113,9 @@ const pruned = (s: State): State => {
 
 const busy = (s: State) => s.mechanicsBusy || s.skeletonBusy || s.inflight.size > 0;
 const errored = (s: State) => s.mechanicsError != null || s.skeletonError != null || s.failed.size > 0;
-/** After a response lands: a Refresh is paid once everything it owed is in, error-free. */
-const settled = (s: State): State => (s.fresh && !busy(s) && !errored(s) ? { ...s, fresh: false } : s);
+/** The first list can resolve before the timeline request for its defaults even starts. */
+const settled = (s: State): State =>
+  s.fresh && s.timelineGen === s.gen && !busy(s) && !errored(s) ? { ...s, fresh: false } : s;
 
 /**
  * Lay a response carrying marks for `ids` over the shown timeline. The response's pulls and rows win;

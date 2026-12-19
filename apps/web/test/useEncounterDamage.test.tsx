@@ -317,6 +317,17 @@ describe('useEncounterDamage', () => {
     expect(tlCalls.slice(3).map((c) => [c.ids, c.fresh])).toEqual([[[SKY, GLAIVES], false]]);
   });
 
+  it('refreshes the default marks uncached even if the first mechanic list is still pending', async () => {
+    const { result } = setup({ active: true });
+    act(() => result.current.refreshDamage());
+    expect(mechCalls.map((c) => c.fresh)).toEqual([false, true]);
+    await settle(() => mechCalls[1]!.resolve(listed()));
+    expect(tlCalls.map((c) => [c.ids, c.fresh])).toEqual([[[SKY], true]]);
+    await settle(() => tlCalls[0]!.resolve(serve([SKY])));
+    act(() => result.current.setSelectedDmg(toggle(GLAIVES)));
+    expect(tlCalls.slice(1).map((c) => [c.ids, c.fresh])).toEqual([[[GLAIVES], false]]);
+  });
+
   it('keeps a Refresh uncached until it lands: pending picks, a poll on top and retries', async () => {
     const { result, rerender } = await loaded();
     act(() => result.current.refreshDamage());
