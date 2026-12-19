@@ -52,6 +52,7 @@ const page = (data: unknown[], next: number | null = null) =>
   ({ reportData: { report: { events: { data, nextPageTimestamp: next } } } });
 const NO_REPORT = { reportData: { report: null } };
 const NO_TABLE = { reportData: { report: { table: null } } };
+const table = (...entries: unknown[]) => ({ reportData: { report: { table: { data: { entries } } } } });
 const NO_EVENTS_LIST = { reportData: { report: { events: { data: null, nextPageTimestamp: null } } } };
 const NO_CURSOR = { reportData: { report: { events: { data: [] } } } };
 const STALLED = (c: Call) => page([], c.vars.start as number);
@@ -150,6 +151,8 @@ describe('cooldown timeline', () => {
   it.each([
     ['a Casts page with no report', 'Events:Casts', NO_REPORT, /incomplete events page/],
     ['a Deaths page with no events list', 'Events:Deaths', NO_EVENTS_LIST, /incomplete events page/],
+    ['a null death event', 'Events:Deaths', page([null]), /invalid event/],
+    ['a cast without a timestamp', 'Events:Casts', page([{ type: 'cast' }]), /invalid event/],
     ['a Boss row page with no report', 'EnemyCasts', NO_REPORT, /incomplete events page/],
     ['a Casts page without its cursor', 'Events:Casts', NO_CURSOR, /incomplete events page/],
     ['a Deaths page whose cursor stands still', 'Events:Deaths', STALLED, /stopped advancing/],
@@ -244,11 +247,17 @@ describe('cooldown timeline', () => {
 describe('deaths', () => {
   const list = (fresh = false) => getEncounterDeaths(CODE, ENCOUNTER, { fresh });
 
-  it('a pull whose Deaths table comes back null fails the list, and a retry pays only for it', async () => {
+  it.each([
+    ['null table', NO_TABLE],
+    ['null death', table(null)],
+    ['missing timestamp', table({ ...p39.entry, timestamp: null })],
+    ['null embedded event', table({ ...p39.entry, events: [null] })],
+    ['null damage source', table({ ...p39.entry, damage: { sources: [null] } })],
+  ])('a %s fails the list, and a retry pays only for that pull', async (_, bad) => {
     const good = await baseline(() => list());
 
-    fault = (c) => (c.label === 'DeathsTable' && c.vars.fightIDs[0] === 39 ? NO_TABLE : undefined);
-    await expect(list()).rejects.toThrow('Missing death table for fight 39');
+    fault = (c) => (c.label === 'DeathsTable' && c.vars.fightIDs[0] === 39 ? bad : undefined);
+    await expect(list()).rejects.toThrow(/death table for fight 39/);
     drain();
 
     fault = none;
@@ -260,6 +269,7 @@ describe('deaths', () => {
 
   it.each([
     ['damage page with no report', 'TargetEvents:DamageTaken', NO_REPORT, /incomplete events page/],
+    ['buff page has a null event', 'TargetEvents:Buffs', page([null]), /invalid event/],
     ['buff page whose cursor stands still', 'TargetEvents:Buffs', STALLED, /stopped advancing/],
   ])('a detail whose %s fails once, and a retry pays only for that page', async (_, label, bad, message) => {
     const good = await baseline(() => getDeathDetail(CODE, ENCOUNTER, KEY_37));
@@ -305,11 +315,15 @@ describe('damage taken', () => {
   const mechanics = (fresh = false) => getDamageMechanics(damage.code, damage.encounterID, { fresh });
   const timeline = () => getDamageTimeline(damage.code, damage.encounterID, [HEAVENS_GLAIVES]);
 
-  it('a null ability table fails the picker, and a retry pays only for the table', async () => {
+  it.each([
+    ['null ability table', NO_TABLE],
+    ['null mechanic', table(null)],
+    ['missing total', table({ guid: HEAVENS_GLAIVES })],
+  ])('a %s fails the picker, and a retry pays only for the table', async (_, bad) => {
     const good = await baseline(() => mechanics());
 
-    fault = on('DamageAbilities', NO_TABLE);
-    await expect(mechanics()).rejects.toThrow('Missing damage ability table');
+    fault = on('DamageAbilities', bad);
+    await expect(mechanics()).rejects.toThrow(/damage ability table/);
     drain();
 
     fault = none;

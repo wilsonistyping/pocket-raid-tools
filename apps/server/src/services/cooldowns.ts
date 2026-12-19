@@ -46,17 +46,23 @@ export interface EventsQueryResult {
   };
 }
 
+/** The two fields shared by all event types, including the Deaths table's embedded hits. */
+export function validEvent(event: WclEvent): boolean {
+  return Number.isFinite(event?.timestamp) && typeof event.type === 'string';
+}
+
 /**
  * Why an events page cannot be trusted, or undefined when it can. A good page carries an events
  * list and a cursor that is null (the end) or past the one it was asked for. Anything else, such as
  * `report: null`, a dropped field or a cursor that stands still, is a WCL fault: cached, it would
  * replay a short or empty stream on every later read.
  */
-export function eventsPageProblem(res: EventsQueryResult | undefined, cursor: number): string | undefined {
+export function eventsPageProblem(res: EventsQueryResult | undefined, cursor: number, checkRows = true): string | undefined {
   const events = res?.reportData?.report?.events;
   if (!events || !Array.isArray(events.data) || events.nextPageTimestamp === undefined) {
     return 'Warcraft Logs returned an incomplete events page';
   }
+  if (checkRows && !events.data.every(validEvent)) return 'Warcraft Logs returned an invalid event';
   const next = events.nextPageTimestamp;
   if (next === null || (typeof next === 'number' && next > cursor)) return undefined;
   return 'Warcraft Logs events paging stopped advancing';
@@ -68,15 +74,15 @@ const MAX_EVENT_PAGES = 200;
  * Follow one events stream across pages. `vars` builds each page's variables in their cache-key
  * order. `strict` (raid reads) rejects a bad page before it is cached and fails a stream longer than
  * the page cap, so a WCL fault fails this read and a plain retry refetches only the bad page,
- * instead of every later read drawing a cut-off timeline. Lenient is the loop dungeon and Compare
- * rows shipped with.
+ * instead of every later read drawing a cut-off timeline. Dungeon death details validate only the
+ * page envelope and cursor ('pageOnly'). Other dungeon and Compare reads remain lenient.
  */
 export async function followEventPages(
   query: string,
   vars: (cursor: number) => Record<string, unknown>,
   start: number,
   fresh: boolean,
-  strict: boolean,
+  strict: boolean | 'pageOnly',
 ): Promise<WclEvent[]> {
   const all: WclEvent[] = [];
   let cursor = start;
@@ -85,7 +91,7 @@ export async function followEventPages(
     const data = await wclRequest<EventsQueryResult>(
       query,
       vars(at),
-      strict ? { refresh: fresh, validate: (res) => eventsPageProblem(res, at) } : { refresh: fresh },
+      strict ? { refresh: fresh, validate: (res) => eventsPageProblem(res, at, strict === true) } : { refresh: fresh },
     );
     const events = data.reportData.report?.events;
     if (!events) return all;

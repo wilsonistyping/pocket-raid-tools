@@ -17,7 +17,7 @@ import { DEATHS_TABLE_QUERY, TARGET_EVENTS_QUERY } from '../wcl/queries.js';
 import { loadAbilityMap } from '../cache/db.js';
 import { getReportMeta } from './report.js';
 import {
-  fetchEvents, followEventPages, getDeathsByPull, getRoleMap, groupByFight, makeAbilityResolver, trackedCastFilter,
+  fetchEvents, followEventPages, getDeathsByPull, getRoleMap, groupByFight, makeAbilityResolver, trackedCastFilter, validEvent,
 } from './cooldowns.js';
 
 interface DeathsTableResult {
@@ -29,6 +29,15 @@ interface DeathsTableResult {
 }
 
 const tableEntries = (res: DeathsTableResult | undefined) => res?.reportData?.report?.table?.data?.entries;
+
+function validDeath(row: WclDeathEntry): boolean {
+  if (!Number.isSafeInteger(row?.id) || !Number.isSafeInteger(row.fight) || !Number.isFinite(row.timestamp)) return false;
+  const { abilities, sources } = row.damage ?? {};
+  return (row.events == null || (Array.isArray(row.events) && row.events.every(validEvent))) &&
+    (abilities == null || (Array.isArray(abilities) && abilities.every((a) =>
+      Number.isSafeInteger(a?.guid) && Number.isFinite(a.total)))) &&
+    (sources == null || (Array.isArray(sources) && sources.every((s) => s != null)));
+}
 
 /** Run an async mapper over `items` with a bounded concurrency. */
 async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
@@ -57,13 +66,14 @@ function fetchTargetEvents(
   dataType: 'DamageTaken' | 'Buffs',
   victimId: number,
   fresh: boolean,
+  raid: boolean,
 ): Promise<WclEvent[]> {
   return followEventPages(
     TARGET_EVENTS_QUERY,
     (cursor) => ({ code, start: cursor, end, fightIDs, dataType, sourceID: victimId }),
     start,
     fresh,
-    true,
+    raid ? true : 'pageOnly',
   );
 }
 
@@ -101,7 +111,11 @@ async function loadDeaths(code: string, encounterID: number, opts: DeathOptions,
         { code, start: fight.startTime, end: fight.endTime, fightIDs: [fight.id] },
         {
           refresh: fresh,
-          validate: (r) => (Array.isArray(tableEntries(r)) ? undefined : `Missing death table for fight ${fight.id}`),
+          validate: (r) => {
+            const entries = tableEntries(r);
+            if (!Array.isArray(entries)) return `Missing death table for fight ${fight.id}`;
+            if (strict && !entries.every(validDeath)) return `Invalid death table for fight ${fight.id}`;
+          },
         },
       );
       entriesByFight.set(fight.id, tableEntries(res)!);
@@ -140,9 +154,10 @@ export async function getDeathDetail(
   const fight = encounter.pulls.find((f) => f.id === death.pullId)!;
   const deathTs = fight.startTime + death.offsetMs;
   const windowStart = Math.max(fight.startTime, deathTs - PRE_DEATH_WINDOW_MS);
+  const raid = encounter.kind === 'raid';
   const [damageEvents, buffEvents] = await Promise.all([
-    fetchTargetEvents(code, [fight.id], windowStart, deathTs, 'DamageTaken', death.actorId, fresh),
-    fetchTargetEvents(code, [fight.id], fight.startTime, deathTs, 'Buffs', death.actorId, fresh),
+    fetchTargetEvents(code, [fight.id], windowStart, deathTs, 'DamageTaken', death.actorId, fresh, raid),
+    fetchTargetEvents(code, [fight.id], fight.startTime, deathTs, 'Buffs', death.actorId, fresh, raid),
   ]);
 
   const uses = castsByFight.get(fight.id) ?? [];

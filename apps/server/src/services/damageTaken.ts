@@ -55,7 +55,13 @@ async function loadMechanics(
       { code, start, end, fightIDs, filter: DAMAGE_SCOPE },
       {
         refresh: fresh,
-        validate: (r) => (Array.isArray(tableEntries(r)) ? undefined : 'Missing damage ability table'),
+        validate: (r) => {
+          const entries = tableEntries(r);
+          if (!Array.isArray(entries)) return 'Missing damage ability table';
+          if (encounter.kind === 'raid' && !entries.every((a) => Number.isSafeInteger(a?.guid) && Number.isFinite(a.total))) {
+            return 'Invalid damage ability table';
+          }
+        },
       },
     ),
     bossRow,
