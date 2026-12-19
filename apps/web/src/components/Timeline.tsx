@@ -111,6 +111,7 @@ interface Props {
   /** Phase-aligned mode (comments.md #10): the axis position every row's anchor phase starts at.
       Ticks and time labels turn anchor-relative ("-0:30 … 0:00 … 1:10" = 70s into the phase). */
   anchorMs?: number;
+  castSource?: (actorId: number) => string | undefined;
   selectedUseKey?: string | null;
   onSelectUse?: (use: CooldownUse) => void;
   /** A skull or linked hit opens M2 detail using the original pull-relative death time. */
@@ -254,6 +255,7 @@ export function Timeline({
   focusWindow,
   onResetFocus,
   anchorMs,
+  castSource,
   selectedUseKey,
   onSelectUse,
   onDeathClick,
@@ -533,10 +535,10 @@ export function Timeline({
     // A 44px touch target can cover the next row's 16px icon. Prefer the painted
     // icon/skull under the pointer, keeping the padding tappable everywhere else.
     const target = (e.target as Element).closest('button');
-    if (!target?.matches('.tl-dmg, .tl-death-btn')) return;
-    if (target.matches('.tl-death-btn') ? !scrollRef.current?.querySelector('.tl-dmg') : fine) return;
+    if (!target?.matches('.tl-cast, .tl-death-btn')) return;
+    if (fine || (!castSource && !scrollRef.current?.querySelector('.tl-dmg'))) return;
     const painted = document.elementsFromPoint(e.clientX, e.clientY)
-      .find((el) => el.matches('.tl-dmg .tl-cast-img, .tl-death-btn .tl-skull, .tl-dmg-amt'));
+      .find((el) => el.matches('.tl-cast-img, .tl-death-btn .tl-skull, .tl-cast-time'));
     const intended = painted?.closest('button');
     if (intended && intended !== target) {
       e.stopPropagation();
@@ -610,11 +612,12 @@ export function Timeline({
   );
 
   /** Sheet header for a tapped cast: identity + when it was pressed (the tooltip shows the rest). */
-  const castHeader = (u: CooldownUse): ReactNode => (
+  const castHeader = (u: CooldownUse, source?: string): ReactNode => (
     <div className="dmg-tip">
       <div className="dmg-tip-amt">{u.abilityName}</div>
       <div className="dmg-tip-meta">
-        <span>@ {fmtT(u.offsetMs)}</span>
+        {source && <span>{source}</span>}
+        <span>{castSource ? hitTime(u.offsetMs) : '@ ' + fmtT(u.offsetMs)}</span>
       </div>
     </div>
   );
@@ -638,6 +641,8 @@ export function Timeline({
   const renderCast = (row: TimelineRow, u: CooldownUse, idx: number, hideTime: boolean) => {
     const cast = pullTime(u, row.startMs);
     const key = useKey(cast);
+    const source = castSource?.(u.actorId);
+    const inspectCast = !!castSource && !onSelectUse;
     const selected = selectedUseKey === key;
     const picked = selectedAbilities?.has(u.abilityId) ?? false;
     return (
@@ -646,10 +651,13 @@ export function Timeline({
         key={`${key}:${idx}`}
         className={`tl-cast${selected ? ' is-selected' : ''}${picked ? ' is-picked' : ''}`}
         style={{ left: `${pct(u.offsetMs, maxMs)}%` }}
+        aria-label={castSource ? [u.abilityName, source, hitTime(cast.offsetMs)].filter(Boolean).join(', ') : undefined}
+        aria-haspopup={inspectCast ? 'dialog' : undefined}
+        onFocus={castSource ? (e) => revealMark(e, u.offsetMs) : undefined}
         data-ability-id={u.abilityId}
         data-ability-name={u.abilityName}
         onClick={(e) => {
-          if (fine) {
+          if (fine && !inspectCast) {
             e.shiftKey && onToggleSelect ? onToggleSelect(u.abilityId) : onSelectUse?.(cast);
             return;
           }
@@ -660,7 +668,7 @@ export function Timeline({
             setInspect({
               id: u.variantId ?? u.abilityId,
               title: u.abilityName,
-              header: castHeader(u),
+              header: castHeader(cast, source),
             });
         }}
         onContextMenu={
@@ -671,13 +679,20 @@ export function Timeline({
               }
             : undefined
         }
-        {...anchorProps(u.variantId ?? u.abilityId)}
+        {...anchorProps(u.variantId ?? u.abilityId, castSource ? castHeader(cast, source) : undefined)}
       >
         <CastIcon icon={u.icon} onFail={markIconFailed} />
         {!hideTime && <span className="tl-cast-time">{fmtT(u.offsetMs)}</span>}
       </button>
     );
   };
+
+  function revealMark(e: React.FocusEvent<HTMLButtonElement>, offsetMs: number) {
+    // Keyboard focus can move past the clipped edge of a zoomed track.
+    if (!e.currentTarget.matches(':focus-visible') || zoom <= 1 || !innerW) return;
+    const x = pct(offsetMs, maxMs) / 100 * innerW * zoom;
+    if (x < panX || x > panX + innerW) setPanX(clamp(x - innerW / 2, 0, panMax(zoom)));
+  }
 
   // Resolve collisions at activation, once per click rather than once per marker per pan.
   // Use the actual hit width on touch where the invisible target extends beyond the icon.
@@ -703,12 +718,7 @@ export function Timeline({
         aria-label={`${m.abilityName}, ${hitTime(time)}, ${m.amount} taken${lethal ? ', lethal' : absorbedOnly ? ', fully absorbed' : ''}`}
         style={{ left: `${pct(m.offsetMs, maxMs)}%` }}
         onClick={(e) => inspectDamage(row, m, e.currentTarget)}
-        onFocus={(e) => {
-          // Keyboard focus can move past the clipped edge of a zoomed track.
-          if (!e.currentTarget.matches(':focus-visible') || zoom <= 1 || !innerW) return;
-          const x = pct(m.offsetMs, maxMs) / 100 * innerW * zoom;
-          if (x < panX || x > panX + innerW) setPanX(clamp(x - innerW / 2, 0, panMax(zoom)));
-        }}
+        onFocus={(e) => revealMark(e, m.offsetMs)}
         {...anchorProps(m.abilityId, <DamageStats mark={m} startMs={row.startMs} />)}
       >
         <CastIcon icon={m.icon} onFail={markIconFailed} />
@@ -910,7 +920,7 @@ export function Timeline({
             <span>{row.group}</span>
           </div>
         )}
-        <div className={`tl-row${row.sticky ? ' tl-row--sticky' : ''}${rowDense ? ' tl-row-dense' : ''}`}>
+        <div data-raid-casts={castSource ? true : undefined} className={`tl-row${row.sticky ? ' tl-row--sticky' : ''}${rowDense ? ' tl-row-dense' : ''}`}>
           <div
             className={`tl-label${row.onLabelClick ? ' tl-label--link' : ''}`}
             style={row.accent ? { borderLeftColor: row.accent } : undefined}

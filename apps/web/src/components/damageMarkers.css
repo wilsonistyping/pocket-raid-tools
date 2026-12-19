@@ -2,11 +2,13 @@
   cursor: pointer;
 }
 
+.timeline [data-raid-casts] .tl-cast:focus-visible,
 .timeline .tl-dmg:focus-visible {
   z-index: var(--z-cast-sel);
   outline: none;
 }
 
+.timeline [data-raid-casts] .tl-cast:focus-visible .tl-cast-img,
 .timeline .tl-dmg:focus-visible .tl-cast-img {
   outline: 2px solid var(--outline-sel);
   outline-offset: -2px;
@@ -17,13 +19,23 @@
   left: var(--sp-2);
 }
 
+/* Only the skull and its touch padding should intercept the icon under the line. */
+.tl-track:has(.tl-dmg) .tl-death-btn {
+  pointer-events: none;
+}
+.tl-track:has(.tl-dmg) .tl-death-btn::after {
+  pointer-events: auto;
+}
+
 /* Center the expanded touch target on the icon, independent of the amount label. */
 @media (hover: none), (pointer: coarse) {
+  .timeline [data-raid-casts] .tl-cast::after,
   .timeline .tl-dmg::after {
     left: calc(var(--ic-cast) / 2);
   }
 }
 @media (max-width: 639px) {
+  .timeline [data-raid-casts] .tl-cast::after,
   .timeline .tl-dmg::after {
     left: calc(var(--ic-xs) / 2);
   }
@@ -88,8 +100,8 @@
 }
 
 /* The header already identifies the spell, even when its remote description is missing. */
-.spell-tip-head:has(.damage-stats) + .spell-tip-body .whtt-name,
-.spell-tip-head:has(.damage-stats) + .spell-tip-body .whtt-name + br {
+.spell-tip-head:has(.damage-stats, .dmg-tip) + .spell-tip-body .whtt-name,
+.spell-tip-head:has(.damage-stats, .dmg-tip) + .spell-tip-body .whtt-name + br {
   display: none;
 }
 

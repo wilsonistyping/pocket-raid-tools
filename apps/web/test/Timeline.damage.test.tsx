@@ -134,3 +134,32 @@ it('keeps selections in pull time and clips the painted duration at the shifted 
   fireEvent.click(button);
   expect(select).toHaveBeenCalledWith(cast);
 });
+it('names a boss cast and opens its pull time and caster from the keyboard', async () => {
+  render(<Timeline rows={[{ ...row, uses: [shifted] }]} maxMs={100_000} anchorMs={35_000}
+    castSource={(id) => id === cast.actorId ? 'Cloud' : undefined} />);
+  const button = screen.getByRole('button', { name: 'Shelter, Cloud, 1:05.000' });
+  button.focus();
+  button.click();
+  const panel = within(await screen.findByRole('dialog', { name: 'Shelter' }));
+  expect(panel.getByText('Cloud')).toBeTruthy();
+  expect(panel.getByText('1:05.000')).toBeTruthy();
+});
+
+it('opens the painted boss cast when a later cast’s touch padding overlaps', async () => {
+  pointer.kind = 'coarse';
+  const later = { ...shifted, abilityName: 'Torrent', abilityId: 10, offsetMs: 87_000 };
+  render(<Timeline rows={[{ ...row, uses: [shifted, later] }]} maxMs={100_000}
+    castSource={() => 'Cloud'} />);
+  const shelter = screen.getByRole('button', { name: /Shelter/ });
+  const torrent = screen.getByRole('button', { name: /Torrent/ });
+  Object.defineProperty(document, 'elementsFromPoint', {
+    configurable: true,
+    value: () => [torrent, shelter.querySelector('.tl-cast-img'), shelter],
+  });
+  try {
+    fireEvent.click(torrent, { detail: 1 });
+    expect(await screen.findByRole('dialog', { name: 'Shelter' })).toBeTruthy();
+  } finally {
+    Reflect.deleteProperty(document, 'elementsFromPoint');
+  }
+});
