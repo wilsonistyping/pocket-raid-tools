@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import type { DeathReport } from '@raid/core';
 import { SpellIcon } from './SpellIcon.js';
 import { AbilitySelect, type AbilitySource } from './AbilitySelect.js';
@@ -19,11 +19,24 @@ interface Props {
   playerFilter: number | null;
   selectedDeathKey: string | null;
   onSelectDeath: (d: DeathReport) => void;
+  /** Survives a remount within one encounter, e.g. Compare damage and browser Back. */
+  memory?: MutableRefObject<DeathsViewMemory | null>;
 }
 
 const PAGE_SIZE = 50;
 const scopes = { all: 'All', no_fault: 'No-fault', exclude_no_fault: 'Hide no-fault' };
 type View = 'Deaths' | 'Latest pull' | 'Repeats';
+
+/** List context, restored only for the same player filter. */
+export interface DeathsViewMemory {
+  playerFilter: number | null;
+  abilities: number[];
+  scope: keyof typeof scopes;
+  cutoff: number | null;
+  view: View;
+  page: number;
+  expanded: string | null;
+}
 
 interface Pattern {
   key: string;
@@ -121,6 +134,7 @@ function DeathRow({ row, selected, onSelect, repeat }: {
   return (
     <button
       className="dr-grid death-row"
+      data-death-key={death.key}
       aria-label={evidence.filter(Boolean).join(', ')}
       aria-current={selected || undefined}
       onClick={() => onSelect(death)}
@@ -139,17 +153,24 @@ function DeathRow({ row, selected, onSelect, repeat }: {
 }
 
 export function DeathsView({
-  deaths, loading, error, totalDeaths, latestPullId, onRetry, playerFilter, selectedDeathKey, onSelectDeath,
+  deaths, loading, error, totalDeaths, latestPullId, onRetry, playerFilter, selectedDeathKey, onSelectDeath, memory,
 }: Props) {
-  const [abilities, setAbilities] = useState(new Set<number>());
-  const [scope, setScope] = useState<keyof typeof scopes>('all');
-  const [cutoff, setCutoff] = useState<number | null>(null);
-  const [view, setView] = useState<View>('Deaths');
-  const [page, setPage] = useState(0);
-  const [expanded, setExpanded] = useState<string | null>(null);
+  const [saved] = useState(() => memory?.current?.playerFilter === playerFilter ? memory.current : null);
+  const [abilities, setAbilities] = useState(() => new Set(saved?.abilities));
+  const [scope, setScope] = useState(saved?.scope ?? 'all');
+  const [cutoff, setCutoff] = useState(saved?.cutoff ?? null);
+  const [view, setView] = useState<View>(saved?.view ?? 'Deaths');
+  const [page, setPage] = useState(saved?.page ?? 0);
+  const [expanded, setExpanded] = useState(saved?.expanded ?? null);
   const top = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   const head = useRef<HTMLDivElement>(null);
   const toggled = useRef<HTMLElement | null>(null);
+  // Restored context waits for the list, then is checked once against the rows that arrived.
+  const pending = useRef(saved);
+  const kept = useRef<Row[] | null>(null);
+  const reveal = useRef<{ page: number; expanded: string | null } | null>(null);
+  const shown = useRef(selectedDeathKey);
   const rows = useMemo(() => indexDeaths(deaths ?? []), [deaths]);
   const latestId = latestPullId ?? rows[0]?.death.pullId;
 
@@ -191,35 +212,95 @@ export function DeathsView({
   }, [rows, playerFilter, cutoff, scope, abilities, latestId]);
 
   // Keep the page and expanded row attached to their result set, including roster changes.
+  // New rows for the same query (a restore, a live refresh) move the page to wherever the open
+  // group or open death now sits instead of resetting it.
+  const query = useRef<unknown[] | null>(null);
   useLayoutEffect(() => {
-    setPage(0);
-    setExpanded(null);
-    top.current?.scrollIntoView?.({ block: 'start' });
+    if (kept.current === filtered) return;
+    const next = [playerFilter, cutoff, scope, abilities];
+    const restoring = !!pending.current;
+    const refresh = restoring || !!query.current?.every((v, i) => v === next[i]);
+    if (refresh && !deaths) return;
+    query.current = next;
+    if (!refresh) {
+      setPage(0);
+      setExpanded(null);
+      top.current?.scrollIntoView?.({ block: 'start' });
+      return;
+    }
+    pending.current = null;
+    kept.current = filtered;
+    const keys = view === 'Repeats' ? repeats.map(([p]) => p.key)
+      : (view === 'Latest pull' ? latest : filtered).map((row) => row.death.key);
+    const group = view === 'Repeats' && expanded ? keys.indexOf(expanded) : -1;
+    const death = view !== 'Repeats' && selectedDeathKey ? keys.indexOf(selectedDeathKey) : -1;
+    const at = Math.max(group, death);
+    const to = at >= 0 ? Math.floor(at / PAGE_SIZE) : page * PAGE_SIZE < keys.length ? page : 0;
+    const open = group >= 0 ? expanded : null;
+    setPage(to);
+    setExpanded(open);
+    if (restoring) reveal.current = { page: to, expanded: open };
   }, [filtered]);
 
   // The pager and active filters can wrap. Pin the open group's identity and
   // column labels directly below them for as long as its rows are in view.
+  const loaded = !!deaths && !error;
   useLayoutEffect(() => {
     const header = head.current;
-    const heading = toggled.current;
-    const group = heading?.parentElement;
+    const clicked = toggled.current;
     toggled.current = null;
+    const heading = clicked ?? list.current?.querySelector<HTMLElement>('.repeat-details > .repeat-heading');
+    const group = heading?.parentElement;
     if (!header || !heading || !group) return;
     const measure = () => {
-      group.style.setProperty('--deaths-head-h', `${header.offsetHeight}px`);
+      list.current?.style.setProperty('--deaths-head-h', `${header.offsetHeight}px`);
       group.style.setProperty('--repeat-head-h', `${heading.offsetHeight}px`);
     };
     measure();
-    // Use the group's natural position. Its sticky button might already be
-    // visible even if closing the previous group moved the first pull offscreen.
-    const above = group.getBoundingClientRect().top < header.getBoundingClientRect().bottom;
-    group.scrollIntoView?.({ block: above ? 'start' : 'nearest' });
+    if (clicked) {
+      // Use the group's natural position. Its sticky button might already be
+      // visible even if closing the previous group moved the first pull offscreen.
+      const above = group.getBoundingClientRect().top < header.getBoundingClientRect().bottom;
+      group.scrollIntoView?.({ block: above ? 'start' : 'nearest' });
+    }
     if (!expanded) return;
     const observer = new ResizeObserver(measure);
     observer.observe(header);
     observer.observe(heading);
     return () => observer.disconnect();
-  }, [expanded]);
+  }, [expanded, page, loaded]);
+
+  const rowFor = (key: string | null) => key == null ? undefined
+    : [...list.current?.querySelectorAll<HTMLElement>('[data-death-key]') ?? []].find((el) => el.dataset.deathKey === key);
+
+  // After a restore, bring back the reopened death, else the open group, below the sticky header.
+  useLayoutEffect(() => {
+    const target = reveal.current;
+    if (!target || target.page !== page || target.expanded !== expanded) return;
+    reveal.current = null;
+    const header = head.current;
+    if (header) list.current?.style.setProperty('--deaths-head-h', `${header.offsetHeight}px`);
+    const el = rowFor(selectedDeathKey) ?? list.current?.querySelector('.repeat-details') ?? top.current;
+    el?.scrollIntoView?.({ block: 'start' });
+  });
+
+  // Closing a drawer that history reopened leaves focus on the page body: return it to the row.
+  // Runs after the drawer's own cleanup, so a drawer or sheet that kept focus keeps it.
+  useEffect(() => {
+    const closed = shown.current;
+    shown.current = selectedDeathKey;
+    if (!closed || selectedDeathKey) return;
+    const active = document.activeElement;
+    if (active && active !== document.body && active.isConnected) return;
+    const row = rowFor(closed);
+    if (!row) return;
+    row.focus({ preventScroll: true });
+    row.scrollIntoView?.({ block: 'nearest' });
+  }, [selectedDeathKey]);
+
+  useEffect(() => {
+    if (memory) memory.current = { playerFilter, abilities: [...abilities], scope, cutoff, view, page, expanded };
+  }, [memory, playerFilter, abilities, scope, cutoff, view, page, expanded]);
 
   if (error) {
     return (
@@ -291,7 +372,7 @@ export function DeathsView({
           </div>
         </div>
       </FilterSlot>
-      <div className="deaths-list">
+      <div className="deaths-list" ref={list}>
         <div className="deaths-head" ref={head}>
           {active && (
             <div className="deaths-active">

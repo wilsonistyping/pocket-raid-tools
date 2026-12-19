@@ -165,7 +165,7 @@
   width: 100%;
   font-size: var(--fs-ui);
   text-align: left;
-  scroll-margin-top: calc(3 * var(--touch-target));
+  scroll-margin-top: var(--deaths-head-h, calc(3 * var(--touch-target)));
 }
 
 .dr-grid {
