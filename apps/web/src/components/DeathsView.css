@@ -222,6 +222,12 @@
   background: var(--bg-elev2);
 }
 
+.death-row:focus-visible,
+.repeat-row:focus-visible {
+  outline: 2px solid var(--outline-sel);
+  outline-offset: -2px;
+}
+
 .death-row[aria-current],
 .repeat-row[aria-expanded=true] {
   background: var(--surface-3);
