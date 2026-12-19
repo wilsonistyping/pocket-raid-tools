@@ -7,6 +7,7 @@ import type {
   PlayerPullDamage,
 } from '@raid/core';
 import { api, type EncounterRef } from '../api.js';
+import { analysisDiagnostic } from '../analysisError.js';
 import { defaultDamageIds } from '../components/DamageMechanicBar.js';
 
 export interface EncounterDamage {
@@ -58,7 +59,6 @@ interface State {
 }
 
 const NO_MECHANICS: DamageMechanic[] = [];
-const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const union = (a: ReadonlySet<number>, ids: number[]) => new Set([...a, ...ids]);
 const minus = (a: ReadonlySet<number>, ids: number[]) => new Set([...a].filter((id) => !ids.includes(id)));
 const byMark = (a: DamageTakenMark, b: DamageTakenMark) => a.offsetMs - b.offsetMs || a.abilityId - b.abilityId;
@@ -204,7 +204,7 @@ function createStore(code: string, encounter: EncounterRef, reportEnd: number) {
             ...(!s.seeded && { selected: new Set(defaultDamageIds(res.mechanics)), seeded: true }),
           }),
         ),
-      (e) => land(gen, (s) => ({ ...s, mechanicsBusy: false, mechanicsError: errMsg(e) })),
+      (e) => land(gen, (s) => ({ ...s, mechanicsBusy: false, mechanicsError: analysisDiagnostic(e) })),
     );
   }
 
@@ -224,16 +224,18 @@ function createStore(code: string, encounter: EncounterRef, reportEnd: number) {
             skeletonBusy: skeleton ? false : s.skeletonBusy,
           }),
         ),
-      (e) =>
+      (e) => {
+        const message = analysisDiagnostic(e);
         land(gen, (s) =>
           pruned({
             ...s,
             inflight: minus(s.inflight, ids),
             // An id deselected while in flight just stays unloaded: no error to show, nothing to retry.
-            failed: new Map([...s.failed, ...ids.filter((id) => s.selected.has(id)).map((id) => [id, errMsg(e)] as const)]),
-            ...(skeleton && { skeletonBusy: false, skeletonError: errMsg(e) }),
+            failed: new Map([...s.failed, ...ids.filter((id) => s.selected.has(id)).map((id) => [id, message] as const)]),
+            ...(skeleton && { skeletonBusy: false, skeletonError: message }),
           }),
-        ),
+        );
+      },
     );
   }
 

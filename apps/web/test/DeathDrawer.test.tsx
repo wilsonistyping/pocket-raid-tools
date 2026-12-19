@@ -38,7 +38,10 @@ describe('Death detail', () => {
     const frame = screen.getByRole('dialog');
     expect(document.activeElement).toBe(frame);
     expect(screen.getByRole('status')).toBeTruthy();
-    rerender(<DeathDrawer {...pending} error="Failed" />);
+    rerender(<DeathDrawer {...pending} error="Could not reach the server at localhost. Is it running (pnpm dev:server)?" />);
+    expect(screen.getByText('Can’t reach the server. Check your connection.')).toBeTruthy();
+    expect(screen.queryByText(/pnpm/)).toBeNull();
+    expect(onRetry).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(onRetry).toHaveBeenCalledOnce();
     fireEvent.keyDown(window, { key: 'Escape' });
@@ -125,7 +128,7 @@ describe('Death detail', () => {
     const onRetry = vi.fn();
     const summary = { ...death, detailed: false, killingBlow: venom, defenses: [], recentDamage: [] };
     render(<DeathDrawer {...props} death={summary} error="Failed" onRetry={onRetry} />);
-    expect(screen.getByRole('alert')).toBeTruthy();
+    expect(within(screen.getByRole('alert')).getByText('Couldn’t load full details.')).toBeTruthy();
     expect(screen.getByText('Coalesced Venom')).toBeTruthy();
     expect(screen.getAllByText('—')).toHaveLength(3);
     expect(screen.queryByText(/No recent damage|readiness unknown/i)).toBeNull();

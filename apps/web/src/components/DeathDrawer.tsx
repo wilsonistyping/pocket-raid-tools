@@ -3,6 +3,7 @@ import type { DeathReport, DefenseUse } from '@raid/core';
 import { SpellIcon } from './SpellIcon.js';
 import { classColor, classLabel, playerIconSlug, specLabel } from '../wow.js';
 import { mmssTenths } from '../format.js';
+import { analysisError } from '../analysisError.js';
 import { useBreakpoint } from '../responsive.js';
 import { ICON } from '../tokens.js';
 import './DeathDrawer.css';
@@ -153,7 +154,7 @@ export function DeathDrawer({ death, loading, error, onClose, onRetry, onCompare
   const close = desktop && <button className="drawer-close" onClick={onClose} aria-label="Close">×</button>;
   const status = error ? (
     <div role="alert" className="dd-status">
-      Couldn’t load full details.
+      {analysisError(error, 'full details')}
       {onRetry && <button onClick={onRetry}>Retry</button>}
     </div>
   ) : loading && <div role="status" className="dd-status">Loading full details…</div>;

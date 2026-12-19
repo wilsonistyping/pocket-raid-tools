@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import type { DeathReport, EncounterDeaths } from '@raid/core';
 import { api, type EncounterRef } from '../api.js';
+import { analysisDiagnostic } from '../analysisError.js';
 
 export interface EncounterDeathsState {
   /** The list tier, carried over a reload until the next list lands. */
@@ -45,7 +46,6 @@ interface State {
   opened: DeathReport | null;
 }
 
-const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const without = <K, V>(m: ReadonlyMap<K, V>, k: K) => new Map([...m].filter(([key]) => key !== k));
 const busy = (s: State) => s.listBusy || s.inflight.size > 0;
 /** An error the caller shows; a closed death's failure is retried by reopening it. */
@@ -87,7 +87,7 @@ function createStore(code: string, encounter: EncounterRef, reportEnd: number) {
     set({ ...state, listBusy: true });
     api.encounterDeaths(code, encounter, { fresh, signal: controller.signal }).then(
       (list) => land(gen, (s) => settled({ ...s, list, listGen: gen, listBusy: false })),
-      (e) => land(gen, (s) => ({ ...s, listBusy: false, listError: errMsg(e) })),
+      (e) => land(gen, (s) => ({ ...s, listBusy: false, listError: analysisDiagnostic(e) })),
     );
   }
 
@@ -98,7 +98,7 @@ function createStore(code: string, encounter: EncounterRef, reportEnd: number) {
     api.deathDetail(code, encounter, key, { fresh, signal: controller.signal }).then(
       (report) =>
         land(gen, (s) => settled({ ...s, details: new Map(s.details).set(key, { report, gen }), inflight: done(s) })),
-      (e) => land(gen, (s) => ({ ...s, inflight: done(s), failed: new Map(s.failed).set(key, errMsg(e)) })),
+      (e) => land(gen, (s) => ({ ...s, inflight: done(s), failed: new Map(s.failed).set(key, analysisDiagnostic(e)) })),
     );
   }
 
