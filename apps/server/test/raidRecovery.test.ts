@@ -194,6 +194,17 @@ describe('optional raid player details', () => {
   const player = (result: Awaited<ReturnType<typeof timeline>>) =>
     result.pulls.find((p) => p.pullId === 5)!.players.find((p) => p.actorId === 15)!;
 
+  it('uses one fresh playerDetails response when raid and report have the exact same fights', async () => {
+    for (const read of [
+      () => timeline(true),
+      () => getEncounterDeaths(CODE, ENCOUNTER, { fresh: true }),
+      () => getEncounterCooldowns(CODE, ENCOUNTER, { fresh: true }),
+    ]) {
+      await read();
+      expect(count(drain(), 'PlayerDetails')).toBe(1);
+    }
+  });
+
   it.each([
     ['null report', NO_REPORT],
     ['null details', { reportData: { report: { playerDetails: null } } }],
@@ -205,7 +216,7 @@ describe('optional raid player details', () => {
     const partial = await timeline();
     expect(player(partial).role).toBeUndefined();
     expect(player(partial).marks).toEqual(player(good).marks);
-    drain();
+    expect(count(drain(), 'PlayerDetails')).toBe(1);
     fault = none;
     expect(await timeline()).toEqual(good);
     expect(drain()).toEqual(['PlayerDetails']);

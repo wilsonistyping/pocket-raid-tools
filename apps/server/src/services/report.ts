@@ -1,5 +1,5 @@
-import { groupFightsByEncounter, detectHeroSpec, resolvePlayerDetails, isKeystoneFight } from '@raid/core';
-import type { ReportMeta, Fight, Actor, AffixRef, DungeonPull, RawTalent, RawPlayerDetailsEntry } from '@raid/core';
+import { groupFightsByEncounter, findEncounterGroup, detectHeroSpec, resolvePlayerDetails, isKeystoneFight } from '@raid/core';
+import type { ReportMeta, Fight, Actor, AffixRef, DungeonPull, RawTalent, RawPlayerDetailsEntry, Role } from '@raid/core';
 import { wclRequest } from '../wcl/client.js';
 import { AFFIXES_QUERY, PLAYER_DETAILS_QUERY, REPORT_QUERY } from '../wcl/queries.js';
 
@@ -148,6 +148,7 @@ function classFromIcon(icon?: string): string | undefined {
 interface PlayerScope {
   spec?: string;
   heroSpec?: string;
+  role: Role;
 }
 
 /**
@@ -165,10 +166,10 @@ async function getPlayerScopeMap(
   const map = new Map<number, PlayerScope>();
   try {
     const players = await getPlayers(code, fightIDs, refresh, raid);
-    for (const [id, { spec, entries }] of players) {
+    for (const [id, { spec, entries, role }] of players) {
       const withTalents = entries.find((e) => e.combatantInfo?.talents?.length) ?? entries[0]!;
       const heroSpec = detectHeroSpec(withTalents.combatantInfo?.talents, classFromIcon(withTalents.icon));
-      if (spec || heroSpec) map.set(id, { spec, heroSpec });
+      map.set(id, { spec, heroSpec, role });
     }
   } catch {
     // best-effort; the UI falls back to class icons / class-spec scoping
@@ -205,6 +206,21 @@ export interface ReportMetaOptions {
 
 /** Fetch and normalize a report's metadata: actors + fights grouped into encounters. */
 export async function getReportMeta(code: string, opts: ReportMetaOptions = {}): Promise<ReportMeta> {
+  return (await readReport(code, opts)).meta;
+}
+
+/** Reuse report-wide roles only when they cover exactly the requested raid pulls, including order. */
+export async function getEncounterMeta(code: string, encounterID: number, opts: { fresh?: boolean; difficulty?: number }) {
+  const { meta, fightIDs, scopeMap } = await readReport(code, opts);
+  const encounter = findEncounterGroup(meta.encounters, encounterID, opts.difficulty);
+  if (!encounter) throw new Error(`Encounter ${encounterID} not found in report ${code}`);
+  const sameScope = encounter.kind === 'raid' && fightIDs.length === encounter.pulls.length &&
+    fightIDs.every((id, i) => id === encounter.pulls[i]!.id);
+  const roles = sameScope ? new Map([...scopeMap].map(([id, p]) => [id, p.role])) : undefined;
+  return { meta, encounter, roles };
+}
+
+async function readReport(code: string, opts: ReportMetaOptions) {
   const refresh = opts.fresh ?? false;
   const revalidate = !refresh && (opts.revalidate ?? false);
   const hydratePlayerScope = opts.hydratePlayerScope ?? true;
@@ -223,8 +239,9 @@ export async function getReportMeta(code: string, opts: ReportMetaOptions = {}):
   // not need it, which avoids a playerDetails fetch over every fight (see ReportMetaOptions).
   // playerDetails is keyed by fightIDs, so a newly uploaded pull naturally misses that cache and
   // refreshes scope without forcing this higher-cost query on every metadata poll.
+  const fightIDs = fights.map((f) => f.id);
   const scopeMap = hydratePlayerScope
-    ? await getPlayerScopeMap(code, fights.map((f) => f.id), refresh, fights.some((f) => f.encounterID > 0 && !isKeystoneFight(f)))
+    ? await getPlayerScopeMap(code, fightIDs, refresh, fights.some((f) => f.encounterID > 0 && !isKeystoneFight(f)))
     : new Map<number, PlayerScope>();
   const actors = (report.masterData.actors ?? []).map(({ icon, ...a }): Actor => {
     const scope = scopeMap.get(a.id);
@@ -232,7 +249,7 @@ export async function getReportMeta(code: string, opts: ReportMetaOptions = {}):
     return {
       ...a,
       ...(slug ? { iconSlug: slug } : {}),
-      ...(scope ? { spec: scope.spec ?? a.spec, heroSpec: scope.heroSpec } : {}),
+      ...(scope?.spec || scope?.heroSpec ? { spec: scope.spec ?? a.spec, heroSpec: scope.heroSpec } : {}),
     };
   });
 
@@ -255,7 +272,7 @@ export async function getReportMeta(code: string, opts: ReportMetaOptions = {}):
     phaseNames[enc.encounterID] = names;
   }
 
-  return {
+  const meta: ReportMeta = {
     code: report.code,
     title: report.title,
     startTime: report.startTime,
@@ -272,4 +289,5 @@ export async function getReportMeta(code: string, opts: ReportMetaOptions = {}):
     affixes,
     phaseNames,
   };
+  return { meta, fightIDs, scopeMap };
 }

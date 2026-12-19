@@ -3,7 +3,6 @@ import {
   buildDeathDetail,
   normalizeCasts,
   PRE_DEATH_WINDOW_MS,
-  findEncounterGroup,
 } from '@raid/core';
 import type {
   WclEvent,
@@ -15,7 +14,7 @@ import type {
 import { wclRequest } from '../wcl/client.js';
 import { DEATHS_TABLE_QUERY, TARGET_EVENTS_QUERY } from '../wcl/queries.js';
 import { loadAbilityMap } from '../cache/db.js';
-import { getReportMeta } from './report.js';
+import { getEncounterMeta } from './report.js';
 import {
   fetchEvents, followEventPages, getDeathsByPull, getRoleMap, groupByFight, makeAbilityResolver, trackedCastFilter, validEvent,
 } from './cooldowns.js';
@@ -82,9 +81,7 @@ type DeathOptions = { fresh?: boolean; difficulty?: number };
 /** Reuse the exact timeline and loadout cache keys. Detail needs only its own fight's table. */
 async function loadDeaths(code: string, encounterID: number, opts: DeathOptions, onlyPullId?: number) {
   const fresh = opts.fresh ?? false;
-  const meta = await getReportMeta(code, { fresh });
-  const encounter = findEncounterGroup(meta.encounters, encounterID, opts.difficulty);
-  if (!encounter) throw new Error(`Encounter ${encounterID} not found in report ${code}`);
+  const { meta, encounter, roles } = await getEncounterMeta(code, encounterID, opts);
   const pulls = encounter.pulls.filter((f) => onlyPullId == null || f.id === onlyPullId);
   if (!pulls.length) throw new Error('Pull not found in this encounter');
 
@@ -98,7 +95,7 @@ async function loadDeaths(code: string, encounterID: number, opts: DeathOptions,
   const strict = encounter.kind === 'raid';
   const entriesByFight = new Map<number, WclDeathEntry[]>();
   const [roleMap, castEvents, markersByFight, combatants] = await Promise.all([
-    getRoleMap(code, fightIDs, fresh, strict),
+    roles ?? getRoleMap(code, fightIDs, fresh, strict),
     fetchEvents(code, fightIDs, start, end, 'Casts', trackedCastFilter(abilityMap), fresh, { strict }),
     getDeathsByPull(code, encounter, fresh),
     // Missing build data only removes cross-pull evidence. Casts on this pull still stand.

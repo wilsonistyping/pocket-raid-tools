@@ -8,7 +8,6 @@ import {
   type EnemyCastRow,
   normalizeBossCasts,
   segmentEnemyNames,
-  findEncounterGroup,
 } from '@raid/core';
 import type {
   WclEvent,
@@ -30,7 +29,7 @@ import {
 } from '../wcl/queries.js';
 import { loadAbilityMap } from '../cache/db.js';
 import { getDungeonDisplayIds, normalizeName } from './mdt.js';
-import { getPlayers, getReportMeta } from './report.js';
+import { getPlayers, getEncounterMeta } from './report.js';
 
 export interface EventsQueryResult {
   reportData: {
@@ -494,6 +493,8 @@ export interface BuildCooldownsOptions {
   includeDeaths?: boolean;
   /** Resolve roles via playerDetails. Default true. Compare rows don't need it (single spec). */
   includeRoles?: boolean;
+  /** Already resolved by getEncounterMeta when the report and raid cover the same fights. */
+  roles?: Map<number, Role>;
   fresh?: boolean;
 }
 
@@ -564,7 +565,7 @@ export async function buildCooldowns(
     includeDeaths
       ? getDeathsByPull(code, scoped, fresh, { sourceActorId })
       : Promise.resolve(new Map<number, DeathRecord[]>()),
-    includeRoles ? getRoleMap(code, fightIDs, fresh, !isDungeon) : Promise.resolve(new Map<number, Role>()),
+    includeRoles ? opts.roles ?? getRoleMap(code, fightIDs, fresh, !isDungeon) : new Map<number, Role>(),
     enemyGameIds.length
       ? fetchEnemyCasts(code, fightIDs, start, end, `source.id in (${enemyGameIds.join(', ')})`, fresh)
       : Promise.resolve([]),
@@ -645,14 +646,11 @@ export async function getEncounterCooldowns(
 ): Promise<EncounterCooldownTimeline> {
   // For an in-progress (live) report, `fresh` bypasses cached reads so newly-uploaded pulls show.
   const fresh = opts.fresh ?? false;
-  const meta = await getReportMeta(code, { fresh });
-  const encounter = findEncounterGroup(meta.encounters, encounterID, opts.difficulty);
-  if (!encounter) {
-    throw new Error(`Encounter ${encounterID} not found in report ${code}`);
-  }
+  const { meta, encounter, roles } = await getEncounterMeta(code, encounterID, opts);
   return buildCooldowns(code, meta, encounter, {
     fightIDs: encounter.pulls.map((f) => f.id),
     fresh,
+    roles,
   });
 }
 

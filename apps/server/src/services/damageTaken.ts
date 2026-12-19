@@ -2,7 +2,6 @@ import {
   buildDamageMechanics,
   normalizeDamageTaken,
   buildEncounterDamageTimeline,
-  findEncounterGroup,
 } from '@raid/core';
 import type {
   WclEvent,
@@ -15,7 +14,7 @@ import type {
 } from '@raid/core';
 import { wclRequest } from '../wcl/client.js';
 import { DAMAGE_ABILITIES_QUERY } from '../wcl/queries.js';
-import { getReportMeta } from './report.js';
+import { getEncounterMeta } from './report.js';
 import { fetchEvents, getRoleMap, getRaidBossRow, getRaidBossAbilities, getDeathsByPull, groupByFight } from './cooldowns.js';
 
 interface DamageTableResult {
@@ -78,9 +77,7 @@ export async function getDamageMechanics(
   opts: { fresh?: boolean; difficulty?: number } = {},
 ): Promise<{ encounterID: number; encounterName: string; mechanics: DamageMechanic[] }> {
   const fresh = opts.fresh ?? false;
-  const meta = await getReportMeta(code, { fresh });
-  const encounter = findEncounterGroup(meta.encounters, encounterID, opts.difficulty);
-  if (!encounter) throw new Error(`Encounter ${encounterID} not found in report ${code}`);
+  const { meta, encounter } = await getEncounterMeta(code, encounterID, opts);
   const mechanics = await loadMechanics(code, encounter, meta, fresh);
   return { encounterID, encounterName: encounter.name, mechanics };
 }
@@ -99,9 +96,7 @@ export async function getDamageTimeline(
   opts: { fresh?: boolean; difficulty?: number } = {},
 ): Promise<EncounterDamageTimeline> {
   const fresh = opts.fresh ?? false;
-  const meta = await getReportMeta(code, { fresh });
-  const encounter = findEncounterGroup(meta.encounters, encounterID, opts.difficulty);
-  if (!encounter) throw new Error(`Encounter ${encounterID} not found in report ${code}`);
+  const { meta, encounter, roles } = await getEncounterMeta(code, encounterID, opts);
 
   const fightIDs = encounter.pulls.map((f) => f.id);
   const start = Math.min(...encounter.pulls.map((f) => f.startTime));
@@ -130,7 +125,7 @@ export async function getDamageTimeline(
     mechanicsRequest,
     boss,
     getDeathsByPull(code, encounter, fresh),
-    getRoleMap(code, fightIDs, fresh, encounter.kind === 'raid'),
+    roles ?? getRoleMap(code, fightIDs, fresh, encounter.kind === 'raid'),
     damageRequest,
   ]);
 
