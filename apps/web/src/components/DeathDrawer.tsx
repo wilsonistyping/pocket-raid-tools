@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import type { DeathReport, DefenseUse } from '@raid/core';
 import { SpellIcon } from './SpellIcon.js';
 import { classColor, classLabel, playerIconSlug, specLabel } from '../wow.js';
@@ -120,7 +120,7 @@ function Defenses({ death }: { death: DeathReport }) {
 export function DeathDrawer({ death, loading, error, onClose, onRetry, onCompare, related = [], onRelated }: Props) {
   const desktop = useBreakpoint() === 'desktop';
   const drawer = useRef<HTMLElement>(null);
-  const standalone = desktop && !!death;
+  const standalone = desktop && !!(death || error || loading);
   useEffect(() => {
     window.$WowheadPower?.refreshLinks?.();
   }, [death]);
@@ -139,14 +139,7 @@ export function DeathDrawer({ death, loading, error, onClose, onRetry, onCompare
     return () => window.removeEventListener('keydown', onKey);
   }, [standalone, onClose]);
 
-  if (!death) return null;
-  const kb = death.killingBlow;
-  const note = death.preventability === 'no_fault' && death.signals.find((s) => s.code === 'no_fault')?.detail;
-  const index = related.findIndex((d) => d.key === death.key);
-  const prev = related[index - 1];
-  const next = related[index + 1];
-
-  return (
+  const frame = (contents: ReactNode) => (
     <aside
       ref={drawer}
       className="drawer death-drawer"
@@ -154,6 +147,26 @@ export function DeathDrawer({ death, loading, error, onClose, onRetry, onCompare
       aria-label={desktop ? 'Death detail' : undefined}
       tabIndex={desktop ? -1 : undefined}
     >
+      {contents}
+    </aside>
+  );
+  const close = desktop && <button className="drawer-close" onClick={onClose} aria-label="Close">×</button>;
+  const status = error ? (
+    <div role="alert" className="dd-status">
+      Couldn’t load full details.
+      {onRetry && <button onClick={onRetry}>Retry</button>}
+    </div>
+  ) : loading && <div role="status" className="dd-status">Loading full details…</div>;
+  // A skull or deep link can open before even the summary row has arrived.
+  if (!death) return status ? frame(<header className="dd-identity dd-pending">{status}{close}</header>) : null;
+  const kb = death.killingBlow;
+  const note = death.preventability === 'no_fault' && death.signals.find((s) => s.code === 'no_fault')?.detail;
+  const index = related.findIndex((d) => d.key === death.key);
+  const prev = related[index - 1];
+  const next = related[index + 1];
+
+  return frame(
+    <>
       <header className="dd-identity" aria-live="polite">
         <span aria-hidden>
           <SpellIcon
@@ -172,7 +185,7 @@ export function DeathDrawer({ death, loading, error, onClose, onRetry, onCompare
           Pull {death.pullNumber}
           <span className="dd-secondary">{mmssTenths(death.offsetMs)} {death.phase}</span>
         </div>
-        {desktop && <button className="drawer-close" onClick={onClose} aria-label="Close">×</button>}
+        {close}
       </header>
 
       <section>
@@ -224,16 +237,11 @@ export function DeathDrawer({ death, loading, error, onClose, onRetry, onCompare
         </nav>
       )}
 
-      {error ? (
-        <div role="alert" className="dd-status">
-          Couldn’t load full details.
-          {onRetry && <button onClick={onRetry}>Retry</button>}
-        </div>
-      ) : loading && <div role="status" className="dd-status">Loading full details…</div>}
+      {status}
       {death.recentDamage.length
         ? <RecentHits death={death} />
         : death.detailed && <div className="dd-note">No recent damage recorded.</div>}
       <Defenses death={death} />
-    </aside>
+    </>
   );
 }

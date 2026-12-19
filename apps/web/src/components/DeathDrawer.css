@@ -52,6 +52,11 @@
   font-size: var(--fs-page);
 }
 
+.dd-pending .dd-status {
+  flex: 1;
+  padding-inline: 0;
+}
+
 .dd-pull {
   margin-left: auto;
   padding-right: var(--sp-10);

@@ -30,6 +30,25 @@ const death: DeathReport = {
 const props = { death, loading: false, error: null, onClose: vi.fn() };
 
 describe('Death detail', () => {
+  it('opens a skull before the list arrives and recovers when the first detail request fails', () => {
+    const onRetry = vi.fn();
+    const onClose = vi.fn();
+    const pending = { ...props, death: null, onClose, onRetry };
+    const { rerender } = render(<DeathDrawer {...pending} loading />);
+    const frame = screen.getByRole('dialog');
+    expect(document.activeElement).toBe(frame);
+    expect(screen.getByRole('status')).toBeTruthy();
+    rerender(<DeathDrawer {...pending} error="Failed" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(onRetry).toHaveBeenCalledOnce();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledOnce();
+    rerender(<DeathDrawer {...props} />);
+    expect(screen.getByRole('dialog')).toBe(frame);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getAllByText('Coalesced Venom').length).toBeGreaterThan(0);
+  });
+
   it('replaces embedded hits with the full sequence, keeping simultaneous hits and full absorbs readable', () => {
     const summary = { ...death, detailed: false, recentDamage: death.recentDamage.slice(-1) };
     const { rerender } = render(<DeathDrawer {...props} death={summary} loading />);
