@@ -647,7 +647,7 @@ export interface DamageTakenEntry {
 }
 
 /** How a survival tool relates to the death. */
-export type DefenseKind = 'personal' | 'external' | 'immunity' | 'raid_cd' | 'absorb';
+export type DefenseKind = 'personal' | 'external' | 'immunity' | 'raid_cd' | 'absorb' | 'unknown';
 
 /** A logged aura or cast, or a possible option backed by this player's own casts. */
 export interface DefenseUse {

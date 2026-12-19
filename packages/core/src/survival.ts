@@ -10,6 +10,14 @@ const DEFENSE_KIND: Partial<Record<AbilityDef['category'], DefenseKind>> = {
   defensive_personal: 'personal', immunity: 'immunity', defensive_external: 'external', raid_dr: 'raid_cd',
 };
 
+// Aura IDs from paired WCL casts and victim buff streams. These are effects, never extra presses.
+const BUFF_FOR_CAST = new Map([
+  [97462, 97463], // Rallying Cry
+  [115203, 120954], // Fortifying Brew
+  [198589, 212800], // Blur
+  [51052, 145629], // Anti-Magic Zone
+]);
+
 export function isDefenseCategory(category: AbilityDef['category']): boolean {
   return category in DEFENSE_KIND;
 }
@@ -74,9 +82,11 @@ function activeDefenses({ death, kit, auras, actorName }: AuditArgs): DefenseUse
     if (!isDefenseCategory(def.category)) continue;
     byId.set(def.id, def);
     for (const id of def.aliases ?? []) byId.set(id, def);
+    const buff = BUFF_FOR_CAST.get(def.id);
+    if (buff != null) byId.set(buff, def);
   }
   const live = new Map<string, WclEvent>();
-  const lastApplication = new Map<number, WclEvent>();
+  const removedAtImpact = new Map<number, WclEvent>();
   for (const e of [...auras.events].sort((a, b) => a.timestamp - b.timestamp)) {
     if (e.timestamp > ts) break;
     if (e.timestamp <= since || e.targetID !== death.actorId ||
@@ -86,8 +96,8 @@ function activeDefenses({ death, kit, auras, actorName }: AuditArgs): DefenseUse
     const key = `${e.abilityGameID}:${e.sourceID}`;
     if (['applybuff', 'refreshbuff', 'applybuffstack'].includes(e.type)) {
       live.set(key, e);
-      lastApplication.set(def.id, e);
     } else if (e.type === 'removebuff') {
+      if (ts - e.timestamp <= 1) removedAtImpact.set(def.id, e);
       live.delete(key);
     }
   }
@@ -98,16 +108,19 @@ function activeDefenses({ death, kit, auras, actorName }: AuditArgs): DefenseUse
   for (const token of auras.snapshot?.split('.') ?? []) {
     const def = byId.get(Number(token));
     if (!def) continue;
-    const last = lastApplication.get(def.id);
-    if (!active.has(def.id)) active.set(def.id, last?.sourceID);
+    if (!active.has(def.id)) active.set(def.id, removedAtImpact.get(def.id)?.sourceID);
   }
   const defenses: DefenseUse[] = [];
-  for (const [id, source] of active) {
+  for (const [id, rawSource] of active) {
     const def = byId.get(id)!;
-    const kind = DEFENSE_KIND[def.category]!;
+    const source = rawSource != null && rawSource > 0 ? rawSource : undefined;
+    let kind = DEFENSE_KIND[def.category]!;
     const self = source === death.actorId;
-    // A personal aura logged on someone else is not evidence that the victim owned that button.
-    if ((kind === 'personal' || kind === 'immunity') && source != null && !self) continue;
+    // Obsidian Scales, for example, can appear on an ally. The aura is real, but the spell
+    // doesn't become the victim's personal button. Environment (-1) isn't a known caster.
+    if ((kind === 'personal' || kind === 'immunity') && !self) {
+      kind = source == null ? 'unknown' : 'external';
+    }
     defenses.push({
       abilityId: id, name: def.name, icon: def.icon, kind, state: 'active',
       fromActorId: source, fromActorName: source != null && !self ? actorName(source) : undefined,
@@ -145,7 +158,9 @@ export function survivalAudit(opts: AuditArgs): Pick<DeathReport, 'defenses' | '
     const possible = death.preventability !== 'no_fault' && !!spec && !!death.killingBlow &&
       def.category !== 'consumable' && def.id !== 452930 && cooldownMs != null &&
       (sinceLastUseMs != null ? sinceLastUseMs >= cooldownMs : observedPull != null);
-    if (!possible && (sinceLastUseMs == null || (cooldownMs == null && sinceLastUseMs > PRE_DEATH_WINDOW_MS))) continue;
+    // A press in a previous life still informs cooldown math, but isn't a defense used this life.
+    if (!possible && (sinceLastUseMs == null || used! <= (death.previousDeathMs ?? -1) ||
+        (cooldownMs == null && sinceLastUseMs > PRE_DEATH_WINDOW_MS))) continue;
     defenses.push({
       abilityId: def.id, name: def.name, icon: def.icon, kind,
       state: possible ? 'possible' : 'cast', sinceLastUseMs, cooldownMs, observedPull,

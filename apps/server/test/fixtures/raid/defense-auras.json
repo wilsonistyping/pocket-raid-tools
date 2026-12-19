@@ -1,0 +1,224 @@
+[
+  {
+    "fightStart": 4110403,
+    "actorId": 3,
+    "class": "Paladin",
+    "spec": "Protection",
+    "impact": 4245722,
+    "snapshot": "97463.132403.188370.378279.379017.462568.1287955.",
+    "aura": 97463,
+    "cast": 97462,
+    "events": [
+      {
+        "abilityGameID": 97463,
+        "sourceID": 2,
+        "targetID": 3,
+        "type": "applybuff",
+        "timestamp": 4243113,
+        "fight": 16
+      },
+      {
+        "abilityGameID": 97463,
+        "sourceID": 2,
+        "targetID": 3,
+        "type": "removebuff",
+        "timestamp": 4245721,
+        "fight": 16
+      }
+    ],
+    "casts": [
+      {
+        "abilityGameID": 97462,
+        "sourceID": 2,
+        "targetID": -1,
+        "type": "cast",
+        "timestamp": 4243113,
+        "fight": 16
+      }
+    ]
+  },
+  {
+    "fightStart": 1975828,
+    "actorId": 21,
+    "class": "Monk",
+    "spec": "Mistweaver",
+    "impact": 2038645,
+    "snapshot": "120954.210372.403295.450574.",
+    "aura": 120954,
+    "cast": 115203,
+    "events": [
+      {
+        "abilityGameID": 120954,
+        "sourceID": 21,
+        "targetID": 21,
+        "type": "applybuff",
+        "timestamp": 2037690,
+        "fight": 9
+      },
+      {
+        "abilityGameID": 120954,
+        "sourceID": 21,
+        "targetID": 21,
+        "type": "removebuff",
+        "timestamp": 2038645,
+        "fight": 9
+      }
+    ],
+    "casts": [
+      {
+        "abilityGameID": 115203,
+        "sourceID": 21,
+        "targetID": -1,
+        "type": "cast",
+        "timestamp": 2037690,
+        "fight": 9
+      }
+    ]
+  },
+  {
+    "fightStart": 2467082,
+    "actorId": 18,
+    "class": "DemonHunter",
+    "spec": "Havoc",
+    "impact": 2543549,
+    "snapshot": "207400.212800.374227.427901.1303186.1307578.",
+    "aura": 212800,
+    "cast": 198589,
+    "events": [
+      {
+        "abilityGameID": 212800,
+        "sourceID": 18,
+        "targetID": 18,
+        "type": "applybuff",
+        "timestamp": 2505127,
+        "fight": 6
+      },
+      {
+        "abilityGameID": 212800,
+        "sourceID": 18,
+        "targetID": 18,
+        "type": "removebuff",
+        "timestamp": 2515140,
+        "fight": 6
+      },
+      {
+        "abilityGameID": 212800,
+        "sourceID": 18,
+        "targetID": 18,
+        "type": "applybuff",
+        "timestamp": 2535886,
+        "fight": 6
+      },
+      {
+        "abilityGameID": 212800,
+        "sourceID": 18,
+        "targetID": 18,
+        "type": "removebuff",
+        "timestamp": 2543548,
+        "fight": 6
+      }
+    ],
+    "casts": [
+      {
+        "abilityGameID": 198589,
+        "sourceID": 18,
+        "targetID": -1,
+        "type": "cast",
+        "timestamp": 2535886,
+        "fight": 6
+      }
+    ]
+  },
+  {
+    "fightStart": 10280499,
+    "actorId": 14,
+    "class": "Hunter",
+    "spec": "Marksmanship",
+    "impact": 10419870,
+    "snapshot": "145629.210372.1258885.1258887.",
+    "aura": 145629,
+    "cast": 51052,
+    "events": [
+      {
+        "abilityGameID": 145629,
+        "sourceID": -1,
+        "targetID": 14,
+        "type": "applybuff",
+        "timestamp": 10412564,
+        "fight": 39
+      },
+      {
+        "abilityGameID": 145629,
+        "sourceID": -1,
+        "targetID": 14,
+        "type": "removebuff",
+        "timestamp": 10419870,
+        "fight": 39
+      }
+    ],
+    "casts": [
+      {
+        "abilityGameID": 51052,
+        "sourceID": 25,
+        "targetID": -1,
+        "type": "cast",
+        "timestamp": 10412510,
+        "fight": 39
+      }
+    ]
+  },
+  {
+    "fightStart": 2467082,
+    "actorId": 22,
+    "class": "DeathKnight",
+    "spec": "Blood",
+    "impact": 2537688,
+    "snapshot": "55233.77535.180612.195181.207400.219788.363916.391395.391398.391519.391571.440289.440290.1317581.",
+    "aura": 363916,
+    "cast": 363916,
+    "events": [
+      {
+        "abilityGameID": 363916,
+        "sourceID": 10,
+        "targetID": 22,
+        "type": "applybuff",
+        "timestamp": 2530567,
+        "fight": 6
+      },
+      {
+        "abilityGameID": 363916,
+        "sourceID": 10,
+        "targetID": 22,
+        "type": "removebuff",
+        "timestamp": 2532151,
+        "fight": 6
+      },
+      {
+        "abilityGameID": 363916,
+        "sourceID": 10,
+        "targetID": 22,
+        "type": "applybuff",
+        "timestamp": 2532151,
+        "fight": 6
+      },
+      {
+        "abilityGameID": 363916,
+        "sourceID": 10,
+        "targetID": 22,
+        "type": "removebuff",
+        "timestamp": 2537688,
+        "fight": 6
+      }
+    ],
+    "casts": [
+      {
+        "abilityGameID": 363916,
+        "sourceID": 7,
+        "targetID": 111,
+        "type": "cast",
+        "timestamp": 2535632,
+        "fight": 6
+      }
+    ]
+  }
+]

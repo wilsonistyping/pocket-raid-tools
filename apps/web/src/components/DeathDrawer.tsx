@@ -66,7 +66,7 @@ function RecentHits({ death }: { death: DeathReport }) {
 }
 
 const kinds = {
-  personal: 'Personal', immunity: 'Immunity', external: 'External', raid_cd: 'Raid', absorb: 'Absorb',
+  personal: 'Personal', immunity: 'Immunity', external: 'External', raid_cd: 'Raid', absorb: 'Absorb', unknown: 'Source unknown',
 };
 
 function DefenseEvidence({ defense: d }: { defense: DefenseUse }) {

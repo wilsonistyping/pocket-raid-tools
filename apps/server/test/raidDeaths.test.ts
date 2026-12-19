@@ -3,6 +3,7 @@ import { buildDeathDetail, buildDeathList, normalizeCasts, SEED_ABILITIES } from
 import type { CooldownUse, WclEvent } from '@raid/core';
 import fatalHits from './fixtures/raid/fatal-hits.json';
 import defenseWindows from './fixtures/raid/defense-windows.json';
+import defenseAuras from './fixtures/raid/defense-auras.json';
 import priestCasts from './fixtures/raid/priest-casts.json';
 import { observedBuilds, survivalAudit } from '../../../packages/core/src/survival.js';
 
@@ -84,6 +85,43 @@ describe('WCL death attribution', () => {
 });
 
 describe('Survival evidence', () => {
+  // Real aura applications, cleanup, fatal damage snapshots and nearest matching casts. The
+  // Obsidian Scales cast nearest in time is from player 7, but the aura came from player 10.
+  it.each([
+    [0, 97462, 'raid_cd', 2],
+    [1, 115203, 'personal', 21],
+    [2, 198589, 'personal', 18],
+    [3, 51052, 'raid_cd', undefined],
+    [4, 363916, 'external', 10],
+  ] as const)('matches a distinct aura or caster at impact (capture %i)', (i, id, kind, fromActorId) => {
+    const a = defenseAuras[i]!;
+    const pullId = a.events[0]!.fight;
+    const death = {
+      ...replay(0).death, pullId, actorId: a.actorId, class: a.class, spec: a.spec,
+      offsetMs: a.impact - a.fightStart, killingBlow: undefined,
+    };
+    const { defenses } = survivalAudit({
+      death, kit: SEED_ABILITIES, actorName: (id) => `Player${id}`,
+      victimCasts: normalizeCasts(a.casts, { pullId, pullStart: a.fightStart, resolve }),
+      externalsOnVictim: [], auras: { fightStart: a.fightStart, events: a.events, snapshot: a.snapshot },
+    });
+    const matching = defenses.filter((d) => d.abilityId === id);
+    expect(matching).toMatchObject([{ kind, state: 'active', fromActorId }]);
+    expect(matching[0]?.fromActorName).toBe(fromActorId && fromActorId !== a.actorId ? `Player${fromActorId}` : undefined);
+  });
+
+  it('does not list a defensive press from the previous life as a cast this life', () => {
+    const { fight, casts } = defenseWindows[0]!;
+    const uses = normalizeCasts(casts, { pullId: fight.id, pullStart: fight.startTime, resolve });
+    const { death } = replay(fatalHits.length, uses);
+    const { defenses } = survivalAudit({
+      death: { ...death, previousDeathMs: death.offsetMs - 100 }, kit: SEED_ABILITIES,
+      actorName: () => undefined, victimCasts: uses, externalsOnVictim: uses,
+    });
+    expect(death.defenses.some((d) => d.state === 'cast')).toBe(true);
+    expect(defenses).toEqual([]);
+  });
+
   it('does not offer a Shadow spell or healer-category override to the Discipline priest, with the real casts', () => {
     const casts = normalizeCasts(priestCasts, { pullId: 37, pullStart: 6191085, resolve });
     expect(casts.length).toBeGreaterThan(10);
