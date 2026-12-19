@@ -105,17 +105,18 @@ function pruneTimeline(tl: EncounterDamageTimeline | null, keep: (id: number) =>
   };
 }
 
-/** Keep marks only for ids still selected (carried while they reload) or loaded this generation. */
-const pruned = (s: State): State => {
-  const timeline = pruneTimeline(s.timeline, (id) => s.selected.has(id) || s.loaded.has(id));
-  return timeline === s.timeline ? s : { ...s, timeline };
-};
-
 const busy = (s: State) => s.mechanicsBusy || s.skeletonBusy || s.inflight.size > 0;
 const errored = (s: State) => s.mechanicsError != null || s.skeletonError != null || s.failed.size > 0;
 /** The first list can resolve before the timeline request for its defaults even starts. */
 const settled = (s: State): State =>
   s.fresh && s.timelineGen === s.gen && !busy(s) && !errored(s) ? { ...s, fresh: false } : s;
+
+/** Drop stale marks and stop forcing fresh reads if the only failure just left the selection.
+ * A visible error still keeps Retry uncached. */
+function reconcileSelection(s: State): State {
+  const timeline = pruneTimeline(s.timeline, (id) => s.selected.has(id) || s.loaded.has(id));
+  return settled(timeline === s.timeline ? s : { ...s, timeline });
+}
 
 /**
  * Lay a response carrying marks for `ids` over the shown timeline. The response's pulls and rows win;
@@ -232,7 +233,7 @@ function createStore(code: string, encounter: EncounterRef, reportEnd: number) {
       (e) => {
         const message = analysisDiagnostic(e);
         landTimeline((s) =>
-          pruned({
+          reconcileSelection({
             ...s,
             inflight: minus(s.inflight, ids),
             // An id deselected while in flight just stays unloaded: no error to show, nothing to retry.
@@ -268,7 +269,7 @@ function createStore(code: string, encounter: EncounterRef, reportEnd: number) {
       const selected = typeof action === 'function' ? action(state.selected) : action;
       // Dropping a failed id clears its error; selecting it again is a fresh attempt.
       const failed = new Map([...state.failed].filter(([id]) => selected.has(id)));
-      set(pruned({ ...state, selected, seeded: true, failed, skeletonError: selected.size ? null : state.skeletonError }));
+      set(reconcileSelection({ ...state, selected, seeded: true, failed, skeletonError: selected.size ? null : state.skeletonError }));
     },
     retry() {
       set({ ...state, mechanicsError: null, skeletonError: null, failed: new Map() });
@@ -276,7 +277,7 @@ function createStore(code: string, encounter: EncounterRef, reportEnd: number) {
     invalidate(fresh: boolean) {
       controller.abort();
       controller = new AbortController();
-      set(pruned({
+      set(reconcileSelection({
         ...state,
         gen: state.gen + 1,
         // An unpaid Refresh (pending, failed or superseded) still owes the caller uncached data.

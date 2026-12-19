@@ -317,6 +317,23 @@ describe('useEncounterDamage', () => {
     expect(tlCalls.slice(3).map((c) => [c.ids, c.fresh])).toEqual([[[SKY, GLAIVES], false]]);
   });
 
+  it.each(['before', 'after'])('ends a Refresh when a failed extra mechanic is dropped %s its response', async (when) => {
+    const { result, rerender } = await loaded();
+    act(() => result.current.refreshDamage());
+    act(() => result.current.setSelectedDmg(toggle(GLAIVES)));
+    await settle(() => mechCalls[1]!.resolve(listed()));
+    await settle(() => tlCalls[1]!.resolve(serve([SKY])));
+    expect(tlCalls[2]!.fresh).toBe(true);
+    if (when === 'before') act(() => result.current.setSelectedDmg(toggle(GLAIVES)));
+    await settle(() => tlCalls[2]!.reject(new Error('503 Service Unavailable')));
+    if (when === 'after') act(() => result.current.setSelectedDmg(toggle(GLAIVES)));
+    expect(result.current.damageError).toBeNull();
+    expect(tlCalls).toHaveLength(3);
+    rerender({ active: true, end: 2000 });
+    expect(mechCalls[2]!.fresh).toBe(false);
+    expect(tlCalls[3]!.fresh).toBe(false);
+  });
+
   it('refreshes the default marks uncached even if the first mechanic list is still pending', async () => {
     const { result } = setup({ active: true });
     act(() => result.current.refreshDamage());
