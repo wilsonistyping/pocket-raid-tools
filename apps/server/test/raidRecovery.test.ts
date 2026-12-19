@@ -20,6 +20,9 @@ vi.mock('graphql-request', () => ({
 vi.mock('../src/wcl/auth.js', () => ({ getAccessToken: vi.fn(async () => 'test-token'), verifyAuth: vi.fn() }));
 
 const { clearCache, loadAbilityMap } = await import('../src/cache/db.js');
+const { wclRequest } = await import('../src/wcl/client.js');
+const { REPORT_QUERY } = await import('../src/wcl/queries.js');
+const { getReportMeta } = await import('../src/services/report.js');
 const { getEncounterCooldowns, fetchEvents, trackedCastFilter } = await import('../src/services/cooldowns.js');
 const { getEncounterDeaths, getDeathDetail } = await import('../src/services/deaths.js');
 const { getDamageMechanics, getDamageTimeline } = await import('../src/services/damageTaken.js');
@@ -144,6 +147,47 @@ async function baseline<T>(read: () => Promise<T>): Promise<T> {
   drain();
   return good;
 }
+
+describe('raid report metadata', () => {
+  it('repairs an old null report on the shared report route and reuses it in Deaths', async () => {
+    fault = on('Report', NO_REPORT);
+    await wclRequest(REPORT_QUERY, { code: CODE });
+    drain();
+    fault = none;
+    const result = await app.request(`http://localhost/api/reports/${CODE}?revalidate=1`);
+    expect(result.status).toBe(200);
+    expect(drain()).toEqual(['PlayerDetails', 'Report']);
+    expect((await getEncounterDeaths(CODE, ENCOUNTER)).deaths).toHaveLength(2);
+    expect(drain()).not.toContain('Report');
+  });
+
+  it('keeps the last good snapshot when a fresh report is inaccessible', async () => {
+    const good = await getReportMeta(CODE);
+    drain();
+    fault = on('Report', NO_REPORT);
+    await expect(getEncounterCooldowns(CODE, ENCOUNTER, { fresh: true }))
+      .rejects.toThrow(`Report not found or not accessible: ${CODE}`);
+    expect(drain()).toEqual(['Report']);
+    fault = none;
+    expect(await getReportMeta(CODE)).toEqual(good);
+    expect(drain()).toEqual([]);
+  });
+
+  it.each([
+    ['missing fights', { fights: null }],
+    ['null fight', { fights: [null] }],
+    ['missing roster', { masterData: null }],
+    ['null actor', { masterData: { actors: [null] } }],
+    ['null ability', { masterData: { actors: [], abilities: [null] } }],
+  ])('retries a malformed report with %s', async (_, change) => {
+    fault = on('Report', { reportData: { report: { ...damage.report, ...change } } });
+    await expect(getDamageMechanics(damage.code, damage.encounterID)).rejects.toThrow(/incomplete report/);
+    expect(drain()).toEqual(['Report']);
+    fault = none;
+    expect((await getDamageMechanics(damage.code, damage.encounterID)).mechanics.length).toBeGreaterThan(0);
+    expect(count(drain(), 'Report')).toBe(1);
+  });
+});
 
 describe('cooldown timeline', () => {
   const cooldowns = (fresh = false) => getEncounterCooldowns(CODE, ENCOUNTER, { fresh });

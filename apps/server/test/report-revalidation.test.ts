@@ -41,7 +41,7 @@ describe('report metadata revalidation', () => {
     expect(requestMock).toHaveBeenCalledWith(
       REPORT_QUERY,
       { code: CODE },
-      { refresh: false, ttlMs: REPORT_REVALIDATE_MS },
+      { refresh: false, ttlMs: REPORT_REVALIDATE_MS, validate: expect.any(Function) },
     );
     // Scope stays cache-efficient; newly uploaded pulls change fightIDs and naturally miss it.
     expect(requestMock).toHaveBeenCalledWith(

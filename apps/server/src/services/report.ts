@@ -37,6 +37,24 @@ interface AffixesQueryResult {
   gameData: { affixes?: Array<{ id: number; name?: string | null; icon?: string | null }> | null };
 }
 
+function optionalRows<T>(rows: T[] | null | undefined, valid: (row: T) => boolean = (row) => row != null) {
+  return rows == null || (Array.isArray(rows) && rows.every(valid));
+}
+
+/** A live upload can have empty lists. A missing list or broken row cannot be normalized safely. */
+function reportProblem(data: ReportQueryResult, code: string): string | undefined {
+  const report = data?.reportData?.report;
+  if (!report) return `Report not found or not accessible: ${code}`;
+  const { fights, masterData, phases } = report;
+  const complete = Array.isArray(fights) && fights.every((f) =>
+    Number.isSafeInteger(f?.id) && Number.isFinite(f.startTime) && Number.isFinite(f.endTime) &&
+    optionalRows(f.phaseTransitions)) &&
+    Array.isArray(masterData?.actors) && masterData.actors.every((a) => Number.isSafeInteger(a?.id)) &&
+    optionalRows(masterData.abilities, (a) => Number.isSafeInteger(a?.gameID)) &&
+    optionalRows(phases, (e) => e != null && optionalRows(e.phases));
+  if (!complete) return 'Warcraft Logs returned an incomplete report';
+}
+
 /** Normalize a raw fight: flatten gameZone, null -> undefined on keystone fields. */
 function normalizeFight(f: RawFight): Fight {
   const { gameZone, dungeonPulls, keystoneBonus, keystoneTime, ...rest } = f;
@@ -175,6 +193,7 @@ export async function getReportMeta(code: string, opts: ReportMetaOptions = {}):
   const data = await wclRequest<ReportQueryResult>(REPORT_QUERY, { code }, {
     refresh,
     ...(revalidate ? { ttlMs: REPORT_REVALIDATE_MS } : {}),
+    ...(hydratePlayerScope ? { validate: (r: ReportQueryResult) => reportProblem(r, code) } : {}),
   });
   const report = data.reportData.report;
   if (!report) throw new Error(`Report not found or not accessible: ${code}`);
