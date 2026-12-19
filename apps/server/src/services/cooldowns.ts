@@ -318,7 +318,14 @@ export function makeAbilityResolver(
   };
 }
 
-function groupByFight(events: WclEvent[]): Map<number, WclEvent[]> {
+/** A single filter and id order keep raid cooldowns and death audits on the same cached pages. */
+export function trackedCastFilter(abilityMap: Map<number, AbilityDef>): string | null {
+  const aliases = [...abilityMap.values()].flatMap((d) => d.aliases ?? []);
+  const ids = [...abilityMap.keys(), ...aliases];
+  return ids.length ? `ability.id in (${ids.join(', ')})` : null;
+}
+
+export function groupByFight(events: WclEvent[]): Map<number, WclEvent[]> {
   const byFight = new Map<number, WclEvent[]>();
   for (const e of events) {
     if (e.fight == null) continue;
@@ -394,11 +401,7 @@ export async function buildCooldowns(
     pulls.length === encounter.pulls.length ? encounter : { ...encounter, pulls };
 
   const abilityMap = loadAbilityMap();
-  // Include alias ids (folded consumable variants) so WCL returns their casts; the resolver maps each
-  // back to its canonical def.
-  const aliasIds = [...abilityMap.values()].flatMap((d) => d.aliases ?? []);
-  const ids = [...abilityMap.keys(), ...aliasIds];
-  const filter = ids.length ? `ability.id in (${ids.join(', ')})` : null;
+  const filter = trackedCastFilter(abilityMap);
 
   const resolve = makeAbilityResolver(meta, abilityMap);
 

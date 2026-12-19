@@ -154,11 +154,11 @@ export function DeathDrawer({ death, loading, error, onClose }: Props) {
         <section className="dd-section">
           <div className="dd-section-title">Survival audit</div>
           {death.defenses.length === 0 ? (
-            <div className="dd-empty">No tracked defensives active or available.</div>
+            <div className="dd-empty">Defensive readiness unknown.</div>
           ) : (
             <ul className="dd-defenses">
-              {death.defenses.map((d) => (
-                <li key={`${d.abilityId}-${d.state}`} className={`dd-def dd-def--${d.state}`}>
+              {death.defenses.map((d, i) => (
+                <li key={`${d.abilityId}-${i}`} className={`dd-def dd-def--${d.state}`}>
                   <SpellIcon slug={d.icon} size={ICON.sm} title={d.name} />
                   <span className="dd-def-name" data-wowhead={`spell=${d.abilityId}`}>
                     {d.name}
@@ -166,9 +166,9 @@ export function DeathDrawer({ death, loading, error, onClose }: Props) {
                   <span className="dd-def-state">
                     {d.state === 'active'
                       ? `active${d.fromActorName ? ` · ${d.fromActorName}` : ''}`
-                      : d.sinceLastUseMs != null
-                        ? `available · ${Math.round(d.sinceLastUseMs / 1000)}s since use`
-                        : 'available · unused'}
+                      : d.state === 'possible'
+                        ? 'Possibly ready'
+                        : `Cast ${((d.sinceLastUseMs ?? 0) / 1000).toFixed(1)}s before impact`}
                   </span>
                 </li>
               ))}

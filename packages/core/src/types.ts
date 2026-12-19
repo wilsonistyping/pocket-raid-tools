@@ -649,20 +649,21 @@ export interface DamageTakenEntry {
 /** How a survival tool relates to the death. */
 export type DefenseKind = 'personal' | 'external' | 'immunity' | 'raid_cd' | 'absorb';
 
-/** A survival tool that was active at death, or available-but-unused. */
+/** A logged aura or cast, or a possible option backed by this player's own casts. */
 export interface DefenseUse {
   abilityId: number;
   name: string;
   icon?: string;
   kind: DefenseKind;
-  /** `active` = up at the moment of death; `available_unused` = off cooldown and not used. */
-  state: 'active' | 'available_unused';
-  /** For active externals: who cast it on the victim. */
+  state: 'active' | 'cast' | 'possible';
+  fromActorId?: number;
   fromActorName?: string;
-  /** For active tools: ms of buff remaining at death (when the duration is known). */
-  remainingMs?: number;
-  /** For available_unused: ms since the victim last used it this pull (undefined = never). */
+  /** Time from the cast to the fatal hit, falling back to the death time. */
   sinceLastUseMs?: number;
+  /** Nominal taxonomy cooldown. Charges, resets and modifiers are not in the cast log. */
+  cooldownMs?: number;
+  /** Evidence for an uncast option: the same player used it with an identical logged build. */
+  observedPull?: number;
 }
 
 /** An explainable preventability finding — a fact, never a black-box score. */
@@ -671,18 +672,14 @@ export interface PreventabilitySignal {
   /** Stable key, e.g. 'personal_defensive_unused'. */
   code: string;
   severity: SignalSeverity;
-  /** Short human label ("Shield Wall was available"). */
+  /** Short human label. */
   label: string;
   /** One-line elaboration with the numbers. */
   detail?: string;
 }
 
-/**
- * Transparent rollup of the signals. `unknown` when data/taxonomy coverage is insufficient;
- * `no_fault` is a curated, encounter-specific exemption (a raid-wide wipe mechanic), kept distinct
- * from `unlikely` so it can be filtered/read separately rather than blamed on the victim's tools.
- */
-export type Preventability = 'likely' | 'partly' | 'unlikely' | 'no_fault' | 'unknown';
+/** The log does not establish preventability. Only explicit encounter exemptions are scored. */
+export type Preventability = 'no_fault' | 'unknown';
 
 /** A reconstructed death. List tier fills identity/killing-blow/cheap signals; detail tier the rest. */
 export interface DeathReport {
@@ -693,7 +690,7 @@ export interface DeathReport {
   actorId: number;
   name: string;
   class?: string;
-  /** Spec name when the player ran a single spec this report; else undefined (class fallback). */
+  /** Spec on this pull, falling back to a single-spec report. */
   spec?: string;
   role?: Role;
   /** Death time from pull start. */
@@ -703,9 +700,11 @@ export interface DeathReport {
   killingBlow?: KillingBlow;
   /** Top damage sources in the death window (list tier). */
   damageBreakdown: DamageSourceEntry[];
-  /** Pre-death damage sequence (detail tier; empty until the detail call). */
+  /** Embedded lethal sequence, extended by the scoped damage query in detail. */
   recentDamage: DamageTakenEntry[];
-  /** Active + available-but-unused survival tools (detail tier; empty until the detail call). */
+  /** Last death this pull, to keep the previous life out of the damage and aura history. */
+  previousDeathMs?: number;
+  /** Cast evidence in both tiers, enriched with auras in detail. */
   defenses: DefenseUse[];
   signals: PreventabilitySignal[];
   preventability: Preventability;
