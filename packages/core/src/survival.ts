@@ -10,6 +10,12 @@ const DEFENSE_KIND: Partial<Record<AbilityDef['category'], DefenseKind>> = {
   defensive_personal: 'personal', immunity: 'immunity', defensive_external: 'external', raid_dr: 'raid_cd',
 };
 
+// Forbearance (25771) affects the recipient for 30s. WCL can clear it 1ms before the
+// killing blow, so use the cast only to withhold a Divine Shield readiness suggestion.
+// https://www.wowhead.com/spell=25771/forbearance
+const FORBEARANCE_EXTERNALS = new Set([1022, 204018, 633]); // Protection, Spellwarding, Lay on Hands
+const FORBEARANCE_MS = 30_000;
+
 // Aura IDs from paired WCL casts and victim buff streams. These are effects, never extra presses.
 const BUFF_FOR_CAST = new Map([
   [97462, 97463], // Rallying Cry
@@ -154,8 +160,12 @@ export function survivalAudit(opts: AuditArgs): Pick<DeathReport, 'defenses' | '
     const sinceLastUseMs = used != null ? impact - used : undefined;
     const cooldownMs = def.cooldownSec && def.cooldownSec > 0 ? def.cooldownSec * 1000 : undefined;
     const observedPull = used == null ? opts.observedOn?.(death, def.id) : undefined;
+    const recentForbearanceCast = def.id === 642 && externalsOnVictim.some((c) =>
+      c.pullId === death.pullId && c.targetId === death.actorId && FORBEARANCE_EXTERNALS.has(c.abilityId) &&
+      c.offsetMs > (death.previousDeathMs ?? -1) && c.offsetMs <= impact && impact - c.offsetMs < FORBEARANCE_MS);
     // A Healthstone press doesn't establish inventory, even for a Warlock.
-    const possible = death.preventability !== 'no_fault' && !!spec && death.killingBlow?.offsetMs != null &&
+    const possible = !recentForbearanceCast && death.preventability !== 'no_fault' &&
+      !!spec && death.killingBlow?.offsetMs != null &&
       def.category !== 'consumable' && def.id !== 452930 && cooldownMs != null &&
       (sinceLastUseMs != null ? sinceLastUseMs >= cooldownMs : observedPull != null);
     // A press in a previous life still informs cooldown math, but isn't a defense used this life.
