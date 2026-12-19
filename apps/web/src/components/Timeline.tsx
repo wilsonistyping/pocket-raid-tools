@@ -116,6 +116,8 @@ interface Props {
   onSelectUse?: (use: CooldownUse) => void;
   /** A skull or linked hit opens M2 detail using the original pull-relative death time. */
   onDeathClick?: (rowId: string | number, offsetMs: number) => void;
+  /** Reveal the killing blow once when arriving from a death (pullId:actorId:offsetMs). */
+  revealDeathKey?: string;
   /** Abilities picked for a batch filter operation (shift-click). */
   selectedAbilities?: Set<number>;
   /** Shift-click a cast → toggle its ability in the batch selection. */
@@ -259,6 +261,7 @@ export function Timeline({
   selectedUseKey,
   onSelectUse,
   onDeathClick,
+  revealDeathKey,
   selectedAbilities,
   onToggleSelect,
   onAbilityMenu,
@@ -309,6 +312,7 @@ export function Timeline({
 
   // Measured element width: drives the adaptive tick interval and the dense-label cutoff.
   const [elW, setElW] = useState(0);
+  const innerW = Math.max(0, elW - labelW);
 
   // Phone opens long fights at a ~2-minute window (fragmented + pannable) instead of 1× cram.
   const durSec = maxMs / 1000;
@@ -317,6 +321,8 @@ export function Timeline({
   const defaultZoomRef = useRef(defaultZoom);
   defaultZoomRef.current = defaultZoom;
   useEffect(() => {
+    // A new axis and a linked hit can arrive together, before the zoom state commits.
+    zoomRef.current = defaultZoomRef.current;
     setZoom(defaultZoomRef.current);
     setPanX(0);
   }, [maxMs, tier]);
@@ -340,6 +346,31 @@ export function Timeline({
     setPanX(clamp((start / maxMs) * innerW * z, 0, innerW * (z - 1)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusKey, maxMs]);
+
+  const linkedHit = useRef<{ button: HTMLButtonElement; offsetMs: number } | null>(null);
+  const revealedDeath = useRef<string>();
+  useEffect(() => {
+    if (revealDeathKey === revealedDeath.current) return;
+    revealedDeath.current = undefined;
+    const hit = linkedHit.current;
+    const timeline = scrollRef.current;
+    if (!revealDeathKey || !hit || !timeline || !innerW || maxMs <= 0) return;
+    revealedDeath.current = revealDeathKey;
+
+    // The death key stays in pull time. The painted hit already includes any phase shift.
+    const z = zoomRef.current;
+    const x = (hit.offsetMs / maxMs) * innerW * z;
+    setPanX(clamp(x - innerW / 2, 0, innerW * (z - 1)));
+
+    const main = timeline.closest('.main');
+    const row = hit.button.closest('.tl-row')?.getBoundingClientRect();
+    if (!main || !row) return;
+    const viewport = main.getBoundingClientRect();
+    const header = timeline.querySelector('.tl-row--sticky') ?? timeline.querySelector('.tl-axis');
+    const top = header?.getBoundingClientRect().bottom ?? viewport.top;
+    if (row.top < top) main.scrollTop += row.top - top;
+    else if (row.bottom > viewport.bottom) main.scrollTop += row.bottom - viewport.bottom;
+  }, [revealDeathKey, rows, maxMs, innerW]);
 
   /** Max horizontal pan (px): how far the zoomed track overflows the timeline's right edge. */
   const panMax = (z: number) => {
@@ -707,13 +738,16 @@ export function Timeline({
 
   const renderDamage = (row: TimelineRow, m: DamageTakenMark, idx: number, hideTime: boolean) => {
     const lethal = m.deathOffsetMs != null;
+    const linked = lethal && revealDeathKey === `${m.pullId}:${m.actorId}:${m.deathOffsetMs}`;
     const absorbedOnly = m.amount === 0 && (m.absorbed ?? 0) > 0;
     const time = m.offsetMs - (row.startMs ?? 0);
     return (
       <button
         type="button"
         key={`${useKey(m)}:${idx}`}
-        className={`tl-cast tl-dmg${lethal ? ' tl-dmg-lethal' : ''}${absorbedOnly ? ' tl-dmg-absorbed' : ''}`}
+        ref={linked ? (button) => { linkedHit.current = button && { button, offsetMs: m.offsetMs }; } : undefined}
+        className={`tl-cast tl-dmg${lethal ? ' tl-dmg-lethal' : ''}${absorbedOnly ? ' tl-dmg-absorbed' : ''}${linked ? ' is-selected' : ''}`}
+        aria-current={linked || undefined}
         aria-haspopup="dialog"
         aria-label={`${m.abilityName}, ${hitTime(time)}, ${m.amount} taken${lethal ? ', lethal' : absorbedOnly ? ', fully absorbed' : ''}`}
         style={{ left: `${pct(m.offsetMs, maxMs)}%` }}
@@ -734,7 +768,6 @@ export function Timeline({
 
   // Adaptive time axis: pick the finest interval whose on-screen tick spacing stays legible at the
   // current zoom/width (the old fixed 30s mushed ~20 labels into a phone-width track on long fights).
-  const innerW = Math.max(0, elW - labelW);
   const pxPerSec = durSec > 0 && innerW > 0 ? (innerW * zoom) / durSec : 0;
   let tickSec = TICK_SEC;
   if (pxPerSec > 0) {
