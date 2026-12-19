@@ -5,6 +5,8 @@ import {
   buildEncounterDamageTimeline, deathRecord, normalizeDamageTaken,
   type DeathReport, type EncounterDamageTimeline, type EncounterDeaths, type ReportMeta,
 } from '@raid/core';
+import bossRows from '../../server/test/fixtures/raid/boss-row.json';
+import fatalHits from '../../server/test/fixtures/raid/fatal-hits.json';
 import capture from '../../server/test/fixtures/raid/damage-cache.json';
 import { api } from '../src/api.js';
 import { App } from '../src/App.js';
@@ -169,6 +171,31 @@ it('counts one attended pull for a four-hit volley, and only the linked death', 
   click('None');
   expect(screen.queryByText('1 death')).toBeNull();
   expect(screen.queryByText(/Hit on/)).toBeNull();
+});
+
+it.each([[37, 'P2'], [38, 'Pull']] as const)('keeps the originating pull %i in view after a player jump', async (id, anchor) => {
+  // The Altar priest attended all four fights. Only the second ended before P2.
+  const meta = bossRows.cases.find((entry) => entry.meta.encounters[0]?.encounterID === 3429)!.meta;
+  const priest = fatalHits[0]!.actors.find((a) => a.id === 138)!;
+  const group = meta.encounters[0]!;
+  const altar = { ...group, pulls: group.pulls.map((f) => ({ ...f, friendlyPlayers: [priest.id] })) };
+  const actors = [priest, ...meta.actors];
+  const report = { ...meta, actors, encounters: [altar] } as ReportMeta;
+  const encounter = { encounterID: altar.encounterID, difficulty: altar.difficulty };
+  vi.mocked(api.encounterCooldowns).mockResolvedValue(buildEncounterCooldownTimeline(altar, actors, new Map(), () => undefined));
+  vi.mocked(api.damageMechanics).mockResolvedValue({ ...encounter, encounterName: altar.name, mechanics: [] });
+  vi.mocked(api.damageTimeline).mockResolvedValue(buildEncounterDamageTimeline({
+    encounter: altar, actors, mechanics: [], marksByPull: new Map(), deathsByPull: new Map(),
+  }));
+  const routeNav = { seq: 1, section: 'damage' as const, actorId: priest.id, abilityIds: [] };
+  const { container } = render(<EncounterView {...props} report={report} encounter={encounter} initialSection="damage"
+    initialActorId={priest.id} initialPullId={id} routeNav={routeNav} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'P2' }));
+  expect(container.querySelector('[data-jump-id="38"]')).toBeNull();
+  fireEvent.click(within(container.querySelector('.dmg-modeseg')!).getByRole('button', { name: 'Pull' }));
+  fireEvent.click(container.querySelector('[data-jump-id="138"]')!);
+  expect(within(container.querySelector('.align-bar')!).getByRole('button', { pressed: true }).textContent).toBe(anchor);
+  expect(document.activeElement?.getAttribute('data-jump-id')).toBe(String(id));
 });
 
 it('keeps raid names and attendance when cooldowns and player roles are unavailable', async () => {

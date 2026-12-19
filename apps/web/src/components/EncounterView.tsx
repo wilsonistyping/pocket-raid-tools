@@ -37,7 +37,7 @@ import type { SectionDef } from './SectionNav.js';
 import { useBreakpoint, usePointerKind } from '../responsive.js';
 import { BossIcon } from './BossIcon.js';
 import { healthPct, mmss, pct2sf, progressPct } from '../format.js';
-import { alignedRow, bossReference, comparePulls, type Alignment, type PhaseOption } from '../align.js';
+import { alignedRow, bossReference, comparePulls, phaseOptions, type Alignment, type PhaseOption } from '../align.js';
 import { atlasUrl, bossPctColor, classColor, classOrder, difficultyLabel, keystoneResultColor, keystoneResultLabel, playerIconSlug, talentBackgroundAtlas } from '../wow.js';
 import { ICON, COLOR } from '../tokens.js';
 
@@ -498,13 +498,18 @@ export function EncounterView({
     onRouteSync?.({ section: 'deaths', actorId: deathPlayer ?? undefined, deathKey: d.key }, 'push');
   }
 
-  /** By-pull row label → the by-player view for that player (a pushed history step: Back returns
-      to the pull). The flow the routes exist for: pull → player → summary. */
-  function openPlayerView(actorId: number) {
+  /** A player jump must keep its originating pull visible, even after an earlier phase comparison. */
+  function openPlayerView(actorId: number, pull: TimelinePull | PullDamageTimeline, target: 'damage' | 'byPlayer') {
     closeDeath();
+    setAlignPhase((key) => key && phaseOptions([pull]).some((phase) => phase.key === key) ? key : null);
     setSelectedActorId(actorId);
-    setSection('byPlayer');
-    onRouteSync?.({ section: 'byPlayer', actorId }, 'push');
+    if (target === 'damage') {
+      setDmgMode('byPlayer');
+      onRouteSync?.({ section: 'damage', actorId, abilityIds: [...selectedDmg] }, 'push');
+    } else {
+      setSection('byPlayer');
+      onRouteSync?.({ section: 'byPlayer', actorId }, 'push');
+    }
   }
 
   // The review index decides whether the section is listed at all, so it loads with the view (only
@@ -725,7 +730,7 @@ export function EncounterView({
           deaths: p.deaths,
           phases,
           bands,
-          onLabelClick: () => openPlayerView(p.actorId),
+          onLabelClick: () => openPlayerView(p.actorId, pull, 'byPlayer'),
         }));
       if (isDungeon) {
         // The enemy row is always on for a run (the M+ analog of the raid boss row): each
@@ -886,14 +891,7 @@ export function EncounterView({
           uses: p.marks.filter(markPass),
           deaths: p.deaths,
           phases: pull.phases,
-          // Same gesture as the cooldown by-pull view: the label jumps to this player's rows
-          // (within the damage section, so the mechanic context is kept).
-          onLabelClick: () => {
-            closeDeath();
-            setSelectedActorId(p.actorId);
-            setDmgMode('byPlayer');
-            onRouteSync?.({ section: 'damage', actorId: p.actorId, abilityIds: [...selectedDmg] }, 'push');
-          },
+          onLabelClick: () => openPlayerView(p.actorId, pull, 'damage'),
         }));
       return withBoss(playerRows, [pull], encounterID, damageTimeline.encounterName);
     }
