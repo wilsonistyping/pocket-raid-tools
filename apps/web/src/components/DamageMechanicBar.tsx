@@ -8,6 +8,7 @@ import { ContextMenu } from './ContextMenu.js';
 import { Sheet } from './Sheet.js';
 import { SpellIcon } from './SpellIcon.js';
 import { SpellCard, useSpellTooltip } from './SpellTooltip.js';
+import type { TimelineRow } from './Timeline.js';
 import './DamageMechanicBar.css';
 
 interface Props {
@@ -21,6 +22,46 @@ interface Props {
 export function defaultDamageIds(mechanics: DamageMechanic[]): number[] {
   const marquee = mechanics.filter((m) => m.marquee);
   return (marquee.length ? marquee : mechanics.slice(0, 1)).map((m) => m.abilityId);
+}
+
+/** Count rows hit, not marks. A volley, a long DoT and a single hit each affect one pull.
+ * Count lethal links separately, since a player can die twice on that pull. */
+export function DamageSummary({ mechanics, selected, rows, byPlayer, ready }: Pick<Props, 'mechanics' | 'selected'> & {
+  rows: TimelineRow[];
+  byPlayer: boolean;
+  ready: boolean;
+}) {
+  const touchLayout = useBreakpoint() !== 'desktop';
+  const ability = selected.size === 1 ? mechanics.find((m) => selected.has(m.abilityId)) : undefined;
+  const duplicate = ability && mechanics.some((m) => m !== ability && m.name === ability.name);
+  let total = 0, hit = 0, lethal = 0;
+  for (const row of rows) {
+    if (row.id === 'boss') continue;
+    total++;
+    if (row.uses.length) hit++;
+    for (const mark of row.uses) {
+      if ('deathOffsetMs' in mark && mark.deathOffsetMs != null) lethal++;
+    }
+  }
+  return (
+    <span className="dmg-overview">
+      {ability ? (
+        <span className="dmg-mechanic">
+          <SpellIcon slug={ability.icon} size={ICON.xs} fallbackColor={COLOR.iconFallback} />
+          <strong>{ability.name}{duplicate && ` #${ability.abilityId}`}</strong>
+        </span>
+      ) : touchLayout && (
+        <strong>{selected.size > 1 ? `${selected.size} mechanics` : selected.size ? 'Unknown mechanic' : 'No mechanics selected'}</strong>
+      )}
+      {ready && selected.size > 0 && total > 0 && (
+        <span className="dmg-counts">
+          <span>{byPlayer ? `Hit on ${hit}/${total} ${total === 1 ? 'pull' : 'pulls'}`
+            : `${hit}/${total} ${total === 1 ? 'player' : 'players'} hit`}</span>
+          {lethal > 0 && <span className="death-num">{lethal} {lethal === 1 ? 'death' : 'deaths'}</span>}
+        </span>
+      )}
+    </span>
+  );
 }
 
 function damageStats(m: DamageMechanic) {

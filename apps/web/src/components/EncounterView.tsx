@@ -26,7 +26,7 @@ import { useEncounterDeaths } from '../hooks/useEncounterDeaths.js';
 import { useEncounterDamage } from '../hooks/useEncounterDamage.js';
 import { DeathsView } from './DeathsView.js';
 import { DeathDrawer } from './DeathDrawer.js';
-import { DamageMechanicBar, defaultDamageIds } from './DamageMechanicBar.js';
+import { DamageMechanicBar, DamageSummary, defaultDamageIds } from './DamageMechanicBar.js';
 import { ContextMenu, type MenuItem } from './ContextMenu.js';
 import { Timeline, useKey, type TimelineBand, type TimelineRow } from './Timeline.js';
 import { LayoutShell } from './LayoutShell.js';
@@ -1103,6 +1103,24 @@ export function EncounterView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [abilityMenu, hiddenAbilities, selectedAbilities, scopeAbilityIds, pointerKind]);
 
+  const damagePicker = (
+    <DamageMechanicBar
+      mechanics={mechanics}
+      selected={selectedDmg}
+      onToggle={toggleMechanic}
+      onSelectOnly={(ids) => setSelectedDmg(new Set(ids))}
+    />
+  );
+  const damageSummary = (
+    <DamageSummary
+      mechanics={mechanics}
+      selected={selectedDmg}
+      rows={damageRows}
+      byPlayer={dmgMode === 'byPlayer'}
+      ready={!!damageTimeline && !damageLoading && !damageError && !unlistedDmg.length}
+    />
+  );
+
   // A death skull on the cooldown timeline opens the same M2 detail drawer. The row id identifies
   // the pull (across-pulls) or the player (by-pull); the other comes from the current selection.
   function onTimelineDeathClick(rowId: string | number, offsetMs: number) {
@@ -1631,6 +1649,9 @@ export function EncounterView({
                     <span style={{ color: classColor(selectedMember.class) }}>{selectedMember.name}</span>
                   </div>
                 )}
+                {mechanics.length > 0 && (tier === 'desktop' ? damageSummary : (
+                  <FilterSlot label="Damage view options" trigger={damageSummary}>{damagePicker}</FilterSlot>
+                ))}
               </div>
               {damageError && (
                 <div role="alert" className="banner error">
@@ -1658,15 +1679,9 @@ export function EncounterView({
                   onPick={setAlignPhase}
                 />
               )}
-              {mechanics.length > 0 && (
-                <FilterSlot label="Damage view options">
-                  <DamageMechanicBar
-                    mechanics={mechanics}
-                    selected={selectedDmg}
-                    onToggle={toggleMechanic}
-                    onSelectOnly={(ids) => setSelectedDmg(new Set(ids))}
-                  />
-                </FilterSlot>
+              {tier === 'desktop' && mechanics.length > 0 && damagePicker}
+              {damageTimeline && !damageError && !damageLoading && !mechanics.length && !unlistedDmg.length && (
+                <div className="banner" role="status">No incoming damage recorded.</div>
               )}
               {damageTimeline ? (
                 <Timeline
@@ -1677,7 +1692,7 @@ export function EncounterView({
                   anchorMs={dmgMode === 'byPlayer' ? dmgAlignment?.anchorMs : undefined}
                   onDeathClick={onTimelineDeathClick}
                   revealDeathKey={comparedDeathKey}
-                  emptyLabel={damageLoading || damageError || !selectedDmg.size || unlistedDmg.length ? '' : 'no damage taken'}
+                  emptyLabel=""
                 />
               ) : null}
             </>

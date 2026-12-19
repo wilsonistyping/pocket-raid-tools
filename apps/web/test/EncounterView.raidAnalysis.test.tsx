@@ -135,6 +135,17 @@ it('keeps the second life selected when the first finishes late, then compares j
   expect(sync).toHaveBeenCalledWith({ section: 'damage', actorId: 15, abilityIds: [fracture] }, 'push');
 });
 
+it('counts one attended pull for a four-hit volley, and only the linked death', async () => {
+  const route = { seq: 1, section: 'damage' as const, actorId: 15, abilityIds: [1254076] };
+  render(<EncounterView {...props} initialSection="damage" initialActorId={15} routeNav={route} />);
+  await screen.findByText('Hit on 1/1 pull');
+  expect(screen.getAllByRole('button', { name: /Heaven's Glaives, 0:56/ })).toHaveLength(4);
+  expect(screen.getByText('1 death')).toBeTruthy();
+  click('None');
+  expect(screen.queryByText('1 death')).toBeNull();
+  expect(screen.queryByText(/Hit on/)).toBeNull();
+});
+
 it('drops a delayed list after the report grows and refreshes the open death without closing it', async () => {
   const lateList = deferred<EncounterDeaths>();
   const lateDetail = deferred<DeathReport>();
