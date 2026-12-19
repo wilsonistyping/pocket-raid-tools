@@ -1,0 +1,254 @@
+.drawer.death-drawer {
+  padding: 0;
+  background: var(--bg-elev);
+  border-color: var(--border-strong);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  outline: none;
+}
+
+@media (min-width: 1024px) {
+  .drawer.death-drawer {
+    width: 400px;
+    max-height: calc(100dvh - 130px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
+
+.death-drawer button {
+  border: none;
+  padding: 0 var(--sp-10);
+  min-height: var(--ic-xl);
+  font-size: var(--fs-ui);
+  font-weight: 600;
+  background: transparent;
+}
+
+.death-drawer button:enabled:hover {
+  background: var(--surface-4);
+}
+
+.death-drawer button:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.dd-identity,
+.dd-heading,
+.dd-status,
+.dd-spell {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+}
+
+.dd-identity {
+  padding-left: var(--sp-10);
+  background: var(--surface-3);
+}
+
+.dd-identity strong {
+  font-size: var(--fs-page);
+}
+
+.dd-pull {
+  margin-left: auto;
+  padding-right: var(--sp-10);
+  text-align: right;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.dd-identity .drawer-close {
+  position: static;
+  align-self: stretch;
+  font-size: var(--fs-hero);
+  border-left: 1px solid var(--border-strong);
+}
+
+.dd-secondary {
+  display: block;
+  font-size: var(--fs-meta);
+  color: var(--muted-dim);
+  font-weight: 400;
+}
+
+.death-drawer [aria-hidden] {
+  display: inline-flex;
+}
+
+.death-drawer h3,
+.dd-hits th {
+  margin: 0;
+  font-size: var(--fs-ui);
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.death-drawer h3,
+.dd-note,
+.dd-status {
+  padding: var(--sp-6) var(--sp-10);
+}
+
+.dd-heading,
+.dd-status {
+  justify-content: space-between;
+}
+
+.dd-heading button,
+.dd-status button {
+  background: var(--surface-3);
+}
+
+.dd-killer {
+  padding-inline: var(--sp-10);
+  font-weight: 600;
+  font-size: var(--fs-title);
+}
+
+.dd-killer a {
+  color: var(--text);
+  text-decoration: none;
+}
+
+.dd-killer a:hover {
+  text-decoration: underline;
+}
+
+.dd-numbers,
+.dd-related {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: center;
+  font-size: var(--fs-ui);
+  color: var(--muted);
+}
+
+.dd-numbers {
+  margin: var(--sp-8) 0;
+  text-align: center;
+}
+
+.dd-numbers div + div {
+  border-left: 1px solid var(--border-strong);
+}
+
+.dd-numbers dd {
+  margin: 0;
+  font-size: var(--fs-head);
+  font-weight: 600;
+}
+
+.dd-numbers dd:not(.death-num) {
+  color: var(--text);
+}
+
+.dd-related {
+  grid-template-columns: 1fr auto 1fr;
+  background: var(--surface-3);
+}
+
+.dd-related button:first-child {
+  text-align: left;
+}
+
+.dd-related button:last-child {
+  text-align: right;
+}
+
+.dd-hits {
+  border-collapse: collapse;
+  width: 100%;
+  text-align: left;
+}
+
+.dd-hits th {
+  background: var(--bg-elev2);
+  padding-block: var(--sp-6);
+}
+
+.dd-hits :is(th, td) {
+  padding-inline: var(--sp-4);
+  border-block: 1px solid var(--border);
+}
+
+.dd-hits td {
+  padding-block: 0;
+}
+
+.dd-hits :is(th, td):first-child {
+  padding-left: var(--sp-10);
+  text-align: right;
+  white-space: nowrap;
+  font-size: var(--fs-meta);
+  color: var(--muted);
+  width: 1%;
+}
+
+.dd-hits :is(th, td):last-child {
+  padding-right: var(--sp-10);
+  text-align: right;
+  white-space: nowrap;
+  width: 1%;
+}
+
+.dd-hits .dd-fatal {
+  background: var(--surface-3);
+  box-shadow: inset 2px 0 var(--danger);
+}
+
+.dd-fatal strong {
+  color: var(--danger);
+}
+
+.dd-defenses {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.dd-defenses li {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  column-gap: var(--sp-8);
+  padding-inline: var(--sp-10);
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.dd-evidence,
+.dd-note,
+.dd-status {
+  font-size: var(--fs-ui);
+  color: var(--muted);
+}
+
+.dd-evidence {
+  text-align: right;
+}
+
+.dd-option .dd-evidence {
+  grid-column: 2 / -1;
+  text-align: left;
+  padding-bottom: var(--sp-4);
+}
+
+@media (hover: none), (pointer: coarse) {
+  .death-drawer button {
+    min-width: var(--touch-target);
+    min-height: var(--touch-target);
+  }
+
+  .dd-killer a {
+    position: relative;
+  }
+
+  .dd-killer a::before {
+    content: '';
+    position: absolute;
+    inset: calc(-1 * var(--sp-4)) 0 auto;
+    height: var(--touch-target);
+  }
+}
