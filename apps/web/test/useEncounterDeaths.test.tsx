@@ -262,6 +262,64 @@ describe('useEncounterDeaths', () => {
     expect(listCalls.slice(2).map((c) => c.fresh)).toEqual([false]);
   });
 
+  it('refreshes a death opened from a skull uncached while its section is closed', async () => {
+    const { result, rerender } = setup({ active: false });
+    act(() => result.current.openDeathKey(B.key));
+    await settle(() => listCalls[0]!.resolve(LIST));
+    await settle(() => detailCalls[0]!.resolve(full(B)));
+
+    act(() => result.current.refreshDeaths());
+    expect(listCalls.slice(1).map((c) => c.fresh)).toEqual([true]);
+    expect(detailCalls.slice(1).map((c) => [c.key, c.fresh])).toEqual([[B.key, true]]);
+    expect(result.current.deathDetail).toEqual(full(B));
+    await settle(() => listCalls[1]!.resolve(LIST));
+    await settle(() => detailCalls[1]!.resolve(full(B)));
+
+    // A live poll is still a plain read, open death or not.
+    rerender({ active: false, end: 2000 });
+    expect(listCalls.slice(2).map((c) => c.fresh)).toEqual([false]);
+    expect(detailCalls.slice(2).map((c) => [c.key, c.fresh])).toEqual([[B.key, false]]);
+  });
+
+  it('reads plainly again once a Refresh has landed', async () => {
+    const { result } = setup({ active: true });
+    await settle(() => listCalls[0]!.resolve(LIST));
+    act(() => result.current.openDeath(A));
+    await settle(() => detailCalls[0]!.resolve(full(A)));
+    act(() => result.current.refreshDeaths());
+    await settle(() => listCalls[1]!.resolve(LIST));
+    await settle(() => detailCalls[1]!.resolve(full(A)));
+
+    act(() => result.current.openDeath(C));
+    expect(detailCalls.slice(2).map((c) => [c.key, c.fresh])).toEqual([[C.key, false]]);
+    expect(listCalls).toHaveLength(2);
+  });
+
+  it('keeps a Refresh uncached until it lands: pending opens and retries', async () => {
+    const { result } = setup({ active: true });
+    await settle(() => listCalls[0]!.resolve(LIST));
+    act(() => result.current.refreshDeaths());
+    // A death opened during the Refresh joins it.
+    act(() => result.current.openDeath(A));
+    expect(detailCalls.map((c) => [c.key, c.fresh])).toEqual([[A.key, true]]);
+    await settle(() => listCalls[1]!.reject(new Error('503 Service Unavailable')));
+    await settle(() => detailCalls[0]!.reject(new Error('Could not reach the server.')));
+    expect(result.current.deaths).toBe(LIST);
+    expect(result.current.deathDetail).toBe(A);
+
+    act(() => result.current.retryDeaths());
+    expect(listCalls.slice(2).map((c) => c.fresh)).toEqual([true]);
+    await settle(() => listCalls[2]!.resolve(LIST));
+    act(() => result.current.retryDetail());
+    expect(detailCalls.slice(1).map((c) => [c.key, c.fresh])).toEqual([[A.key, true]]);
+    await settle(() => detailCalls[1]!.resolve(full(A)));
+    expect(result.current.deathDetail).toEqual(full(A));
+
+    act(() => result.current.openDeath(B));
+    expect(detailCalls.slice(2).map((c) => [c.key, c.fresh])).toEqual([[B.key, false]]);
+    expect(listCalls).toHaveLength(3);
+  });
+
   it('starts over for another encounter scope', async () => {
     const { result, rerender } = setup({ active: true });
     await settle(() => listCalls[0]!.resolve(LIST));

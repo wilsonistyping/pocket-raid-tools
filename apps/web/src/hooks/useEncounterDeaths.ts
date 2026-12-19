@@ -27,7 +27,10 @@ export interface EncounterDeathsState {
  */
 interface State {
   gen: number;
-  /** This generation's reads bypass the server cache. */
+  /**
+   * A Refresh is owed: reads bypass the server cache until one lands with nothing in flight and no
+   * error on screen, then go back to plain reads (the fresh reads rewrote the shared WCL pages).
+   */
   fresh: boolean;
   list: EncounterDeaths | null;
   listGen: number;
@@ -44,6 +47,11 @@ interface State {
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const without = <K, V>(m: ReadonlyMap<K, V>, k: K) => new Map([...m].filter(([key]) => key !== k));
+const busy = (s: State) => s.listBusy || s.inflight.size > 0;
+/** An error the caller shows; a closed death's failure is retried by reopening it. */
+const errored = (s: State) => s.listError != null || (s.selected != null && s.failed.has(s.selected));
+/** After a response lands: a Refresh is paid once everything it owed is in, error-free. */
+const settled = (s: State): State => (s.fresh && !busy(s) && !errored(s) ? { ...s, fresh: false } : s);
 
 function createStore(code: string, encounter: EncounterRef, reportEnd: number) {
   let state: State = {
@@ -78,7 +86,7 @@ function createStore(code: string, encounter: EncounterRef, reportEnd: number) {
     const { gen, fresh } = state;
     set({ ...state, listBusy: true });
     api.encounterDeaths(code, encounter, { fresh, signal: controller.signal }).then(
-      (list) => land(gen, (s) => ({ ...s, list, listGen: gen, listBusy: false })),
+      (list) => land(gen, (s) => settled({ ...s, list, listGen: gen, listBusy: false })),
       (e) => land(gen, (s) => ({ ...s, listBusy: false, listError: errMsg(e) })),
     );
   }
@@ -89,7 +97,7 @@ function createStore(code: string, encounter: EncounterRef, reportEnd: number) {
     const done = (s: State) => new Set([...s.inflight].filter((k) => k !== key));
     api.deathDetail(code, encounter, key, { fresh, signal: controller.signal }).then(
       (report) =>
-        land(gen, (s) => ({ ...s, details: new Map(s.details).set(key, { report, gen }), inflight: done(s) })),
+        land(gen, (s) => settled({ ...s, details: new Map(s.details).set(key, { report, gen }), inflight: done(s) })),
       (e) => land(gen, (s) => ({ ...s, inflight: done(s), failed: new Map(s.failed).set(key, errMsg(e)) })),
     );
   }
@@ -135,18 +143,21 @@ function createStore(code: string, encounter: EncounterRef, reportEnd: number) {
     invalidate(fresh: boolean) {
       controller.abort();
       controller = new AbortController();
-      const busy = state.listBusy || state.inflight.size > 0;
       set({
         ...state,
         gen: state.gen + 1,
-        // A superseded Refresh still owes the caller uncached data.
-        fresh: fresh || (state.fresh && busy),
+        // An unpaid Refresh (pending, failed or superseded) still owes the caller uncached data.
+        fresh: fresh || state.fresh,
         listBusy: false,
         listError: null,
         inflight: new Set(),
         failed: new Map(),
       });
       sync();
+    },
+    /** A Refresh reloads uncached what is on screen: the section, or a death opened from anywhere. */
+    refresh(sectionActive: boolean) {
+      this.invalidate(sectionActive || state.selected != null);
     },
     reportEnd,
     attach() {
@@ -194,8 +205,8 @@ export function useEncounterDeaths(
   useEffect(() => store.setActive(active), [store, active]);
 
   const retryDeaths = useCallback(() => store.retryList(), [store]);
-  // Only the section on screen reloads uncached; otherwise the next read is plain.
-  const refreshDeaths = useCallback(() => store.invalidate(active), [store, active]);
+  // Only what is on screen reloads uncached; otherwise the next read is plain.
+  const refreshDeaths = useCallback(() => store.refresh(active), [store, active]);
   const openDeath = useCallback((d: DeathReport) => store.open(d.key, d), [store]);
   const openDeathKey = useCallback((key: string) => store.open(key, null), [store]);
   const closeDeath = useCallback(() => store.close(), [store]);
