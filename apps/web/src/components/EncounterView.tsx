@@ -232,6 +232,7 @@ export function EncounterView({
   const [dmgMode, setDmgMode] = useState<DamageMode>(
     initialSection === 'damage' && initialActorId != null ? 'byPlayer' : 'byPull',
   );
+  const [comparedDeathKey, setComparedDeathKey] = useState<string>();
   const {
     mechanics, selectedDmg, setSelectedDmg, damageTimeline, damageLoading,
     damageError, retryDamage, refreshDamage, unlistedDmg,
@@ -1105,6 +1106,7 @@ export function EncounterView({
   // A death skull on the cooldown timeline opens the same M2 detail drawer. The row id identifies
   // the pull (across-pulls) or the player (by-pull); the other comes from the current selection.
   function onTimelineDeathClick(rowId: string | number, offsetMs: number) {
+    setComparedDeathKey(undefined);
     // The row id is a player id in the by-pull layouts (the pull is the selection) and a pull id in
     // the by-player layouts (the player is the selection) — same for cooldowns and damage-taken.
     const perPlayerRow = section === 'byPlayer' || (section === 'damage' && dmgMode === 'byPlayer');
@@ -1129,6 +1131,9 @@ export function EncounterView({
   function compareDeath(death: DeathReport) {
     if (!death.killingBlow) return;
     closeDeath();
+    setComparedDeathKey(death.key);
+    // A previous phase choice can otherwise hide the fatal pull entirely.
+    setAlignPhase(null);
     setSelectedActorId(death.actorId);
     setSelectedDmg(new Set([death.killingBlow.abilityId]));
     setSelectedPullIdx(pullIndex(death.pullId));
@@ -1671,6 +1676,7 @@ export function EncounterView({
                   axisPhases={damageAxisPhases}
                   anchorMs={dmgMode === 'byPlayer' ? dmgAlignment?.anchorMs : undefined}
                   onDeathClick={onTimelineDeathClick}
+                  revealDeathKey={comparedDeathKey}
                   emptyLabel={damageLoading || damageError || !selectedDmg.size || unlistedDmg.length ? '' : 'no damage taken'}
                 />
               ) : null}

@@ -356,6 +356,9 @@ export function Timeline({
     const timeline = scrollRef.current;
     if (!revealDeathKey || !hit || !timeline || !innerW || maxMs <= 0) return;
     revealedDeath.current = revealDeathKey;
+    // The Compare button unmounted with the drawer. Keep keyboard navigation on the
+    // matching hit unless the reader moved focus elsewhere while the data loaded.
+    if (document.activeElement === document.body) hit.button.focus({ preventScroll: true });
 
     // The death key stays in pull time. The painted hit already includes any phase shift.
     const z = zoomRef.current;

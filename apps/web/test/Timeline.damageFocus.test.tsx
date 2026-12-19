@@ -46,6 +46,7 @@ it('waits for the requested hit, centers it once, and leaves subsequent pan and 
   expect(zoom()).toBeCloseTo(maxMs / 120_000);
   expect(pan()).toBeCloseTo((hit.offsetMs / 120_000 - 0.5) * trackWidth);
   expect(screen.getByRole('button', { current: true }).getAttribute('aria-label')).toContain('Dreadful Presence');
+  expect(document.activeElement).toBe(screen.getByRole('button', { current: true }));
 
   fireEvent.wheel(timeline, { deltaX: -100 });
   fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
