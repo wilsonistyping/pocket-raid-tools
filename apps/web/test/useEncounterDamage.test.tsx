@@ -393,6 +393,61 @@ describe('useEncounterDamage', () => {
     expect(tlCalls).toHaveLength(1);
   });
 
+  async function emptySelection() {
+    const hook = setup({ active: true });
+    act(() => hook.result.current.setSelectedDmg(new Set()));
+    await settle(() => mechCalls[0]!.resolve(listed()));
+    expect(tlCalls.map((c) => c.ids)).toEqual([[]]);
+    return hook;
+  }
+
+  it('recovers from a failed empty selection when a mechanic supplies the pull rows', async () => {
+    const { result, rerender } = await emptySelection();
+    await settle(() => tlCalls[0]!.reject(new Error('503 Service Unavailable')));
+    expect(result.current.damageError).toBe('503 Service Unavailable');
+    rerender({ active: true });
+    expect(tlCalls.map((c) => c.ids)).toEqual([[]]);
+
+    act(() => result.current.setSelectedDmg(toggle(SKY)));
+    expect(result.current.damageError).toBeNull();
+    await settle(() => tlCalls[1]!.resolve(serve([SKY])));
+    expect(marksOf(result.current.damageTimeline, 3, 11)).toEqual([[SKY, 5000]]);
+    expect(result.current.damageError).toBeNull();
+    act(() => result.current.setSelectedDmg(new Set()));
+    act(() => result.current.setSelectedDmg(toggle(SKY)));
+    expect(result.current.damageError).toBeNull();
+    expect(tlCalls.map((c) => c.ids)).toEqual([[], [SKY]]);
+  });
+
+  it.each(['failure', 'success'])('ignores a late empty selection %s after mechanic rows land', async (outcome) => {
+    const { result } = await emptySelection();
+    act(() => result.current.setSelectedDmg(toggle(SKY)));
+    await settle(() => tlCalls[1]!.resolve(serve([SKY])));
+    const shown = result.current.damageTimeline;
+    expect(marksOf(shown, 3, 11)).toEqual([[SKY, 5000]]);
+    expect(result.current.damageLoading).toBe(false);
+    if (outcome === 'failure') await settle(() => tlCalls[0]!.reject(new Error('503 Service Unavailable')));
+    else await settle(() => tlCalls[0]!.resolve(serve([], [3])));
+    expect(result.current.damageError).toBeNull();
+    expect(result.current.damageLoading).toBe(false);
+    expect(result.current.damageTimeline).toBe(shown);
+    expect(tlCalls.map((c) => c.ids)).toEqual([[], [SKY]]);
+  });
+
+  it('retries a failed empty selection only on request', async () => {
+    const { result, rerender } = await emptySelection();
+    await settle(() => tlCalls[0]!.reject(new Error('503 Service Unavailable')));
+    rerender({ active: false });
+    rerender({ active: true });
+    expect(tlCalls).toHaveLength(1);
+    act(() => result.current.retryDamage());
+    expect(tlCalls.map((c) => c.ids)).toEqual([[], []]);
+    await settle(() => tlCalls[1]!.resolve(serve([])));
+    expect(result.current.damageError).toBeNull();
+    expect(result.current.damageTimeline?.pulls).toHaveLength(2);
+    expect(mechCalls).toHaveLength(1);
+  });
+
   it('cancels in-flight requests on unmount and ignores what arrives after', async () => {
     const { result, unmount } = setup({ active: true });
     const before = result.current;

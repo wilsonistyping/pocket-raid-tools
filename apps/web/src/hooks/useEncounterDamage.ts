@@ -21,8 +21,7 @@ export interface EncounterDamage {
   damageError: string | null;
   retryDamage: () => void;
   refreshDamage: () => void;
-  /** Selected ids the loaded mechanic list lacks (e.g. a death's killing ability). Their marks still
-   *  load when the report has them; empty until the list loads. */
+  /** Selected ids missing from the mechanic list. The server omits their marks. Empty until the list loads. */
   unlistedDmg: number[];
 }
 
@@ -49,7 +48,7 @@ interface State {
   /** Ids with marks in `timeline` from this generation. */
   loaded: ReadonlySet<number>;
   inflight: ReadonlySet<number>;
-  /** An id-less timeline request (pulls and rows, no marks) is in flight. */
+  /** Waiting for an id-less timeline request to supply the pulls and rows. */
   skeletonBusy: boolean;
   skeletonError: string | null;
   failed: ReadonlyMap<number, string>;
@@ -211,28 +210,34 @@ function createStore(code: string, encounter: EncounterRef, reportEnd: number) {
   function requestTimeline(ids: number[]) {
     const { gen, fresh } = state;
     const skeleton = ids.length === 0;
+    // Every timeline includes the rows. Once they land, an older rows-only response is obsolete.
+    const landTimeline = (fn: (s: State) => State) => {
+      if (skeleton && state.timelineGen === gen) return;
+      land(gen, fn);
+    };
     set({ ...state, inflight: union(state.inflight, ids), skeletonBusy: state.skeletonBusy || skeleton });
     api.damageTimeline(code, encounter, ids, { fresh, signal: controller.signal }).then(
       (tl) =>
-        land(gen, (s) =>
+        landTimeline((s) =>
           settled({
             ...s,
             timeline: mergeTimeline(s.timeline, tl, new Set(ids)),
             timelineGen: gen,
             loaded: union(s.loaded, ids),
             inflight: minus(s.inflight, ids),
-            skeletonBusy: skeleton ? false : s.skeletonBusy,
+            skeletonBusy: false,
+            skeletonError: null,
           }),
         ),
       (e) => {
         const message = analysisDiagnostic(e);
-        land(gen, (s) =>
+        landTimeline((s) =>
           pruned({
             ...s,
             inflight: minus(s.inflight, ids),
             // An id deselected while in flight just stays unloaded: no error to show, nothing to retry.
             failed: new Map([...s.failed, ...ids.filter((id) => s.selected.has(id)).map((id) => [id, message] as const)]),
-            ...(skeleton && { skeletonBusy: false, skeletonError: message }),
+            ...(skeleton && { skeletonBusy: false, skeletonError: s.selected.size ? null : message }),
           }),
         );
       },
@@ -263,7 +268,7 @@ function createStore(code: string, encounter: EncounterRef, reportEnd: number) {
       const selected = typeof action === 'function' ? action(state.selected) : action;
       // Dropping a failed id clears its error; selecting it again is a fresh attempt.
       const failed = new Map([...state.failed].filter(([id]) => selected.has(id)));
-      set(pruned({ ...state, selected, seeded: true, failed }));
+      set(pruned({ ...state, selected, seeded: true, failed, skeletonError: selected.size ? null : state.skeletonError }));
     },
     retry() {
       set({ ...state, mechanicsError: null, skeletonError: null, failed: new Map() });
