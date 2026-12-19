@@ -26,15 +26,17 @@ import { pullLabel } from './normalize.js';
 import { fatalImpact, iconSlug, PRE_DEATH_WINDOW_MS } from './deaths.js';
 import { phaseLabel } from './phases.js';
 
-/** The longest gap between two hits of one train. A larger gap starts a new mark. */
+/** Default upper gap for consecutive pulses. */
 export const COALESCE_GAP_MS = 1500;
 
-/**
- * Non-tick hits of one stream closer together than this are separate impacts, never a train.
- * Measured on 37 Midnight Falls pulls: Heaven's Glaives hits in one volley are at most 399 ms apart,
- * while Shattered Sky's 97,681 pulses are never closer than 700 ms. WCL `tick` hits always chain.
- */
+/** Default lower gap for non-tick hits. Closer hits may be distinct volley impacts. */
 export const TRAIN_MIN_GAP_MS = 500;
+
+// Allow jitter on two-second pulses. Require both duration and repetition before relaxing
+// the default gaps: Heaven's Glaives had up to eight nonlethal impacts in just 2.6 seconds.
+const PULSE_MAX_GAP_MS = 2300;
+const SUSTAINED_MIN_HITS = 5;
+const SUSTAINED_MIN_MS = 4000;
 
 /** How many top-by-total mechanics are marquee (default-on) when not name-matched. SPEC-M3 §5. */
 const MARQUEE_TOP_N = 4;
@@ -171,26 +173,46 @@ function linkDeath(death: DeathRecord, streams: Stream[]): void {
 }
 
 /**
- * Consecutive hits of one stream share a mark when the later one is a WCL tick, or arrives
- * {@link TRAIN_MIN_GAP_MS}..{@link COALESCE_GAP_MS} after the earlier one. A lethal hit is always
- * its own mark, so its amount, absorb and overkill match the death recap.
+ * WCL does not flag Coalesced Venom or Dreadful Presence as ticks. Infer rapid or slow pulses
+ * only when at least half the gaps in a sustained sequence support that cadence. A lethal hit
+ * is a break on both sides, even if the death marker itself arrives several seconds later.
  */
 function splitRuns(hits: Hit[]): Hit[][] {
   const runs: Hit[][] = [];
-  let run: Hit[] = [];
-  let prev: Hit | undefined;
-  for (const h of hits) {
-    const gap = prev ? h.offsetMs - prev.offsetMs : Infinity;
-    const chains = prev != null && prev.deathOffsetMs == null && h.deathOffsetMs == null &&
-      gap <= COALESCE_GAP_MS && (h.tick || gap >= TRAIN_MIN_GAP_MS);
-    if (!chains && run.length) {
-      runs.push(run);
-      run = [];
+  let start = 0;
+  while (start < hits.length) {
+    let end = start + 1;
+    let rapidGaps = 0;
+    let slowGaps = 0;
+    for (; end < hits.length; end++) {
+      const prev = hits[end - 1]!;
+      const next = hits[end]!;
+      const gap = next.offsetMs - prev.offsetMs;
+      if (gap > PULSE_MAX_GAP_MS || prev.deathOffsetMs != null || next.deathOffsetMs != null) break;
+      if (gap < TRAIN_MIN_GAP_MS) rapidGaps++;
+      if (gap > COALESCE_GAP_MS) slowGaps++;
     }
-    run.push(h);
-    prev = h;
+
+    const count = end - start;
+    const sustained = count >= SUSTAINED_MIN_HITS &&
+      hits[end - 1]!.offsetMs - hits[start]!.offsetMs >= SUSTAINED_MIN_MS;
+    const rapid = sustained && rapidGaps >= (count - 1) / 2;
+    const slow = sustained && slowGaps >= (count - 1) / 2;
+    let first = start;
+    for (let i = start + 1; i < end; i++) {
+      const prev = hits[i - 1]!;
+      const next = hits[i]!;
+      const gap = next.offsetMs - prev.offsetMs;
+      const ordinary = gap <= COALESCE_GAP_MS && (next.tick || gap >= TRAIN_MIN_GAP_MS);
+      // Extending a window must not swallow a DoT's direct hit or a double impact on a slow pulse.
+      const inferred = next.tick === prev.tick && (rapid || (slow && gap >= TRAIN_MIN_GAP_MS));
+      if (ordinary || inferred) continue;
+      runs.push(hits.slice(first, i));
+      first = i;
+    }
+    runs.push(hits.slice(first, end));
+    start = end;
   }
-  if (run.length) runs.push(run);
   return runs;
 }
 
