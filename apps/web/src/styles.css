@@ -729,6 +729,7 @@ button:disabled {
 /* ---- Phase-align bar (comments.md #10) -------------------------------- */
 .align-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--sp-8);
   padding: 0 0 var(--sp-6);
@@ -739,10 +740,24 @@ button:disabled {
   font-size: var(--fs-label);
   font-weight: 700;
 }
-.align-seg button {
-  padding: 3px var(--sp-10);
+.align-bar .align-seg {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+.align-bar .align-seg button {
+  padding: var(--sp-6) var(--sp-10);
   font-size: var(--fs-meta);
   color: var(--muted);
+}
+.align-count {
+  color: var(--muted);
+  font-size: var(--fs-meta);
+}
+@media (hover: none), (pointer: coarse) {
+  .align-bar .align-seg button {
+    min-width: var(--touch-target);
+    min-height: var(--touch-target);
+  }
 }
 
 .ov-panel {

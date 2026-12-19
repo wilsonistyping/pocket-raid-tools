@@ -109,6 +109,23 @@ export function bossReference<T extends AlignablePull & { bossUses: unknown[] }>
   return ref;
 }
 
+/** A player sitting out a pull is different from a player who took no damage on it. */
+export function comparePulls<T extends AlignablePull & { players: { actorId: number }[] }>(
+  pulls: T[], actorId: number | null, phaseKey: string | null,
+) {
+  const attended = actorId == null ? pulls : pulls.filter((p) => p.players.some((a) => a.actorId === actorId));
+  const options = phaseOptions(attended);
+  const phase = options.find((o) => o.key === phaseKey);
+  const alignment = phase ? alignToPhase(attended, phase) : null;
+  return {
+    options,
+    alignment,
+    visible: alignment ? attended.filter((p) => alignment.deltas.has(p.pullId)) : attended,
+    maxMs: alignment?.maxMs ?? Math.max(1, ...attended.map((p) => p.durationMs)),
+    attended: attended.length,
+  };
+}
+
 /** Project a visible player or boss row. Window lengths and linked death offsets stay in pull time. */
 export function alignedRow<T extends { offsetMs: number }>(
   pull: AlignablePull, alignment: Alignment | null, uses: T[], deaths?: number[],

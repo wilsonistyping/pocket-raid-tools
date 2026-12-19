@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DamageTakenMark, PhaseMarker } from '@raid/core';
-import { alignedRow, alignToPhase, bossReference, phaseOptions, pullTime } from '../src/align.js';
+import { alignedRow, alignToPhase, bossReference, comparePulls, phaseOptions, pullTime } from '../src/align.js';
 
 const phase = (id: number, name: string, offsetMs: number): PhaseMarker => ({ id, name, offsetMs });
 
@@ -19,6 +19,18 @@ const altar = [
 ];
 
 describe('phase alignment', () => {
+  it('compares attended pulls, including empty ones, before aligning and choosing a boss reference', () => {
+    const pulls = altar.map((p) => ({ ...p, players: p.pullId === 39 ? [] : [{ actorId: 138, marks: [] }] }));
+    const all = comparePulls(pulls, 138, null);
+    expect(all.visible.map((p) => p.pullId)).toEqual([37, 38, 40]);
+    expect(all.maxMs).toBe(405933);
+    const p2 = comparePulls(pulls, 138, '2:1');
+    expect(p2.visible.map((p) => p.pullId)).toEqual([37, 40]);
+    expect(p2.alignment).toMatchObject({ total: 3, aligned: 2 });
+    expect(bossReference(p2.visible, p2.alignment)?.pullId).toBe(40);
+    expect(comparePulls(pulls, 138, 'missing').visible).toEqual(all.visible);
+    expect(comparePulls(pulls, null, null).visible).toEqual(pulls);
+  });
   it('drops unreached pulls and shifts every player event and phase by the same amount', () => {
     const p2 = alignToPhase(altar, 2)!;
     expect(p2.deltas).toEqual(new Map([[37, 0], [39, 27741], [40, 29161]]));
