@@ -98,7 +98,7 @@ async function loadDeaths(code: string, encounterID: number, opts: DeathOptions,
   const strict = encounter.kind === 'raid';
   const entriesByFight = new Map<number, WclDeathEntry[]>();
   const [roleMap, castEvents, markersByFight, combatants] = await Promise.all([
-    getRoleMap(code, fightIDs, fresh),
+    getRoleMap(code, fightIDs, fresh, strict),
     fetchEvents(code, fightIDs, start, end, 'Casts', trackedCastFilter(abilityMap), fresh, { strict }),
     getDeathsByPull(code, encounter, fresh),
     // Missing build data only removes cross-pull evidence. Casts on this pull still stand.

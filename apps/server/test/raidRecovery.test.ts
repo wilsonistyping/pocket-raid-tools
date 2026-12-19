@@ -21,7 +21,7 @@ vi.mock('../src/wcl/auth.js', () => ({ getAccessToken: vi.fn(async () => 'test-t
 
 const { clearCache, loadAbilityMap } = await import('../src/cache/db.js');
 const { wclRequest } = await import('../src/wcl/client.js');
-const { REPORT_QUERY } = await import('../src/wcl/queries.js');
+const { PLAYER_DETAILS_QUERY, REPORT_QUERY } = await import('../src/wcl/queries.js');
 const { getReportMeta } = await import('../src/services/report.js');
 const { getEncounterCooldowns, fetchEvents, trackedCastFilter } = await import('../src/services/cooldowns.js');
 const { getEncounterDeaths, getDeathDetail } = await import('../src/services/deaths.js');
@@ -186,6 +186,61 @@ describe('raid report metadata', () => {
     fault = none;
     expect((await getDamageMechanics(damage.code, damage.encounterID)).mechanics.length).toBeGreaterThan(0);
     expect(count(drain(), 'Report')).toBe(1);
+  });
+});
+
+describe('optional raid player details', () => {
+  const timeline = (fresh = false) => getDamageTimeline(damage.code, damage.encounterID, [HEAVENS_GLAIVES], { fresh });
+  const player = (result: Awaited<ReturnType<typeof timeline>>) =>
+    result.pulls.find((p) => p.pullId === 5)!.players.find((p) => p.actorId === 15)!;
+
+  it.each([
+    ['null report', NO_REPORT],
+    ['null details', { reportData: { report: { playerDetails: null } } }],
+    ['null player', { reportData: { report: { playerDetails: { data: { playerDetails: { dps: [null] } } } } } }],
+  ])('keeps marks on a %s and retries only the player data', async (_, bad) => {
+    const good = await baseline(() => timeline());
+    expect(player(good).role).toBe('dps');
+    fault = on('PlayerDetails', bad);
+    const partial = await timeline();
+    expect(player(partial).role).toBeUndefined();
+    expect(player(partial).marks).toEqual(player(good).marks);
+    drain();
+    fault = none;
+    expect(await timeline()).toEqual(good);
+    expect(drain()).toEqual(['PlayerDetails']);
+    await timeline();
+    expect(drain()).toEqual([]);
+  });
+
+  it('repairs a previously cached null role response and preserves it through a failed refresh', async () => {
+    const good = await timeline();
+    const vars = calls.find((c) => c.label === 'PlayerDetails')!.vars;
+    fault = on('PlayerDetails', NO_REPORT);
+    await wclRequest(PLAYER_DETAILS_QUERY, vars, { refresh: true });
+    drain();
+    fault = none;
+    expect(await timeline()).toEqual(good);
+    expect(drain()).toEqual(['PlayerDetails']);
+    fault = on('PlayerDetails', NO_REPORT);
+    expect(player(await timeline(true)).role).toBeUndefined();
+    drain();
+    fault = none;
+    expect(await timeline()).toEqual(good);
+    expect(drain()).toEqual([]);
+  });
+
+  it('repairs the encounter roles independently of report-wide specs when fight lists differ', async () => {
+    const report = { ...damage.report, fights: [...damage.report.fights, p37.fight] };
+    const changedReport = on('Report', { reportData: { report: { code: damage.code, ...report } } });
+    fault = (c) => c.label === 'PlayerDetails' && c.vars.fightIDs.length === 2 ? NO_REPORT : changedReport(c);
+    expect(player(await timeline()).role).toBeUndefined();
+    expect(calls.filter((c) => c.label === 'PlayerDetails').map((c) => c.vars.fightIDs))
+      .toEqual([[4, 5, 37], [4, 5]]);
+    drain();
+    fault = none;
+    expect(player(await timeline()).role).toBe('dps');
+    expect(calls.map((c) => [c.label, c.vars.fightIDs])).toEqual([['PlayerDetails', [4, 5]]]);
   });
 });
 

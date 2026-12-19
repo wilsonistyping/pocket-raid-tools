@@ -8,11 +8,9 @@ import {
   type EnemyCastRow,
   normalizeBossCasts,
   segmentEnemyNames,
-  resolvePlayerDetails,
   findEncounterGroup,
 } from '@raid/core';
 import type {
-  RawPlayerDetailsBuckets,
   WclEvent,
   Role,
   AbilityDef,
@@ -29,11 +27,10 @@ import {
   EVENTS_QUERY,
   EVENTS_BY_ACTOR_QUERY,
   ENEMY_CASTS_QUERY,
-  PLAYER_DETAILS_QUERY,
 } from '../wcl/queries.js';
 import { loadAbilityMap } from '../cache/db.js';
 import { getDungeonDisplayIds, normalizeName } from './mdt.js';
-import { getReportMeta } from './report.js';
+import { getPlayers, getReportMeta } from './report.js';
 
 export interface EventsQueryResult {
   reportData: {
@@ -410,31 +407,17 @@ function collectSegmentEnemyGameIds(encounter: EncounterGroup, actors: ReportMet
   return [...ids];
 }
 
-interface PlayerDetailsResult {
-  reportData: {
-    report: {
-      playerDetails: {
-        data?: { playerDetails?: RawPlayerDetailsBuckets };
-      } | null;
-    } | null;
-  };
-}
-
 /** Map actorId -> role from WCL playerDetails for a set of fights. */
 export async function getRoleMap(
   code: string,
   fightIDs: number[],
   fresh: boolean,
+  raid = false,
 ): Promise<Map<number, Role>> {
   const map = new Map<number, Role>();
   try {
-    const res = await wclRequest<PlayerDetailsResult>(
-      PLAYER_DETAILS_QUERY,
-      { code, fightIDs },
-      { refresh: fresh },
-    );
     // A role-swapper comes back once per role bucket; keep the role they played most.
-    const players = resolvePlayerDetails(res.reportData.report?.playerDetails?.data?.playerDetails);
+    const players = await getPlayers(code, fightIDs, fresh, raid);
     for (const [id, { role }] of players) map.set(id, role);
   } catch {
     // roles are best-effort; timeline still renders without them
@@ -581,7 +564,7 @@ export async function buildCooldowns(
     includeDeaths
       ? getDeathsByPull(code, scoped, fresh, { sourceActorId })
       : Promise.resolve(new Map<number, DeathRecord[]>()),
-    includeRoles ? getRoleMap(code, fightIDs, fresh) : Promise.resolve(new Map<number, Role>()),
+    includeRoles ? getRoleMap(code, fightIDs, fresh, !isDungeon) : Promise.resolve(new Map<number, Role>()),
     enemyGameIds.length
       ? fetchEnemyCasts(code, fightIDs, start, end, `source.id in (${enemyGameIds.join(', ')})`, fresh)
       : Promise.resolve([]),

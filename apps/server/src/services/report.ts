@@ -1,4 +1,4 @@
-import { groupFightsByEncounter, detectHeroSpec, resolvePlayerDetails } from '@raid/core';
+import { groupFightsByEncounter, detectHeroSpec, resolvePlayerDetails, isKeystoneFight } from '@raid/core';
 import type { ReportMeta, Fight, Actor, AffixRef, DungeonPull, RawTalent, RawPlayerDetailsEntry } from '@raid/core';
 import { wclRequest } from '../wcl/client.js';
 import { AFFIXES_QUERY, PLAYER_DETAILS_QUERY, REPORT_QUERY } from '../wcl/queries.js';
@@ -118,6 +118,25 @@ interface RawPlayerDetail extends RawPlayerDetailsEntry {
   combatantInfo?: { talents?: RawTalent[] };
 }
 
+function playerDetailsProblem(data: PlayerDetailsResult): string | undefined {
+  const players = data?.reportData?.report?.playerDetails?.data?.playerDetails;
+  const valid = (p: RawPlayerDetail) => Number.isSafeInteger(p?.id) &&
+    optionalRows(p.specs) && optionalRows(p.combatantInfo?.talents);
+  if (!players || typeof players !== 'object' || Array.isArray(players) ||
+      !optionalRows(players.tanks, valid) || !optionalRows(players.healers, valid) || !optionalRows(players.dps, valid)) {
+    return 'Warcraft Logs returned incomplete player details';
+  }
+}
+
+/** Report-wide specs and encounter roles use the same playerDetails payload and cache key. */
+export async function getPlayers(code: string, fightIDs: number[], refresh: boolean, raid: boolean) {
+  const res = await wclRequest<PlayerDetailsResult>(PLAYER_DETAILS_QUERY, { code, fightIDs }, {
+    refresh,
+    ...(raid ? { validate: playerDetailsProblem } : {}),
+  });
+  return resolvePlayerDetails(res.reportData.report?.playerDetails?.data?.playerDetails);
+}
+
 /** Class token from a WCL "Class-Spec" icon string ("DeathKnight-Blood" -> "DeathKnight"). */
 function classFromIcon(icon?: string): string | undefined {
   if (!icon) return undefined;
@@ -141,12 +160,11 @@ async function getPlayerScopeMap(
   code: string,
   fightIDs: number[],
   refresh: boolean,
+  raid: boolean,
 ): Promise<Map<number, PlayerScope>> {
   const map = new Map<number, PlayerScope>();
   try {
-    const res = await wclRequest<PlayerDetailsResult>(PLAYER_DETAILS_QUERY, { code, fightIDs }, { refresh });
-    // A role-swapper comes back once per role bucket; merge their rows before reading the spec.
-    const players = resolvePlayerDetails(res.reportData.report?.playerDetails?.data?.playerDetails);
+    const players = await getPlayers(code, fightIDs, refresh, raid);
     for (const [id, { spec, entries }] of players) {
       const withTalents = entries.find((e) => e.combatantInfo?.talents?.length) ?? entries[0]!;
       const heroSpec = detectHeroSpec(withTalents.combatantInfo?.talents, classFromIcon(withTalents.icon));
@@ -206,7 +224,7 @@ export async function getReportMeta(code: string, opts: ReportMetaOptions = {}):
   // playerDetails is keyed by fightIDs, so a newly uploaded pull naturally misses that cache and
   // refreshes scope without forcing this higher-cost query on every metadata poll.
   const scopeMap = hydratePlayerScope
-    ? await getPlayerScopeMap(code, fights.map((f) => f.id), refresh)
+    ? await getPlayerScopeMap(code, fights.map((f) => f.id), refresh, fights.some((f) => f.encounterID > 0 && !isKeystoneFight(f)))
     : new Map<number, PlayerScope>();
   const actors = (report.masterData.actors ?? []).map(({ icon, ...a }): Actor => {
     const scope = scopeMap.get(a.id);
