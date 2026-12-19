@@ -44,6 +44,21 @@ afterEach(() => {
 });
 
 describe('Damage taken timeline', () => {
+  it('fits counts between individual hits and keeps the fatal amount after a tight volley', () => {
+    const pulse = { ...hit, deathOffsetMs: undefined, amount: 857_632, hitCount: 19 };
+    const fatal = { ...hit, amount: 37_387, hitCount: 1, offsetMs: 50_000, deathOffsetMs: 30_010 };
+    const { container, rerender } = render(<Timeline rows={[{ ...row, deaths: [50_010], uses: [
+      { ...pulse, offsetMs: 23_000 }, { ...pulse, offsetMs: 44_000 }, fatal,
+    ] }]} maxMs={90_000} />);
+    const amounts = () => [...container.querySelectorAll('.tl-dmg-amt')].map((el) => el.textContent);
+    expect(amounts()).toEqual(['858k (19)', '858k', '37k']);
+    rerender(<Timeline rows={[{ ...row, deaths: [50_010], uses: [
+      { ...pulse, offsetMs: 49_740 }, { ...pulse, offsetMs: 49_830 }, { ...pulse, offsetMs: 49_887 }, fatal,
+    ] }]} maxMs={90_000} />);
+    expect(amounts()).toEqual(['37k']);
+    expect(screen.getAllByRole('button', { name: /Storm/ })).toHaveLength(4);
+  });
+
   it('shows precise hover data in pull time, without relying on a Wowhead description', async () => {
     render(<Timeline rows={[row]} maxMs={90_000} anchorMs={35_000} />);
     const storm = screen.getByRole('button', { name: /Storm, 0:12.003/ });

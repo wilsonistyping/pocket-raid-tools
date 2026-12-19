@@ -14,6 +14,12 @@
   outline-offset: -2px;
 }
 
+/* Lethal amounts are fitted per hit, even in a row with a dense volley. */
+.timeline .tl-dmg-lethal .tl-dmg-amt {
+  display: inline;
+  margin-inline-start: var(--sp-6);
+}
+
 /* Keep the hit's center accessible when its skull shares the same timestamp. */
 .tl-track:has(.tl-dmg) .tl-skull {
   left: var(--sp-2);

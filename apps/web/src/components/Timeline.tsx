@@ -761,7 +761,26 @@ export function Timeline({
     setDamage({ row, marks, index: marks.indexOf(mark) });
   }
 
+  // Marks are in time order. A sparse row can still have a tight burst, and a dense row
+  // can have space after the fatal hit. Budget the gap without measuring every DOM label.
+  function damageLabel(row: TimelineRow, m: DamageTakenMark, idx: number, dense: boolean) {
+    const lethal = m.deathOffsetMs != null;
+    if (!pxPerSec || (dense && !lethal)) return;
+    const next = row.uses[idx + 1];
+    const skull = row.deaths?.find((d) => d > m.offsetMs && d - (row.startMs ?? 0) !== m.deathOffsetMs);
+    const end = Math.min(next?.offsetMs ?? maxMs, skull ?? maxMs);
+    const icon = tier === 'phone' ? ICON.xs : ICON.cast;
+    // Reserve both icon halves, their outlines and a little more room for the linked skull.
+    const space = (end - m.offsetMs) * pxPerSec / 1000 - (next ? icon : icon / 2) - (lethal ? 12 : 6);
+    const amount = fmtAmount(m.amount);
+    const full = m.hitCount > 1 ? `${amount} (${m.hitCount})` : amount;
+    // Tabular numerals at --fs-micro fit in six pixels per character.
+    if (full.length * 6 <= space) return full;
+    if (amount.length * 6 <= space) return amount;
+  }
+
   const renderDamage = (row: TimelineRow, m: DamageTakenMark, idx: number, hideTime: boolean) => {
+    const label = damageLabel(row, m, idx, hideTime);
     const lethal = m.deathOffsetMs != null;
     const linked = lethal && revealDeathKey === `${m.pullId}:${m.actorId}:${m.deathOffsetMs}`;
     const absorbedOnly = m.amount === 0 && (m.absorbed ?? 0) > 0;
@@ -781,12 +800,7 @@ export function Timeline({
         {...anchorProps(m.abilityId, <DamageStats mark={m} startMs={row.startMs} />)}
       >
         <CastIcon icon={m.icon} onFail={markIconFailed} />
-        {!hideTime && (
-          <span className="tl-cast-time tl-dmg-amt">
-            {fmtAmount(m.amount)}
-            {m.hitCount > 1 ? ` (${m.hitCount})` : ''}
-          </span>
-        )}
+        {label && <span className="tl-cast-time tl-dmg-amt">{label}</span>}
       </button>
     );
   };
