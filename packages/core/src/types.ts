@@ -441,6 +441,8 @@ export interface WclEvent {
 export interface CooldownUse {
   pullId: number;
   actorId: number;
+  /** Raid casts merged across distinct enemies. Includes the first cast's actorId. */
+  casterIds?: number[];
   abilityId: number;
   abilityName: string;
   category: AbilityCategory;
@@ -590,9 +592,8 @@ export interface EncounterCooldownTimeline {
   pulls: TimelinePull[];
   /**
    * How the Boss row was produced (`docs/SPEC-BOSS-ROW-AUTO.md` §7). `curated` is the hand-checked
-   * whitelist; `derived` was computed from this report's own enemy casts, so it is noisier and the
-   * UI should say so. Absent when there is no Boss row, or for dungeons, which scope enemy casts by
-   * NPC instead of by ability.
+   * whitelist. `derived` comes from this report's enemy casts. Absent when no abilities are
+   * tracked or for dungeons, which scope enemy casts by NPC.
    */
   bossRowSource?: 'curated' | 'derived';
 }

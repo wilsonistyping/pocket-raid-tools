@@ -145,6 +145,21 @@ it('names a boss cast and opens its pull time and caster from the keyboard', asy
   expect(panel.getByText('1:05.000')).toBeTruthy();
 });
 
+it('shows distinct caster names on one aligned boss mark in both hover and touch views', async () => {
+  const waves = { ...shifted, abilityName: 'Caustic Waves', actorId: 113, casterIds: [113, 111, 114] };
+  const names = new Map([[111, "Ula'tek"], [113, 'Gore Rattle'], [114, 'Gore Rattle']]);
+  render(<Timeline rows={[{ ...row, uses: [waves] }]} maxMs={100_000} anchorMs={35_000}
+    castSource={(id) => names.get(id)} />);
+  const button = screen.getByRole('button', { name: "Caustic Waves, Gore Rattle, Ula'tek, 1:05.000" });
+  fireEvent.mouseEnter(button);
+  expect(await screen.findByText("Gore Rattle, Ula'tek")).toBeTruthy();
+  fireEvent.mouseLeave(button);
+  fireEvent.click(button);
+  const panel = within(await screen.findByRole('dialog', { name: 'Caustic Waves' }));
+  expect(panel.getByText("Gore Rattle, Ula'tek")).toBeTruthy();
+  expect(panel.getByText('1:05.000')).toBeTruthy();
+});
+
 it('opens the painted boss cast when a later cast’s touch padding overlaps', async () => {
   pointer.kind = 'coarse';
   const later = { ...shifted, abilityName: 'Torrent', abilityId: 10, offsetMs: 87_000 };

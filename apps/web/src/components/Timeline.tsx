@@ -695,7 +695,9 @@ export function Timeline({
   const renderCast = (row: TimelineRow, u: CooldownUse, idx: number, hideTime: boolean) => {
     const cast = pullTime(u, row.startMs);
     const key = useKey(cast);
-    const source = castSource?.(u.actorId);
+    const source = castSource && u.casterIds
+      ? [...new Set(u.casterIds.map((id) => castSource(id) ?? `#${id}`))].sort().join(', ')
+      : castSource?.(u.actorId);
     const inspectCast = !!castSource && !onSelectUse;
     const selected = selectedUseKey === key;
     const picked = selectedAbilities?.has(u.abilityId) ?? false;
