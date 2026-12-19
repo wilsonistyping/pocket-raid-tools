@@ -155,7 +155,7 @@ export function survivalAudit(opts: AuditArgs): Pick<DeathReport, 'defenses' | '
     const cooldownMs = def.cooldownSec && def.cooldownSec > 0 ? def.cooldownSec * 1000 : undefined;
     const observedPull = used == null ? opts.observedOn?.(death, def.id) : undefined;
     // A Healthstone press doesn't establish inventory, even for a Warlock.
-    const possible = death.preventability !== 'no_fault' && !!spec && !!death.killingBlow &&
+    const possible = death.preventability !== 'no_fault' && !!spec && death.killingBlow?.offsetMs != null &&
       def.category !== 'consumable' && def.id !== 452930 && cooldownMs != null &&
       (sinceLastUseMs != null ? sinceLastUseMs >= cooldownMs : observedPull != null);
     // A press in a previous life still informs cooldown math, but isn't a defense used this life.

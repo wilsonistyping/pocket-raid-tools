@@ -74,15 +74,38 @@ function phaseAt(
 }
 
 type EmbeddedEvent = WclEvent & {
+  source?: { id?: number; name?: string };
   ability?: { name?: string; guid?: number; abilityIcon?: string };
 };
 
 type SpellLookup = (id: number) => { name?: string; icon?: string } | undefined;
 
-/** A death window can sum multiple overkills or contain simultaneous swings from different adds. */
-function fatalHit(hits: DamageTakenEntry[], id: number, killerId?: number) {
-  return hits.filter((h) => h.abilityId === id && (h.overkill ?? 0) > 0 &&
-    (killerId == null || h.sourceId == null || h.sourceId === killerId)).at(-1);
+/**
+ * A death save can intercept the original blow without overkill. Only a unique damaging hit at
+ * the logged trigger time qualifies: fully absorbed duplicates at the same instant are common.
+ * Callers first narrow to the marker's victim, life, spell and source.
+ */
+export function fatalImpact<T extends { offsetMs: number; amount: number; overkill?: number }>(
+  hits: T[], trigger?: number,
+): T | undefined {
+  if (trigger != null) {
+    const matches = hits.filter((h) => h.offsetMs === trigger && h.amount > 0);
+    return matches.length === 1 ? matches[0] : undefined;
+  }
+  let last: T | undefined;
+  for (const hit of hits) {
+    if ((hit.overkill ?? 0) <= 0) continue;
+    if (!last || hit.offsetMs > last.offsetMs ||
+        (hit.offsetMs === last.offsetMs && hit.overkill! >= last.overkill!)) last = hit;
+  }
+  return last;
+}
+
+function fatalHit(hits: DamageTakenEntry[], kb: KillingBlow) {
+  const candidates = hits.filter((h) => h.abilityId === kb.abilityId &&
+    (kb.sourceId == null || h.sourceId == null || h.sourceId === kb.sourceId) &&
+    (kb.sourceInstance == null || h.sourceInstance == null || h.sourceInstance === kb.sourceInstance));
+  return fatalImpact(candidates, kb.deathSave ? kb.offsetMs : undefined);
 }
 
 function withHit(kb: KillingBlow, hit: DamageTakenEntry): KillingBlow {
@@ -90,6 +113,7 @@ function withHit(kb: KillingBlow, hit: DamageTakenEntry): KillingBlow {
     ...kb,
     sourceId: hit.sourceId ?? kb.sourceId,
     sourceName: hit.sourceName ?? kb.sourceName,
+    sourceInstance: hit.sourceInstance ?? kb.sourceInstance,
     offsetMs: hit.offsetMs,
     amount: hit.amount,
     absorbed: hit.absorbed,
@@ -109,16 +133,22 @@ function resolveKillingBlow(
   if (id == null) return undefined;
   const kb = entry.killingBlow?.guid === id ? entry.killingBlow : undefined;
   const live = resolve?.(id);
-  const lethal = fatalHit(hits, id, marker?.killerId);
-  const sourceId = marker?.killerId ?? lethal?.sourceId;
+  const sourceId = marker?.killerId;
+  const saved = marker?.deathSaveOffsetMs;
   const soleSource = entry.damage?.sources?.length === 1 ? entry.damage.sources[0]!.name : undefined;
   const blow: KillingBlow = {
     abilityId: id,
-    abilityName: live?.name ?? kb?.name ?? lethal?.abilityName ?? `#${id}`,
-    icon: iconSlug(live?.icon ?? kb?.abilityIcon ?? lethal?.icon),
+    abilityName: live?.name ?? kb?.name ?? `#${id}`,
+    icon: iconSlug(live?.icon ?? kb?.abilityIcon),
+    sourceInstance: marker?.killerInstance,
+    offsetMs: saved,
+    deathSave: saved != null
+      ? (marker?.deathSaveAbilityId != null && resolve?.(marker.deathSaveAbilityId)?.name) || 'Death save'
+      : undefined,
     sourceId,
     sourceName: sourceId != null ? actorName(sourceId) : soleSource,
   };
+  const lethal = fatalHit(hits, blow);
   return lethal ? withHit(blow, lethal) : blow;
 }
 
@@ -141,12 +171,14 @@ function damageHits(
         (e.fight != null && e.fight !== death.pullId) ||
         offsetMs < 0 || msBeforeDeath < 0 || msBeforeDeath > PRE_DEATH_WINDOW_MS) continue;
     const meta = resolve?.(id);
+    const sourceId = e.sourceID ?? e.source?.id;
     hits.push({
       offsetMs, msBeforeDeath, abilityId: id,
       abilityName: meta?.name ?? e.ability?.name ?? `#${id}`,
       icon: iconSlug(meta?.icon ?? e.ability?.abilityIcon),
-      sourceId: e.sourceID,
-      sourceName: e.sourceID != null ? actorName(e.sourceID) : undefined,
+      sourceId,
+      sourceInstance: typeof e.sourceInstance === 'number' ? e.sourceInstance : undefined,
+      sourceName: (sourceId != null ? actorName(sourceId) : undefined) ?? e.source?.name,
       amount: e.amount,
       unmitigated: e.unmitigatedAmount,
       absorbed: e.absorbed,
@@ -257,7 +289,8 @@ export function buildDeathList(args: {
       const recentDamage = damageHits(e.events ?? [], fight.startTime,
         { actorId: e.id, pullId: fight.id, offsetMs }, actorName, args.resolveAbility)
         .filter((h) => h.offsetMs > (previousDeathMs ?? -1));
-      const kb = resolveKillingBlow(e, recentDamage, markers.get(key), actorName, args.resolveAbility);
+      const marker = markers.get(key);
+      const kb = resolveKillingBlow(e, recentDamage, marker, actorName, args.resolveAbility);
       const noFault = noFaultNote(args.encounter.name, kb);
       const cls = actor?.subType ?? e.type;
       const icon = e.icon?.replace(/\s+/g, '');
@@ -283,7 +316,7 @@ export function buildDeathList(args: {
         damageBreakdown: damageBreakdown(e),
         // Baseline pre-death sequence from the table's embedded lethal events (always present);
         // the detail tier enriches this with the wider DamageTaken window.
-        recentDamage,
+        recentDamage: kb?.deathSave ? recentDamage.filter((h) => h.offsetMs <= kb.offsetMs!) : recentDamage,
         defenses: [],
         signals: noFault ? [{ code: 'no_fault', severity: 'info', label: 'No-fault', detail: noFault }] : [],
         preventability: noFault ? 'no_fault' : 'unknown',
@@ -338,19 +371,23 @@ export function buildDeathDetail(args: {
     .filter((h) => h.offsetMs > (death.previousDeathMs ?? -1));
   // A scoped window may be empty or end before the table's lethal hit.
   const kb = death.killingBlow;
-  const fatal = kb && fatalHit(windowed, kb.abilityId, kb.sourceId);
+  const fatal = kb && fatalHit(windowed, kb);
   const hits = windowed.length ? windowed : death.recentDamage;
   if (windowed.length && kb && !fatal) {
-    const embedded = fatalHit(death.recentDamage, kb.abilityId, kb.sourceId);
+    const embedded = fatalHit(death.recentDamage, kb);
     if (embedded) hits.push(embedded);
   }
   const killingBlow = kb && fatal ? withHit(kb, fatal) : kb;
-  const recentDamage = hits.slice(-RECENT_DAMAGE_COUNT);
+  const before = killingBlow?.deathSave ? hits.filter((h) => h.offsetMs <= killingBlow.offsetMs!) : hits;
+  const recentDamage = before.sort((a, b) => a.offsetMs - b.offsetMs).slice(-RECENT_DAMAGE_COUNT);
+  if (fatal && !recentDamage.includes(fatal)) recentDamage[0] = fatal;
 
   const impact = killingBlow?.offsetMs;
   const hit = impact == null ? undefined : args.damageEvents.find((e) =>
     e.type === 'damage' && e.timestamp === fightStart + impact && e.targetID === death.actorId &&
     (e.fight == null || e.fight === death.pullId) && e.abilityGameID === killingBlow?.abilityId &&
+    (killingBlow?.sourceId == null || killingBlow.sourceId === e.sourceID) &&
+    (killingBlow?.sourceInstance == null || killingBlow.sourceInstance === e.sourceInstance) &&
     e.overkill === killingBlow?.overkill && e.amount === killingBlow?.amount);
   const audit = survivalAudit({
     death: { ...death, killingBlow },

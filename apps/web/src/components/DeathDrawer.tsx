@@ -204,6 +204,9 @@ export function DeathDrawer({ death, loading, error, onClose, onRetry, onCompare
               <div><dt>Absorbed</dt><dd>{amount(kb.absorbed)}</dd></div>
               <div><dt>Overkill</dt><dd className="death-num">{amount(kb.overkill)}</dd></div>
             </dl>
+            {kb.deathSave && kb.offsetMs != null && (
+              <div className="dd-note">{kb.deathSave} delayed death by {((death.offsetMs - kb.offsetMs) / 1000).toFixed(3)}s.</div>
+            )}
             {note && <div className="dd-note"><strong>No-fault</strong> {note}</div>}
           </>
         ) : <div className="dd-note">Unknown killing blow</div>}

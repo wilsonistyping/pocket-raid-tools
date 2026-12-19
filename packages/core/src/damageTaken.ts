@@ -23,7 +23,7 @@ import type {
 } from './types.js';
 import type { DeathRecord } from './normalize.js';
 import { pullLabel } from './normalize.js';
-import { iconSlug, PRE_DEATH_WINDOW_MS } from './deaths.js';
+import { fatalImpact, iconSlug, PRE_DEATH_WINDOW_MS } from './deaths.js';
 import { phaseLabel } from './phases.js';
 
 /** The longest gap between two hits of one train. A larger gap starts a new mark. */
@@ -134,6 +134,7 @@ interface Stream {
   abilityId: number;
   life: number;
   sourceId?: number;
+  sourceInstance?: number;
   hits: Hit[];
 }
 
@@ -157,24 +158,15 @@ function lifeAt(deaths: DeathRecord[] | undefined, offsetMs: number): number {
   return life;
 }
 
-/**
- * The hit a death record names: same victim and life, the marker's ability and killer, with
- * overkill, inside the pre-death window. Overkill alone is not enough: a cheat death or self-damage
- * can log overkill on a hit the player survived. Ties resolve as in the death recap.
- */
+/** The damage timeline and the death recap must identify the same hit, including delayed deaths. */
 function linkDeath(death: DeathRecord, streams: Stream[]): void {
   if (death.abilityId == null) return;
-  let lethal: Hit | undefined;
-  for (const s of streams) {
-    if (s.abilityId !== death.abilityId) continue;
-    if (death.killerId != null && s.sourceId != null && s.sourceId !== death.killerId) continue;
-    for (const h of s.hits) {
-      if (h.overkill <= 0 || h.offsetMs > death.offsetMs) continue;
-      if (death.offsetMs - h.offsetMs > PRE_DEATH_WINDOW_MS) continue;
-      if (!lethal || h.offsetMs > lethal.offsetMs ||
-          (h.offsetMs === lethal.offsetMs && h.overkill >= lethal.overkill)) lethal = h;
-    }
-  }
+  const candidates = streams.filter((s) => s.abilityId === death.abilityId &&
+    (death.killerId == null || s.sourceId == null || s.sourceId === death.killerId) &&
+    (death.killerInstance == null || s.sourceInstance == null || s.sourceInstance === death.killerInstance))
+    .flatMap((s) => s.hits)
+    .filter((h) => h.offsetMs <= death.offsetMs && death.offsetMs - h.offsetMs <= PRE_DEATH_WINDOW_MS);
+  const lethal = fatalImpact(candidates, death.deathSaveOffsetMs);
   if (lethal) lethal.deathOffsetMs = death.offsetMs;
 }
 
@@ -252,7 +244,10 @@ export function normalizeDamageTaken(
     const key = `${e.targetID}:${e.abilityGameID}:${e.sourceID ?? ''}:${instance}:${life}`;
     let s = streams.get(key);
     if (!s) {
-      s = { actorId: e.targetID, abilityId: e.abilityGameID, life, sourceId: e.sourceID, hits: [] };
+      s = {
+        actorId: e.targetID, abilityId: e.abilityGameID, life, sourceId: e.sourceID,
+        sourceInstance: instance === '' ? undefined : instance, hits: [],
+      };
       streams.set(key, s);
     }
     s.hits.push({

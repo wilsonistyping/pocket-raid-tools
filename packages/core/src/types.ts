@@ -609,6 +609,9 @@ export interface KillingBlow {
   /** Boss/add that dealt it. */
   sourceId?: number;
   sourceName?: string;
+  sourceInstance?: number;
+  /** WCL names a death-save aura whose expiry delayed the death marker. */
+  deathSave?: string;
   /** Time of impact, which can precede the death marker. */
   offsetMs?: number;
   /** Damage of the lethal hit, when resolvable from the death-window events. */
@@ -639,6 +642,7 @@ export interface DamageTakenEntry {
   abilityName: string;
   icon?: string;
   sourceId?: number;
+  sourceInstance?: number;
   sourceName?: string;
   amount: number;
   unmitigated?: number;
