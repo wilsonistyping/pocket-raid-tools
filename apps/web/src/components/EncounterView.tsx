@@ -185,7 +185,9 @@ export function EncounterView({
     const s = initialSection ?? (isDungeon ? 'byPull' : 'byPlayer');
     return !SHOW_WIP_SECTIONS && isWipSection(s) ? 'byPlayer' : s;
   });
-  const [selectedPullIdx, setSelectedPullIdx] = useState(0);
+  // Both timelines use the report's chronological fight order. Resolve the URL before either lands.
+  const pullIndex = (id?: number | null) => Math.max(0, group?.pulls.findIndex((p) => p.id === id) ?? -1);
+  const [selectedPullIdx, setSelectedPullIdx] = useState(() => pullIndex(initialPullId));
   // Focused run segment (dungeon by-run view): zooms the timeline to the segment and shows its
   // boss/lieutenant cast row. Null = the full run. Reset when the run or section changes.
   const [focusSegId, setFocusSegId] = useState<number | null>(null);
@@ -245,8 +247,6 @@ export function EncounterView({
   // Bumped by Refresh: the Review section drops its window cache and refetches fresh.
   const [reviewRefreshSeq, setReviewRefreshSeq] = useState(0);
 
-  // Deep-link pull id is consumed once, after the timeline arrives.
-  const pendingPullId = useRef<number | null | undefined>(initialPullId);
   // The player we last applied the category tab for; lets per-ability filter toggles persist while
   // on the same player, and re-derives the tab's hidden set when a different player is selected.
   const defaultedFor = useRef<number | null>(null);
@@ -416,49 +416,58 @@ export function EncounterView({
     [timeline],
   );
 
-  // Resolve the deep-linked pull (fight id) to its index once the timeline is in.
-  useEffect(() => {
-    if (!timeline || pendingPullId.current == null) return;
-    const idx = timeline.pulls.findIndex((p) => p.pullId === pendingPullId.current);
-    pendingPullId.current = null;
-    if (idx >= 0) setSelectedPullIdx(idx);
-  }, [timeline]);
-
-  // ---- URL routing (browser back/forward through pull → player → summary) --
-
-  // Apply a route replay (popstate within this encounter): steer section/player/pull in place, so
-  // Back from "by-player, Mashio" to "by-pull, pull 12" retraces without a remount.
-  const appliedRouteSeq = useRef(routeNav?.seq ?? 0);
-  useEffect(() => {
-    if (!routeNav || routeNav.seq === appliedRouteSeq.current) return;
-    appliedRouteSeq.current = routeNav.seq;
-    if (routeNav.section) setSection(routeNav.section);
-    if (routeNav.actorId != null) setSelectedActorId(routeNav.actorId);
-    if (routeNav.pullId != null) {
-      const idx = timeline?.pulls.findIndex((p) => p.pullId === routeNav.pullId) ?? -1;
-      if (idx >= 0) setSelectedPullIdx(idx);
-      else pendingPullId.current = routeNav.pullId; // timeline not in yet
+  // A route can arrive on mount or via browser history. Do not replace its URL with the
+  // previous render's selection during replay, or request defaults before an explicit selection.
+  const [appliedSeq, setAppliedSeq] = useState<number | null>(null);
+  const replay = routeNav && routeNav.seq !== appliedSeq ? routeNav : null;
+  useLayoutEffect(() => {
+    if (!replay) return;
+    setAppliedSeq(replay.seq);
+    if (replay.section) setSection(replay.section);
+    if (replay.actorId != null) setSelectedActorId(replay.actorId);
+    if (replay.pullId != null) setSelectedPullIdx(pullIndex(replay.pullId));
+    if (replay.section === 'deaths') setDeathPlayer(replay.actorId ?? null);
+    if (replay.deathKey) openDeathKey(replay.deathKey);
+    else if (selectedDeathKey) closeDeath();
+    if (replay.section === 'damage') {
+      setDmgMode(replay.actorId != null ? 'byPlayer' : 'byPull');
+      if (replay.abilityIds || mechanics.length) {
+        setSelectedDmg(new Set(replay.abilityIds ?? defaultDamageIds(mechanics)));
+      }
     }
-  }, [routeNav, timeline]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- each history entry is applied once
+  }, [replay]);
 
-  // Keep the URL a truthful deep link for the current selection (replaceState — ordinary
-  // selection changes shouldn't grow the history stack; the deliberate jumps push explicitly).
+  // Replace ordinary selection changes. Drilling into a death or across timelines pushes a step.
+  const pullId = group?.pulls[selectedPullIdx]?.id;
   useEffect(() => {
-    if (!onRouteSync) return;
-    if (section === 'byPlayer' && selectedActorId != null) {
-      onRouteSync({ section: 'byPlayer', actorId: selectedActorId }, 'replace');
+    if (!onRouteSync || replay) return;
+    if (section === 'deaths') {
+      onRouteSync({ section, actorId: deathPlayer ?? undefined, deathKey: selectedDeathKey ?? undefined }, 'replace');
+    } else if (section === 'damage') {
+      const lens = dmgMode === 'byPlayer' ? { actorId: selectedActorId ?? undefined } : { pullId };
+      // No selection yet means the defaults are loading. An explicit empty filter means no marks.
+      const abilityIds = selectedDmg.size || mechanics.length || damageTimeline ? [...selectedDmg] : undefined;
+      onRouteSync({ section, ...lens, abilityIds }, 'replace');
+    } else if (section === 'byPlayer' && selectedActorId != null) {
+      onRouteSync({ section, actorId: selectedActorId }, 'replace');
     } else if (section === 'byPull') {
-      const pull = timeline?.pulls[selectedPullIdx];
-      onRouteSync({ section: 'byPull', pullId: pull?.pullId }, 'replace');
+      onRouteSync({ section, pullId }, 'replace');
     } else {
       onRouteSync({}, 'replace');
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- sync on selection changes only
-  }, [section, selectedActorId, selectedPullIdx, timeline]);
+  }, [onRouteSync, replay, section, selectedActorId, pullId, deathPlayer, selectedDeathKey,
+      dmgMode, selectedDmg, mechanics.length, damageTimeline]);
+
+  function selectDeath(d: DeathReport) {
+    openDeath(d);
+    onRouteSync?.({ section: 'deaths', actorId: deathPlayer ?? undefined, deathKey: d.key }, 'push');
+  }
 
   /** By-pull row label → the by-player view for that player (a pushed history step: Back returns
       to the pull). The flow the routes exist for: pull → player → summary. */
   function openPlayerView(actorId: number) {
+    closeDeath();
     setSelectedActorId(actorId);
     setSection('byPlayer');
     onRouteSync?.({ section: 'byPlayer', actorId }, 'push');
@@ -846,8 +855,10 @@ export function EncounterView({
           // Same gesture as the cooldown by-pull view: the label jumps to this player's rows
           // (within the damage section, so the mechanic context is kept).
           onLabelClick: () => {
+            closeDeath();
             setSelectedActorId(p.actorId);
             setDmgMode('byPlayer');
+            onRouteSync?.({ section: 'damage', actorId: p.actorId, abilityIds: [...selectedDmg] }, 'push');
           },
         }));
       return withBoss(playerRows, [pull], encounterID, damageTimeline.encounterName);
@@ -876,14 +887,16 @@ export function EncounterView({
         ...alignedRow(pull, dmgAlignment, (player?.marks ?? []).filter(markPass), player?.deaths),
         labelTitle: `View pull ${pull.pullNumber}`,
         onLabelClick: () => {
+          closeDeath();
           setSelectedPullIdx(damageTimeline.pulls.indexOf(pull));
           setDmgMode('byPull');
+          onRouteSync?.({ section: 'damage', pullId: pull.pullId, abilityIds: [...selectedDmg] }, 'push');
         },
         accent: pull.kill ? COLOR.green : undefined,
       };
     });
     return withBoss(playerRows, pulls, encounterID, damageTimeline.encounterName, dmgAlignment);
-  }, [damageTimeline, dmgMode, selectedPullIdx, selectedActorId, selectedDmg, encounterID, tier, dmgAlignment, damageComparison]);
+  }, [damageTimeline, dmgMode, selectedPullIdx, selectedActorId, selectedDmg, encounterID, tier, dmgAlignment, damageComparison, onRouteSync, closeDeath]);
 
   // Distinct abilities cast in the selected pull (the by-pull spell-selection filter).
   const pullAbilities = useMemo<TrackedAbility[]>(() => {
@@ -1118,10 +1131,16 @@ export function EncounterView({
     closeDeath();
     setSelectedActorId(death.actorId);
     setSelectedDmg(new Set([death.killingBlow.abilityId]));
-    const index = timeline?.pulls.findIndex((p) => p.pullId === death.pullId) ?? -1;
-    if (index >= 0) setSelectedPullIdx(index);
+    setSelectedPullIdx(pullIndex(death.pullId));
     setDmgMode('byPlayer');
     setSection('damage');
+    onRouteSync?.({ section: 'damage', actorId: death.actorId, abilityIds: [death.killingBlow.abilityId] }, 'push');
+  }
+
+  function changeDamageMode(next: DamageMode) {
+    if (next === dmgMode) return;
+    closeDeath();
+    setDmgMode(next);
   }
 
   const difficulty = group?.difficulty;
@@ -1565,7 +1584,7 @@ export function EncounterView({
               onRetry={retryDeaths}
               playerFilter={deathPlayer}
               selectedDeathKey={selectedDeathKey}
-              onSelectDeath={openDeath}
+              onSelectDeath={selectDeath}
             />
           )}
 
@@ -1573,10 +1592,10 @@ export function EncounterView({
             <>
               <div className="dmg-subnav">
                 <div className="seg dmg-modeseg">
-                  <button className={dmgMode === 'byPull' ? 'is-active' : ''} onClick={() => setDmgMode('byPull')}>
+                  <button className={dmgMode === 'byPull' ? 'is-active' : ''} aria-pressed={dmgMode === 'byPull'} onClick={() => changeDamageMode('byPull')}>
                     Pull
                   </button>
-                  <button className={dmgMode === 'byPlayer' ? 'is-active' : ''} onClick={() => setDmgMode('byPlayer')}>
+                  <button className={dmgMode === 'byPlayer' ? 'is-active' : ''} aria-pressed={dmgMode === 'byPlayer'} onClick={() => changeDamageMode('byPlayer')}>
                     Player
                   </button>
                 </div>
