@@ -294,6 +294,8 @@ export interface DungeonPullNPC {
 /** A single fight = one pull (or a trash segment). Many pulls share an encounterID. */
 export interface Fight {
   id: number;
+  /** Only false certifies that WCL has received the entire fight. */
+  inProgress?: boolean | null;
   encounterID: number;
   name: string;
   kill: boolean | null;
@@ -391,6 +393,10 @@ export interface GuildReportsPage {
 export interface ReportMeta {
   /** Overview omits actors and abilities. The first encounter returns the complete report. */
   playersDeferred?: true;
+  /** WCL upload counters and a fingerprint of the fight list, including unfinished fights. */
+  revision?: number;
+  segments?: number;
+  snapshot?: string;
   code: string;
   title: string;
   /** Epoch ms of report start; event timestamps are offsets from this. */

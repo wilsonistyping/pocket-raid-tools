@@ -293,8 +293,14 @@ Monorepo (pnpm workspaces).
   ability taxonomy store; per-feature services; REST endpoints.
 - **`packages/core`** — shared types, event normalizers, ability taxonomy.
 
-**Caching:** `(query,variables)` → response in SQLite; no TTL for finished reports; refresh/bypass for
-in-progress logs. **Deployment (hosted):** always-on Node server with embedded SQLite on a persistent volume, static
+**Caching** uses SQLite keyed by query and variables. The first raid timeline reads the encounter
+in bulk. An index links completed fights (`inProgress: false`) to their verified event pages.
+Updates read new, changed and unfinished fights together. Each stream follows its own cursor to
+an explicit null before the pages and index are committed together. A changed filter, missing
+page, or re-export invalidates affected coverage. Manual Refresh rereads the whole encounter.
+Player details use the upload and fight list to detect changes even when the fight IDs stay the same.
+
+**Deployment (hosted):** always-on Node server with embedded SQLite on a persistent volume, static
 web build served alongside, secrets via env. Architecture decided; exact host pick (Railway-leaning)
 deferred to deploy time. Full rationale + deploy checklist: `docs/DEPLOYMENT.md`.
 

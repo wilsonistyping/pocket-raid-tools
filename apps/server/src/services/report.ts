@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { groupFightsByEncounter, detectHeroSpec, resolvePlayerDetails } from '@raid/core';
 import type { ReportMeta, Fight, Actor, AffixRef, DungeonPull, RawTalent, RawPlayerDetailsEntry } from '@raid/core';
 import { wclRequest } from '../wcl/client.js';
@@ -24,6 +25,8 @@ interface ReportQueryResult {
       title: string;
       startTime: number;
       endTime: number;
+      revision?: number;
+      segments?: number;
       zone?: { id: number; name: string } | null;
       guild?: { id: number; name: string; server?: { slug?: string; region?: { slug?: string } | null } | null } | null;
       masterData: { actors: Array<Actor & { icon?: string | null }>; abilities?: RawAbility[] };
@@ -123,10 +126,11 @@ async function getPlayerScopeMap(
   code: string,
   fightIDs: number[],
   refresh: boolean,
+  version?: string,
 ): Promise<Map<number, PlayerScope>> {
   const map = new Map<number, PlayerScope>();
   try {
-    const res = await wclRequest<PlayerDetailsResult>(PLAYER_DETAILS_QUERY, { code, fightIDs }, { refresh });
+    const res = await wclRequest<PlayerDetailsResult>(PLAYER_DETAILS_QUERY, { code, fightIDs }, { refresh, version });
     // A role-swapper comes back once per role bucket; merge their rows before reading the spec.
     const players = resolvePlayerDetails(res.reportData.report?.playerDetails?.data?.playerDetails);
     for (const [id, { spec, entries }] of players) {
@@ -212,6 +216,11 @@ export async function getReportSnapshot(code: string, opts: Pick<ReportMetaOptio
 
   const meta: ReportMeta = {
     code: report.code,
+    revision: report.revision,
+    segments: report.segments,
+    snapshot: report.revision == null ? undefined : createHash('sha256')
+      .update(JSON.stringify([report.revision, report.segments, report.endTime, fights]))
+      .digest('hex'),
     title: report.title,
     startTime: report.startTime,
     endTime: report.endTime,
@@ -228,7 +237,7 @@ export async function getReportSnapshot(code: string, opts: Pick<ReportMetaOptio
     phaseNames,
   };
   async function hydrate(): Promise<ReportMeta> {
-    const scopes = await getPlayerScopeMap(code, fights.map((f) => f.id), refresh);
+    const scopes = await getPlayerScopeMap(code, fights.map((f) => f.id), refresh, meta.snapshot);
     return {
       ...meta,
       actors: actors.map((a) => {

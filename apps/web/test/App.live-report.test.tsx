@@ -129,6 +129,22 @@ describe('deferred player data', () => {
     expect(reportMock).toHaveBeenCalledTimes(2);
     expect(api.encounterCooldowns).toHaveBeenCalledTimes(1);
   });
+
+  it('keeps a newer manual refresh when the initial timeline returns late', async () => {
+    let release!: (result: ReturnType<typeof timeline>) => void;
+    reportMock.mockResolvedValue({ ...report(1, NOW - 4000), playersDeferred: true });
+    vi.mocked(api.encounterCooldowns)
+      .mockImplementationOnce(() => new Promise((resolve) => { release = resolve; }))
+      .mockResolvedValueOnce(timeline(full(2)));
+    window.history.replaceState(null, '', '/' + CODE + '/encounter/3183');
+    await act(async () => { render(<App />); });
+    await act(async () => { fireEvent.click(screen.getByTitle(/Re-fetch this encounter/)); });
+    await act(async () => { release(timeline(full())); });
+    expect(screen.getByText('2 pulls')).toBeTruthy();
+    await visit('');
+    expect(screen.getByTestId('pull-count').textContent).toBe('2');
+    expect(api.encounterCooldowns).toHaveBeenCalledTimes(2);
+  });
 });
 
 afterEach(() => {
@@ -138,6 +154,20 @@ afterEach(() => {
 });
 
 describe('live report polling', () => {
+  it('reloads a changed upload with the same end time, then leaves an identical poll alone', async () => {
+    const first = { ...full(), snapshot: 'upload-1' };
+    const corrected = { ...full(), snapshot: 'upload-2' };
+    reportMock.mockResolvedValueOnce({ ...first, playersDeferred: true }).mockResolvedValue(corrected);
+    vi.mocked(api.encounterCooldowns).mockResolvedValueOnce(timeline(first)).mockResolvedValue(timeline(corrected));
+    window.history.replaceState(null, '', '/' + CODE + '/encounter/3183');
+    await act(async () => { render(<App />); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(api.encounterCooldowns).toHaveBeenCalledTimes(2);
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(api.encounterCooldowns).toHaveBeenCalledTimes(2);
+    expect(reportMock).toHaveBeenCalledTimes(3);
+  });
+
   it('revalidates an ordinary open and updates its pull list after one minute', async () => {
     reportMock.mockResolvedValueOnce({ ...report(1, NOW - 1_000), playersDeferred: true })
       .mockResolvedValueOnce({ ...report(2, NOW), playersDeferred: true });

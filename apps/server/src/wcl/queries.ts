@@ -7,6 +7,8 @@ export const REPORT_QUERY = /* GraphQL */ `
         title
         startTime
         endTime
+        revision
+        segments
         zone {
           id
           name
@@ -46,6 +48,7 @@ export const REPORT_QUERY = /* GraphQL */ `
         }
         fights {
           id
+          inProgress
           encounterID
           name
           kill
@@ -131,6 +134,31 @@ export const EVENTS_QUERY = /* GraphQL */ `
           data
           nextPageTimestamp
         }
+      }
+    }
+  }
+`;
+
+/** One first page for each stream of a partial raid update. Follow each cursor independently. */
+export const RAID_EVENTS_QUERY = /* GraphQL */ `
+  query RaidEvents(
+    $code: String!, $start: Float!, $end: Float!, $fightIDs: [Int]!,
+    $castFilter: String, $bossFilter: String
+  ) {
+    reportData {
+      report(code: $code) {
+        casts: events(
+          dataType: Casts, hostilityType: Friendlies, fightIDs: $fightIDs,
+          startTime: $start, endTime: $end, filterExpression: $castFilter, limit: 10000
+        ) { data nextPageTimestamp }
+        deaths: events(
+          dataType: Deaths, hostilityType: Friendlies, fightIDs: $fightIDs,
+          startTime: $start, endTime: $end, limit: 10000
+        ) { data nextPageTimestamp }
+        boss: events(
+          dataType: Casts, hostilityType: Enemies, fightIDs: $fightIDs,
+          startTime: $start, endTime: $end, filterExpression: $bossFilter, limit: 10000
+        ) { data nextPageTimestamp }
       }
     }
   }

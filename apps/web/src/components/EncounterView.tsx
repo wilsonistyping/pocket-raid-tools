@@ -264,7 +264,8 @@ export function EncounterView({
 
   // ---- Data loading -------------------------------------------------------
   const timelineRequest = useRef(0);
-  const loadedReportEnd = useRef(report.endTime);
+  const snapshot = report.snapshot ?? report.endTime;
+  const loadedSnapshot = useRef(snapshot);
   /** (Re)load the cooldown timeline for this encounter. `fresh` bypasses the cache (live report). */
   async function loadTimeline(fresh: boolean): Promise<void> {
     const request = ++timelineRequest.current;
@@ -277,7 +278,7 @@ export function EncounterView({
       setTimeline(tl);
       if (full) {
         // Advancing the app's report from this very response must not reload the same timeline.
-        loadedReportEnd.current = full.endTime;
+        loadedSnapshot.current = full.snapshot ?? full.endTime;
         onReport?.(full);
       }
       // Deaths are loaded lazily per encounter; reset so they refetch on demand.
@@ -299,17 +300,16 @@ export function EncounterView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // App polls live report metadata. A moved endTime means WCL has uploaded more events; reload with
-  // the newly cached fight ids/windows so new pulls and in-progress casts appear without remounting.
+  // App polls live metadata. Follow new pulls and corrections without remounting the view.
   useEffect(() => {
-    if (loadedReportEnd.current === report.endTime) return;
-    loadedReportEnd.current = report.endTime;
+    if (loadedSnapshot.current === snapshot) return;
+    loadedSnapshot.current = snapshot;
     setRefreshing(true);
     void loadTimeline(false).finally(() => setRefreshing(false));
     // New pulls join the review index too (cached rows for the old ones).
     void loadReviewIndex(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [report.endTime]);
+  }, [snapshot]);
 
   // Load the full taxonomy once, for the class-kit overlay in the player header.
   useEffect(() => {

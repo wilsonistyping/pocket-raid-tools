@@ -24,26 +24,12 @@ import type {
   DeathRecord,
 } from '@raid/core';
 import { wclRequest } from '../wcl/client.js';
-import {
-  EVENTS_QUERY,
-  EVENTS_BY_ACTOR_QUERY,
-  ENEMY_CASTS_QUERY,
-  PLAYER_DETAILS_QUERY,
-} from '../wcl/queries.js';
+import { PLAYER_DETAILS_QUERY } from '../wcl/queries.js';
 import { loadAbilityMap } from '../cache/db.js';
 import { getDungeonDisplayIds, normalizeName } from './mdt.js';
 import { getReportSnapshot } from './report.js';
-
-interface EventsQueryResult {
-  reportData: {
-    report: {
-      events: {
-        data: WclEvent[];
-        nextPageTimestamp: number | null;
-      };
-    } | null;
-  };
-}
+import { readEventStream, type EventType } from './eventPages.js';
+import { getRaidEvents } from './raidEvents.js';
 
 /**
  * Pull all events of one dataType across a set of fights, following pagination. `fresh` uses
@@ -55,7 +41,7 @@ export async function fetchEvents(
   fightIDs: number[],
   start: number,
   end: number,
-  dataType: 'Casts' | 'Deaths' | 'DamageTaken' | 'Interrupts' | 'CombatantInfo',
+  dataType: EventType,
   filter: string | null,
   fresh: boolean,
   /**
@@ -67,29 +53,10 @@ export async function fetchEvents(
    */
   sourceID?: number,
 ): Promise<WclEvent[]> {
-  const all: WclEvent[] = [];
-  let cursor = start;
-  for (let page = 0; page < 200; page++) {
-    const data = await wclRequest<EventsQueryResult>(
-      sourceID == null ? EVENTS_QUERY : EVENTS_BY_ACTOR_QUERY,
-      {
-        code,
-        start: cursor,
-        end,
-        fightIDs,
-        dataType,
-        filter,
-        ...(sourceID == null ? {} : { sourceID }),
-      },
-      { refresh: fresh },
-    );
-    const events = data.reportData.report?.events;
-    if (!events) break;
-    all.push(...events.data);
-    if (events.nextPageTimestamp == null) break;
-    cursor = events.nextPageTimestamp;
-  }
-  return all;
+  return readEventStream(
+    (query, vars) => wclRequest(query, vars, { refresh: fresh }),
+    { code, start, end, fightIDs }, dataType, filter, sourceID,
+  );
 }
 
 /** Pull enemy (boss/add) cast events across a set of fights, following pagination. */
@@ -101,21 +68,10 @@ export async function fetchEnemyCasts(
   filter: string | null,
   fresh: boolean,
 ): Promise<WclEvent[]> {
-  const all: WclEvent[] = [];
-  let cursor = start;
-  for (let page = 0; page < 200; page++) {
-    const data = await wclRequest<EventsQueryResult>(
-      ENEMY_CASTS_QUERY,
-      { code, start: cursor, end, fightIDs, filter },
-      { refresh: fresh },
-    );
-    const events = data.reportData.report?.events;
-    if (!events) break;
-    all.push(...events.data);
-    if (events.nextPageTimestamp == null) break;
-    cursor = events.nextPageTimestamp;
-  }
-  return all;
+  return readEventStream(
+    (query, vars) => wclRequest(query, vars, { refresh: fresh }),
+    { code, start, end, fightIDs }, 'EnemyCasts', filter,
+  );
 }
 
 /**
@@ -269,13 +225,14 @@ export async function getRoleMap(
   code: string,
   fightIDs: number[],
   fresh: boolean,
+  version?: string,
 ): Promise<Map<number, Role>> {
   const map = new Map<number, Role>();
   try {
     const res = await wclRequest<PlayerDetailsResult>(
       PLAYER_DETAILS_QUERY,
       { code, fightIDs },
-      { refresh: fresh },
+      { refresh: fresh, version },
     );
     // A role-swapper comes back once per role bucket; keep the role they played most.
     const players = resolvePlayerDetails(res.reportData.report?.playerDetails?.data?.playerDetails);
@@ -429,17 +386,23 @@ export async function buildCooldowns(
   const start = Math.min(...pulls.map((f) => f.startTime));
   const end = Math.max(...pulls.map((f) => f.endTime));
 
-  const [castEvents, deathsByPull, bossCastEvents, roleMap, hydrated] = await Promise.all([
-    fetchEvents(code, fightIDs, start, end, 'Casts', filter, fresh, sourceActorId),
-    includeDeaths
-      ? getDeathsByPull(code, scoped, fresh, { sourceActorId })
-      : Promise.resolve(new Map<number, DeathRecord[]>()),
-    bossFilter || deriveRow
-      ? fetchEnemyCasts(code, fightIDs, start, end, bossFilter, fresh)
-      : Promise.resolve([]),
-    includeRoles ? getRoleMap(code, fightIDs, fresh) : Promise.resolve(new Map<number, Role>()),
+  // Only the full raid view shares completed pulls. Single-player, partial and dungeon
+  // requests keep their original query keys and never populate the raid index.
+  const fullRaid = !isDungeon && sourceActorId == null && includeDeaths && includeEnemies &&
+    pulls.length === encounter.pulls.length;
+  const events = fullRaid
+    ? getRaidEvents(meta, scoped, filter, bossFilter, fresh)
+    : Promise.all([
+        fetchEvents(code, fightIDs, start, end, 'Casts', filter, fresh, sourceActorId),
+        includeDeaths ? fetchEvents(code, fightIDs, start, end, 'Deaths', null, fresh, sourceActorId) : [],
+        bossFilter || deriveRow ? fetchEnemyCasts(code, fightIDs, start, end, bossFilter, fresh) : [],
+      ] as const);
+  const [[castEvents, deathEvents, bossCastEvents], roleMap, hydrated] = await Promise.all([
+    events,
+    includeRoles ? getRoleMap(code, fightIDs, fresh, meta.snapshot) : Promise.resolve(new Map<number, Role>()),
     opts.hydratedReport ?? meta,
   ]);
+  const deathsByPull = groupDeaths(scoped, deathEvents);
 
   // Derivation happens AFTER the fetch, off the events already in hand: deriving first would need a
   // serial round trip to learn the ids, and we would then re-fetch the very events we just read.
@@ -516,8 +479,8 @@ export async function buildCooldowns(
 
 /**
  * Build the M1 payload: every tracked cooldown use, per player, across every pull of an
- * encounter, plus roles, phases, and deaths. Casts and deaths are each fetched in a single
- * batched query across all fights (cheap on rate-limit points; cached thereafter).
+ * encounter, plus roles, phases, and deaths. Raid updates reuse the verified event pages of
+ * finished pulls. A forced refresh rebuilds coverage from the entire encounter.
  *
  * Report-wide specs and encounter-specific roles are distinct. Start them in the same turn
  * so identical scopes share one WCL request, even during a forced refresh.
@@ -545,8 +508,8 @@ export async function getEncounterCooldowns(
 
 /**
  * The boss-cast reference row per pull (#11), normalized to `CooldownUse`. Issues the SAME
- * `ENEMY_CASTS_QUERY` (same variables) the cooldown timeline uses, so it's a cache hit whenever the
- * cooldown view loaded this encounter — and cached for the damage view otherwise. Empty when the
+ * `ENEMY_CASTS_QUERY` as a full cooldown read. An incremental update only fetches changed fights,
+ * so it doesn't seed a new full-range query for the damage view. Empty when the
  * encounter has no tracked boss abilities. Shared by the cooldown and damage-taken services.
  */
 export async function getBossUsesByPull(
@@ -580,8 +543,8 @@ export async function getBossUsesByPull(
 
 /**
  * Death offsets per pull, from the (cached) Deaths events stream — the timeline's death markers.
- * Shares the exact Deaths fetch the cooldown view issues (same query/variables), so it's a cache hit
- * there. Shared by the cooldown and damage-taken services.
+ * Shares the exact Deaths fetch of a full cooldown read. Incremental raid updates fetch only
+ * the changed fights, so this full-range request can still miss after a new pull.
  */
 export async function getDeathsByPull(
   code: string,
@@ -607,6 +570,10 @@ export async function getDeathsByPull(
     fresh,
     opts.sourceActorId,
   );
+  return groupDeaths(encounter, deathEvents);
+}
+
+function groupDeaths(encounter: EncounterGroup, deathEvents: WclEvent[]): Map<number, DeathRecord[]> {
   const fightStart = new Map(encounter.pulls.map((f) => [f.id, f.startTime]));
   const deathsByPull = new Map<number, DeathRecord[]>();
   for (const e of deathEvents) {

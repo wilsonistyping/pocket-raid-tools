@@ -210,8 +210,8 @@ export function App() {
       const meta = visibleMeta(await api.report(code, { revalidate: true, overview: current.playersDeferred }));
       // A timeline may have supplied the full report while this lightweight poll was in flight.
       if (seq !== loadSeqRef.current || reportRef.current !== current) return;
-      // endTime is WCL's last-event timestamp. If it did not move, neither did the fight snapshot.
-      if (current.endTime === meta.endTime) return;
+      // A fight can finish or be re-exported without moving the last event timestamp.
+      if ((current.snapshot ?? current.endTime) === (meta.snapshot ?? meta.endTime)) return;
       setReport(meta);
       setError(null);
       recordReport(meta);

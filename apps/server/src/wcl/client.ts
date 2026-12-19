@@ -11,7 +11,7 @@ import { currentRequestGate } from './requestContext.js';
 // occur in a GraphQL query, so it is an unambiguous delimiter and two different (query, variables)
 // pairs cannot collide into the same key. Kept as an escape because a literal NUL in the source
 // makes git classify this file as binary, silently disabling diff/blame/review on it.
-function cacheKey(query: string, variables: unknown): string {
+export function cacheKey(query: string, variables: unknown): string {
   return createHash('sha256')
     .update(query)
     .update('\0')
@@ -20,6 +20,8 @@ function cacheKey(query: string, variables: unknown): string {
 }
 
 export interface WclRequestOptions {
+  /** A changed upload can invalidate player details without changing any fight IDs. */
+  version?: string;
   /**
    * Cache the response keyed by (query, variables). Defaults to true — WCL report data is
    * immutable once a log finishes uploading, so caching keeps us well under the rate limit.
@@ -110,7 +112,7 @@ export async function wclRequest<T>(
 
   // 1. Cache.
   if (useCache && !refresh) {
-    const hit = getCache(key, opts.ttlMs);
+    const hit = getCache(key, opts.ttlMs, opts.version);
     if (hit !== undefined) {
       try {
         return JSON.parse(hit) as T;
@@ -141,9 +143,10 @@ export async function wclRequest<T>(
   reqGate?.throwIfStopped();
 
   const weight = weightOf(query);
-  const flight = coalesce<T>(useCache ? key : null, weight, () => execute<T>(query, variables), {
+  const flightKey = opts.version == null ? key : key + ':' + opts.version;
+  const flight = coalesce<T>(useCache ? flightKey : null, weight, () => execute<T>(query, variables), {
     onOwnerResult: (data) => {
-      if (useCache) setCache(key, JSON.stringify(data));
+      if (useCache) setCache(key, JSON.stringify(data), opts.version);
     },
     beforeOwnerExec: gate ? () => gate.charge(weight) : undefined,
   });
