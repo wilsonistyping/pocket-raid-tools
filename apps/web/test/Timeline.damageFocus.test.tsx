@@ -86,6 +86,35 @@ it('keeps the track against its right edge for a killing blow in the last second
     .toBeCloseTo((maxMs / 120_000 - 1) * trackWidth);
 });
 
+it('keeps keyboard focus on the same player and pull when their IDs overlap other rows', () => {
+  const open = vi.fn();
+  const label = (id: number, labelMain: string) => ({ ...row, id, labelMain, uses: [], onLabelClick: open });
+  const player = (
+    <Timeline rows={[label(5, 'Pull 5'), label(7, 'Pull 7')]} maxMs={maxMs}
+      rowJump={{ mode: 'byPlayer', originId: 7 }} />
+  );
+  const pull = (
+    <Timeline rows={[label(5, 'Other player'), label(7, 'Selected player')]} maxMs={maxMs}
+      rowJump={{ mode: 'byPull', originId: 5 }} />
+  );
+  const { rerender } = render(player);
+  const source = screen.getByRole('button', { name: 'Pull 5' });
+  source.focus();
+  expect(fireEvent.keyDown(source, { key: 'Enter' })).toBe(false);
+  rerender(pull);
+  const target = screen.getByRole('button', { name: 'Selected player' });
+  expect(document.activeElement).toBe(target);
+  expect(fireEvent.keyDown(target, { key: 'Enter', repeat: true })).toBe(false);
+  expect(open).toHaveBeenCalledTimes(1);
+  expect(fireEvent.keyDown(target, { key: ' ' })).toBe(false);
+  rerender(player);
+  expect(open).toHaveBeenCalledTimes(2);
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Pull 5' }));
+  // A mode switch from outside the timeline must not reuse the focused pull as player 5.
+  rerender(pull);
+  expect(document.activeElement).toBe(document.body);
+});
+
 it.each([
   [120, -16], // partially behind the pinned boss row
   [170, 0],

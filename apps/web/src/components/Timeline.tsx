@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useReducer, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useReducer, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { CooldownUse, DamageTakenMark, PhaseMarker, SegmentEnemy } from '@raid/core';
 import { pullTime } from '../align.js';
@@ -118,6 +118,8 @@ interface Props {
   onDeathClick?: (rowId: string | number, offsetMs: number) => void;
   /** Reveal the killing blow once when arriving from a death (pullId:actorId:offsetMs). */
   revealDeathKey?: string;
+  /** For two-way row jumps, focus the current pull (byPull) or actor (byPlayer) in the next view. */
+  rowJump?: { mode: 'byPull' | 'byPlayer'; originId: number | null | undefined };
   /** Abilities picked for a batch filter operation (shift-click). */
   selectedAbilities?: Set<number>;
   /** Shift-click a cast → toggle its ability in the batch selection. */
@@ -248,6 +250,17 @@ function pct(ms: number, maxMs: number): number {
 
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 
+function revealRow(timeline: HTMLElement, target: HTMLElement) {
+  const main = timeline.closest('.main');
+  const row = target.closest('.tl-row')?.getBoundingClientRect();
+  if (!main || !row) return;
+  const viewport = main.getBoundingClientRect();
+  const header = timeline.querySelector('.tl-row--sticky') ?? timeline.querySelector('.tl-axis');
+  const top = header?.getBoundingClientRect().bottom ?? viewport.top;
+  if (row.top < top) main.scrollTop += row.top - top;
+  else if (row.bottom > viewport.bottom) main.scrollTop += row.bottom - viewport.bottom;
+}
+
 export function Timeline({
   rows,
   maxMs,
@@ -262,6 +275,7 @@ export function Timeline({
   onSelectUse,
   onDeathClick,
   revealDeathKey,
+  rowJump,
   selectedAbilities,
   onToggleSelect,
   onAbilityMenu,
@@ -365,15 +379,21 @@ export function Timeline({
     const x = (hit.offsetMs / maxMs) * innerW * z;
     setPanX(clamp(x - innerW / 2, 0, innerW * (z - 1)));
 
-    const main = timeline.closest('.main');
-    const row = hit.button.closest('.tl-row')?.getBoundingClientRect();
-    if (!main || !row) return;
-    const viewport = main.getBoundingClientRect();
-    const header = timeline.querySelector('.tl-row--sticky') ?? timeline.querySelector('.tl-axis');
-    const top = header?.getBoundingClientRect().bottom ?? viewport.top;
-    if (row.top < top) main.scrollTop += row.top - top;
-    else if (row.bottom > viewport.bottom) main.scrollTop += row.bottom - viewport.bottom;
+    revealRow(timeline, hit.button);
   }, [revealDeathKey, rows, maxMs, innerW]);
+
+  // Pull IDs and actor IDs overlap. Only a row activation should transfer focus across modes.
+  const jumpOrigin = useRef<number | null>();
+  useLayoutEffect(() => {
+    const origin = jumpOrigin.current;
+    jumpOrigin.current = undefined;
+    const timeline = scrollRef.current;
+    if (origin == null || !timeline) return;
+    const label = timeline.querySelector<HTMLElement>(`[data-jump-id="${origin}"]`);
+    if (!label) return;
+    label.focus({ preventScroll: true });
+    revealRow(timeline, label);
+  }, [rowJump?.mode]);
 
   /** Max horizontal pan (px): how far the zoomed track overflows the timeline's right edge. */
   const panMax = (z: number) => {
@@ -949,8 +969,13 @@ export function Timeline({
         // so skipping the node changes node count and nothing else.
         const rowDense = rowIsDense(row.uses);
         const hideTime = dense || rowDense;
+        const { onLabelClick } = row;
+        const activate = rowJump && onLabelClick ? () => {
+          jumpOrigin.current = rowJump.originId;
+          onLabelClick();
+        } : onLabelClick;
         return (
-        <Fragment key={row.id}>
+        <Fragment key={rowJump ? `${rowJump.mode}:${row.id}` : row.id}>
         {showGroup && (
           <div className="tl-grouphead">
             <span>{row.group}</span>
@@ -960,12 +985,16 @@ export function Timeline({
           <div
             className={`tl-label${row.onLabelClick ? ' tl-label--link' : ''}`}
             style={row.accent ? { borderLeftColor: row.accent } : undefined}
-            onClick={row.onLabelClick}
-            onKeyDown={
-              row.onLabelClick
-                ? (e) => (e.key === 'Enter' || e.key === ' ') && row.onLabelClick!()
-                : undefined
-            }
+            data-jump-id={rowJump && activate ? row.id : undefined}
+            onClick={activate}
+            onKeyDown={activate ? (e) => {
+              if (e.key !== 'Enter' && e.key !== ' ') return;
+              if (rowJump) {
+                e.preventDefault();
+                if (e.repeat) return;
+              }
+              activate();
+            } : undefined}
             role={row.onLabelClick ? 'button' : undefined}
             tabIndex={row.onLabelClick ? 0 : undefined}
             title={row.onLabelClick ? (row.labelTitle ?? 'Open the by-player view') : undefined}
