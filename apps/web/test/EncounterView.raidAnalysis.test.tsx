@@ -118,10 +118,10 @@ it.each([
 });
 
 it('waits for Retry on a failed list and keeps the selected summary through a detail retry', async () => {
-  vi.mocked(api.encounterDeaths).mockRejectedValueOnce(new Error('List unavailable'));
+  vi.mocked(api.encounterDeaths).mockRejectedValueOnce(new Error('Too many requests from this connection.'));
   vi.mocked(api.deathDetail).mockRejectedValueOnce(new Error('Detail unavailable'));
   render(<EncounterView {...props} />);
-  await screen.findByRole('alert');
+  expect((await screen.findByRole('alert')).textContent).toContain('Try again in a minute.');
   expect(api.encounterDeaths).toHaveBeenCalledOnce();
   click('Retry');
   fireEvent.click(await screen.findByRole('button', { name: firstRow }));
@@ -209,11 +209,11 @@ it('drops a delayed list after the report grows and refreshes the open death wit
 
 it('retries only failed damage marks and keeps a deep-linked pull and mechanic through Refresh', async () => {
   const route = { seq: 1, section: 'damage' as const, pullId: 5, abilityIds: [fracture] };
-  vi.mocked(api.damageTimeline).mockRejectedValueOnce(new Error('Damage unavailable'));
+  vi.mocked(api.damageTimeline).mockRejectedValueOnce(new Error('Warcraft Logs rate limit reached.'));
   const late = deferred<EncounterDamageTimeline>();
   vi.mocked(api.damageTimeline).mockReturnValueOnce(late.promise);
   render(<EncounterView {...props} initialSection="damage" initialPullId={5} routeNav={route} />);
-  await screen.findByRole('alert');
+  expect((await screen.findByRole('alert')).textContent).toContain('hourly limit');
   expect(api.damageTimeline).toHaveBeenCalledOnce();
   click('Retry');
   expect(api.damageMechanics).toHaveBeenCalledOnce();

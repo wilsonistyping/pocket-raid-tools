@@ -18,6 +18,7 @@ import { SHOW_REVIEW } from '../flags.js';
 import { ReviewView, type PlayerInfo, type PullInfo } from './ReviewView.js';
 import type { FetchReviewWindow } from '../reviewStore.js';
 import { api, type EncounterRef } from '../api.js';
+import { analysisError } from '../analysisError.js';
 import { RosterSidebar, type RosterMember } from './RosterSidebar.js';
 import { PullSidebar } from './PullSidebar.js';
 import { PlayerHeader, type TrackedAbility } from './PlayerHeader.js';
@@ -1652,7 +1653,7 @@ export function EncounterView({
               memory={deathsViewMemory}
               deaths={deaths?.deaths ?? null}
               loading={deathsLoading}
-              error={deathsError ? 'Couldn’t load deaths.' : null}
+              error={analysisError(deathsError, 'deaths')}
               latestPullId={group?.pulls.at(-1)?.id}
               totalDeaths={deaths?.totalDeaths}
               onRetry={retryDeaths}
@@ -1707,7 +1708,7 @@ export function EncounterView({
               </div>
               {damageError && (
                 <div role="alert" className="banner error">
-                  Couldn’t load damage taken.
+                  {analysisError(damageError, 'damage taken')}
                   <button className="banner-action" onClick={retryDamage}>Retry</button>
                 </div>
               )}
