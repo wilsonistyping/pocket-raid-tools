@@ -358,6 +358,18 @@ it('keeps a confirmed actor ID even when player metadata has not arrived', async
   for (const [route] of sync.mock.calls) expect(route.actorId).toBe(15);
 });
 
+it('preserves an explicit empty filter before either cold damage request finishes', async () => {
+  const path = `/${code}/encounter/${encounterID}/mythic/damage/player/15/abilities/none`;
+  window.history.replaceState(null, '', path);
+  vi.mocked(api.report).mockResolvedValue(report);
+  vi.mocked(api.damageMechanics).mockReturnValueOnce(new Promise(() => {}));
+  vi.mocked(api.damageTimeline).mockReturnValueOnce(new Promise(() => {}));
+  render(<App />);
+  await screen.findByText('Loading damage…');
+  expect(api.damageTimeline).toHaveBeenCalledWith(code, encounter, [], expect.anything());
+  expect(window.location.pathname).toBe(path);
+});
+
 it('closes the lethal hit inspector when Back restores the pull view', async () => {
   vi.mocked(api.report).mockResolvedValue(report);
   const base = `/${code}/encounter/${encounterID}/mythic/damage`;

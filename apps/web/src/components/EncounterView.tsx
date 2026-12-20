@@ -252,7 +252,7 @@ export function EncounterView({
   );
   const [comparedDeath, setComparedDeath] = useState<{ key: string; actorId: number; abilityId: number }>();
   const {
-    mechanics, selectedDmg, setSelectedDmg, damageTimeline, damageLoading,
+    mechanics, selectedDmg, setSelectedDmg, selectionReady, damageTimeline, damageLoading,
     hasSelectionData, damageRefreshing, damageError, retryDamage, refreshDamage, unlistedDmg,
   } = useEncounterDamage(report.code, encounter, section === 'damage' && !linkError, report.endTime);
 
@@ -496,7 +496,7 @@ export function EncounterView({
     } else if (section === 'damage') {
       const lens = dmgMode === 'byPlayer' ? { actorId: selectedActorId ?? undefined } : { pullId };
       // No selection yet means the defaults are loading. An explicit empty filter means no marks.
-      const abilityIds = selectedDmg.size || mechanics.length || damageTimeline ? [...selectedDmg] : undefined;
+      const abilityIds = selectionReady ? [...selectedDmg] : undefined;
       onRouteSync({ section, ...lens, abilityIds }, 'replace');
     } else if (section === 'byPlayer' && selectedActorId != null) {
       onRouteSync({ section, actorId: selectedActorId }, 'replace');
@@ -506,7 +506,7 @@ export function EncounterView({
       onRouteSync({}, 'replace');
     }
   }, [onRouteSync, replay, linkError, section, selectedActorId, pullId, deathPlayer, selectedDeathKey,
-      dmgMode, selectedDmg, mechanics.length, damageTimeline]);
+      dmgMode, selectedDmg, selectionReady]);
 
   function selectDeath(d: DeathReport) {
     openDeath(d);
