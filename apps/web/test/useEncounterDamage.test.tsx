@@ -453,6 +453,26 @@ describe('useEncounterDamage', () => {
     expect(tlCalls.slice(2).map((c) => [c.ids, c.fresh])).toEqual([[[SKY], false]]);
   });
 
+  it.each(['success', 'failure'])('keeps Refresh busy after clearing mechanics until rows arrive (%s)', async (outcome) => {
+    const { result } = await loaded();
+    act(() => result.current.refreshDamage());
+    await settle(() => mechCalls[1]!.resolve(listed()));
+    expect(result.current.damageRefreshing).toBe(true);
+    act(() => result.current.setSelectedDmg(new Set()));
+    expect(result.current.damageRefreshing).toBe(true);
+    expect(tlCalls).toHaveLength(2);
+    if (outcome === 'failure') {
+      await settle(() => tlCalls[1]!.reject(new Error('503 Service Unavailable')));
+      expect(result.current.damageRefreshing).toBe(true);
+      expect(tlCalls[2]).toMatchObject({ ids: [], fresh: true });
+    }
+    const pending = tlCalls.at(-1)!;
+    await settle(() => pending.resolve(serve(pending.ids, [3, 7, 9])));
+    expect(result.current.damageTimeline?.pulls.map((p) => p.pullId)).toEqual([3, 7, 9]);
+    expect(result.current.damageRefreshing).toBe(false);
+    expect(result.current.damageError).toBeNull();
+  });
+
   it('reads plainly again once a Refresh has landed', async () => {
     const { result, rerender } = await loaded();
     act(() => result.current.refreshDamage());

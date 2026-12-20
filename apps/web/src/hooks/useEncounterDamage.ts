@@ -410,7 +410,8 @@ export function useEncounterDamage(
     damageTimeline: s.timeline,
     hasSelectionData: s.timeline != null && [...s.selected].every((id) => s.loaded.has(id)),
     damageLoading,
-    damageRefreshing: s.fresh && damageLoading,
+    // Even a deselected mechanic's pending request can supply the refreshed pull rows.
+    damageRefreshing: s.fresh && busy(s),
     damageError:
       s.mechanicsError ?? s.skeletonError ?? (failedSelected != null ? s.failed.get(failedSelected)! : null),
     retryDamage,
