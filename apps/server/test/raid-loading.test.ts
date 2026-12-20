@@ -60,7 +60,8 @@ function answer(query: string, vars: Vars) {
     return wrap({ playerDetails: { data: { playerDetails: all ? { dps: [player] } : { healers: [player] } } } });
   }
   const casts = vars.fightIDs.map((fight) => ({
-    type: 'cast', fight, sourceID: 7, abilityGameID: 22812, timestamp: fight * 10_000 + castTime,
+    type: 'cast', fight, sourceID: 7, abilityGameID: 22812,
+    timestamp: fights.find((f) => f.id === fight)!.startTime + castTime,
   }));
   if (query === RAID_EVENTS_QUERY) return wrap({ casts: page(casts), deaths: page(), boss: page() });
   if (query === EVENTS_QUERY) return wrap({ events: vars.dataType === 'Casts' ? page(casts) : page() });
@@ -88,6 +89,84 @@ const eventCalls = () => request.mock.calls
   .filter(([q]) => q === RAID_EVENTS_QUERY || q === EVENTS_QUERY || q === ENEMY_CASTS_QUERY)
   .map(([, vars]) => vars);
 const offsets = (tl: EncounterCooldownTimeline) => tl.pulls.map((p) => p.players[0]?.uses[0]?.offsetMs);
+
+// Include a long break. Wall time and pull count both give different partitions from combat time.
+function progression(minutes = [8, 6, 6, 8, 12, 10, 4, 6, 2, 2]) {
+  let start = 20_000;
+  fights = [fight(1, 0), ...minutes.map((duration, i) => {
+    const f = { ...fight(i + 2), startTime: start, endTime: start + duration * 60_000 };
+    start = f.endTime + (i === 0 ? 45 * 60_000 : 15_000);
+    return f;
+  })];
+}
+
+describe('long raid encounters', () => {
+  it('reads the latest two first and shares balanced, disjoint history across viewers', async () => {
+    progression();
+    let release!: () => void;
+    const paused = new Promise<void>((resolve) => { release = resolve; });
+    request.mockImplementation(async (q, v) => {
+      if (q === RAID_EVENTS_QUERY) await paused;
+      return answer(q, v);
+    });
+    const viewers = Promise.all([json(encounter), json(encounter)]);
+    await new Promise((resolve) => setImmediate(resolve));
+    const first = eventCalls().map((v) => v.fightIDs);
+    release();
+    const [a, b] = await viewers;
+    expect(first).toEqual([[10, 11]]);
+    expect(calls(RAID_EVENTS_QUERY).map((v) => v.fightIDs)).toEqual([
+      [10, 11], [2, 3, 4], [5, 6], [7, 8, 9],
+    ]);
+    expect(eventCalls()).toHaveLength(4);
+    expect(calls(PLAYER_DETAILS_QUERY)).toHaveLength(2);
+    for (const v of eventCalls()) {
+      expect(v.start).toBe(fights.find((f) => f.id === v.fightIDs[0])!.startTime);
+      expect(v.end).toBe(fights.find((f) => f.id === v.fightIDs.at(-1))!.endTime);
+      expect(v.castFilter).toContain('22812');
+    }
+    expect(offsets(a)).toEqual(Array(10).fill(1000));
+    expect(a).toEqual(b);
+    request.mockClear();
+    expect(await json(encounter)).toEqual(a);
+    expect(request).not.toHaveBeenCalled();
+    const next = fights.at(-1)!.endTime + 10_000;
+    await upload({ ...fight(12), startTime: next, endTime: next + 5000 });
+    const updated = await json(encounter);
+    expect(eventCalls().map((v) => v.fightIDs)).toEqual([[12]]);
+    request.mockClear();
+    expect(await json(encounter + '&fresh=1')).toEqual(updated);
+    expect(eventCalls().map((v) => v.fightIDs)).toEqual(Array(3).fill(fights.slice(1).map((f) => f.id)));
+  });
+
+  it('keeps a short encounter together even across a long break', async () => {
+    progression([3, 5, 3, 4, 3, 4]);
+    expect(offsets(await json(encounter))).toEqual(Array(6).fill(1000));
+    expect(eventCalls().map((v) => v.fightIDs)).toEqual(Array(3).fill([2, 3, 4, 5, 6, 7]));
+  });
+
+  it('continues a range independently and publishes nothing when a later page fails', async () => {
+    progression([10, 10, 10, 10, 2, 2]);
+    request.mockImplementation(async (q, v) => {
+      if (q === RAID_EVENTS_QUERY && v.fightIDs.includes(2)) {
+        return wrap({ casts: page([], 20100), deaths: page(), boss: page() });
+      }
+      if (q === EVENTS_QUERY && v.start === 20100) throw new Error('connection lost');
+      return answer(q, v);
+    });
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      expect((await get(encounter)).status).toBe(502);
+    } finally {
+      log.mockRestore();
+    }
+    expect(calls(EVENTS_QUERY)).toMatchObject([{ dataType: 'Casts', start: 20100, fightIDs: [2, 3] }]);
+    for (const vars of calls(RAID_EVENTS_QUERY)) expect(getCache(cacheKey(RAID_EVENTS_QUERY, vars))).toBeUndefined();
+    request.mockReset().mockImplementation(async (q, v) => answer(q, v));
+    expect(offsets(await json(encounter))).toEqual(Array(6).fill(1000));
+    expect(calls(RAID_EVENTS_QUERY).map((v) => v.fightIDs)).toEqual([[6, 7], [2, 3], [4, 5]]);
+  });
+});
 
 describe('raid event reuse', () => {
   it('keeps the initial bulk reads and fetches only new fights in a single shared request', async () => {

@@ -507,9 +507,9 @@ export async function getEncounterCooldowns(
 }
 
 /**
- * The boss-cast reference row per pull (#11), normalized to `CooldownUse`. Issues the SAME
- * `ENEMY_CASTS_QUERY` as a full cooldown read. An incremental update only fetches changed fights,
- * so it doesn't seed a new full-range query for the damage view. Empty when the
+ * The boss-cast reference row per pull (#11), normalized to `CooldownUse`. Shares an unsplit
+ * cooldown read's `ENEMY_CASTS_QUERY`. Split loads and incremental updates don't seed a
+ * full-range query for the damage view. Empty when the
  * encounter has no tracked boss abilities. Shared by the cooldown and damage-taken services.
  */
 export async function getBossUsesByPull(
@@ -543,8 +543,8 @@ export async function getBossUsesByPull(
 
 /**
  * Death offsets per pull, from the (cached) Deaths events stream — the timeline's death markers.
- * Shares the exact Deaths fetch of a full cooldown read. Incremental raid updates fetch only
- * the changed fights, so this full-range request can still miss after a new pull.
+ * Shares an unsplit cooldown read's Deaths fetch. Split loads and incremental updates use
+ * narrower ranges, so this full-range request can still miss.
  */
 export async function getDeathsByPull(
   code: string,

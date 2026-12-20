@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { EncounterGroup, ReportMeta, WclEvent } from '@raid/core';
+import type { EncounterGroup, Fight, ReportMeta, WclEvent } from '@raid/core';
 import { getCache, setCacheBatch } from '../cache/db.js';
 import { cacheKey, wclRequest } from '../wcl/client.js';
 import { RAID_EVENTS_QUERY } from '../wcl/queries.js';
@@ -20,7 +20,38 @@ interface RaidIndex {
   batches: Batch[];
 }
 
-/** Cold loads run the three streams in parallel. A partial update normally fits in one request. */
+/**
+ * Load two pulls first, then at most three groups of roughly equal combat time. A long break
+ * costs no events. Leave at least one whole fight for each remaining group. Below 30 minutes
+ * of history the extra round trip is unlikely to pay off, so keep the single range.
+ */
+function coldRanges(pulls: Fight[]): Fight[][] {
+  const history = pulls.slice(0, -2);
+  const duration = (f: Fight) => f.endTime - f.startTime;
+  let remaining = history.reduce((ms, f) => ms + duration(f), 0);
+  if (history.length < 2 || remaining < 30 * 60_000) return [pulls];
+
+  const ranges = [pulls.slice(-2)];
+  let start = 0;
+  for (let n = Math.min(history.length, remaining > 50 * 60_000 ? 3 : 2); n > 1; n--) {
+    const target = remaining / n;
+    let end = start + 1;
+    let elapsed = duration(history[start]!);
+    while (end <= history.length - n) {
+      const next = elapsed + duration(history[end]!);
+      if (Math.abs(next - target) >= Math.abs(elapsed - target)) break;
+      elapsed = next;
+      end++;
+    }
+    ranges.push(history.slice(start, end));
+    remaining -= elapsed;
+    start = end;
+  }
+  ranges.push(history.slice(start));
+  return ranges;
+}
+
+/** A packed range gets the first page of all three streams in one request. */
 async function readBatch(
   batch: Batch, read: ReadPage, castFilter: string | null, bossFilter: string | null,
 ): Promise<Streams> {
@@ -108,33 +139,44 @@ export async function getRaidEvents(
   if (active?.tag === tag && (!fresh || active.fresh)) return active.result;
 
   const version = randomUUID();
-  const batch: Batch = {
+  const ranges = fresh || covered.size ? [missing] : coldRanges(missing);
+  const requested = ranges.map((fights): Batch => ({
     range: {
-      code, start: Math.min(...missing.map((f) => f.startTime)), end: Math.max(...missing.map((f) => f.endTime)),
-      fightIDs: missing.map((f) => f.id),
+      code, start: Math.min(...fights.map((f) => f.startTime)), end: Math.max(...fights.map((f) => f.endTime)),
+      fightIDs: fights.map((f) => f.id),
     },
-    packed: covered.size > 0,
+    packed: covered.size > 0 || ranges.length > 1,
     version,
-    complete: Object.fromEntries(missing.filter((f) => completed.has(f.id)).map((f) => [f.id, completed.get(f.id)!])),
-  };
+    complete: Object.fromEntries(fights.filter((f) => completed.has(f.id)).map((f) => [f.id, completed.get(f.id)!])),
+  }));
   const pending = new Map<string, string>();
-  const fetchPage: ReadPage = async (query, vars) => {
-    // These are the ordinary raw query keys. Stage each result locally until all streams end.
-    const data = await wclRequest<EventResponse>(query, vars, { cache: false });
-    pending.set(cacheKey(query, vars), JSON.stringify(data));
-    return data;
-  };
+  const first = requested[0]!;
+  const history = requested.slice(1);
+  function load(batch: Batch) {
+    const fetchPage: ReadPage = async (query, vars) => {
+      // Older ranges of ~24 min cost up to 5.91 points in the Ula'tek sample. Don't
+      // apply that reservation to a new live pull or to a single-stream continuation.
+      const minimumWeight = batch !== first && query === RAID_EVENTS_QUERY ? 6 : undefined;
+      const data = await wclRequest<EventResponse>(query, vars, { cache: false, minimumWeight });
+      pending.set(cacheKey(query, vars), JSON.stringify(data));
+      return data;
+    };
+    return readBatch(batch, fetchPage, castFilter, bossFilter);
+  }
   const flight: Flight = {
     tag, fresh,
-    result: readBatch(batch, fetchPage, castFilter, bossFilter).then((streams) => {
+    result: load(first).then(async (recent): Promise<Streams> => {
+      const older = await Promise.all(history.map(load));
       if (flights.get(key) === flight && meta.revision != null && meta.segments != null) {
         const index: RaidIndex = {
-          revision: meta.revision, segments: meta.segments, endTime: meta.endTime, batches: [...batches, batch],
+          revision: meta.revision, segments: meta.segments, endTime: meta.endTime,
+          batches: [...batches, ...history, first],
         };
         pending.set(key, JSON.stringify(index));
         setCacheBatch(pending, version);
       }
-      return [result[0].concat(streams[0]), result[1].concat(streams[1]), result[2].concat(streams[2])];
+      const parts = [result, ...older, recent];
+      return [parts.flatMap((s) => s[0]), parts.flatMap((s) => s[1]), parts.flatMap((s) => s[2])];
     }),
   };
   flights.set(key, flight);

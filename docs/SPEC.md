@@ -293,8 +293,12 @@ Monorepo (pnpm workspaces).
   ability taxonomy store; per-feature services; REST endpoints.
 - **`packages/core`** — shared types, event normalizers, ability taxonomy.
 
-**Caching** uses SQLite keyed by query and variables. The first raid timeline reads the encounter
-in bulk. An index links completed fights (`inProgress: false`) to their verified event pages.
+**Caching** uses SQLite keyed by query and variables. On a cold raid timeline with at least
+30 minutes of combat before the latest two pulls, load those two first. Split the remaining
+fights into two groups by active combat time, or three above 50 minutes, and read them in
+parallel. Each group requests casts, deaths and boss casts together. Short encounters and
+manual refreshes read the three streams across the full encounter.
+An index links completed fights (`inProgress: false`) to their verified event pages.
 Updates read new, changed and unfinished fights together. Each stream follows its own cursor to
 an explicit null before the pages and index are committed together. A changed filter, missing
 page, or re-export invalidates affected coverage. Manual Refresh rereads the whole encounter.

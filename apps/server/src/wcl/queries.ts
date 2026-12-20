@@ -139,7 +139,7 @@ export const EVENTS_QUERY = /* GraphQL */ `
   }
 `;
 
-/** One first page for each stream of a partial raid update. Follow each cursor independently. */
+/** First page of every stream in a raid range. Follow each cursor independently. */
 export const RAID_EVENTS_QUERY = /* GraphQL */ `
   query RaidEvents(
     $code: String!, $start: Float!, $end: Float!, $fightIDs: [Int]!,

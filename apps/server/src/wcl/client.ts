@@ -20,6 +20,8 @@ export function cacheKey(query: string, variables: unknown): string {
 }
 
 export interface WclRequestOptions {
+  /** A wide time range can cost more than the usual page for its query family. */
+  minimumWeight?: number;
   /** A changed upload can invalidate player details without changing any fight IDs. */
   version?: string;
   /**
@@ -142,7 +144,7 @@ export async function wclRequest<T>(
   const reqGate = currentRequestGate();
   reqGate?.throwIfStopped();
 
-  const weight = weightOf(query);
+  const weight = Math.max(weightOf(query), opts.minimumWeight ?? 0);
   const flightKey = opts.version == null ? key : key + ':' + opts.version;
   const flight = coalesce<T>(useCache ? flightKey : null, weight, () => execute<T>(query, variables), {
     onOwnerResult: (data) => {
