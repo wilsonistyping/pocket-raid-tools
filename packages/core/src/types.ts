@@ -780,7 +780,7 @@ export interface DamageMechanic {
   abilityId: number;
   name: string;
   icon?: string;
-  /** WCL total before absorbs, including overkill. */
+  /** WCL's encounter-wide DamageTaken table total, used to rank effects. */
   total: number;
   /** Distinct players hit. Only known once the hit stream has loaded. */
   victimCount?: number;
