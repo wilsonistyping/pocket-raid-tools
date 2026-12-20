@@ -15,7 +15,7 @@ vi.mock('graphql-request', () => ({ GraphQLClient: class { request = requestMock
 vi.mock('../src/wcl/auth.js', () => ({ getAccessToken: vi.fn(async () => 'test-token'), verifyAuth: vi.fn() }));
 
 const { clearCache } = await import('../src/cache/db.js');
-const { isCached } = await import('../src/wcl/client.js');
+const { isCached, wclRequest } = await import('../src/wcl/client.js');
 const { REPORT_QUERY } = await import('../src/wcl/queries.js');
 const { getReportMeta } = await import('../src/services/report.js');
 const { getEncounterCooldowns } = await import('../src/services/cooldowns.js');
@@ -61,6 +61,56 @@ function drain(): string[] {
 }
 
 const cooldowns = (fresh = false) => getEncounterCooldowns(CODE, ENCOUNTER, { fresh });
+
+describe('raid report fields', () => {
+  const { ability } = fatalHits[0]!.entry.events[0]!;
+  const abilityRow = { gameID: ability.guid, name: ability.name, icon: ability.abilityIcon };
+  const actors = raidReport(pulls).reportData.report.masterData.actors;
+  const actor = (patch: object) => ({ masterData: { actors: [{ ...actors[0], ...patch }, ...actors.slice(1)] } });
+  const fight = (patch: object) => ({ fights: [{ ...pulls[0], ...patch }, pulls[1]] });
+
+  it.each([
+    ['missing code', { code: undefined }],
+    ['other report', { code: keystoneReport.code }],
+    ['invalid title', { title: {} }],
+    ['missing report time', { startTime: undefined }],
+    ['missing actor type', actor({ type: undefined })],
+    ['blank actor type', actor({ type: ' ' })],
+    ['invalid actor name', actor({ name: {} })],
+    ['invalid actor icon', actor({ icon: 43 })],
+    ['invalid ability icon', { masterData: { actors, abilities: [{ ...abilityRow, icon: 43 }] } }],
+    ['invalid difficulty', fight({ difficulty: '3' })],
+    ['attendance object', fight({ friendlyPlayers: {} })],
+    ['non-numeric attendee', fight({ friendlyPlayers: ['138'] })],
+    ['invalid phase time', fight({ phaseTransitions: [{ ...pulls[0]!.phaseTransitions[0], startTime: null }] })],
+  ])('protects and repairs the report cache after %s', async (_, patch) => {
+    const good = await getReportMeta(CODE);
+    drain();
+    report = { reportData: { report: { ...raidReport(pulls).reportData.report, ...patch } } };
+    await expect(getReportMeta(CODE, { fresh: true })).rejects.toThrow(/incomplete report/);
+    expect(drain()).toEqual(['Report']);
+    expect(await getReportMeta(CODE)).toEqual(good);
+    expect(drain()).toEqual([]);
+
+    await wclRequest(REPORT_QUERY, { code: CODE }, { refresh: true });
+    drain();
+    report = raidReport(pulls);
+    expect(await getReportMeta(CODE)).toEqual(good);
+    expect(drain()).toEqual(['Report']);
+    await getReportMeta(CODE);
+    expect(drain()).toEqual([]);
+  });
+
+  it('accepts empty uploads, missing attendance and nullable icons', async () => {
+    report = raidReport([]);
+    expect((await getReportMeta(CODE)).encounters).toEqual([]);
+    report = { reportData: { report: {
+      ...raidReport([fatalHits[0]!.fight, { ...pulls[1], friendlyPlayers: null }]).reportData.report,
+      masterData: { actors: actors.map((a) => ({ ...a, icon: null })), abilities: [{ ...abilityRow, icon: null }] },
+    } } };
+    expect((await getReportMeta(CODE, { fresh: true })).encounters[0]!.pulls).toHaveLength(2);
+  });
+});
 
 describe('report fights without an encounter id', () => {
   it('fail the read without caching it, and a plain retry recovers', async () => {
