@@ -293,15 +293,36 @@ Monorepo (pnpm workspaces).
   ability taxonomy store; per-feature services; REST endpoints.
 - **`packages/core`** — shared types, event normalizers, ability taxonomy.
 
-**Caching:** `(query,variables)` → response in SQLite; no TTL for finished reports; refresh/bypass for
-in-progress logs. **Deployment (hosted):** always-on Node server with embedded SQLite on a persistent volume, static
+**Caching** uses SQLite keyed by query and variables. On a cold raid timeline, prioritize the
+latest two pulls or the linked pull and a neighbor. If at least 30 minutes of combat remain
+across two or more other pulls, load the priority pair first. Split the remaining
+fights into two groups by active combat time, or three above 50 minutes, and read them in
+parallel. Each group requests casts, deaths and boss casts together. Short encounters and
+manual refreshes read the three streams across the full encounter.
+An index links completed fights (`inProgress: false`) to their verified event pages.
+Updates read new, changed and unfinished fights together. Each stream follows its own cursor to
+an explicit null before the pages and index are committed together. A changed filter, missing
+page, or re-export invalidates affected coverage. Manual Refresh rereads the whole encounter.
+Player details use the upload and fight list to detect changes even when the fight IDs stay the same.
+
+**Deployment (hosted):** always-on Node server with embedded SQLite on a persistent volume, static
 web build served alongside, secrets via env. Architecture decided; exact host pick (Railway-leaning)
 deferred to deploy time. Full rationale + deploy checklist: `docs/DEPLOYMENT.md`.
 
 **Endpoints (current + planned)**
 - `GET /health`, `GET /api/abilities` (taxonomy)
-- `GET /api/reports/:code` (encounters + actors + roles) *(M0)*
-- `GET /api/reports/:code/encounters/:id/cooldowns` *(M1)*; `?fresh=1` bypass for live
+- `GET /api/reports/:code` returns encounters, actors and abilities. Overview passes `?overview=1`
+  to skip player details and receive empty actor and ability lists with `playersDeferred: true`.
+- `GET /api/reports/:code/encounters/:id/cooldowns` returns the timeline. The first encounter
+  requests `includeReport=1` to get the full report with it. Report-wide specs load alongside
+  encounter roles and events. Manual Refresh also sets `fresh=1` to bypass cached reads.
+  With `stream=1`, a split read can return `application/x-ndjson`. The first line contains
+  a `preview` with positions and roster for every pull. Only `readyPullIds` have event data.
+  The next line carries a complete replacement (`complete`) or an `error`. A truncated stream
+  is a failed load. A pull link can supply `pullId` to prioritize that fight. Other reads
+  return ordinary JSON, including when another viewer is already loading a different pair.
+  The timeline supports Brotli (quality 5), gzip and uncompressed responses. At equal
+  preference it chooses Brotli first. Compression flushes each line as soon as it is ready.
 - *(planned)* `…/deaths` (M2), `…/damage-taken` (M3), tables/events (M4), `PUT /api/abilities/:id`
 - *(to retire)* `GET /api/demo/cooldowns` — removed once M0 lands
 

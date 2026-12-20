@@ -1,0 +1,685 @@
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Duplex } from 'node:stream';
+import { brotliDecompressSync, createBrotliDecompress, createGunzip, gunzipSync } from 'node:zlib';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { EncounterCooldownTimeline } from '@raid/core';
+
+// Exercise Hono, the WCL request guard and SQLite. Only the network is stubbed.
+process.env.CACHE_DB_PATH = join(mkdtempSync(join(tmpdir(), 'prt-raid-')), 'test.sqlite');
+process.env.PRT_ACCESS_KEY = '';
+const { request } = vi.hoisted(() => ({ request: vi.fn() }));
+vi.mock('graphql-request', async (original) => ({
+  ...await original<typeof import('graphql-request')>(),
+  GraphQLClient: class { request = request; },
+}));
+vi.mock('../src/wcl/auth.js', () => ({ getAccessToken: async () => 'stub', verifyAuth: vi.fn() }));
+
+const { app } = await import('../src/index.js');
+const { clearCache, getCache, setCache, loadAbilityMap, upsertAbility } = await import('../src/cache/db.js');
+const { cacheKey } = await import('../src/wcl/client.js');
+const { readEventStream } = await import('../src/services/eventPages.js');
+const { REPORT_QUERY, EVENTS_QUERY, ENEMY_CASTS_QUERY, PLAYER_DETAILS_QUERY, RAID_EVENTS_QUERY } =
+  await import('../src/wcl/queries.js');
+const code = 'RAIDFIXTURE00';
+const path = '/api/reports/' + code;
+const encounter = path + '/encounters/3492/cooldowns?difficulty=5';
+let ip = 0;
+const get = (url: string, encoding?: string) => app.request(url, {
+  headers: {
+    'x-forwarded-for': '10.1.1.' + ++ip,
+    ...(encoding && { 'Accept-Encoding': encoding, Origin: 'http://localhost:5173' }),
+  },
+});
+async function json(url: string) {
+  const res = await get(url);
+  const body = await res.json();
+  expect(res.status, JSON.stringify(body.error)).toBe(200);
+  return body;
+}
+
+function fight(id: number, encounterID = 3492) {
+  return {
+    id, encounterID, difficulty: 5, name: "Ula'tek", startTime: id * 10_000, endTime: id * 10_000 + 5000,
+    friendlyPlayers: [7], kill: false, fightPercentage: 25, inProgress: false as boolean | null,
+  };
+}
+let fights: ReturnType<typeof fight>[];
+let revision: number;
+let segments: number;
+let castTime: number;
+type Vars = { fightIDs: number[]; start: number; dataType?: string };
+const wrap = (report: unknown) => ({ reportData: { report } });
+const page = (data: unknown[] = [], nextPageTimestamp: number | null = null) => ({ data, nextPageTimestamp });
+function answer(query: string, vars: Vars) {
+  if (query === REPORT_QUERY) return wrap({
+    code, title: 'Raid', startTime: 1000, endTime: 1000 + fights.at(-1)!.endTime, fights, revision, segments,
+    masterData: {
+      actors: [{ id: 7, type: 'Player', name: 'Seven', subType: 'Druid' }],
+      abilities: [{ gameID: 22812, name: 'Barkskin', icon: 'bark.jpg' }],
+    },
+  });
+  if (query === PLAYER_DETAILS_QUERY) {
+    // A role swap. Report-wide spec and encounter role deliberately come from different buckets.
+    const all = vars.fightIDs.includes(1);
+    const player = { id: 7, specs: [{ spec: all ? 'Balance' : 'Restoration', count: 1 }] };
+    return wrap({ playerDetails: { data: { playerDetails: all ? { dps: [player] } : { healers: [player] } } } });
+  }
+  const casts = vars.fightIDs.map((fight) => ({
+    type: 'cast', fight, sourceID: 7, abilityGameID: 22812,
+    timestamp: fights.find((f) => f.id === fight)!.startTime + castTime,
+  }));
+  if (query === RAID_EVENTS_QUERY) return wrap({ casts: page(casts), deaths: page(), boss: page() });
+  if (query === EVENTS_QUERY) return wrap({ events: vars.dataType === 'Casts' ? page(casts) : page() });
+  if (query === ENEMY_CASTS_QUERY) return wrap({ events: page() });
+  throw new Error('Unexpected query ' + query.slice(0, 45));
+}
+const calls = (query: string) => request.mock.calls.filter(([q]) => q === query).map(([, vars]) => vars);
+beforeEach(() => {
+  clearCache();
+  fights = [fight(1, 0), fight(2)];
+  revision = segments = 1;
+  castTime = 1000;
+  request.mockReset().mockImplementation(async (q, vars) => answer(q, vars));
+});
+
+// This stands in for the shared metadata poll after its TTL. Do not force the timeline.
+async function upload(...extra: ReturnType<typeof fight>[]) {
+  fights.push(...extra);
+  revision++;
+  segments++;
+  await json(path + '?fresh=1&overview=1');
+  request.mockClear();
+}
+const eventCalls = () => request.mock.calls
+  .filter(([q]) => q === RAID_EVENTS_QUERY || q === EVENTS_QUERY || q === ENEMY_CASTS_QUERY)
+  .map(([, vars]) => vars);
+const offsets = (tl: EncounterCooldownTimeline) => tl.pulls.map((p) => p.players[0]?.uses[0]?.offsetMs);
+
+// Include a long break. Wall time and pull count both give different partitions from combat time.
+function progression(minutes = [8, 6, 6, 8, 12, 10, 4, 6, 2, 2]) {
+  let start = 20_000;
+  fights = [fight(1, 0), ...minutes.map((duration, i) => {
+    const f = { ...fight(i + 2), startTime: start, endTime: start + duration * 60_000 };
+    start = f.endTime + (i === 0 ? 45 * 60_000 : 15_000);
+    return f;
+  })];
+}
+
+describe('long raid encounters', () => {
+  it('reads the latest two first and shares balanced, disjoint history across viewers', async () => {
+    progression();
+    let release!: () => void;
+    const paused = new Promise<void>((resolve) => { release = resolve; });
+    request.mockImplementation(async (q, v) => {
+      if (q === RAID_EVENTS_QUERY) await paused;
+      return answer(q, v);
+    });
+    const viewers = Promise.all([json(encounter), json(encounter)]);
+    await new Promise((resolve) => setImmediate(resolve));
+    const first = eventCalls().map((v) => v.fightIDs);
+    release();
+    const [a, b] = await viewers;
+    expect(first).toEqual([[10, 11]]);
+    expect(calls(RAID_EVENTS_QUERY).map((v) => v.fightIDs)).toEqual([
+      [10, 11], [2, 3, 4], [5, 6], [7, 8, 9],
+    ]);
+    expect(eventCalls()).toHaveLength(4);
+    expect(calls(PLAYER_DETAILS_QUERY)).toHaveLength(2);
+    for (const v of eventCalls()) {
+      expect(v.start).toBe(fights.find((f) => f.id === v.fightIDs[0])!.startTime);
+      expect(v.end).toBe(fights.find((f) => f.id === v.fightIDs.at(-1))!.endTime);
+      expect(v.castFilter).toContain('22812');
+    }
+    expect(offsets(a)).toEqual(Array(10).fill(1000));
+    expect(a).toEqual(b);
+    request.mockClear();
+    expect(await json(encounter)).toEqual(a);
+    expect(request).not.toHaveBeenCalled();
+    const next = fights.at(-1)!.endTime + 10_000;
+    await upload({ ...fight(12), startTime: next, endTime: next + 5000 });
+    const updated = await json(encounter);
+    expect(eventCalls().map((v) => v.fightIDs)).toEqual([[12]]);
+    request.mockClear();
+    expect(await json(encounter + '&fresh=1')).toEqual(updated);
+    expect(eventCalls().map((v) => v.fightIDs)).toEqual(Array(3).fill(fights.slice(1).map((f) => f.id)));
+  });
+
+  it('keeps a short encounter together even across a long break', async () => {
+    progression([3, 5, 3, 4, 3, 4]);
+    expect(offsets(await json(encounter))).toEqual(Array(6).fill(1000));
+    expect(eventCalls().map((v) => v.fightIDs)).toEqual(Array(3).fill([2, 3, 4, 5, 6, 7]));
+  });
+
+  it('continues a range independently and publishes nothing when a later page fails', async () => {
+    progression([10, 10, 10, 10, 2, 2]);
+    request.mockImplementation(async (q, v) => {
+      if (q === RAID_EVENTS_QUERY && v.fightIDs.includes(2)) {
+        return wrap({ casts: page([], 20100), deaths: page(), boss: page() });
+      }
+      if (q === EVENTS_QUERY && v.start === 20100) throw new Error('connection lost');
+      return answer(q, v);
+    });
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      expect((await get(encounter)).status).toBe(502);
+    } finally {
+      log.mockRestore();
+    }
+    expect(calls(EVENTS_QUERY)).toMatchObject([{ dataType: 'Casts', start: 20100, fightIDs: [2, 3] }]);
+    for (const vars of calls(RAID_EVENTS_QUERY)) expect(getCache(cacheKey(RAID_EVENTS_QUERY, vars))).toBeUndefined();
+    request.mockReset().mockImplementation(async (q, v) => answer(q, v));
+    expect(offsets(await json(encounter))).toEqual(Array(6).fill(1000));
+    expect(calls(RAID_EVENTS_QUERY).map((v) => v.fightIDs)).toEqual([[6, 7], [2, 3], [4, 5]]);
+  });
+});
+
+describe('progressive raid timeline', () => {
+  const url = encounter + '&stream=1&includeReport=1';
+
+  it.each(['before', 'after'])('shares an issued page with a viewer arriving %s the first viewer leaves', async (when) => {
+    progression();
+    const controller = new AbortController();
+    let release!: () => void;
+    const paused = new Promise<void>((resolve) => { release = resolve; });
+    request.mockImplementation(async (q, v) => {
+      if (q === RAID_EVENTS_QUERY && v.fightIDs.includes(11)) await paused;
+      return answer(q, v);
+    });
+    const first = app.request(url, { signal: controller.signal });
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(eventCalls()).toHaveLength(1);
+    let follower = when === 'before' ? get(encounter) : undefined;
+    await new Promise((resolve) => setImmediate(resolve));
+    controller.abort();
+    try {
+      expect((await first).status).toBe(499);
+      follower ??= get(encounter);
+      await new Promise((resolve) => setImmediate(resolve));
+    } finally {
+      release();
+    }
+    const response = await follower;
+    expect(response.status).toBe(200);
+    expect(offsets(await response.json())).toEqual(Array(10).fill(1000));
+    expect(eventCalls()).toHaveLength(4);
+    request.mockClear();
+    expect(offsets(await json(encounter))).toEqual(Array(10).fill(1000));
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it('stops paging when the last viewer leaves after the preview', async () => {
+    progression();
+    const controller = new AbortController();
+    let release!: () => void;
+    const paused = new Promise<void>((resolve) => { release = resolve; });
+    request.mockImplementation(async (q, v) => {
+      if (q === RAID_EVENTS_QUERY && v.fightIDs.includes(2)) {
+        await paused;
+        return wrap({ casts: page([], 20100), deaths: page(), boss: page() });
+      }
+      return answer(q, v);
+    });
+    const response = await app.request(url, { signal: controller.signal });
+    const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
+    expect(JSON.parse((await reader.read()).value!).type).toBe('preview');
+    controller.abort();
+    release();
+    await reader.cancel();
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(calls(EVENTS_QUERY)).toEqual([]);
+    for (const v of calls(RAID_EVENTS_QUERY)) expect(getCache(cacheKey(RAID_EVENTS_QUERY, v))).toBeUndefined();
+  });
+
+  it.each([
+    ['deaths', { type: 'death', timestamp: 12, targetID: 7 }],
+    ['casts', { type: 'cast', timestamp: 13, fight: 11, abilityGameID: 22812 }],
+    ['boss', { type: 'cast', timestamp: 14, fight: 99, sourceID: 8, abilityGameID: 22 }],
+  ] as const)('rejects unusable %s rows in a packed range before publishing or caching it', async (key, row) => {
+    progression();
+    request.mockImplementation(async (q, v) => {
+      if (q === RAID_EVENTS_QUERY && v.fightIDs.includes(11)) {
+        return wrap({ casts: page(), deaths: page(), boss: page(), [key]: page([row]) });
+      }
+      return answer(q, v);
+    });
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      expect((await get(url)).status).toBe(502);
+    } finally {
+      log.mockRestore();
+    }
+    expect(eventCalls()).toHaveLength(1);
+    expect(getCache(cacheKey(RAID_EVENTS_QUERY, eventCalls()[0]))).toBeUndefined();
+    request.mockReset().mockImplementation(async (q, v) => answer(q, v));
+    expect(offsets(await json(encounter))).toEqual(Array(10).fill(1000));
+  });
+
+  it('delivers real rows to early and late viewers before history finishes, then the exact complete timeline', async () => {
+    progression();
+    let release!: () => void;
+    const paused = new Promise<void>((resolve) => { release = resolve; });
+    request.mockImplementation(async (q, v) => {
+      if (q === RAID_EVENTS_QUERY && !v.fightIDs.includes(11)) await paused;
+      return answer(q, v);
+    });
+    try {
+      const response = await get(url);
+      expect(response.headers.get('content-type')).toContain('application/x-ndjson');
+      expect(response.headers.get('cache-control')).toContain('no-store');
+      const first = response.body!.pipeThrough(new TextDecoderStream()).getReader();
+      const { value } = await first.read();
+      const { type, timeline: preview } = JSON.parse(value!);
+      expect(type).toBe('preview');
+      expect(preview.readyPullIds).toEqual([10, 11]);
+      expect(preview.pulls[8]).toMatchObject({ pullId: 10, pullNumber: 9 });
+      expect(preview.pulls[0].players[0]).toMatchObject({ spec: 'Balance', role: 'healer', uses: [] });
+      expect(offsets(preview)).toEqual([...Array(8).fill(undefined), 1000, 1000]);
+      const joined = await get(url);
+      const second = joined.body!.pipeThrough(new TextDecoderStream()).getReader();
+      expect((await second.read()).value).toBe(value);
+      const legacy = json(encounter + '&includeReport=1');
+      const different = json(url + '&pullId=4');
+      await new Promise((resolve) => setImmediate(resolve));
+      // No early rows may become cache hits before all groups succeed.
+      for (const v of calls(RAID_EVENTS_QUERY)) expect(getCache(cacheKey(RAID_EVENTS_QUERY, v))).toBeUndefined();
+      expect(eventCalls()).toHaveLength(4);
+      release();
+      const frame = JSON.parse((await first.read()).value!);
+      expect(frame.type).toBe('complete');
+      expect(frame.timeline).toEqual(await legacy);
+      expect(frame.timeline).toEqual(await different);
+      expect(JSON.parse((await second.read()).value!)).toEqual(frame);
+      expect((await first.read()).done).toBe(true);
+      expect(frame.timeline.pulls.slice(-2)).toEqual(preview.pulls.slice(-2));
+      const durations = (tl: EncounterCooldownTimeline) => tl.pulls.map((p) => p.durationMs);
+      expect(durations(frame.timeline)).toEqual(durations(preview));
+      expect(frame.timeline.report.actors[0].spec).toBe('Balance');
+      expect(eventCalls()).toHaveLength(4);
+      request.mockClear();
+      expect(await json(url)).toEqual(frame.timeline);
+      expect(request).not.toHaveBeenCalled();
+    } finally {
+      release();
+    }
+  });
+
+  it.each(['identity', 'br', 'gzip'])('finishes shared reads after the %s preview client disconnects', async (encoding) => {
+    progression();
+    let release!: () => void;
+    const paused = new Promise<void>((resolve) => { release = resolve; });
+    request.mockImplementation(async (q, v) => {
+      if (q === RAID_EVENTS_QUERY && !v.fightIDs.includes(11)) await paused;
+      return answer(q, v);
+    });
+    try {
+      const viewer = (await get(url, encoding)).body!.getReader();
+      expect((await viewer.read()).done).toBe(false);
+      const other = json(encounter);
+      await viewer.cancel();
+      release();
+      const full = await other;
+      expect(offsets(full)).toEqual(Array(10).fill(1000));
+      expect(eventCalls()).toHaveLength(4);
+      request.mockClear();
+      expect(await json(encounter)).toEqual(full);
+      expect(request).not.toHaveBeenCalled();
+    } finally {
+      release();
+    }
+  });
+
+  it.each([2, 5, 10, 11])('prioritizes linked fight %i once without changing pull order', async (id) => {
+    progression();
+    const res = await get(url + '&pullId=' + id);
+    const [preview, full] = (await res.text()).trim().split('\n').map((s) => JSON.parse(s));
+    expect(preview.timeline.readyPullIds).toContain(id);
+    expect(preview.timeline.readyPullIds).toHaveLength(2);
+    expect(eventCalls()[0].fightIDs).toContain(id);
+    expect(eventCalls().flatMap((v) => v.fightIDs).sort((a, b) => a - b)).toEqual(fights.slice(1).map((f) => f.id));
+    expect(eventCalls().length).toBeLessThanOrEqual(4);
+    expect(full.timeline).toEqual(await json(encounter + '&fresh=1&includeReport=1'));
+  });
+
+  it('reports later failures in the stream without committing partial results', async () => {
+    progression();
+    request.mockImplementation(async (q, v) => {
+      if (q === RAID_EVENTS_QUERY && v.fightIDs.includes(2)) throw new Error('internal exception');
+      return answer(q, v);
+    });
+    const res = await get(url);
+    const frames = (await res.text()).trim().split('\n').map((s) => JSON.parse(s));
+    expect(frames.map((f) => f.type)).toEqual(['preview', 'error']);
+    expect(frames[1].error).toContain('Refresh');
+    expect(frames[1].error).not.toContain('internal exception');
+    for (const v of calls(RAID_EVENTS_QUERY)) expect(getCache(cacheKey(RAID_EVENTS_QUERY, v))).toBeUndefined();
+    request.mockReset().mockImplementation(async (q, v) => answer(q, v));
+    expect(offsets(await json(encounter))).toEqual(Array(10).fill(1000));
+    expect(eventCalls()).toHaveLength(4);
+  });
+
+  it('keeps ordinary HTTP errors before a preview and a single JSON response for small, warm or forced reads', async () => {
+    expect((await get(url)).headers.get('content-type')).toContain('application/json');
+    progression();
+    await upload();
+    request.mockImplementation(async (q, v) => q === RAID_EVENTS_QUERY ? wrap(null) : answer(q, v));
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const failed = await get(url);
+      expect(failed.status).toBe(502);
+      expect(failed.headers.get('content-type')).toContain('application/json');
+    } finally {
+      log.mockRestore();
+    }
+    request.mockImplementation(async (q, v) => answer(q, v));
+    const full = await json(url + '&fresh=1');
+    expect(full.pulls).toHaveLength(10);
+    expect(await json(url)).toEqual(full);
+  });
+});
+
+describe('timeline compression', () => {
+  it.each([
+    ['gzip, deflate, br', 'br'],
+    ['BR', 'br'],
+    ['gzip, br;q=0.3', 'gzip'],
+    ['br;q=0, *;q=0.5', 'gzip'],
+    ['gzip;q=0, br;q=0', null],
+    ['identity, gzip;q=0.2', null],
+    ['deflate', null],
+  ])('negotiates %s without changing the timeline', async (accept, encoding) => {
+    const response = await get(encounter, accept!);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-encoding')).toBe(encoding);
+    const vary = response.headers.get('vary')!.toLowerCase().split(/, */);
+    expect(vary).toEqual(expect.arrayContaining(['accept-encoding', 'origin']));
+    const bytes = Buffer.from(await response.arrayBuffer());
+    if (encoding) expect(response.headers.has('content-length')).toBe(false);
+    const data = encoding === 'br' ? brotliDecompressSync(bytes) : encoding === 'gzip' ? gunzipSync(bytes) : bytes;
+    expect(data.toString()).toBe(JSON.stringify(await json(encounter)));
+  });
+
+  it('skips upstream work if no encoding is acceptable and leaves unrelated routes alone', async () => {
+    expect((await get(encounter, '*;q=0')).status).toBe(406);
+    expect(request).not.toHaveBeenCalled();
+    expect((await get(path + '?overview=1', 'br')).headers.has('content-encoding')).toBe(false);
+  });
+
+  it.each(['br', 'gzip'])('can decode the %s preview while all older pulls are paused', async (encoding) => {
+    progression();
+    let release!: () => void;
+    const paused = new Promise<void>((resolve) => { release = resolve; });
+    request.mockImplementation(async (q, v) => {
+      if (q === RAID_EVENTS_QUERY && !v.fightIDs.includes(11)) await paused;
+      return answer(q, v);
+    });
+    try {
+      const response = await get(encounter + '&stream=1&includeReport=1', encoding);
+      expect(response.headers.get('content-encoding')).toBe(encoding);
+      const decoder = encoding === 'br' ? createBrotliDecompress() : createGunzip();
+      const reader = response.body!.pipeThrough(Duplex.toWeb(decoder)).pipeThrough(new TextDecoderStream()).getReader();
+      let data = '';
+      while (!data.includes('\n')) {
+        const { done, value } = await reader.read();
+        if (done) throw new Error('Missing preview');
+        data += value;
+      }
+      expect(JSON.parse(data).timeline.readyPullIds).toEqual([10, 11]);
+      release();
+      let rest = '';
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        rest += value;
+      }
+      expect(JSON.parse(rest)).toEqual({ type: 'complete', timeline: await json(encounter + '&includeReport=1') });
+    } finally {
+      release();
+    }
+  });
+});
+
+describe('raid event reuse', () => {
+  it('keeps the initial bulk reads and fetches only new fights in a single shared request', async () => {
+    fights.push(fight(3));
+    await json(encounter);
+    expect(eventCalls().map((v) => v.fightIDs)).toEqual([[2, 3], [2, 3], [2, 3]]);
+    await upload(fight(4), fight(5));
+    const [a, b] = await Promise.all([json(encounter), json(encounter)]);
+    expect(a).toEqual(b);
+    expect(eventCalls()).toMatchObject([{ fightIDs: [4, 5], start: 40000, end: 55000 }]);
+    expect(calls(PLAYER_DETAILS_QUERY)).toHaveLength(2);
+    expect(offsets(a)).toEqual([1000, 1000, 1000, 1000]);
+    request.mockClear();
+    expect(await json(encounter)).toEqual(a);
+    expect(request).not.toHaveBeenCalled();
+    expect(await json(encounter + '&fresh=1')).toEqual(a);
+    expect(eventCalls().map((v) => v.fightIDs)).toEqual(Array(3).fill([2, 3, 4, 5]));
+  });
+
+  it.each([true, null])('replaces an unverified previous pull (%s) along with the new pull', async (flag) => {
+    fights.push({ ...fight(3), inProgress: flag });
+    await json(encounter);
+    fights[2]!.inProgress = false;
+    castTime = 1500;
+    await upload(fight(4));
+    const tl = await json(encounter);
+    expect(eventCalls().map((v) => v.fightIDs)).toEqual([[3, 4]]);
+    expect(offsets(tl)).toEqual([1000, 1500, 1500]);
+  });
+
+  it('refreshes both player scopes and the unfinished fight when its ID stays the same', async () => {
+    fights.push({ ...fight(3), inProgress: true });
+    await json(encounter);
+    fights[2]!.endTime += 100;
+    castTime = 2000;
+    await upload();
+    const tl = await json(encounter);
+    expect(calls(PLAYER_DETAILS_QUERY)).toHaveLength(2);
+    expect(eventCalls().map((v) => v.fightIDs)).toEqual([[3]]);
+    expect(offsets(tl)).toEqual([1000, 2000]);
+  });
+
+  it('bypasses old pages after a re-export even when fight bounds are unchanged', async () => {
+    fights.push(fight(3));
+    await json(encounter);
+    revision++;
+    castTime = 2000;
+    await json(path + '?overview=1&fresh=1');
+    request.mockClear();
+    const tl = await json(encounter);
+    expect(offsets(tl)).toEqual([2000, 2000]);
+    expect(eventCalls().map((v) => v.fightIDs)).toEqual(Array(3).fill([2, 3]));
+  });
+
+  it('rechecks a changed earlier fight and retains the matching ones, including an empty pull', async () => {
+    fights.push(fight(3));
+    request.mockImplementation(async (q, v) => q === EVENTS_QUERY ? wrap({ events: page() }) : answer(q, v));
+    await json(encounter);
+    fights[1]!.endTime += 100;
+    await upload(fight(4));
+    const tl = await json(encounter);
+    expect(eventCalls().map((v) => v.fightIDs)).toEqual([[2, 4]]);
+    expect(offsets(tl)).toEqual([1000, undefined, 1000]);
+    request.mockClear();
+    expect(await json(encounter)).toEqual(tl);
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it('invalidates raw coverage if the server spell filter changes', async () => {
+    const original = loadAbilityMap().get(22812)!;
+    await json(encounter);
+    const oldFilter = calls(EVENTS_QUERY)[0].filter;
+    try {
+      upsertAbility({ ...original, aliases: [...original.aliases ?? [], 99999999] });
+      await upload(fight(3));
+      await json(encounter);
+      expect(calls(EVENTS_QUERY)[0].filter).not.toBe(oldFilter);
+      expect(calls(EVENTS_QUERY)[0].fightIDs).toEqual([2, 3]);
+    } finally {
+      upsertAbility(original);
+    }
+  });
+
+  it('refetches a batch when a shared raw page has since been replaced', async () => {
+    await json(encounter);
+    const rawKey = cacheKey(ENEMY_CASTS_QUERY, calls(ENEMY_CASTS_QUERY)[0]);
+    expect(getCache(rawKey)).toBeDefined();
+    setCache(rawKey, JSON.stringify(wrap({ events: page() })));
+    request.mockClear();
+    await json(encounter);
+    expect(eventCalls()).toHaveLength(3);
+  });
+
+  it('does not let a late incremental read overwrite a newer full refresh', async () => {
+    await json(encounter);
+    await upload(fight(3));
+    let resume!: () => void;
+    const paused = new Promise<void>((resolve) => { resume = resolve; });
+    request.mockImplementation(async (q, v) => {
+      const captured = answer(q, v);
+      if (q === RAID_EVENTS_QUERY) await paused;
+      return captured;
+    });
+    const older = json(encounter);
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(calls(RAID_EVENTS_QUERY)).toHaveLength(1);
+    castTime = 2500;
+    const latest = await json(encounter + '&fresh=1');
+    resume();
+    expect(offsets(await older)).toEqual([1000, 1000]);
+    expect(offsets(latest)).toEqual([2500, 2500]);
+    request.mockClear();
+    expect(await json(encounter)).toEqual(latest);
+    expect(request).not.toHaveBeenCalled();
+  });
+});
+
+describe('complete event pages', () => {
+  it('does not publish a partial update if an alias is missing, then retries just the new fight', async () => {
+    await json(encounter);
+    await upload(fight(3));
+    request.mockImplementation(async (q, v) =>
+      q === RAID_EVENTS_QUERY ? wrap({ casts: page(), boss: page() }) : answer(q, v));
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      expect((await get(encounter)).status).toBe(502);
+    } finally {
+      log.mockRestore();
+    }
+    request.mockImplementation(async (q, v) => answer(q, v));
+    expect(offsets(await json(encounter))).toEqual([1000, 1000]);
+    expect(eventCalls().map((v) => v.fightIDs)).toEqual([[3], [3]]);
+  });
+  it('follows each unfinished stream at its own timestamp, including an empty first page', async () => {
+    await json(encounter);
+    await upload(fight(3));
+    request.mockImplementation(async (q, v) => {
+      if (q === RAID_EVENTS_QUERY) return wrap({ casts: page([], 30100), deaths: page(), boss: page([], 30200) });
+      return answer(q, v);
+    });
+    const tl = await json(encounter);
+    expect(offsets(tl)).toEqual([1000, 1000]);
+    expect(calls(EVENTS_QUERY)).toMatchObject([{ dataType: 'Casts', start: 30100, fightIDs: [3] }]);
+    expect(calls(ENEMY_CASTS_QUERY)).toMatchObject([{ start: 30200, fightIDs: [3] }]);
+    request.mockClear();
+    expect(await json(encounter)).toEqual(tl);
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it('keeps the old timeline during a forced refresh and after a failed second page', async () => {
+    const original = await json(encounter);
+    const rawKey = cacheKey(EVENTS_QUERY, calls(EVENTS_QUERY)[0]);
+    const originalPage = getCache(rawKey);
+    let fail!: () => void;
+    const blocked = new Promise<void>((resolve) => { fail = resolve; });
+    request.mockImplementation(async (q, v) => {
+      if (q === EVENTS_QUERY && v.dataType === 'Casts') {
+        if (v.start === 20000) return wrap({ events: page([], 20500) });
+        await blocked;
+        throw new Error('failed continuation');
+      }
+      return answer(q, v);
+    });
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const pending = get(encounter + '&fresh=1');
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(calls(EVENTS_QUERY).some((v) => v.start === 20500)).toBe(true);
+      expect(getCache(rawKey)).toBe(originalPage);
+      expect(await json(encounter)).toEqual(original);
+      fail();
+      expect((await pending).status).toBe(502);
+      request.mockClear();
+      expect(getCache(rawKey)).toBe(originalPage);
+      expect(await json(encounter)).toEqual(original);
+      expect(request).not.toHaveBeenCalled();
+    } finally {
+      fail();
+      log.mockRestore();
+    }
+  });
+
+  it.each([undefined, 19999, 20000, 25001, Infinity])('rejects a nonterminal or invalid cursor %s', async (cursor) => {
+    const range = { code, start: 20000, end: 25000, fightIDs: [2] };
+    const read = vi.fn(async () => wrap({ events: { data: [], nextPageTimestamp: cursor } }));
+    await expect(readEventStream(read, range, 'Casts', null)).rejects.toThrow('cursor');
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects an unterminated stream at the page limit', async () => {
+    const range = { code, start: 20000, end: 25000, fightIDs: [2] };
+    const read = vi.fn(async (_, v) => wrap({ events: page([], v.start + 1) }));
+    await expect(readEventStream(read, range, 'Casts', null)).rejects.toThrow('200 pages');
+    expect(read).toHaveBeenCalledTimes(200);
+  });
+});
+
+describe('deferred players', () => {
+  it('skips scope on Overview and its polls, then delivers the full report with the first timeline', async () => {
+    const url = path + '?revalidate=1&overview=1';
+    const overview = await json(url);
+    expect(calls(PLAYER_DETAILS_QUERY)).toEqual([]);
+    expect(overview).toMatchObject({ playersDeferred: true, actors: [], abilities: [] });
+    expect(overview.encounters[0].pulls[0].id).toBe(2);
+    expect(await json(url)).toEqual(overview);
+    expect(request).toHaveBeenCalledTimes(1);
+
+    const { report, ...timeline } = await json(encounter + '&includeReport=1');
+    expect(report.actors[0].spec).toBe('Balance');
+    expect(report.abilities[0].icon).toBe('bark');
+    expect(timeline.pulls[0].players[0]).toMatchObject({ role: 'healer', spec: 'Balance' });
+    expect(calls(PLAYER_DETAILS_QUERY).map((v) => v.fightIDs)).toEqual(expect.arrayContaining([[1, 2], [2]]));
+    expect(calls(PLAYER_DETAILS_QUERY)).toHaveLength(2);
+
+    request.mockClear();
+    expect(await json(path)).toEqual(report);
+    expect(await json(encounter)).toEqual(timeline);
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it('starts events before report-wide scope finishes, including a forced load', async () => {
+    let release!: () => void;
+    const wait = new Promise<void>((resolve) => { release = resolve; });
+    request.mockImplementation(async (query, vars) => {
+      if (query === PLAYER_DETAILS_QUERY && vars.fightIDs.includes(1)) await wait;
+      return answer(query, vars);
+    });
+    const pending = json(encounter + '&fresh=1&includeReport=1');
+    await new Promise((resolve) => setImmediate(resolve));
+    const started = calls(EVENTS_QUERY).map((v) => v.dataType);
+    release();
+    const result = await pending;
+    expect(started).toEqual(expect.arrayContaining(['Casts', 'Deaths']));
+    expect(calls(REPORT_QUERY)).toHaveLength(1);
+    expect(result.report.actors[0].spec).toBe('Balance');
+  });
+
+  it('shares a single player query when the report and encounter have the same fight list', async () => {
+    fights = [fight(2)];
+    const result = await json(encounter + '&fresh=1&includeReport=1');
+    expect(calls(PLAYER_DETAILS_QUERY)).toHaveLength(1);
+    expect(result.pulls[0].players[0]).toMatchObject({ role: 'healer', spec: 'Restoration' });
+  });
+});
