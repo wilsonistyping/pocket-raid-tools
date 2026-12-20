@@ -203,7 +203,8 @@ function splitRuns(hits: Hit[]): Hit[][] {
       const prev = hits[i - 1]!;
       const next = hits[i]!;
       const gap = next.offsetMs - prev.offsetMs;
-      const ordinary = gap <= COALESCE_GAP_MS && (next.tick || gap >= TRAIN_MIN_GAP_MS);
+      // A tick can follow its initial impact, but a direct hit after a tick starts a new window.
+      const ordinary = gap <= COALESCE_GAP_MS && (next.tick || (!prev.tick && gap >= TRAIN_MIN_GAP_MS));
       // Extending a window must not swallow a DoT's direct hit or a double impact on a slow pulse.
       const inferred = next.tick === prev.tick && (rapid || (slow && gap >= TRAIN_MIN_GAP_MS));
       if (ordinary || inferred) continue;
