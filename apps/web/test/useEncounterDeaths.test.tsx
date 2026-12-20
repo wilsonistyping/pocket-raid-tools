@@ -384,6 +384,55 @@ describe('useEncounterDeaths', () => {
     },
   );
 
+  it.each(['list', 'detail'])('polls normally after a failed detail refresh when the %s finishes first', async (first) => {
+    const { result, rerender } = setup({ active: false });
+    act(() => result.current.openDeathKey(A.key));
+    await settle(() => listCalls[0]!.resolve(LIST));
+    await settle(() => detailCalls[0]!.resolve(full(A)));
+    act(() => result.current.refreshDeaths());
+    const finishList = () => listCalls[1]!.resolve(LIST);
+    const failDetail = () => detailCalls[1]!.reject(new Error('503 Service Unavailable'));
+    await settle(first === 'list' ? finishList : failDetail);
+    await settle(first === 'list' ? failDetail : finishList);
+    expect(result.current.deathsRefreshing).toBe(false);
+
+    for (const i of [2, 3]) {
+      rerender({ active: false, end: i * 1000 });
+      await settle(() => listCalls[i]!.resolve(LIST));
+      await settle(() => detailCalls[i]!.reject(new Error('503 Service Unavailable')));
+      expect(result.current.deathDetail).toEqual(full(A));
+      expect(result.current.detailError).toBe('503 Service Unavailable');
+    }
+    expect(listCalls.map((c) => c.fresh)).toEqual([false, true, false, false]);
+    expect(detailCalls.map((c) => c.fresh)).toEqual([false, true, false, false]);
+
+    act(() => result.current.retryDetail());
+    expect(detailCalls[4]).toMatchObject({ key: A.key, fresh: true });
+    expect(listCalls).toHaveLength(4);
+  });
+
+  it('keeps a fresh detail retry scoped to its death through a superseding poll', async () => {
+    const { result, rerender } = setup({ active: true });
+    await settle(() => listCalls[0]!.resolve(LIST));
+    act(() => result.current.openDeath(A));
+    act(() => result.current.refreshDeaths());
+    await settle(() => listCalls[1]!.resolve(LIST));
+    await settle(() => detailCalls[1]!.reject(new Error('503 Service Unavailable')));
+
+    act(() => result.current.retryDetail());
+    expect(detailCalls[2]).toMatchObject({ key: A.key, fresh: true });
+    expect(result.current.deathsRefreshing).toBe(true);
+    rerender({ active: true, end: 2000 });
+    expect(detailCalls[2]!.signal.aborted).toBe(true);
+    expect(listCalls[2]!.fresh).toBe(false);
+    expect(detailCalls[3]).toMatchObject({ key: A.key, fresh: true });
+    await settle(() => detailCalls[2]!.resolve(full(A)));
+    expect(result.current.deathDetail).toBe(A);
+    act(() => result.current.openDeath(B));
+    expect(detailCalls[4]).toMatchObject({ key: B.key, fresh: false });
+    expect(result.current.deathsRefreshing).toBe(false);
+  });
+
   it.each(['list', 'detail'])('keeps only the failed list retry uncached when the %s finishes first', async (first) => {
     const { result } = setup({ active: false });
     act(() => result.current.openDeathKey(A.key));
@@ -403,6 +452,8 @@ describe('useEncounterDeaths', () => {
     act(() => result.current.retryDeaths());
     expect(listCalls[2]!.fresh).toBe(true);
     expect(detailCalls).toHaveLength(3);
+    act(() => result.current.openDeathKey(C.key));
+    expect(detailCalls[3]).toMatchObject({ key: C.key, fresh: false });
     await settle(() => listCalls[2]!.resolve(LIST));
     expect(result.current.deathsError).toBeNull();
   });

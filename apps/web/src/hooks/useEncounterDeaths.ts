@@ -23,48 +23,45 @@ export interface EncounterDeathsState {
   retryDetail: () => void;
 }
 
+/** Only a full Refresh extends to other deaths opened while it is pending. */
+type ReadMode = 'cached' | 'refresh' | 'freshRetry';
+const uncached = (mode: ReadMode | null | undefined) => mode === 'refresh' || mode === 'freshRetry';
+
 /**
  * One generation is one view of the report: a moved report end or a Refresh starts the next, and a
  * response from an older generation is dropped. Loaded data carries over until it is replaced.
  */
 interface State {
   gen: number;
-  /** Newly opened deaths join a refresh while its requests are in flight. */
-  fresh: boolean;
   list: EncounterDeaths | null;
   listGen: number;
-  listBusy: boolean;
-  /** Only an explicit retry of a failed fresh list needs to bypass the cache again. */
+  listRequest: ReadMode | null;
   listError: { message: string; fresh: boolean } | null;
   /** Confirmed absences are cacheable lookup results, unlike transient failures. */
   details: ReadonlyMap<string, { report: DeathReport; gen: number } | { report: null; gen: number; error: string }>;
-  inflight: ReadonlySet<string>;
+  inflight: ReadonlyMap<string, ReadMode>;
   failed: ReadonlyMap<string, string>;
   selected: string | null;
+  /** A failed Refresh keeps Retry uncached for this selection, even across failed plain polls. */
+  retrySelectedFresh: boolean;
   /** The row the caller opened, shown until the list or the detail carries the key. */
   opened: DeathReport | null;
 }
 
 const without = <K, V>(m: ReadonlyMap<K, V>, k: K) => new Map([...m].filter(([key]) => key !== k));
-/** Recheck when a response lands or a failed detail leaves the screen. */
-function settled(s: State): State {
-  if (!s.fresh || (s.listGen !== s.gen && !s.listError) || s.inflight.size > 0) return s;
-  if (s.selected != null && s.failed.has(s.selected)) return s;
-  return { ...s, fresh: false };
-}
 
 function createStore(code: string, encounter: EncounterRef, reportEnd: number) {
   let state: State = {
     gen: 0,
-    fresh: false,
     list: null,
     listGen: -1,
-    listBusy: false,
+    listRequest: null,
     listError: null,
     details: new Map(),
-    inflight: new Set(),
+    inflight: new Map(),
     failed: new Map(),
     selected: null,
+    retrySelectedFresh: false,
     opened: null,
   };
   let controller = new AbortController();
@@ -82,42 +79,50 @@ function createStore(code: string, encounter: EncounterRef, reportEnd: number) {
     if (state.gen === gen) set(fn(state));
   };
 
-  function requestList() {
-    const { gen, fresh } = state;
-    set({ ...state, listBusy: true });
+  function requestList(mode: ReadMode) {
+    const { gen } = state;
+    const fresh = uncached(mode);
+    set({ ...state, listRequest: mode });
     api.encounterDeaths(code, encounter, { fresh, signal: controller.signal }).then(
-      (list) => land(gen, (s) => settled({ ...s, list, listGen: gen, listBusy: false })),
-      (e) => land(gen, (s) => settled({ ...s, listBusy: false, listError: { message: analysisDiagnostic(e), fresh } })),
+      (list) => land(gen, (s) => ({ ...s, list, listGen: gen, listRequest: null })),
+      (e) => land(gen, (s) => ({ ...s, listRequest: null, listError: { message: analysisDiagnostic(e), fresh } })),
     );
   }
 
-  function requestDetail(key: string) {
-    const { gen, fresh } = state;
-    set({ ...state, inflight: new Set([...state.inflight, key]) });
-    const done = (s: State) => new Set([...s.inflight].filter((k) => k !== key));
+  function requestDetail(key: string, mode: ReadMode) {
+    const { gen } = state;
+    const fresh = uncached(mode);
+    set({ ...state, inflight: new Map(state.inflight).set(key, mode) });
+    const finish = (s: State, retryable: boolean) => ({
+      ...s,
+      inflight: without(s.inflight, key),
+      retrySelectedFresh: s.selected === key ? retryable && (fresh || s.retrySelectedFresh) : s.retrySelectedFresh,
+    });
     api.deathDetail(code, encounter, key, { fresh, signal: controller.signal }).then(
       (report) =>
-        land(gen, (s) => settled({ ...s, details: new Map(s.details).set(key, { report, gen }), inflight: done(s) })),
+        land(gen, (s) => ({ ...finish(s, false), details: new Map(s.details).set(key, { report, gen }) })),
       (e) => land(gen, (s) => {
         const error = analysisDiagnostic(e);
         if (isMissingDeath(error)) {
           const details = new Map(s.details).set(key, { report: null, gen, error });
-          return settled({ ...s, details, inflight: done(s) });
+          return { ...finish(s, false), details };
         }
-        return settled({ ...s, inflight: done(s), failed: new Map(s.failed).set(key, error) });
+        return { ...finish(s, true), failed: new Map(s.failed).set(key, error) };
       }),
     );
   }
 
   /** Start whatever is needed and missing. Idempotent: a failure waits for a retry. */
-  function sync() {
+  function sync(listMode: ReadMode = 'cached', detailMode?: ReadMode) {
     if (dead) return;
     const s = state;
     // An open death needs the list too, for its pull's other deaths.
-    if ((active || s.selected) && s.listGen !== s.gen && !s.listBusy && !s.listError) requestList();
+    if ((active || s.selected) && s.listGen !== s.gen && !s.listRequest && !s.listError) requestList(listMode);
     const key = state.selected;
-    if (key && state.details.get(key)?.gen !== state.gen && !state.inflight.has(key) && !state.failed.has(key))
-      requestDetail(key);
+    if (key && state.details.get(key)?.gen !== state.gen && !state.inflight.has(key) && !state.failed.has(key)) {
+      const joining = state.listRequest === 'refresh' || [...state.inflight.values()].includes('refresh');
+      requestDetail(key, detailMode ?? (joining ? 'refresh' : 'cached'));
+    }
   }
 
   return {
@@ -133,39 +138,39 @@ function createStore(code: string, encounter: EncounterRef, reportEnd: number) {
     /** Reopening a failed death is a new attempt. */
     open(key: string, row: DeathReport | null) {
       const opened = row ?? (state.opened?.key === key ? state.opened : null);
-      const next = { ...state, selected: key, opened, failed: without(state.failed, key) };
-      set(state.selected === key ? next : settled(next));
-      sync();
+      const retrySelectedFresh = state.selected === key && state.retrySelectedFresh;
+      set({ ...state, selected: key, opened, retrySelectedFresh, failed: without(state.failed, key) });
+      sync('cached', retrySelectedFresh ? 'freshRetry' : undefined);
     },
     close() {
-      set(settled({ ...state, selected: null, opened: null }));
+      set({ ...state, selected: null, opened: null, retrySelectedFresh: false });
     },
     retryList() {
-      const { list, listError, listBusy } = state;
+      const { list, listError, listRequest } = state;
       const partial = list && list.totalDeaths > list.deaths.length;
-      if (listBusy || (!listError && !partial)) return;
+      if (listRequest || (!listError && !partial)) return;
       // A partial response can already be cached. Reload just the list, keeping details intact.
-      set({ ...state, fresh: listError?.fresh ?? true, listGen: -1, listError: null });
-      sync();
+      set({ ...state, listGen: -1, listError: null });
+      sync(listError && !listError.fresh ? 'cached' : 'freshRetry');
     },
     retryDetail() {
-      if (state.selected) set({ ...state, failed: without(state.failed, state.selected) });
-      sync();
+      if (state.selected) this.open(state.selected, null);
     },
     invalidate(fresh: boolean) {
+      // A poll replaces interrupted reads in kind. Completed reads and failures start over normally.
+      const listMode = state.listRequest ?? 'cached';
+      const detailMode = (state.selected && state.inflight.get(state.selected)) || 'cached';
       controller.abort();
       controller = new AbortController();
       set({
         ...state,
         gen: state.gen + 1,
-        // A superseded refresh still owes the caller uncached data.
-        fresh: fresh || state.fresh,
-        listBusy: false,
+        listRequest: null,
         listError: null,
-        inflight: new Set(),
+        inflight: new Map(),
         failed: new Map(),
       });
-      sync();
+      sync(fresh ? 'refresh' : listMode, fresh ? 'refresh' : detailMode);
     },
     /** A Refresh reloads uncached what is on screen: the section, or a death opened from anywhere. */
     refresh(sectionActive: boolean) {
@@ -236,8 +241,8 @@ export function useEncounterDeaths(
   }
   return {
     deaths: s.list,
-    deathsLoading: s.listBusy,
-    deathsRefreshing: s.fresh && (((active || key != null) && s.listBusy) || (key != null && s.inflight.has(key))),
+    deathsLoading: s.listRequest != null,
+    deathsRefreshing: ((active || key != null) && uncached(s.listRequest)) || (key != null && uncached(s.inflight.get(key))),
     deathsError: s.listError?.message ?? null,
     retryDeaths,
     refreshDeaths,
