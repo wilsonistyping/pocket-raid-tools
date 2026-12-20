@@ -212,9 +212,11 @@ export function EncounterView({
     const s = initialSection ?? (isDungeon ? 'byPull' : 'byPlayer');
     return !showAnalysis && (s === 'deaths' || s === 'damage') ? 'byPlayer' : s;
   });
-  // Both timelines use the report's chronological fight order. Resolve the URL before either lands.
-  const pullIndex = (id?: number | null) => Math.max(0, group?.pulls.findIndex((p) => p.id === id) ?? -1);
-  const [selectedPullIdx, setSelectedPullIdx] = useState(() => pullIndex(initialPullId));
+  // The report, cooldowns and damage can advance independently. Only a fight ID identifies
+  // the same pull across all three snapshots, including a pull first seen in Deaths.
+  const [selectedPullId, setSelectedPullId] = useState(initialPullId);
+  const pullId = selectedPullId ?? group?.pulls[0]?.id ?? timeline?.pulls[0]?.pullId;
+  const selectedPullIdx = timeline?.pulls.findIndex((p) => p.pullId === pullId) ?? -1;
   // Focused run segment (dungeon by-run view): zooms the timeline to the segment and shows its
   // boss/lieutenant cast row. Null = the full run. Reset when the run or section changes.
   const [focusSegId, setFocusSegId] = useState<number | null>(null);
@@ -483,13 +485,13 @@ export function EncounterView({
     if (!linkError) setAppliedSeq(replay.seq);
     if (replay.section) setSection(replay.section);
     if (replay.actorId != null) setSelectedActorId(linkError ? null : replay.actorId);
-    if (replay.pullId != null) setSelectedPullIdx(pullIndex(replay.pullId));
+    if (replay.pullId != null) setSelectedPullId(replay.pullId);
     if (replay.section === 'deaths') setDeathPlayer(linkError ? null : replay.actorId ?? null);
     if (replay.deathKey && !linkError) openDeathKey(replay.deathKey);
     else if (selectedDeathKey) closeDeath();
     if (replay.section === 'damage') {
       setDmgMode(replay.actorId != null && !linkError ? 'byPlayer' : 'byPull');
-      if (linkError) setSelectedPullIdx(0);
+      if (linkError) setSelectedPullId(null);
       if (replay.abilityIds || mechanics.length) {
         setSelectedDmg(new Set(replay.abilityIds ?? defaultDamageIds(mechanics)));
       }
@@ -498,7 +500,6 @@ export function EncounterView({
   }, [replay, linkError]);
 
   // Replace ordinary selection changes. Drilling into a death or across timelines pushes a step.
-  const pullId = group?.pulls[selectedPullIdx]?.id;
   useEffect(() => {
     if (!onRouteSync || replay || linkError) return;
     if (section === 'deaths') {
@@ -882,9 +883,7 @@ export function EncounterView({
   }
 
   // The report can already name a new pull while the damage response still covers the old pulls.
-  const damageSelectedPull = pullId == null
-    ? damageTimeline?.pulls[selectedPullIdx]
-    : damageTimeline?.pulls.find((pull) => pull.pullId === pullId);
+  const damageSelectedPull = damageTimeline?.pulls.find((pull) => pull.pullId === pullId);
   const damageComparison = useMemo(
     () => comparePulls(damageTimeline?.pulls ?? [], selectedActorId, alignPhase),
     [damageTimeline, selectedActorId, alignPhase],
@@ -957,7 +956,7 @@ export function EncounterView({
         labelTitle: `View pull ${pull.pullNumber}`,
         onLabelClick: () => {
           closeDeath();
-          setSelectedPullIdx(damageTimeline.pulls.indexOf(pull));
+          setSelectedPullId(pull.pullId);
           setDmgMode('byPull');
           onRouteSync?.({ section: 'damage', pullId: pull.pullId, abilityIds: [...selectedDmg] }, 'push');
         },
@@ -1225,7 +1224,7 @@ export function EncounterView({
     setAlignPhase(null);
     setSelectedActorId(death.actorId);
     setSelectedDmg(new Set([death.killingBlow.abilityId]));
-    setSelectedPullIdx(pullIndex(death.pullId));
+    setSelectedPullId(death.pullId);
     setDmgMode('byPlayer');
     setSection('damage');
     onRouteSync?.({ section: 'damage', actorId: death.actorId, abilityIds: [death.killingBlow.abilityId] }, 'push');
@@ -1272,13 +1271,18 @@ export function EncounterView({
   const isPullRail =
     section === 'byPull' || section === 'review' || (section === 'damage' && dmgMode === 'byPull');
   const railPulls = (section === 'damage' ? damageTimeline?.pulls ?? timeline?.pulls : timeline?.pulls) ?? [];
+  const railIndex = railPulls.findIndex((pull) => pull.pullId === pullId);
+  function setSelectedPullIdx(index: number) {
+    const next = railPulls[index];
+    if (next) setSelectedPullId(next.pullId);
+  }
   const railNode = isPullRail ? (
     <PullSidebar
       pulls={railPulls}
-      selectedPullIdx={selectedPullIdx}
+      selectedPullIdx={railIndex}
       onSelect={(index) => {
         leaveMissingLink();
-        if (index !== selectedPullIdx) closeDeath();
+        if (index !== railIndex) closeDeath();
         setSelectedPullIdx(index);
       }}
       // Dungeon by-run rail: the selected run's segments, for jump/focus (SPEC-MPLUS §6).
@@ -1308,7 +1312,7 @@ export function EncounterView({
   );
 
   // What the touch-tier selector chip shows while the rail sheet is closed.
-  const chipPull = section === 'damage' && damageTimeline ? damageSelectedPull : railPulls[selectedPullIdx];
+  const chipPull = railPulls[railIndex];
   const chipKeystone = (chipPull as TimelinePull | null)?.keystone;
   const railSummary = isPullRail ? (
     chipPull ? (

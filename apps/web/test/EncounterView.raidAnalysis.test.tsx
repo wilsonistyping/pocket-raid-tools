@@ -488,3 +488,54 @@ it('requires a visible raid group before offering damage comparison on a legacy 
   expect(screen.queryByRole('button', { name: 'Damage taken' })).toBeNull();
   expect(api.damageMechanics).not.toHaveBeenCalled();
 });
+
+const raidPath = `/${code}/encounter/${encounterID}/mythic`;
+const previousGroup = { ...group, pulls: fights.slice(0, 1) };
+const previousReport = { ...report, endTime: startTime + fights[0]!.endTime, encounters: [previousGroup] };
+const previousCooldowns = buildEncounterCooldownTimeline(previousGroup, actors, new Map(), () => undefined, { deathsByPull });
+
+async function compareAfterPullArrives() {
+  // A new death can be available from the encounter before the report itself catches up.
+  vi.mocked(api.report).mockResolvedValue(previousReport);
+  vi.mocked(api.encounterCooldowns).mockResolvedValueOnce(previousCooldowns);
+  vi.mocked(api.encounterDeaths).mockResolvedValueOnce(buildDeathList({
+    encounter: previousGroup, actors, markersByFight: deathsByPull, resolveAbility: resolve,
+    entriesByFight: new Map(), castsByFight: new Map(), kit: [],
+  }));
+  window.history.replaceState(null, '', raidPath + '/deaths');
+  render(<App />);
+  await screen.findByRole('button', { name: /Latest pull/ });
+  expect(screen.queryByRole('button', { name: secondRow })).toBeNull();
+  click(/Refresh/);
+  fireEvent.click(await screen.findByRole('button', { name: secondRow }));
+  await drawer().findByRole('table');
+  click('Compare damage');
+  const hit = await screen.findByRole('button', { name: lethalHit });
+  expect(hit.getAttribute('aria-current')).toBe('true');
+  return hit;
+}
+
+it.each(['mode', 'label'])('keeps the new death’s fight when switching to its pull by %s', async (action) => {
+  const hit = await compareAfterPullArrives();
+  if (action === 'mode') {
+    fireEvent.click(within(document.querySelector<HTMLElement>('.dmg-modeseg')!).getByRole('button', { name: 'Pull' }));
+  } else {
+    fireEvent.click(hit.closest('.tl-row')!.querySelector('.tl-label')!);
+  }
+  expect(document.querySelector('.dmg-pullhead')?.getAttribute('data-pull-id')).toBe('5');
+  expect(window.location.pathname).toBe(raidPath + '/damage/pull/5/abilities/' + fracture);
+});
+
+it('shares the fight selected from the damage rail even when the report still lacks it', async () => {
+  vi.mocked(api.report).mockResolvedValue(previousReport);
+  const full = damage([fracture]);
+  vi.mocked(api.damageTimeline).mockResolvedValueOnce({ ...full, pulls: full.pulls.slice(0, 1) });
+  window.history.replaceState(null, '', raidPath + '/damage/pull/4/abilities/' + fracture);
+  const view = render(<App />);
+  await screen.findByText(/players hit/);
+  click(/Refresh/);
+  await waitFor(() => expect(view.container.querySelectorAll('.pull-row')).toHaveLength(2));
+  fireEvent.click(view.container.querySelectorAll('.pull-row')[1]!);
+  expect(view.container.querySelector('.dmg-pullhead')?.getAttribute('data-pull-id')).toBe('5');
+  expect(window.location.pathname).toBe(raidPath + '/damage/pull/5/abilities/' + fracture);
+});
