@@ -35,6 +35,21 @@ const ULATEK = '12.1 Curse of Ula’tek';
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    date: '2026-12-19',
+    title: 'Raid deaths and damage taken',
+    sections: [
+      {
+        heading: 'User Interface',
+        items: [
+          'Deaths shows the killing blow, absorbs and defensive abilities used before each death.',
+          'Repeats shows which abilities killed the same player on multiple pulls.',
+          'Damage taken compares hits across pulls and links lethal hits to death details.',
+          'Shared links can open a death or a damage comparison with the selected mechanics.',
+        ],
+      },
+    ],
+  },
+  {
     date: '2026-11-01',
     title: 'Report overview',
     sections: [
