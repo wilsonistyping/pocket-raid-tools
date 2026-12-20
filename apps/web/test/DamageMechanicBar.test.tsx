@@ -45,6 +45,17 @@ afterEach(() => {
 });
 
 describe('Damage mechanics', () => {
+  it('labels the ranked totals consistently on the picker and the desktop card', async () => {
+    render(<Picker />);
+    const group = screen.getByRole('group', { name: 'WCL damage total across all pulls' });
+    const total = `WCL damage total across all pulls — ${(2959571211).toLocaleString()}`;
+    expect(within(group).getByTitle(total).textContent).toBe('2.96B');
+    fireEvent.click(button('Inspect Shattered Sky'));
+    expect(await screen.findByText(total)).toBeTruthy();
+    expect(screen.getByText('22 players')).toBeTruthy();
+    expect(active()).toEqual(['Shattered Sky']);
+  });
+
   it('preserves the server ranking and toggles same-name effects independently', () => {
     render(<Picker />);
     fireEvent.click(button('All'));
@@ -96,7 +107,7 @@ describe('Damage mechanics', () => {
     fireEvent.click(button('Show only Starsplinter #1281473'));
     fireEvent.click(button('Inspect Starsplinter #1281473'));
     const info = within(screen.getByRole('dialog', { name: 'Starsplinter #1281473' }));
-    expect(await info.findByText(/before absorbs across all pulls/)).toBeTruthy();
+    expect(await info.findByText(`WCL damage total across all pulls — ${(111574559).toLocaleString()}`)).toBeTruthy();
     expect(info.queryByText(/players?|undefined/)).toBeNull();
     expect(active()).toEqual(['Starsplinter #1281473']);
   });

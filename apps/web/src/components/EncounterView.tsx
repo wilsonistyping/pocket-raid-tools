@@ -194,7 +194,9 @@ export function EncounterView({
   const timeline = snapshot?.timeline ?? null;
   const refreshed = snapshot?.refreshedAt === report.endTime ? snapshot?.timeline : undefined;
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
+  const [manualRefresh, setManualRefresh] = useState(false);
+  const [polling, setPolling] = useState(false);
+  const refreshing = manualRefresh || polling;
   const [error, setError] = useState<string | null>(null);
 
   // Keystone runs (SPEC-MPLUS): the group's kind branches labels (run vs pull), the result
@@ -328,11 +330,13 @@ export function EncounterView({
     kill ? 'Kill' : pct == null ? '—' : tier === 'phone' ? `${pct2sf(pct)}%` : `${pct}%`;
 
   // ---- Data loading -------------------------------------------------------
-  const timelineRequest = useRef<AbortController | null>(null);
-  async function loadTimeline(fresh: boolean) {
-    timelineRequest.current?.abort();
+  const timelineRequest = useRef<{ controller: AbortController; fresh: boolean } | null>(null);
+  async function loadTimeline(manual: boolean) {
+    // A live poll that supersedes a manual read still owes an uncached timeline.
+    const fresh = manual || !!timelineRequest.current?.fresh;
+    timelineRequest.current?.controller.abort();
     const request = new AbortController();
-    timelineRequest.current = request;
+    timelineRequest.current = { controller: request, fresh };
     setError(null);
     if (!timeline) setLoading(true);
     try {
@@ -341,7 +345,11 @@ export function EncounterView({
     } catch (e) {
       if (!request.signal.aborted) setError(analysisError(analysisDiagnostic(e), 'the cooldown timeline'));
     } finally {
-      if (!request.signal.aborted) setLoading(false);
+      if (timelineRequest.current?.controller === request && !request.signal.aborted) {
+        timelineRequest.current = null;
+        setLoading(false);
+        setPolling(false);
+      }
     }
   }
 
@@ -353,7 +361,7 @@ export function EncounterView({
     });
     return () => {
       mounted = false;
-      timelineRequest.current?.abort();
+      timelineRequest.current?.controller.abort();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -364,8 +372,8 @@ export function EncounterView({
   useEffect(() => {
     if (loadedReportEnd.current === report.endTime) return;
     loadedReportEnd.current = report.endTime;
-    setRefreshing(true);
-    void loadTimeline(false).finally(() => setRefreshing(false));
+    setPolling(true);
+    void loadTimeline(false);
     // New pulls join the review index too (cached rows for the old ones).
     void loadReviewIndex(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -392,7 +400,7 @@ export function EncounterView({
   }
 
   async function refresh() {
-    setRefreshing(true);
+    setManualRefresh(true);
     refreshDeaths();
     refreshDamage();
     await loadTimeline(true);
@@ -401,7 +409,7 @@ export function EncounterView({
       // The Review section drops its window cache and refetches what it shows, fresh.
       setReviewRefreshSeq((n) => n + 1);
     }
-    setRefreshing(false);
+    setManualRefresh(false);
   }
 
   // ---- Derived ------------------------------------------------------------
@@ -1491,6 +1499,8 @@ export function EncounterView({
                     onRetry={retryDetail}
                     onClose={dismissDeath}
                     related={relatedDeaths}
+                    relatedFailure={section !== 'deaths' && deathsError
+                      ? { error: deathsError, retry: retryDeaths } : undefined}
                     onRelated={openDeath}
                     onCompare={group?.kind === 'raid' ? compareDeath : undefined}
                   />

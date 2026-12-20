@@ -82,6 +82,27 @@ describe('Death detail', () => {
     expect(screen.queryByRole('row', { name: /Killing blow.*800/ })).toBeNull();
   });
 
+  it('marks only the resolved source instance and damage evidence among simultaneous equal hits', () => {
+    const hit = { ...death.recentDamage.at(-1)!, sourceInstance: 2, unmitigated: 34000 };
+    const recentDamage = [
+      { ...hit, sourceInstance: 1 },
+      { ...hit, absorbed: 42 },
+      { ...hit, unmitigated: 34001 },
+      { ...hit, sourceInstance: undefined },
+      hit,
+    ];
+    render(<DeathDrawer {...props} death={{ ...death, killingBlow: hit, recentDamage }} />);
+    const rows = screen.getAllByRole('row');
+    expect(screen.getByRole('row', { name: /Killing blow.*339 absorbed/ })).toBe(rows.at(-1));
+  });
+
+  it('matches a lone embedded hit when only the death marker identifies the source', () => {
+    const hit = { ...death.recentDamage.at(-1)!, sourceId: undefined };
+    const killingBlow = { ...death.killingBlow!, sourceInstance: 2 };
+    render(<DeathDrawer {...props} death={{ ...death, killingBlow, recentDamage: [hit] }} />);
+    expect(screen.getByRole('row', { name: /Killing blow.*339 absorbed/ })).toBeTruthy();
+  });
+
   it('shows when a spell was cast and what supports each possible option', () => {
     const evidence: DeathReport = {
       ...death,

@@ -10,7 +10,7 @@ export function isMissingDeath(error: string): boolean {
 
 /** The API client keeps the server's error text or, for non-JSON responses, the HTTP status line. */
 export function analysisError(
-  error: string | null, subject: 'deaths' | 'damage taken' | 'full details' | 'the cooldown timeline',
+  error: string | null, subject: 'deaths' | 'related deaths' | 'damage taken' | 'full details' | 'the cooldown timeline',
 ): string | null {
   if (error == null) return null;
   if (subject === 'full details' && isMissingDeath(error)) return 'This death isn’t in the log.';

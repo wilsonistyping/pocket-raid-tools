@@ -49,8 +49,11 @@ interface State {
   mechanicsError: string | null;
   timeline: EncounterDamageTimeline | null;
   timelineGen: number;
-  /** Ids resolved for the displayed timelineGen, including results with no hits. */
+  timelineRequest: number;
+  /** Ids covering every displayed pull at its current duration, including results with no hits. */
   loaded: ReadonlySet<number>;
+  /** One automatic catch-up per id until the selection is complete again. */
+  catchingUp: ReadonlySet<number>;
   inflight: ReadonlySet<number>;
   /** Waiting for an id-less timeline request to supply the pulls and rows. */
   skeletonBusy: boolean;
@@ -115,8 +118,11 @@ function pruneTimeline(tl: EncounterDamageTimeline | null, keep: (id: number) =>
 const busy = (s: State) => s.mechanicsBusy || s.skeletonBusy || s.inflight.size > 0;
 const errored = (s: State) => s.mechanicsError != null || s.skeletonError != null || s.failed.size > 0;
 /** The first list can resolve before the timeline request for its defaults even starts. */
-const settled = (s: State): State =>
-  s.fresh && s.timelineGen === s.gen && !busy(s) && !errored(s) ? { ...s, fresh: false } : s;
+function settled(s: State): State {
+  if (s.timelineGen !== s.gen || ![...s.selected].every((id) => s.loaded.has(id))) return s;
+  const fresh = s.fresh && (busy(s) || errored(s));
+  return s.catchingUp.size || fresh !== s.fresh ? { ...s, fresh, catchingUp: NO_IDS } : s;
+}
 
 /** Drop stale marks and stop forcing fresh reads if the only failure just left the selection.
  * A visible error still keeps Retry uncached. */
@@ -126,22 +132,44 @@ function reconcileSelection(s: State): State {
   return settled({ ...s, loaded, timeline });
 }
 
-/**
- * Lay a response carrying marks for `ids` over the shown timeline. The response's pulls and rows win;
- * marks for other ids carry over by pull and actor, so the result does not depend on fetch order.
- */
+/** Bound retries even if two reads keep returning different snapshots of a live pull. */
+function catchUp(s: State, missing: ReadonlySet<number>): State {
+  const catchingUp = new Set(s.catchingUp);
+  const failed = new Map(s.failed);
+  for (const id of missing) {
+    if (!s.selected.has(id)) continue;
+    if (catchingUp.has(id)) failed.set(id, 'Damage timeline changed during loading');
+    else catchingUp.add(id);
+  }
+  return { ...s, catchingUp, failed };
+}
+
+/** A timeline response covers whole pulls. Only matching pulls can share cached marks. */
 function mergeTimeline(
-  base: EncounterDamageTimeline | null,
+  s: State,
   next: EncounterDamageTimeline,
   ids: ReadonlySet<number>,
-): EncounterDamageTimeline {
+  request: number,
+): State {
+  const base = s.timeline;
   const basePulls = new Map(base?.pulls.map((p) => [p.pullId, p]));
-  return {
+  const same = basePulls.size === next.pulls.length &&
+    next.pulls.every((p) => basePulls.get(p.pullId)?.durationMs === p.durationMs);
+  if (!same && s.timelineGen === s.gen) {
+    // Prefer longer reports regardless of arrival order. Break ties on replaced ids by request order.
+    const shorter = next.pulls.length < basePulls.size ||
+      next.pulls.some((p) => p.durationMs < (basePulls.get(p.pullId)?.durationMs ?? 0));
+    const replaced = next.pulls.length === basePulls.size && next.pulls.some((p) => !basePulls.has(p.pullId));
+    if (shorter || (replaced && request < s.timelineRequest)) return catchUp(s, ids);
+  }
+  const timeline = {
     ...next,
-    mechanics: mergeMechanics(base?.mechanics, next.mechanics, ids),
+    mechanics: same ? mergeMechanics(base?.mechanics, next.mechanics, ids) : next.mechanics,
     pulls: next.pulls.map((pull) => {
+      const previous = basePulls.get(pull.pullId);
+      if (previous?.durationMs !== pull.durationMs) return pull;
       const kept = new Map<number, PlayerPullDamage>();
-      for (const p of basePulls.get(pull.pullId)?.players ?? []) {
+      for (const p of previous.players) {
         const marks = p.marks.filter((m) => !ids.has(m.abilityId));
         if (marks.length) kept.set(p.actorId, { ...p, marks });
       }
@@ -158,6 +186,14 @@ function mergeTimeline(
       return { ...pull, players };
     }),
   };
+  const loaded = currentLoaded(s);
+  return {
+    ...(same ? s : catchUp(s, loaded)),
+    timeline,
+    timelineGen: s.gen,
+    timelineRequest: Math.max(request, s.timelineRequest),
+    loaded: same ? union(loaded, [...ids]) : ids,
+  };
 }
 
 function initialState(): State {
@@ -170,7 +206,9 @@ function initialState(): State {
     mechanicsError: null,
     timeline: null,
     timelineGen: -1,
+    timelineRequest: 0,
     loaded: new Set(),
+    catchingUp: NO_IDS,
     inflight: new Set(),
     skeletonBusy: false,
     skeletonError: null,
@@ -183,6 +221,7 @@ function initialState(): State {
 /** All damage-taken state for one report encounter at one difficulty. */
 function createStore(code: string, encounter: EncounterRef, reportEnd: number) {
   let state = initialState();
+  let timelineRequest = 0;
   let controller = new AbortController();
   let attached = false;
   let dead = false;
@@ -218,6 +257,7 @@ function createStore(code: string, encounter: EncounterRef, reportEnd: number) {
 
   function requestTimeline(ids: number[]) {
     const { gen, fresh } = state;
+    const request = ++timelineRequest;
     const skeleton = ids.length === 0;
     // Every timeline includes the rows. Once they land, an older rows-only response is obsolete.
     const landTimeline = (fn: (s: State) => State) => {
@@ -228,16 +268,12 @@ function createStore(code: string, encounter: EncounterRef, reportEnd: number) {
     api.damageTimeline(code, encounter, ids, { fresh, signal: controller.signal }).then(
       (tl) =>
         landTimeline((s) =>
-          settled({
+          settled(mergeTimeline({
             ...s,
-            timeline: mergeTimeline(s.timeline, tl, new Set(ids)),
-            timelineGen: gen,
-            // The first response replaces the pulls. Older marks may remain, but can't cover new pulls.
-            loaded: union(currentLoaded(s), ids),
             inflight: minus(s.inflight, ids),
             skeletonBusy: false,
             skeletonError: null,
-          }),
+          }, tl, new Set(ids), request)),
         ),
       (e) => {
         const message = analysisDiagnostic(e);
@@ -279,10 +315,13 @@ function createStore(code: string, encounter: EncounterRef, reportEnd: number) {
       const selected = typeof action === 'function' ? action(state.selected) : action;
       // Dropping a failed id clears its error; selecting it again is a fresh attempt.
       const failed = new Map([...state.failed].filter(([id]) => selected.has(id)));
-      set(reconcileSelection({ ...state, selected, seeded: true, failed, skeletonError: selected.size ? null : state.skeletonError }));
+      const catchingUp = new Set([...state.catchingUp].filter((id) => selected.has(id)));
+      set(reconcileSelection({
+        ...state, selected, seeded: true, failed, catchingUp, skeletonError: selected.size ? null : state.skeletonError,
+      }));
     },
     retry() {
-      set({ ...state, mechanicsError: null, skeletonError: null, failed: new Map() });
+      set({ ...state, mechanicsError: null, skeletonError: null, failed: new Map(), catchingUp: NO_IDS });
     },
     invalidate(fresh: boolean) {
       controller.abort();
@@ -295,6 +334,7 @@ function createStore(code: string, encounter: EncounterRef, reportEnd: number) {
         mechanicsBusy: false,
         mechanicsError: null,
         inflight: new Set(),
+        catchingUp: NO_IDS,
         skeletonBusy: false,
         skeletonError: null,
         failed: new Map(),
@@ -370,7 +410,8 @@ export function useEncounterDamage(
     damageTimeline: s.timeline,
     hasSelectionData: s.timeline != null && [...s.selected].every((id) => s.loaded.has(id)),
     damageLoading,
-    damageRefreshing: s.fresh && damageLoading,
+    // Even a deselected mechanic's pending request can supply the refreshed pull rows.
+    damageRefreshing: s.fresh && busy(s),
     damageError:
       s.mechanicsError ?? s.skeletonError ?? (failedSelected != null ? s.failed.get(failedSelected)! : null),
     retryDamage,
