@@ -82,7 +82,7 @@ function createStore(code: string, encounter: EncounterRef, reportEnd: number) {
   function requestList(mode: ReadMode) {
     const { gen } = state;
     const fresh = uncached(mode);
-    set({ ...state, listRequest: mode });
+    set({ ...state, listRequest: mode, listError: null });
     api.encounterDeaths(code, encounter, { fresh, signal: controller.signal }).then(
       (list) => land(gen, (s) => ({ ...s, list, listGen: gen, listRequest: null })),
       (e) => land(gen, (s) => ({ ...s, listRequest: null, listError: { message: analysisDiagnostic(e), fresh } })),
@@ -148,10 +148,9 @@ function createStore(code: string, encounter: EncounterRef, reportEnd: number) {
     retryList() {
       const { list, listError, listRequest } = state;
       const partial = list && list.totalDeaths > list.deaths.length;
-      if (listRequest || (!listError && !partial)) return;
-      // A partial response can already be cached. Reload just the list, keeping details intact.
-      set({ ...state, listGen: -1, listError: null });
-      sync(listError && !listError.fresh ? 'cached' : 'freshRetry');
+      if (dead || (!active && !state.selected) || listRequest || (!listError && !partial)) return;
+      // Keep the displayed list's generation until its replacement confirms which deaths exist.
+      requestList(listError && !listError.fresh ? 'cached' : 'freshRetry');
     },
     retryDetail() {
       if (state.selected) this.open(state.selected, null);
@@ -234,9 +233,11 @@ export function useEncounterDeaths(
   let detailError: string | null = null;
   if (key != null) {
     const detail = s.details.get(key);
-    deathDetail = detail
-      ? detail.report
-      : (s.list?.deaths.find((d) => d.key === key) ?? (s.opened?.key === key ? s.opened : null));
+    deathDetail = detail?.report ?? null;
+    // Only a newer list can confirm a key that a detail lookup ruled out.
+    if (!detail || (detail.report === null && s.listGen > detail.gen)) {
+      deathDetail = s.list?.deaths.find((d) => d.key === key) ?? (!detail && s.opened?.key === key ? s.opened : null);
+    }
     detailError = detail?.report === null && detail.gen === s.gen ? detail.error : (s.failed.get(key) ?? null);
   }
   return {

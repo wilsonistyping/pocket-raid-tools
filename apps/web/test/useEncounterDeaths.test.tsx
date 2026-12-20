@@ -185,6 +185,50 @@ describe('useEncounterDeaths', () => {
     expect(result.current.deathDetail).toEqual(full(A));
   });
 
+  it.each(['list', 'detail'])('shows a newly confirmed summary after an old 404 when the %s arrives first', async (first) => {
+    const { result, rerender } = setup({ active: true });
+    await settle(() => listCalls[0]!.resolve(LIST));
+    act(() => result.current.openDeath(B));
+    const missing = `Death ${B.key} not found in encounter ${ENC.encounterID}`;
+    await settle(() => detailCalls[0]!.reject(new Error(missing)));
+    expect(result.current.deathDetail).toBeNull();
+
+    rerender({ active: true, end: 2000 });
+    expect(result.current.deathDetail).toBeNull();
+    const confirmed = { ...B, name: 'Updated player' };
+    const finishList = () => listCalls[1]!.resolve({ ...LIST, deaths: [A, confirmed] });
+    const failDetail = () => detailCalls[1]!.reject(new Error('503 Service Unavailable'));
+    await settle(first === 'list' ? finishList : failDetail);
+    expect(result.current.deathDetail).toBe(first === 'list' ? confirmed : null);
+    await settle(first === 'list' ? failDetail : finishList);
+    expect(result.current.deathDetail).toBe(confirmed);
+    expect(result.current.detailError).toBe('503 Service Unavailable');
+
+    act(() => result.current.retryDeaths());
+    expect(result.current.deathDetail).toBe(confirmed);
+    await settle(() => listCalls[2]!.reject(new Error('429 Too Many Requests')));
+    expect(result.current.deathDetail).toBe(confirmed);
+
+    act(() => result.current.retryDetail());
+    expect(detailCalls[2]).toMatchObject({ key: B.key, fresh: false });
+    expect(result.current.deathDetail).toBe(confirmed);
+    await settle(() => detailCalls[2]!.reject(new Error(missing)));
+    expect(result.current.deathDetail).toBeNull();
+    expect(result.current.detailError).toBe(missing);
+  });
+
+  it('does not revive a previously ruled-out row when only a neighbouring death is confirmed', async () => {
+    const { result, rerender } = setup({ active: true });
+    await settle(() => listCalls[0]!.resolve(LIST));
+    act(() => result.current.openDeath(B));
+    await settle(() => detailCalls[0]!.reject(new Error(`Death ${B.key} not found in encounter ${ENC.encounterID}`)));
+    rerender({ active: true, end: 2000 });
+    await settle(() => listCalls[1]!.resolve({ ...LIST, deaths: [A] }));
+    await settle(() => detailCalls[1]!.reject(new Error('503 Service Unavailable')));
+    expect(result.current.deathDetail).toBeNull();
+    expect(result.current.detailError).toBe('503 Service Unavailable');
+  });
+
   it('keeps the cached detail when a refresh fails temporarily', async () => {
     const { result } = setup({ active: true });
     await settle(() => listCalls[0]!.resolve(LIST));
