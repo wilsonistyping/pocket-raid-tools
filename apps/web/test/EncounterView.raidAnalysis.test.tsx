@@ -560,6 +560,27 @@ it('does not validate a removed pull against damage retained from the previous r
   expect(api.damageTimeline).toHaveBeenCalledOnce();
 });
 
+it('keeps a damage selection by fight ID while an earlier cooldown preview is on screen', async () => {
+  const pending = deferred<typeof cooldowns>();
+  vi.mocked(api.encounterCooldowns).mockImplementationOnce(async (_, __, opts) => {
+    opts?.onPreview?.({ ...previousCooldowns, readyPullIds: [4] });
+    return pending.promise;
+  });
+  const route = { section: 'damage' as const, pullId: 5, abilityIds: [fracture], seq: 1 };
+  const view = render(<EncounterView {...props} initialSection="damage" routeNav={route} />);
+  await screen.findByRole('button', { name: lethalHit });
+  fireEvent.click(screen.getAllByRole('button', { name: 'Player' })[0]!);
+  fireEvent.click(screen.getAllByRole('button', { name: 'Pull' })[0]!);
+  expect(view.container.querySelectorAll('.tl-row')).toHaveLength(0);
+  expect(screen.getByRole('status').textContent).toContain('Loading pull');
+  const updated = { ...report, snapshot: 'upload-2' };
+  await act(async () => view.rerender(<EncounterView {...props} initialSection="damage" routeNav={route} report={updated} />));
+  expect(vi.mocked(api.encounterCooldowns).mock.calls[0]![2]?.signal?.aborted).toBe(true);
+  await pending.resolve(previousCooldowns);
+  expect(view.container.querySelector('.bypull-head')?.textContent).toContain(cooldowns.pulls[1]!.label);
+  expect(view.container.querySelectorAll('.tl-row').length).toBeGreaterThan(0);
+});
+
 it('keeps old cooldown rows offscreen while waiting for the selected fight', async () => {
   const pending = deferred<typeof cooldowns>();
   vi.mocked(api.encounterCooldowns).mockResolvedValueOnce(previousCooldowns).mockReturnValueOnce(pending.promise);

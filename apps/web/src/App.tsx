@@ -172,7 +172,10 @@ export function App() {
     try {
       // Revalidate ordinary opens instead of trusting an unbounded cached snapshot. This heals a
       // report first opened mid-upload even if nobody revisited it during the original raid.
-      const raw = await api.report(code, { fresh: opts.fresh, revalidate: !opts.fresh });
+      // The first timeline brings back the roster. A direct player link needs it immediately.
+      const raw = await api.report(code, {
+        fresh: opts.fresh, revalidate: !opts.fresh, overview: opts.route?.view !== 'player',
+      });
       if (seq !== loadSeqRef.current) return;
       const meta = visibleMeta(raw);
       setReport(meta);
@@ -214,12 +217,14 @@ export function App() {
   /** Update an open report in place: no loading flash, route reset, or error banner for a poll. */
   async function revalidateOpenReport(code: string): Promise<void> {
     const seq = loadSeqRef.current;
+    const current = reportRef.current;
+    if (current?.code !== code) return;
     try {
-      const meta = visibleMeta(await api.report(code, { revalidate: true }));
-      const current = reportRef.current;
-      if (seq !== loadSeqRef.current || current?.code !== code) return;
-      // endTime is WCL's last-event timestamp. If it did not move, neither did the fight snapshot.
-      if (current.endTime === meta.endTime) return;
+      const meta = visibleMeta(await api.report(code, { revalidate: true, overview: current.playersDeferred }));
+      // A timeline may have supplied the full report while this lightweight poll was in flight.
+      if (seq !== loadSeqRef.current || reportRef.current !== current) return;
+      // A fight can finish or be re-exported without moving the last event timestamp.
+      if ((current.snapshot ?? current.endTime) === (meta.snapshot ?? meta.endTime)) return;
       setReport(meta);
       setError(null);
       recordReport(meta);
@@ -294,6 +299,12 @@ export function App() {
 
   /** Open a player's report-wide summary page (M4.0), mirrored into the URL as a deep link. */
   function openPlayer(actorId: number) {
+    // An early timeline already has a clickable roster. Its full report is still in transit.
+    if (report?.playersDeferred) {
+      pushRoute({ view: 'player', actorId });
+      void loadReport(report.code, { route: { code: report.code, view: 'player', actorId } });
+      return;
+    }
     setSummaryActorId(actorId);
     setView('player');
     pushRoute({ view: 'player', actorId });
@@ -405,7 +416,8 @@ export function App() {
       const parsed = parseAppPath(window.location.pathname, { recoverAnalysis: true });
       if (!parsed) {
         goHome();
-      } else if (reportRef.current?.code === parsed.code) {
+      } else if (reportRef.current?.code === parsed.code &&
+                 !(parsed.view === 'player' && reportRef.current.playersDeferred)) {
         // Same report: back/forward is pure view-state replay, no refetch/flash.
         applyRouteState(parsed);
       } else {
@@ -541,6 +553,12 @@ export function App() {
           key={`${report!.code}:${selectedEncounter!.encounterID}:${selectedEncounter!.difficulty ?? ''}`}
           report={report!}
           encounter={selectedEncounter!}
+          onReport={(next) => {
+            if (reportRef.current !== report || next.code !== report?.code) return;
+            const meta = visibleMeta(next);
+            setReport(meta);
+            if (meta.endTime !== report.endTime) recordReport(meta);
+          }}
           initialSection={entry.section}
           initialPullId={entry.pullId}
           initialActorId={entryActorId}

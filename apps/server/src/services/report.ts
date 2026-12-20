@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { groupFightsByEncounter, findEncounterGroup, detectHeroSpec, resolvePlayerDetails, isKeystoneFight } from '@raid/core';
 import type { ReportMeta, Fight, Actor, AffixRef, DungeonPull, RawTalent, RawPlayerDetailsEntry, RawPlayerDetailsBuckets, Role } from '@raid/core';
 import { wclRequest } from '../wcl/client.js';
@@ -24,6 +25,8 @@ interface ReportQueryResult {
       title: string;
       startTime: number;
       endTime: number;
+      revision?: number;
+      segments?: number;
       zone?: { id: number; name: string } | null;
       guild?: { id: number; name: string; server?: { slug?: string; region?: { slug?: string } | null } | null } | null;
       masterData: { actors: Array<Actor & { icon?: string | null }>; abilities?: RawAbility[] };
@@ -160,7 +163,7 @@ function usablePlayer(p: RawPlayerDetail): RawPlayerDetail {
 const INCOMPLETE_ENRICHMENT = 'Warcraft Logs returned invalid player specialization data';
 
 /** Report-wide specs and encounter roles use the same playerDetails payload and cache key. */
-export async function getPlayers(code: string, fightIDs: number[], refresh: boolean, raid: boolean) {
+export async function getPlayers(code: string, fightIDs: number[], refresh: boolean, raid: boolean, version?: string) {
   // Validation runs on cache hits and upstream responses. Keep a local fallback only for
   // this read. Reject the raw response so a normal retry can still repair the shared key.
   let partial: RawPlayerDetailsBuckets<RawPlayerDetail> | undefined;
@@ -185,7 +188,7 @@ export async function getPlayers(code: string, fightIDs: number[], refresh: bool
   }
   try {
     const res = await wclRequest<PlayerDetailsResult>(PLAYER_DETAILS_QUERY, { code, fightIDs }, {
-      refresh,
+      refresh, version,
       ...(raid ? { validate } : {}),
     });
     return resolvePlayerDetails(res.reportData.report?.playerDetails?.data?.playerDetails);
@@ -220,10 +223,11 @@ async function getPlayerScopeMap(
   fightIDs: number[],
   refresh: boolean,
   raid: boolean,
+  version?: string,
 ): Promise<Map<number, PlayerScope>> {
   const map = new Map<number, PlayerScope>();
   try {
-    const players = await getPlayers(code, fightIDs, refresh, raid);
+    const players = await getPlayers(code, fightIDs, refresh, raid, version);
     for (const [id, { spec, entries, role }] of players) {
       const scope: PlayerScope = { spec, role };
       map.set(id, scope);
@@ -269,51 +273,30 @@ export interface ReportMetaOptions {
 
 /** Fetch and normalize a report's metadata: actors + fights grouped into encounters. */
 export async function getReportMeta(code: string, opts: ReportMetaOptions = {}): Promise<ReportMeta> {
-  return (await readReport(code, opts)).meta;
+  // Compare reads only structure. Overview defers player scope too, but still needs a valid raid report.
+  const snapshot = await getReportSnapshot(code, opts, opts.hydratePlayerScope !== false);
+  return opts.hydratePlayerScope === false ? snapshot.meta : snapshot.hydrate();
 }
 
-/** Reuse report-wide roles only when they cover exactly the requested raid pulls, including order. */
-export async function getEncounterMeta(code: string, encounterID: number, opts: { fresh?: boolean; difficulty?: number }) {
-  const { meta, fightIDs, scopeMap } = await readReport(code, opts);
-  const encounter = findEncounterGroup(meta.encounters, encounterID, opts.difficulty);
-  if (!encounter) throw new Error(`Encounter ${encounterID} not found in report ${code}`);
-  const sameScope = encounter.kind === 'raid' && fightIDs.length === encounter.pulls.length &&
-    fightIDs.every((id, i) => id === encounter.pulls[i]!.id);
-  const roles = sameScope ? new Map([...scopeMap].map(([id, p]) => [id, p.role])) : undefined;
-  return { meta, encounter, roles };
-}
-
-async function readReport(code: string, opts: ReportMetaOptions) {
+/** Keep the original fight IDs (including trash) so scope can run alongside encounter events. */
+export async function getReportSnapshot(
+  code: string, opts: Pick<ReportMetaOptions, 'fresh' | 'revalidate'> = {}, validateReport = true,
+) {
   const refresh = opts.fresh ?? false;
   const revalidate = !refresh && (opts.revalidate ?? false);
-  const hydratePlayerScope = opts.hydratePlayerScope ?? true;
   const data = await wclRequest<ReportQueryResult>(REPORT_QUERY, { code }, {
     refresh,
     ...(revalidate ? { ttlMs: REPORT_REVALIDATE_MS } : {}),
-    ...(hydratePlayerScope ? { validate: (r: ReportQueryResult) => reportProblem(r, code) } : {}),
+    validate: validateReport ? (r) => reportProblem(r, code) : undefined,
   });
   const report = data.reportData.report;
   if (!report) throw new Error(`Report not found or not accessible: ${code}`);
 
   const fights = (report.fights ?? []).map(normalizeFight);
 
-  // Spec is keyed off the whole report (raid night) so a spec-swapper resolves to multi -> class;
-  // hero spec rides along from the same playerDetails fetch. Skipped entirely when the caller does
-  // not need it, which avoids a playerDetails fetch over every fight (see ReportMetaOptions).
-  // playerDetails is keyed by fightIDs, so a newly uploaded pull naturally misses that cache and
-  // refreshes scope without forcing this higher-cost query on every metadata poll.
-  const fightIDs = fights.map((f) => f.id);
-  const scopeMap = hydratePlayerScope
-    ? await getPlayerScopeMap(code, fightIDs, refresh, fights.some((f) => f.encounterID > 0 && !isKeystoneFight(f)))
-    : new Map<number, PlayerScope>();
   const actors = (report.masterData.actors ?? []).map(({ icon, ...a }): Actor => {
-    const scope = scopeMap.get(a.id);
     const slug = npcIconSlug(icon);
-    return {
-      ...a,
-      ...(slug ? { iconSlug: slug } : {}),
-      ...(scope?.spec || scope?.heroSpec ? { spec: scope.spec ?? a.spec, heroSpec: scope.heroSpec } : {}),
-    };
+    return slug ? { ...a, iconSlug: slug } : a;
   });
 
   const guild = report.guild
@@ -337,6 +320,11 @@ async function readReport(code: string, opts: ReportMetaOptions) {
 
   const meta: ReportMeta = {
     code: report.code,
+    revision: report.revision,
+    segments: report.segments,
+    snapshot: report.revision == null ? undefined : createHash('sha256')
+      .update(JSON.stringify([report.revision, report.segments, report.endTime, fights]))
+      .digest('hex'),
     title: report.title,
     startTime: report.startTime,
     endTime: report.endTime,
@@ -352,5 +340,40 @@ async function readReport(code: string, opts: ReportMetaOptions) {
     affixes,
     phaseNames,
   };
-  return { meta, fightIDs, scopeMap };
+
+  const fightIDs = fights.map((f) => f.id);
+  const raid = fights.some((f) => f.encounterID > 0 && !isKeystoneFight(f));
+  let scope: Promise<Map<number, PlayerScope>> | undefined;
+  function players() {
+    return scope ??= getPlayerScopeMap(code, fightIDs, refresh, raid, meta.snapshot);
+  }
+  async function hydrate(): Promise<ReportMeta> {
+    const scopes = await players();
+    return {
+      ...meta,
+      actors: actors.map((a) => {
+        const scope = scopes.get(a.id);
+        return scope?.spec || scope?.heroSpec ? { ...a, spec: scope.spec ?? a.spec, heroSpec: scope.heroSpec } : a;
+      }),
+    };
+  }
+  return { meta, hydrate, players, fightIDs };
+}
+
+/** Share player details only when both lists cover the same fights in the same order. */
+export async function getEncounterSnapshot(
+  code: string, encounterID: number, opts: { fresh?: boolean; difficulty?: number },
+) {
+  const { meta, hydrate, players, fightIDs } = await getReportSnapshot(code, opts);
+  const encounter = findEncounterGroup(meta.encounters, encounterID, opts.difficulty);
+  if (!encounter) throw new Error(`Encounter ${encounterID} not found in report ${code}`);
+  const sameScope = encounter.kind === 'raid' && fightIDs.length === encounter.pulls.length &&
+    fightIDs.every((id, i) => id === encounter.pulls[i]!.id);
+  const roles = sameScope ? players().then((map) => new Map([...map].map(([id, p]) => [id, p.role]))) : undefined;
+  return { meta, encounter, roles, hydratedReport: hydrate() };
+}
+
+export async function getEncounterMeta(code: string, encounterID: number, opts: { fresh?: boolean; difficulty?: number }) {
+  const { encounter, roles, hydratedReport } = await getEncounterSnapshot(code, encounterID, opts);
+  return { meta: await hydratedReport, encounter, roles: await roles };
 }

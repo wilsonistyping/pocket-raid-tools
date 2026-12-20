@@ -294,6 +294,8 @@ export interface DungeonPullNPC {
 /** A single fight = one pull (or a trash segment). Many pulls share an encounterID. */
 export interface Fight {
   id: number;
+  /** Only false certifies that WCL has received the entire fight. */
+  inProgress?: boolean | null;
   encounterID: number;
   name: string;
   kill: boolean | null;
@@ -389,6 +391,12 @@ export interface GuildReportsPage {
 }
 
 export interface ReportMeta {
+  /** Overview omits actors and abilities. The first encounter returns the complete report. */
+  playersDeferred?: true;
+  /** WCL upload counters and a fingerprint of the fight list, including unfinished fights. */
+  revision?: number;
+  segments?: number;
+  snapshot?: string;
   code: string;
   title: string;
   /** Epoch ms of report start; event timestamps are offsets from this. */
@@ -597,6 +605,22 @@ export interface EncounterCooldownTimeline {
    */
   bossRowSource?: 'curated' | 'derived';
 }
+
+/** The report, when requested, is the same snapshot used to build this timeline. */
+export interface EncounterCooldownResponse extends EncounterCooldownTimeline {
+  report?: ReportMeta;
+}
+
+/** All pull positions, phases and roster entries are known. Only the listed pulls have events. */
+export interface EncounterCooldownPreview extends EncounterCooldownTimeline {
+  readyPullIds: number[];
+}
+
+/** A streamed raid load starts with a preview and ends with a complete replacement or an error. */
+export type CooldownFrame =
+  | { type: 'preview'; timeline: EncounterCooldownPreview }
+  | { type: 'complete'; timeline: EncounterCooldownResponse }
+  | { type: 'error'; error: string };
 
 // ---------------------------------------------------------------------------
 // M2 — death analysis (see docs/SPEC-M2.md)

@@ -50,7 +50,7 @@ interface State {
 
 const without = <K, V>(m: ReadonlyMap<K, V>, k: K) => new Map([...m].filter(([key]) => key !== k));
 
-function createStore(code: string, encounter: EncounterRef, reportEnd: number) {
+function createStore(code: string, encounter: EncounterRef, snapshot: string | number) {
   let state: State = {
     gen: 0,
     list: null,
@@ -175,7 +175,7 @@ function createStore(code: string, encounter: EncounterRef, reportEnd: number) {
     refresh(sectionActive: boolean) {
       this.invalidate(sectionActive || state.selected != null);
     },
-    reportEnd,
+    snapshot,
     attach() {
       attached = true;
     },
@@ -193,18 +193,18 @@ function createStore(code: string, encounter: EncounterRef, reportEnd: number) {
 
 /**
  * Deaths for one report encounter at one difficulty: the list tier, loaded while `active` or while a
- * death is open, and a per-death session cache of the detail tier. A moved `reportEnd` reloads with
+ * death is open, and a per-death session cache of the detail tier. A changed `snapshot` reloads with
  * plain reads and keeps the open death.
  */
 export function useEncounterDeaths(
   code: string,
   encounter: EncounterRef,
   active: boolean,
-  reportEnd: number,
+  snapshot: string | number,
 ): EncounterDeathsState {
   const { encounterID, difficulty } = encounter;
   // Keyed on values, so an equivalent `encounter` object reuses the cache.
-  const store = useMemo(() => createStore(code, { encounterID, difficulty }, reportEnd), [code, encounterID, difficulty]);
+  const store = useMemo(() => createStore(code, { encounterID, difficulty }, snapshot), [code, encounterID, difficulty]);
   const s = useSyncExternalStore(store.subscribe, store.get);
 
   useEffect(() => {
@@ -213,10 +213,10 @@ export function useEncounterDeaths(
   }, [store]);
 
   useEffect(() => {
-    if (store.reportEnd === reportEnd) return;
-    store.reportEnd = reportEnd;
+    if (store.snapshot === snapshot) return;
+    store.snapshot = snapshot;
     store.invalidate(false);
-  }, [store, reportEnd]);
+  }, [store, snapshot]);
 
   useEffect(() => store.setActive(active), [store, active]);
 

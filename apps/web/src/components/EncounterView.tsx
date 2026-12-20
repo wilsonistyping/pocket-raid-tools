@@ -3,6 +3,7 @@ import type {
   CooldownUse,
   DeathReport,
   EncounterGroup,
+  EncounterCooldownPreview,
   EncounterCooldownTimeline,
   EncounterDamageTimeline,
   DamageTakenMark,
@@ -128,6 +129,8 @@ function missingRaidTarget(
 
 export interface EncounterViewProps {
   report: ReportMeta;
+  /** Full report returned alongside the initial timeline or a manual refresh. */
+  onReport?: (report: ReportMeta) => void;
   /** The encounter group being viewed (id + difficulty). EncounterView is keyed on this by its
       parent, so a switch remounts it — every selection/filter/death cache resets without manual
       bookkeeping. */
@@ -156,12 +159,14 @@ export interface EncounterViewProps {
 /** The same reference, alignment and pinned placement for cooldown and damage comparisons. */
 function withBoss(
   rows: TimelineRow[], pulls: (TimelinePull | PullDamageTimeline)[], encounterID: number,
-  name: string, alignment?: Alignment | null,
+  name: string, alignment?: Alignment | null, preview?: EncounterCooldownPreview,
 ): TimelineRow[] {
-  const ref = bossReference(pulls, alignment ?? null);
+  const pending = (pull: TimelinePull | PullDamageTimeline) =>
+    !!preview && (!preview.bossRowSource || !preview.readyPullIds.includes(pull.pullId));
+  const ref = bossReference(pulls, alignment ?? null, pending);
   if (!ref) return rows;
   const boss: TimelineRow = {
-    id: 'boss', sticky: true,
+    id: 'boss', sticky: true, pending: pending(ref),
     labelMain: (
       <span className="row-player">
         <BossIcon encounterID={encounterID} name={name} size={ICON.xs} />
@@ -180,6 +185,7 @@ function withBoss(
  */
 export function EncounterView({
   report,
+  onReport,
   encounter,
   onSelectEncounter,
   initialSection,
@@ -193,9 +199,15 @@ export function EncounterView({
 }: EncounterViewProps) {
   const { encounterID } = encounter;
   const group = findEncounterGroup(report.encounters, encounterID, encounter.difficulty);
-  const [snapshot, setSnapshot] = useState<{ timeline: EncounterCooldownTimeline; refreshedAt?: number }>();
-  const timeline = snapshot?.timeline ?? null;
-  const refreshed = snapshot?.refreshedAt === report.endTime ? snapshot?.timeline : undefined;
+  const snapshot = report.snapshot ?? report.endTime;
+  const [loaded, setLoaded] = useState<
+    | { timeline: EncounterCooldownPreview; partial: true }
+    | { timeline: EncounterCooldownTimeline; partial: false; refreshedAt?: string | number }
+  >();
+  const timeline = loaded?.timeline ?? null;
+  const refreshed = loaded && !loaded.partial && loaded.refreshedAt === snapshot ? loaded.timeline : undefined;
+  const preview = loaded?.partial ? loaded.timeline : undefined;
+  const readyPullIds = preview?.readyPullIds;
   const [loading, setLoading] = useState(true);
   const [manualRefresh, setManualRefresh] = useState(false);
   const [polling, setPolling] = useState(false);
@@ -210,12 +222,6 @@ export function EncounterView({
   const replay = routeNav && routeNav.seq !== appliedSeq ? routeNav : null;
   const metadataError = useMemo(() => replay && group ? missingRaidTarget(replay, group, refreshed) : undefined,
     [replay, group, refreshed]);
-  const castSource = useMemo(() => {
-    if (isDungeon) return undefined;
-    const names = new Map(report.actors.map((actor) => [actor.id, actor.name]));
-    return (id: number) => names.get(id);
-  }, [report.actors, isDungeon]);
-
   const [section, setSection] = useState<Section>(() => {
     // A dungeon's primary lens is the run itself (rows = the 5 players); across-runs is secondary.
     const s = initialSection ?? (isDungeon ? 'byPull' : 'byPlayer');
@@ -266,7 +272,7 @@ export function EncounterView({
   const {
     deaths, deathsLoading, deathsRefreshing, deathsError, retryDeaths, refreshDeaths,
     selectedDeathKey, deathDetail, detailLoading, detailError, openDeath, openDeathKey, closeDeath, retryDetail,
-  } = useEncounterDeaths(report.code, encounter, section === 'deaths' && !metadataError, report.endTime);
+  } = useEncounterDeaths(report.code, encounter, section === 'deaths' && !metadataError, snapshot);
 
   // Back can return to a death from a newer encounter response than the report poll.
   // Only an exact key from this encounter can override missing attendance or a missing pull.
@@ -286,7 +292,7 @@ export function EncounterView({
   const {
     mechanics, selectedDmg, setSelectedDmg, resetDamageDefaults, selectionReady, damageTimeline, damageLoading,
     timelineCurrent, hasSelectionData, damageRefreshing, damageError, retryDamage, refreshDamage, unlistedDmg,
-  } = useEncounterDamage(report.code, encounter, section === 'damage' && !metadataError, report.endTime);
+  } = useEncounterDamage(report.code, encounter, section === 'damage' && !metadataError, snapshot);
 
   // Back can target a pull first seen in Damage taken. A timeline retained across a
   // report change can still be displayed while loading, but cannot validate a new link.
@@ -337,8 +343,9 @@ export function EncounterView({
     kill ? 'Kill' : pct == null ? '—' : tier === 'phone' ? `${pct2sf(pct)}%` : `${pct}%`;
 
   // ---- Data loading -------------------------------------------------------
+  const loadedSnapshot = useRef(snapshot);
   const timelineRequest = useRef<{ controller: AbortController; fresh: boolean } | null>(null);
-  async function loadTimeline(manual: boolean) {
+  async function loadTimeline(manual: boolean, initial = false) {
     // A live poll that supersedes a manual read still owes an uncached timeline.
     const fresh = manual || !!timelineRequest.current?.fresh;
     timelineRequest.current?.controller.abort();
@@ -346,11 +353,29 @@ export function EncounterView({
     timelineRequest.current = { controller: request, fresh };
     setError(null);
     if (!timeline) setLoading(true);
+    let hasPreview = readyPullIds != null;
     try {
-      const next = await api.encounterCooldowns(report.code, encounter, { fresh, signal: request.signal });
-      if (!request.signal.aborted) setSnapshot({ timeline: next, refreshedAt: fresh ? report.endTime : undefined });
+      const { report: full, ...tl } = await api.encounterCooldowns(report.code, encounter, {
+        fresh, includeReport: fresh || report.playersDeferred, signal: request.signal,
+        // Never replace a complete timeline with a partial one on a poll or manual refresh.
+        pullId: initial ? initialPullId ?? undefined : undefined,
+        onPreview: initial && !isDungeon ? (early) => {
+          if (request.signal.aborted) return;
+          hasPreview = true;
+          setLoaded({ timeline: early, partial: true });
+          setLoading(false);
+        } : undefined,
+      });
+      if (request.signal.aborted) return;
+      const version = full ? full.snapshot ?? full.endTime : snapshot;
+      setLoaded({ timeline: tl, partial: false, refreshedAt: fresh ? version : undefined });
+      if (full) {
+        // Advancing the app's report from this very response must not reload the same timeline.
+        loadedSnapshot.current = version;
+        onReport?.(full);
+      }
     } catch (e) {
-      if (!request.signal.aborted) setError(analysisError(analysisDiagnostic(e), 'the cooldown timeline'));
+      if (!request.signal.aborted) setError(analysisError(analysisDiagnostic(e), hasPreview ? 'the remaining pulls' : 'the cooldown timeline'));
     } finally {
       if (timelineRequest.current?.controller === request && !request.signal.aborted) {
         timelineRequest.current = null;
@@ -364,7 +389,7 @@ export function EncounterView({
     // Don't start a paid request for Strict Mode's throwaway mount.
     let mounted = true;
     queueMicrotask(() => {
-      if (mounted && !timelineRequest.current) void loadTimeline(false);
+      if (mounted && !timelineRequest.current) void loadTimeline(false, true);
     });
     return () => {
       mounted = false;
@@ -373,18 +398,16 @@ export function EncounterView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // App polls live report metadata. A moved endTime means WCL has uploaded more events; reload with
-  // the newly cached fight ids/windows so new pulls and in-progress casts appear without remounting.
-  const loadedReportEnd = useRef(report.endTime);
+  // App polls live metadata. Follow new pulls and corrections without remounting the view.
   useEffect(() => {
-    if (loadedReportEnd.current === report.endTime) return;
-    loadedReportEnd.current = report.endTime;
+    if (loadedSnapshot.current === snapshot) return;
+    loadedSnapshot.current = snapshot;
     setPolling(true);
     void loadTimeline(false);
     // New pulls join the review index too (cached rows for the old ones).
     void loadReviewIndex(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [report.endTime]);
+  }, [snapshot]);
 
   // Load the full taxonomy once, for the class-kit overlay in the player header.
   useEffect(() => {
@@ -466,6 +489,14 @@ export function EncounterView({
     return [...map.values()];
   }, [rosterPulls, analyzingRaid, group, deaths, report.actors]);
 
+  const castSource = useMemo(() => {
+    if (isDungeon) return undefined;
+    const names = new Map(report.actors.map((actor) => [actor.id, actor.name]));
+    // The preview has player names before the full report arrives.
+    for (const member of roster) if (!names.has(member.actorId)) names.set(member.actorId, member.name);
+    return (id: number) => names.get(id);
+  }, [report.actors, roster, isDungeon]);
+
   const useCountByActor = useMemo(() => {
     const m = new Map<number, number>();
     for (const pull of timeline?.pulls ?? []) {
@@ -478,14 +509,14 @@ export function EncounterView({
   useEffect(() => {
     if (roster.length === 0 || (replay?.actorId != null && !linkError)) return;
     // A partial roster cannot invalidate the explicit victim of a comparison or link.
-    if (selectedActorId != null && (analyzingRaid || roster.some((m) => m.actorId === selectedActorId))) return;
+    if (selectedActorId != null && (analyzingRaid || readyPullIds || roster.some((m) => m.actorId === selectedActorId))) return;
     const healers = roster.filter((m) => m.role === 'healer');
     const pool = healers.length ? healers : roster;
     const best = [...pool].sort(
       (a, b) => (useCountByActor.get(b.actorId) ?? 0) - (useCountByActor.get(a.actorId) ?? 0),
     )[0]!;
     setSelectedActorId(best.actorId);
-  }, [roster, selectedActorId, useCountByActor, analyzingRaid, replay, linkError]);
+  }, [roster, selectedActorId, useCountByActor, analyzingRaid, readyPullIds, replay, linkError]);
 
   const selectedMember = useMemo(
     () => roster.find((m) => m.actorId === selectedActorId) ?? null,
@@ -735,6 +766,20 @@ export function EncounterView({
     return () => ro.disconnect();
   }, [section, selectedActorId, playerAbilities, tier, selectedAbilities]);
 
+  // The preview already reserves every row. Bring the newest ready row into view once,
+  // leaving the scroll position alone when history arrives or the player changes.
+  const previewPositioned = useRef(false);
+  useLayoutEffect(() => {
+    if (!readyPullIds || previewPositioned.current || section !== 'byPlayer' || !selectedMember) return;
+    const main = mainRef.current;
+    const row = main?.querySelector(`[data-timeline-row="${readyPullIds.at(-1)}"]`);
+    if (!main || !row) return;
+    const rect = row.getBoundingClientRect();
+    const overflow = rect.bottom - main.getBoundingClientRect().bottom;
+    if (overflow > 0) main.scrollTop += overflow + rect.height;
+    previewPositioned.current = true;
+  }, [readyPullIds, section, selectedMember]);
+
   const comparison = useMemo(
     () => comparePulls(timeline?.pulls ?? [], isDungeon ? null : selectedActorId, alignPhase),
     [timeline, selectedActorId, isDungeon, alignPhase],
@@ -773,6 +818,7 @@ export function EncounterView({
     if (section === 'byPull') {
       const pull = timeline.pulls[selectedPullIdx];
       if (!pull) return [];
+      const pending = readyPullIds && !readyPullIds.includes(pull.pullId);
       const bands = isDungeon ? segBands(pull) : undefined;
       const phases = isDungeon ? undefined : pull.phases;
       const playerRows: TimelineRow[] = [...pull.players]
@@ -785,6 +831,7 @@ export function EncounterView({
         )
         .map((p) => ({
           id: p.actorId,
+          pending,
           group: ROLE_LABEL[p.role ?? 'dps'],
           labelMain: (
             <span className="row-player">
@@ -843,7 +890,7 @@ export function EncounterView({
         }
         return playerRows;
       }
-      return withBoss(playerRows, [pull], encounterID, timeline.encounterName);
+      return withBoss(playerRows, [pull], encounterID, timeline.encounterName, undefined, preview);
     }
 
     const pulls = comparison.visible;
@@ -855,6 +902,7 @@ export function EncounterView({
       const projected = alignedRow(pull, alignment, (player?.uses ?? []).filter(pass), player?.deaths);
       return {
         id: pull.pullId,
+        pending: readyPullIds && !readyPullIds.includes(pull.pullId),
         labelMain: (
           <span className="pull-head">
             <span className="pull-num">#{pull.pullNumber}</span>
@@ -877,8 +925,8 @@ export function EncounterView({
     // Dungeon runs carry their mechanics context in the segment bands themselves; the raid boss
     // reference row (whitelist-driven) doesn't apply.
     if (isDungeon) return playerRows;
-    return withBoss(playerRows, pulls, encounterID, timeline.encounterName, alignment);
-  }, [timeline, section, selectedPullIdx, selectedActorId, hiddenAbilities, hiddenPullAbilities, encounterID, tier, comparison, alignment, isDungeon, focusSegId]);
+    return withBoss(playerRows, pulls, encounterID, timeline.encounterName, alignment, preview);
+  }, [timeline, readyPullIds, preview, section, selectedPullIdx, selectedActorId, hiddenAbilities, hiddenPullAbilities, encounterID, tier, comparison, alignment, isDungeon, focusSegId]);
 
   const selectedPull = timeline?.pulls[selectedPullIdx] ?? null;
   const axisMax =
@@ -1286,6 +1334,12 @@ export function EncounterView({
       const viewingPlayer = section === 'byPlayer' || (section === 'damage' && dmgMode === 'byPlayer');
       setDeathPlayer(viewingPlayer ? selectedActorId : null);
     }
+    // Only choose a default for someone who has not selected a fight. Another view can
+    // already know a pull that this preview does not contain.
+    if (next === 'byPull' && section === 'byPlayer' && selectedPullId == null &&
+        readyPullIds?.length && !readyPullIds.includes(pullId ?? -1)) {
+      setSelectedPullId(readyPullIds.at(-1));
+    }
     setSection(next);
   }
 
@@ -1438,6 +1492,7 @@ export function EncounterView({
   };
   const pullHiddenCount = hiddenInTab(activePullTab, visiblePullAbilities, hiddenPullAbilities);
 
+  const progress = readyPullIds && timeline ? { ready: readyPullIds.length, total: timeline.pulls.length } : undefined;
   return (
     <>
       <LayoutShell
@@ -1465,7 +1520,7 @@ export function EncounterView({
             />
             <div className="ctx-meta">
               {difficulty != null && <span className="ctx-diff">{difficultyLabel(difficulty)}</span>}
-              {timeline && (
+              {timeline && !progress && (
                 <span>
                   {timeline.pulls.length} {isDungeon ? (timeline.pulls.length === 1 ? 'run' : 'runs') : 'pulls'}
                 </span>
@@ -1585,6 +1640,7 @@ export function EncounterView({
                   <Timeline
                     castSource={castSource}
                     rows={rows}
+                    progress={progress}
                     maxMs={axisMax}
                     axisPhases={axisPhases}
                     anchorMs={alignment?.anchorMs}
@@ -1679,6 +1735,7 @@ export function EncounterView({
                 <Timeline
                   castSource={castSource}
                   rows={rows}
+                  progress={progress}
                   maxMs={axisMax}
                   axisPhases={axisPhases}
                   axisBands={axisBands}
@@ -1694,7 +1751,7 @@ export function EncounterView({
                 />
               ) : (
                 !error && <div className="banner" role="status">
-                  {loading || refreshing ? 'Loading pull…' : 'No data.'}
+                  {loading || refreshing || preview ? 'Loading pull…' : 'No data.'}
                 </div>
               )}
             </>

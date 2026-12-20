@@ -223,7 +223,7 @@ function initialState(): State {
 }
 
 /** All damage-taken state for one report encounter at one difficulty. */
-function createStore(code: string, encounter: EncounterRef, reportEnd: number) {
+function createStore(code: string, encounter: EncounterRef, snapshot: string | number) {
   let state = initialState();
   let timelineRequest = 0;
   let controller = new AbortController();
@@ -347,7 +347,7 @@ function createStore(code: string, encounter: EncounterRef, reportEnd: number) {
         failed: new Map(),
       }));
     },
-    reportEnd,
+    snapshot,
     attach() {
       attached = true;
     },
@@ -365,17 +365,17 @@ function createStore(code: string, encounter: EncounterRef, reportEnd: number) {
 
 /**
  * The Damage taken section's data: the mechanic list, the selection and a per-id session cache of
- * marks. Loads only while `active`; a moved `reportEnd` reloads with plain reads.
+ * marks. Loads only while `active`; a changed `snapshot` reloads with plain reads.
  */
 export function useEncounterDamage(
   code: string,
   encounter: EncounterRef,
   active: boolean,
-  reportEnd: number,
+  snapshot: string | number,
 ): EncounterDamage {
   const { encounterID, difficulty } = encounter;
   // Keyed on values, so an equivalent `encounter` object reuses the cache.
-  const store = useMemo(() => createStore(code, { encounterID, difficulty }, reportEnd), [code, encounterID, difficulty]);
+  const store = useMemo(() => createStore(code, { encounterID, difficulty }, snapshot), [code, encounterID, difficulty]);
   const s = useSyncExternalStore(store.subscribe, store.get);
 
   useEffect(() => {
@@ -384,10 +384,10 @@ export function useEncounterDamage(
   }, [store]);
 
   useEffect(() => {
-    if (store.reportEnd === reportEnd) return;
-    store.reportEnd = reportEnd;
+    if (store.snapshot === snapshot) return;
+    store.snapshot = snapshot;
     store.invalidate(false);
-  }, [store, reportEnd]);
+  }, [store, snapshot]);
 
   useEffect(() => store.sync(active), [store, active, s]);
 
@@ -417,7 +417,7 @@ export function useEncounterDamage(
     setSelectedDmg,
     resetDamageDefaults,
     damageTimeline: s.timeline,
-    timelineCurrent: store.reportEnd === reportEnd && s.timelineGen === s.gen,
+    timelineCurrent: store.snapshot === snapshot && s.timelineGen === s.gen,
     hasSelectionData: s.seeded && s.timeline != null && [...s.selected].every((id) => s.loaded.has(id)),
     damageLoading,
     // Even a deselected mechanic's pending request can supply the refreshed pull rows.

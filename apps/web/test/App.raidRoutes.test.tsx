@@ -110,7 +110,7 @@ it.each([
   expect(current().routeNav).toMatchObject(target);
   expect(window.location.pathname).toBe(path);
   expect(window.history.length).toBe(length);
-  expect(api.report).toHaveBeenLastCalledWith(code, { fresh, revalidate: !fresh });
+  expect(api.report).toHaveBeenLastCalledWith(code, { fresh, revalidate: !fresh, overview: true });
 });
 
 it.each([
