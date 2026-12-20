@@ -14,8 +14,9 @@ import type {
 } from '@raid/core';
 import { wclRequest } from '../wcl/client.js';
 import { DEATHS_TABLE_QUERY, TARGET_EVENTS_QUERY } from '../wcl/queries.js';
-import { loadAbilityMap } from '../cache/db.js';
+import { loadAbilityMap, type CacheVersion } from '../cache/db.js';
 import { getEncounterMeta } from './report.js';
+import { analysisVersion } from './raidEvents.js';
 import {
   fetchEvents, followEventPages, getAnalysisStreams, getDeathsByPull, getRoleMap, groupByFight, makeAbilityResolver, trackedCastFilter, validEvent,
 } from './cooldowns.js';
@@ -72,13 +73,14 @@ function fetchTargetEvents(
   victimId: number,
   fresh: boolean,
   raid: boolean,
+  version?: CacheVersion,
 ): Promise<WclEvent[]> {
   return followEventPages(
     TARGET_EVENTS_QUERY,
     (cursor) => ({ code, start: cursor, end, fightIDs, dataType, sourceID: victimId }),
     start,
     fresh,
-    raid ? true : 'pageOnly',
+    raid ? true : 'pageOnly', validEvent, version,
   );
 }
 
@@ -107,21 +109,22 @@ async function loadDeaths(code: string, encounterID: number, opts: DeathOptions,
   const strict = encounter.kind === 'raid';
   const entriesByFight = new Map<number, WclDeathEntry[]>();
   const streams = getAnalysisStreams(meta, encounter, fresh, abilityMap);
+  const version = analysisVersion(meta, encounter);
   const [roleMap, castEvents, markersByFight, combatants] = await Promise.all([
     roles ?? getRoleMap(code, fightIDs, fresh, strict, meta.snapshot),
     streams ? streams.then(([casts]) => casts)
-      : fetchEvents(code, fightIDs, start, end, 'Casts', trackedCastFilter(abilityMap), fresh, { strict }),
-    getDeathsByPull(code, encounter, fresh, { streams }),
+      : fetchEvents(code, fightIDs, start, end, 'Casts', trackedCastFilter(abilityMap), fresh, { strict, version }),
+    getDeathsByPull(code, encounter, fresh, { streams, version }),
     // Missing build data only removes cross-pull evidence. Casts on this pull still stand.
     encounter.kind === 'raid'
-      ? fetchEvents(code, fightIDs, start, end, 'CombatantInfo', null, fresh, { strict }).catch(() => [])
+      ? fetchEvents(code, fightIDs, start, end, 'CombatantInfo', null, fresh, { strict, version }).catch(() => [])
       : Promise.resolve([]),
     mapLimit(pulls, 6, async (fight) => {
       const res = await wclRequest<DeathsTableResult>(
         DEATHS_TABLE_QUERY,
         { code, start: fight.startTime, end: fight.endTime, fightIDs: [fight.id] },
         {
-          refresh: fresh,
+          refresh: fresh, version: analysisVersion(meta, encounter, fight),
           validate: (r) => {
             const entries = tableEntries(r);
             if (!Array.isArray(entries)) return `Missing death table for fight ${fight.id}`;
@@ -144,7 +147,7 @@ async function loadDeaths(code: string, encounterID: number, opts: DeathOptions,
     encounter, actors: meta.actors, entriesByFight, castsByFight, kit, roleMap, markersByFight,
     combatants, resolveAbility, onlyPullId,
   });
-  return { list, encounter, actors: meta.actors, resolveAbility, castsByFight, combatants, kit };
+  return { list, encounter, meta, actors: meta.actors, resolveAbility, castsByFight, combatants, kit };
 }
 
 export async function getEncounterDeaths(
@@ -159,7 +162,7 @@ export async function getDeathDetail(
   if (!/^\d+:\d+:\d+$/.test(key)) throw new DeathKeyError('Invalid death key');
   const fresh = opts.fresh ?? false;
   const notFound = () => new DeathNotFoundError(`Death ${key} not found in encounter ${encounterID}`);
-  const { list, encounter, actors, resolveAbility, castsByFight, combatants, kit } =
+  const { list, encounter, meta, actors, resolveAbility, castsByFight, combatants, kit } =
     await loadDeaths(code, encounterID, opts, Number(key.split(':')[0])).catch((err) => {
       throw err instanceof PullNotFoundError ? notFound() : err;
     });
@@ -169,9 +172,10 @@ export async function getDeathDetail(
   const deathTs = fight.startTime + death.offsetMs;
   const windowStart = Math.max(fight.startTime, deathTs - PRE_DEATH_WINDOW_MS);
   const raid = encounter.kind === 'raid';
+  const version = analysisVersion(meta, encounter, fight);
   const [damageEvents, buffEvents] = await Promise.all([
-    fetchTargetEvents(code, [fight.id], windowStart, deathTs, 'DamageTaken', death.actorId, fresh, raid),
-    fetchTargetEvents(code, [fight.id], fight.startTime, deathTs, 'Buffs', death.actorId, fresh, raid),
+    fetchTargetEvents(code, [fight.id], windowStart, deathTs, 'DamageTaken', death.actorId, fresh, raid, version),
+    fetchTargetEvents(code, [fight.id], fight.startTime, deathTs, 'Buffs', death.actorId, fresh, raid, version),
   ]);
 
   const uses = castsByFight.get(fight.id) ?? [];

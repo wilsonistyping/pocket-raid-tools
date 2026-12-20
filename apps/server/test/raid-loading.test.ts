@@ -114,9 +114,15 @@ describe('raid analysis during streamed uploads', () => {
   // The same raw events are available in both the combined and single-stream queries.
   // Give each pull a distinct timestamp to expose leaks and dropped ranges.
   function analysisAnswer(q: string, v: Vars) {
-    if (q.includes('query DeathsTable') || q.includes('query DamageAbilities')) {
-      return wrap({ table: { data: { entries: [] } } });
+    if (q.includes('query DeathsTable')) return wrap({ table: { data: { entries: [] } } });
+    if (q.includes('query DamageAbilities')) {
+      return wrap({ table: { data: { entries: [{ guid: 1298367, name: "Mother's Wrath", total: castTime }] } } });
     }
+    if (q.includes('query ReviewEvents')) return wrap({ events: page([{
+      type: 'damage', timestamp: fights[1]!.startTime + castTime, amount: castTime,
+      fight: 2, sourceID: 23, targetID: 7, abilityGameID: 1298367,
+    }]) });
+    if (q.includes('query TargetEvents')) return wrap({ events: page() });
     const result = answer(q, v);
     if (q !== RAID_EVENTS_QUERY && q !== ENEMY_CASTS_QUERY && q !== EVENTS_QUERY) return result;
     const times = v.fightIDs.map((fight) => ({
@@ -156,6 +162,69 @@ describe('raid analysis during streamed uploads', () => {
     expect(calls(RAID_EVENTS_QUERY)).toHaveLength(4);
     expect(calls(EVENTS_QUERY).map((v) => v.dataType)).toEqual(['CombatantInfo']);
     expect(calls(ENEMY_CASTS_QUERY)).toHaveLength(0);
+  });
+
+  it('refreshes evidence on a corrected upload even when the fight IDs and times are unchanged', async () => {
+    request.mockImplementation(async (q, v) => analysisAnswer(q, v));
+    const marks = damage + '&abilities=1298367';
+    const detail = deaths.replace('?', '/2:7:1002?');
+    const original = await json(marks);
+    expect(original.pulls[0].players[0].marks[0].amount).toBe(1000);
+    await json(detail);
+    // A re-export corrects the hit and removes the old death. The report metadata poll
+    // exposes a new revision with the same segments, report end and pull windows.
+    revision++;
+    castTime = 2300;
+    await json(path + '?fresh=1&overview=1');
+    request.mockClear();
+    const updated = await json(marks);
+    expect(updated.pulls[0].players[0].marks[0].amount).toBe(2300);
+    expect(updated.mechanics[0].total).toBe(2300);
+    expect(updated.pulls[0].players[0].deaths).toEqual([2302]);
+    expect(updated.pulls[0].bossUses[0].offsetMs).toBe(2302);
+    expect((await get(detail)).status).toBe(404);
+    expect((await json(deaths)).deaths[0].offsetMs).toBe(2302);
+    expect(request.mock.calls.filter(([q]) => q.includes('query DeathsTable'))).toHaveLength(1);
+    expect(calls(EVENTS_QUERY).filter((v) => v.dataType === 'CombatantInfo')).toHaveLength(1);
+    request.mockClear();
+    expect(await json(marks)).toEqual(updated);
+    await json(deaths);
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it('rechecks the victim windows on re-export even if the same death key survives', async () => {
+    request.mockImplementation(async (q, v) => {
+      if (q.includes('query TargetEvents') && v.dataType === 'Buffs' && revision > 1) {
+        return wrap({ events: page([{
+          type: 'applybuff', fight: 2, sourceID: 7, targetID: 7, abilityGameID: 22812,
+          timestamp: fights[1]!.startTime + 500,
+        }]) });
+      }
+      return analysisAnswer(q, v);
+    });
+    const detail = deaths.replace('?', '/2:7:1002?');
+    const first = await json(detail);
+    expect(first.defenses.some((d) => d.state === 'active')).toBe(false);
+    revision++;
+    await json(path + '?fresh=1&overview=1');
+    request.mockClear();
+    const updated = await json(detail);
+    expect(updated.defenses).toContainEqual(expect.objectContaining({ abilityId: 22812, state: 'active' }));
+    expect(request.mock.calls.filter(([q]) => q.includes('query TargetEvents'))).toHaveLength(2);
+    request.mockClear();
+    expect(await json(detail)).toEqual(updated);
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it('keeps finished death tables across appends and reloads the unfinished table', async () => {
+    request.mockImplementation(async (q, v) => analysisAnswer(q, v));
+    fights.push({ ...fight(3), inProgress: true });
+    await json(deaths);
+    fights[2]!.inProgress = false;
+    await upload(fight(4));
+    await json(deaths);
+    const tables = request.mock.calls.filter(([q]) => q.includes('query DeathsTable'));
+    expect(tables.map(([, v]) => v.fightIDs)).toEqual([[3], [4]]);
   });
 });
 

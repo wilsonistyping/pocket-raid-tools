@@ -29,11 +29,11 @@ import {
   EVENTS_BY_ACTOR_QUERY,
   ENEMY_CASTS_QUERY,
 } from '../wcl/queries.js';
-import { loadAbilityMap } from '../cache/db.js';
+import { loadAbilityMap, type CacheVersion } from '../cache/db.js';
 import { getDungeonDisplayIds, normalizeName } from './mdt.js';
 import { getPlayers, getEncounterSnapshot } from './report.js';
 import { currentRequestGate } from '../wcl/requestContext.js';
-import { getRaidEvents, hasRaidTimeline, type RaidStreams } from './raidEvents.js';
+import { analysisVersion, getRaidEvents, hasRaidTimeline, type RaidStreams } from './raidEvents.js';
 import { validDeath, validEvent, validSpellRow } from './eventPages.js';
 
 export { validEvent };
@@ -90,6 +90,7 @@ export async function followEventPages(
   fresh: boolean,
   strict: boolean | 'pageOnly',
   validRow: (event: WclEvent) => boolean = validEvent,
+  version?: CacheVersion,
 ): Promise<WclEvent[]> {
   const all: WclEvent[] = [];
   let cursor = start;
@@ -100,7 +101,7 @@ export async function followEventPages(
       vars(at),
       strict
         ? {
-            refresh: fresh,
+            refresh: fresh, version,
             validate: (res) => eventsPageProblem(res, at, strict === true, validRow, page === MAX_EVENT_PAGES - 1),
           }
         : { refresh: fresh },
@@ -141,6 +142,7 @@ export async function fetchEvents(
      * marker's pull and victim, or the timeline would silently drop that death.
      */
     strict?: boolean;
+    version?: CacheVersion;
   } = {},
 ): Promise<WclEvent[]> {
   const { sourceID, strict = false } = opts;
@@ -164,6 +166,7 @@ export async function fetchEvents(
     strict,
     strict && (dataType === 'Casts' || dataType === 'DamageTaken') ? validSpellRow(fightIDs, dataType)
       : dataType === 'Deaths' ? validDeath : validEvent,
+    opts.version,
   );
 }
 
@@ -177,6 +180,7 @@ export async function fetchEnemyCasts(
   fresh: boolean,
   /** See {@link followEventPages}. The raid Boss row passes true. */
   strict = false,
+  version?: CacheVersion,
 ): Promise<WclEvent[]> {
   return followEventPages(
     ENEMY_CASTS_QUERY,
@@ -185,6 +189,7 @@ export async function fetchEnemyCasts(
     fresh,
     strict,
     strict ? validSpellRow(fightIDs, 'Casts') : validEvent,
+    version,
   );
 }
 
@@ -370,7 +375,7 @@ export async function getRaidBossRow(
   const { pulls } = encounter;
   const events = streams ? (await streams)[2] : await fetchEnemyCasts(
     code, pulls.map((f) => f.id), Math.min(...pulls.map((f) => f.startTime)),
-    Math.max(...pulls.map((f) => f.endTime)), raidBossFilter(seed), fresh, true,
+    Math.max(...pulls.map((f) => f.endTime)), raidBossFilter(seed), fresh, true, analysisVersion(meta, encounter),
   );
   return buildRaidBossRow(events, pulls, meta, seed);
 }
@@ -729,14 +734,14 @@ export async function getDeathsByPull(
    * the DYING actor even though the event's own `sourceID` is -1 and the victim is in `targetID`
    * (verified: scripts/phase0b-deaths-and-spec.ts). Omitted = every death, as before.
    */
-  opts: { sourceActorId?: number; streams?: Promise<RaidStreams> } = {},
+  opts: { sourceActorId?: number; streams?: Promise<RaidStreams>; version?: CacheVersion } = {},
 ): Promise<Map<number, DeathRecord[]>> {
   if (opts.streams && opts.sourceActorId == null) return groupDeaths(encounter, (await opts.streams)[1]);
   const fightIDs = encounter.pulls.map((f) => f.id);
   const start = Math.min(...encounter.pulls.map((f) => f.startTime));
   const end = Math.max(...encounter.pulls.map((f) => f.endTime));
   const deathEvents = await fetchEvents(code, fightIDs, start, end, 'Deaths', null, fresh, {
-    sourceID: opts.sourceActorId, strict: encounter.kind === 'raid',
+    sourceID: opts.sourceActorId, strict: encounter.kind === 'raid', version: opts.version,
   });
   return groupDeaths(encounter, deathEvents);
 }
