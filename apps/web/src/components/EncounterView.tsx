@@ -874,13 +874,17 @@ export function EncounterView({
     });
   }
 
-  const damageSelectedPull = damageTimeline?.pulls[selectedPullIdx] ?? damageTimeline?.pulls[0] ?? null;
+  // The report can already name a new pull while the damage response still covers the old pulls.
+  const damageSelectedPull = pullId == null
+    ? damageTimeline?.pulls[selectedPullIdx]
+    : damageTimeline?.pulls.find((pull) => pull.pullId === pullId);
   const damageComparison = useMemo(
     () => comparePulls(damageTimeline?.pulls ?? [], selectedActorId, alignPhase),
     [damageTimeline, selectedActorId, alignPhase],
   );
   const { alignment: dmgAlignment, options: dmgAlignOptions } = damageComparison;
-  const damagePending = damageLoading && !hasSelectionData;
+  const damageReady = hasSelectionData && (dmgMode === 'byPull' ? !!damageSelectedPull : damageComparison.attended > 0);
+  const damagePending = damageLoading && !damageReady;
   const damageAxisMax = dmgMode === 'byPull' ? (damageSelectedPull?.durationMs ?? 1) : damageComparison.maxMs;
   const damageAxisPhases = dmgMode === 'byPull' ? damageSelectedPull?.phases
     : dmgAlignment ? [dmgAlignment.anchor] : undefined;
@@ -893,7 +897,7 @@ export function EncounterView({
     const markPass = (m: DamageTakenMark) => selectedDmg.has(m.abilityId);
 
     if (dmgMode === 'byPull') {
-      const pull = damageTimeline.pulls[selectedPullIdx] ?? damageTimeline.pulls[0];
+      const pull = damageSelectedPull;
       if (!pull) return [];
       const playerRows: TimelineRow[] = [...pull.players]
         .sort(
@@ -954,7 +958,7 @@ export function EncounterView({
       };
     });
     return withBoss(playerRows, pulls, encounterID, damageTimeline.encounterName, dmgAlignment);
-  }, [damageTimeline, dmgMode, selectedPullIdx, selectedActorId, selectedDmg, encounterID, tier, dmgAlignment, damageComparison, onRouteSync, closeDeath]);
+  }, [damageTimeline, dmgMode, damageSelectedPull, selectedActorId, selectedDmg, encounterID, tier, dmgAlignment, damageComparison, onRouteSync, closeDeath]);
 
   // Distinct abilities cast in the selected pull (the by-pull spell-selection filter).
   const pullAbilities = useMemo<TrackedAbility[]>(() => {
@@ -1178,7 +1182,7 @@ export function EncounterView({
       selected={listedDmg}
       rows={damageRows}
       byPlayer={dmgMode === 'byPlayer'}
-      ready={hasSelectionData}
+      ready={damageReady}
     />
   );
 
@@ -1193,8 +1197,7 @@ export function EncounterView({
       if (selectedActorId == null) return;
       openDeathKey(`${rowId}:${selectedActorId}:${offsetMs}`);
     } else {
-      const pulls = section === 'damage' ? damageTimeline?.pulls : timeline?.pulls;
-      const pull = pulls?.[selectedPullIdx] ?? pulls?.[0];
+      const pull = section === 'damage' ? damageSelectedPull : selectedPull;
       if (pull) openDeathKey(`${pull.pullId}:${rowId}:${offsetMs}`);
     }
   }
@@ -1298,7 +1301,7 @@ export function EncounterView({
   );
 
   // What the touch-tier selector chip shows while the rail sheet is closed.
-  const chipPull = railPulls[selectedPullIdx] ?? railPulls[0] ?? null;
+  const chipPull = section === 'damage' && damageTimeline ? damageSelectedPull : railPulls[selectedPullIdx];
   const chipKeystone = (chipPull as TimelinePull | null)?.keystone;
   const railSummary = isPullRail ? (
     chipPull ? (
@@ -1731,7 +1734,7 @@ export function EncounterView({
               </div>
               {damageError && (
                 <div role="alert" className="banner error">
-                  {analysisError(damageError, 'damage taken')}{hasSelectionData && ' Showing earlier results.'}
+                  {analysisError(damageError, 'damage taken')}{damageReady && ' Showing earlier results.'}
                   <button className="banner-action" onClick={retryDamage}>Retry</button>
                 </div>
               )}

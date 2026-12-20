@@ -329,6 +329,27 @@ it.each(['pull', 'death'] as const)('opens a missing %s when its pull arrives on
   expect(sync).toHaveBeenCalled();
 });
 
+it('never substitutes the first cached pull while the linked live pull is still loading', async () => {
+  const earlier = { ...report, endTime: startTime + fights[0]!.endTime, encounters: [{ ...group, pulls: fights.slice(0, 1) }] };
+  const result = damage([fracture]);
+  const pending = deferred<EncounterDamageTimeline>();
+  vi.mocked(api.damageTimeline).mockResolvedValueOnce({ ...result, pulls: result.pulls.slice(0, 1) })
+    .mockReturnValueOnce(pending.promise);
+  const nav = { section: 'damage' as const, pullId: 4, abilityIds: [fracture], seq: 1 };
+  const view = render(<EncounterView {...props} initialSection="damage" report={earlier} routeNav={nav} />);
+  await screen.findByText(/players hit/);
+  const shownPull = () => view.container.querySelector('.dmg-pullhead')?.getAttribute('data-pull-id');
+  expect(shownPull()).toBe('4');
+  const next = { ...nav, seq: 2, pullId: 5 };
+  await act(async () => view.rerender(<EncounterView {...props} initialSection="damage" routeNav={next} />));
+  expect(shownPull()).toBeUndefined();
+  expect(screen.getByText('Loading damage…')).toBeTruthy();
+  expect(screen.queryByText(/players hit/)).toBeNull();
+  await pending.resolve(result);
+  expect(shownPull()).toBe('5');
+  expect(screen.getByRole('button', { name: lethalHit })).toBeTruthy();
+});
+
 it('keeps an unconfirmed player link intact until recovery, even with an empty attendance list', async () => {
   const incomplete = { ...group, pulls: [{ ...fights[0]!, friendlyPlayers: [] }, fights[1]!] };
   vi.mocked(api.report).mockResolvedValue({ ...report, encounters: [incomplete] });
