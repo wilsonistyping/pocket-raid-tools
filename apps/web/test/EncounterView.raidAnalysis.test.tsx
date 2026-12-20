@@ -581,6 +581,21 @@ it('keeps a damage selection by fight ID while an earlier cooldown preview is on
   expect(view.container.querySelectorAll('.tl-row').length).toBeGreaterThan(0);
 });
 
+it('shows the pull result once when moving between damage and cooldowns', async () => {
+  const route = { section: 'damage' as const, pullId: 5, abilityIds: [fracture], seq: 1 };
+  const view = render(<EncounterView {...props} initialSection="damage" routeNav={route} />);
+  await screen.findByRole('button', { name: lethalHit });
+  const expectSingleResult = () => {
+    const head = view.container.querySelector('.bypull-head')!;
+    expect(head.textContent).toContain(cooldowns.pulls[1]!.label);
+    expect(head.textContent?.match(/%/g)).toHaveLength(1);
+  };
+  expectSingleResult();
+  fireEvent.click(screen.getAllByRole('button', { name: 'Pull' })[0]!);
+  expect(view.container.querySelector('.dmg-pullhead')).toBeNull();
+  expectSingleResult();
+});
+
 it('keeps old cooldown rows offscreen while waiting for the selected fight', async () => {
   const pending = deferred<typeof cooldowns>();
   vi.mocked(api.encounterCooldowns).mockResolvedValueOnce(previousCooldowns).mockReturnValueOnce(pending.promise);

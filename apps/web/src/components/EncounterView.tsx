@@ -53,6 +53,20 @@ type DamageMode = 'byPull' | 'byPlayer';
 // boundaries trail the actual engage/disengage by a beat, so edge casts stay with their pack.
 const SEG_GRACE_MS = 1500;
 
+function RaidPullTitle({ pull }: { pull: TimelinePull | PullDamageTimeline }) {
+  const hp = healthPct(pull);
+  const color = bossPctColor(progressPct(pull), pull.kill);
+  return (
+    <span className="bypull-title">
+      Pull {pull.pullNumber} — {pull.kill ? (
+        <span className="bypull-pct" style={{ color }}>Kill</span>
+      ) : (
+        <>Wipe{hp != null && <span className="bypull-pct" style={{ color }}> ({hp}%)</span>}</>
+      )}
+    </span>
+  );
+}
+
 const ROLE_ORDER: Record<Role, number> = { tank: 0, healer: 1, dps: 2 };
 const ROLE_LABEL: Record<Role, string> = { tank: 'Tanks', healer: 'Healers', dps: 'DPS' };
 
@@ -1662,24 +1676,15 @@ export function EncounterView({
             <>
               {selectedPull && (
                 <div className="bypull-head">
-                  <span className="bypull-title">{selectedPull.label}</span>
-                  {selectedPull.keystone ? (
+                  {selectedPull.keystone
+                    ? <span className="bypull-title">{selectedPull.label}</span>
+                    : <RaidPullTitle pull={selectedPull} />}
+                  {selectedPull.keystone && (
                     <span
                       className="bypull-pct"
                       style={{ color: keystoneResultColor(selectedPull.keystone.result) }}
                     >
                       {keystoneResultLabel(selectedPull.keystone.result, selectedPull.keystone.bonus)}
-                    </span>
-                  ) : (
-                    <span
-                      className="bypull-pct"
-                      style={{ color: bossPctColor(progressPct(selectedPull), selectedPull.kill) }}
-                    >
-                      {selectedPull.kill
-                        ? 'Kill'
-                        : healthPct(selectedPull) != null
-                          ? `${healthPct(selectedPull)}%`
-                          : '—'}
                     </span>
                   )}
                   <span className="bypull-meta">{mmss(selectedPull.durationMs)}</span>
@@ -1810,17 +1815,7 @@ export function EncounterView({
                 </div>
                 {dmgMode === 'byPull' && damageSelectedPull && (
                   <div className="bypull-head dmg-pullhead" data-pull-id={damageSelectedPull.pullId}>
-                    <span className="bypull-title">{damageSelectedPull.label}</span>
-                    <span
-                      className="bypull-pct"
-                      style={{ color: bossPctColor(progressPct(damageSelectedPull), damageSelectedPull.kill) }}
-                    >
-                      {damageSelectedPull.kill
-                        ? 'Kill'
-                        : healthPct(damageSelectedPull) != null
-                          ? `${healthPct(damageSelectedPull)}%`
-                          : '—'}
-                    </span>
+                    <RaidPullTitle pull={damageSelectedPull} />
                     <span className="bypull-meta">{mmss(damageSelectedPull.durationMs)}</span>
                   </div>
                 )}
