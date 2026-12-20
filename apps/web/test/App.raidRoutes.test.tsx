@@ -129,3 +129,12 @@ it.each([
   await screen.findByText('Encounter');
   expect(current().encounter).toEqual({ ...encounter, difficulty });
 });
+
+it('canonicalizes a numeric raid path without adding an extra Back step', async () => {
+  window.history.replaceState(null, '', base.replace('/mythic', '/5') + '/pull/7');
+  const length = window.history.length;
+  render(<App />);
+  await screen.findByText('Encounter');
+  expect(window.location.pathname).toBe(base + '/pull/7');
+  expect(window.history.length).toBe(length);
+});

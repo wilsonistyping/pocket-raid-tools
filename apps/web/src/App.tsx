@@ -183,7 +183,9 @@ export function App() {
       const wanted = routePath(opts.route ?? { code: meta.code, view: 'overview' });
       // Raid analysis paths are canonicalized in place by applyRouteState after checking the group.
       if (!opts.route?.section && window.location.pathname !== wanted) {
-        window.history.pushState(null, '', wanted);
+        // Replaying a shared link already owns a history entry, even if its spelling changes.
+        if (opts.route && !opts.keepCompare) window.history.replaceState(null, '', wanted);
+        else window.history.pushState(null, '', wanted);
       }
       // Remember the open in this browser's history (per-user; the server keeps no record).
       recordReport(meta);
