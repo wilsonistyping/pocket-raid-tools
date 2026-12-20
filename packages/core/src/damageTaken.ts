@@ -103,7 +103,7 @@ export function buildDamageMechanics(args: {
   let ranked = 0;
   for (const mechanic of list) {
     const name = normName(mechanic.name);
-    const auto = mechanic.abilityId === 1 || /^(melee$|swing$|autoattack|autoshot)/.test(name);
+    const auto = mechanic.abilityId === 1 || /^(melee|swing|autoattack|autoshot)/.test(name);
     if (!auto) ranked++;
     mechanic.marquee = !auto && (ranked <= MARQUEE_TOP_N || names.has(name));
   }
