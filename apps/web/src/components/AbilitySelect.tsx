@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { SpellIcon } from './SpellIcon.js';
 import { ICON } from '../tokens.js';
+import { onEscape } from './escape.js';
 
 /** Option-row icon edge: the square spans the full row height (rows have no vertical padding).
  *  Keep in sync with `.iconselect-noicon` in styles.css. */
@@ -34,18 +35,21 @@ interface Props {
 export function AbilitySelect({ value, sources, onChange }: Props) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent) => {
       if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
     };
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    const removeEscape = onEscape(() => {
+      setOpen(false);
+      if (rootRef.current?.contains(document.activeElement)) triggerRef.current?.focus();
+    });
     document.addEventListener('mousedown', onDown);
-    window.addEventListener('keydown', onKey);
     return () => {
       document.removeEventListener('mousedown', onDown);
-      window.removeEventListener('keydown', onKey);
+      removeEscape();
     };
   }, [open]);
 
@@ -61,6 +65,7 @@ export function AbilitySelect({ value, sources, onChange }: Props) {
   return (
     <div className="iconselect" ref={rootRef}>
       <button
+        ref={triggerRef}
         type="button"
         className="iconselect-trigger"
         aria-haspopup="listbox"

@@ -1,7 +1,9 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Sheet } from '../src/components/Sheet.js';
-import { SpellCard } from '../src/components/SpellTooltip.js';
+import { SpellCard, useSpellTooltip } from '../src/components/SpellTooltip.js';
+import { AbilitySelect } from '../src/components/AbilitySelect.js';
+import { DeathDrawer } from '../src/components/DeathDrawer.js';
 
 vi.mock('../src/api.js', () => ({
   api: {
@@ -15,6 +17,67 @@ afterEach(() => vi.restoreAllMocks());
 function tab(shiftKey = false) {
   expect(fireEvent.keyDown(document.activeElement!, { key: 'Tab', shiftKey })).toBe(false);
 }
+
+function SpellButton() {
+  const { pin, anchorProps, tooltip } = useSpellTooltip();
+  return (
+    <>
+      <button {...anchorProps(42)} onClick={(e) => pin(42, e.currentTarget)}>Spell</button>
+      {tooltip}
+    </>
+  );
+}
+
+describe.each(['sheet', 'desktop drawer'])('Escape with a %s', (parent) => {
+  function renderParent() {
+    const close = vi.fn();
+    const controls = (
+      <>
+        <AbilitySelect value={new Set()} sources={[]} onChange={vi.fn()} />
+        <SpellButton />
+      </>
+    );
+    const view = () => parent === 'sheet'
+      ? <Sheet label="Filters" onClose={() => close()}>{controls}</Sheet>
+      : <>
+          {controls}
+          <DeathDrawer death={null} loading error={null} onClose={() => close()} />
+        </>;
+    const { rerender } = render(view());
+    return { close, refresh: () => rerender(view()) };
+  }
+
+  it('closes the picker first and returns focus to its trigger after a parent update', () => {
+    const { close, refresh } = renderParent();
+    const trigger = screen.getByRole('button', { name: /Any ability/ });
+    fireEvent.click(trigger);
+    const option = screen.getByRole('listbox').querySelector('button')!;
+    option.focus();
+    refresh();
+    fireEvent.keyDown(option, { key: 'Escape' });
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(close).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(trigger);
+    fireEvent.keyDown(trigger, { key: 'Escape' });
+    expect(close).toHaveBeenCalledOnce();
+  });
+
+  it.each(['click', 'hover'])('dismisses a tooltip opened by %s before its parent', async (action) => {
+    const { close } = renderParent();
+    const spell = screen.getByText('Spell');
+    spell.focus();
+    if (action === 'click') fireEvent.click(spell);
+    else fireEvent.mouseEnter(spell);
+    const link = await screen.findByRole('link', { name: 'Open on Wowhead' });
+    if (action === 'click') link.focus();
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(screen.queryByRole('link')).toBeNull();
+    expect(close).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(spell);
+    fireEvent.keyDown(spell, { key: 'Escape' });
+    expect(close).toHaveBeenCalledOnce();
+  });
+});
 
 it('cycles through the damage controls and one canonical link after tooltip HTML arrives', async () => {
   const open = vi.spyOn(window, 'open').mockReturnValue(null);
