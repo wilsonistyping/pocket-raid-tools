@@ -28,15 +28,13 @@ export interface EncounterDeathsState {
  */
 interface State {
   gen: number;
-  /**
-   * Bypass the server cache until the refreshed list lands and no detail is pending or showing
-   * a transient error. The fresh reads rewrote the shared WCL pages.
-   */
+  /** Newly opened deaths join a refresh while its requests are in flight. */
   fresh: boolean;
   list: EncounterDeaths | null;
   listGen: number;
   listBusy: boolean;
-  listError: string | null;
+  /** Only an explicit retry of a failed fresh list needs to bypass the cache again. */
+  listError: { message: string; fresh: boolean } | null;
   /** Confirmed absences are cacheable lookup results, unlike transient failures. */
   details: ReadonlyMap<string, { report: DeathReport; gen: number } | { report: null; gen: number; error: string }>;
   inflight: ReadonlySet<string>;
@@ -49,7 +47,7 @@ interface State {
 const without = <K, V>(m: ReadonlyMap<K, V>, k: K) => new Map([...m].filter(([key]) => key !== k));
 /** Recheck when a response lands or a failed detail leaves the screen. */
 function settled(s: State): State {
-  if (!s.fresh || s.listGen !== s.gen || s.inflight.size > 0) return s;
+  if (!s.fresh || (s.listGen !== s.gen && !s.listError) || s.inflight.size > 0) return s;
   if (s.selected != null && s.failed.has(s.selected)) return s;
   return { ...s, fresh: false };
 }
@@ -88,7 +86,7 @@ function createStore(code: string, encounter: EncounterRef, reportEnd: number) {
     set({ ...state, listBusy: true });
     api.encounterDeaths(code, encounter, { fresh, signal: controller.signal }).then(
       (list) => land(gen, (s) => settled({ ...s, list, listGen: gen, listBusy: false })),
-      (e) => land(gen, (s) => ({ ...s, listBusy: false, listError: analysisDiagnostic(e) })),
+      (e) => land(gen, (s) => settled({ ...s, listBusy: false, listError: { message: analysisDiagnostic(e), fresh } })),
     );
   }
 
@@ -142,7 +140,7 @@ function createStore(code: string, encounter: EncounterRef, reportEnd: number) {
       set(settled({ ...state, selected: null, opened: null }));
     },
     retryList() {
-      set({ ...state, listError: null });
+      set({ ...state, fresh: state.fresh || !!state.listError?.fresh, listError: null });
       sync();
     },
     retryDetail() {
@@ -155,7 +153,7 @@ function createStore(code: string, encounter: EncounterRef, reportEnd: number) {
       set({
         ...state,
         gen: state.gen + 1,
-        // An unpaid Refresh (pending, failed or superseded) still owes the caller uncached data.
+        // A superseded refresh still owes the caller uncached data.
         fresh: fresh || state.fresh,
         listBusy: false,
         listError: null,
@@ -234,7 +232,7 @@ export function useEncounterDeaths(
   return {
     deaths: s.list,
     deathsLoading: s.listBusy,
-    deathsError: s.listError,
+    deathsError: s.listError?.message ?? null,
     retryDeaths,
     refreshDeaths,
     selectedDeathKey: key,
