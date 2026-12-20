@@ -26,6 +26,8 @@ interface Props {
   onSelect: (actorId: number | null) => void;
   /** Render a leading "Everyone" entry (Deaths section) — selecting it passes `null`. */
   allOption?: boolean;
+  /** Raid analysis can render before the optional role query has succeeded. */
+  raidAnalysis?: boolean;
 }
 
 /**
@@ -33,10 +35,11 @@ interface Props {
  * icons. Selecting a player drives the across-pulls timeline. In the Deaths section an
  * `allOption` "Everyone" entry sits on top so the list can fall back to the whole raid.
  */
-export function RosterSidebar({ members, selectedActorId, onSelect, allOption }: Props) {
+export function RosterSidebar({ members, selectedActorId, onSelect, allOption, raidAnalysis }: Props) {
   // Dense-timeline parity: on phone the roster drops down over 16px-icon timeline labels, so its
   // class icons match them (20px in the desktop rail and the tablet sheet).
   const tier = useBreakpoint();
+  const groups = raidAnalysis ? [...ROLE_GROUPS, { role: undefined, label: 'Role unknown' }] : ROLE_GROUPS;
   return (
     <aside className="roster">
       {allOption && (
@@ -53,7 +56,7 @@ export function RosterSidebar({ members, selectedActorId, onSelect, allOption }:
           </button>
         </div>
       )}
-      {ROLE_GROUPS.map((group) => {
+      {groups.map((group) => {
         const inGroup = members
           .filter((m) => m.role === group.role)
           .sort(
@@ -64,7 +67,7 @@ export function RosterSidebar({ members, selectedActorId, onSelect, allOption }:
           );
         if (inGroup.length === 0) return null;
         return (
-          <div className="roster-group" key={group.role}>
+          <div className="roster-group" key={group.role ?? 'unknown'}>
             <div className="roster-group-label">{group.label}</div>
             {inGroup.map((m) => {
               const color = classColor(m.class);
@@ -72,6 +75,7 @@ export function RosterSidebar({ members, selectedActorId, onSelect, allOption }:
               return (
                 <button
                   key={m.actorId}
+                  aria-label={raidAnalysis ? m.name : undefined}
                   className={`roster-row${active ? ' is-active' : ''}`}
                   style={active ? { borderLeftColor: color } : undefined}
                   onClick={() => onSelect(m.actorId)}

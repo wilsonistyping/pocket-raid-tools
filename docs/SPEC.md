@@ -1,12 +1,12 @@
 # Pocket Raid Tools (PRT) — Product & Technical Spec
 
-**Status:** Draft v0.3 · **Last updated:** 2026-07-04 · **Owner:** Wilson
+**Status:** Draft v0.3 · **Last updated:** 2026-12-19 · **Owner:** Wilson
 
 > A timeline-first, mobile-first tool built on Warcraft Logs data. Purpose-built to go beyond
 > the stock WCL views for raid analysis, usable on a phone mid-raid instead of a second monitor.
 
 This is a living document. **[ASSUMPTION]** records a default we'll run with unless changed.
-M2+ are intentionally high-level here and each will get its **own full spec** before implementation.
+The feature specs linked in §4 cover M2 and later milestones in detail.
 
 ---
 
@@ -80,15 +80,14 @@ execution: cooldown timing, rotation breaks, deaths, and preventability.
 4. Select a healer from the roster → **across-pulls** view shows when they used raid CDs each pull;
    analyst spots a pull where a key CD was late/missing relative to a phase transition.
 5. Switch to **by-pull** for the wipe → see the whole raid's defensive usage around the damage event.
-6. *(M2)* Click a death marker → what killed them, and whether a defensive/external was available.
+6. *(M2)* Open a death marker to see the killing blow, active defenses, earlier casts and possible options.
 7. **Live use:** pull it up on a phone (or keep it on a second monitor); refresh between pulls to
    review the pull that just happened, immediately.
 
 ### Jobs to be done
 1. *Cooldown review* — timing/consistency of defensives, majors, utility across pulls. **(M1)**
-2. *Death review* — what killed a player; was it preventable (mechanic, defensive available-but-unused,
-   no external, healer absent)? **(M2)**
-3. *Avoidable damage* — who's eating avoidable mechanics, from what, how often. **(M3)**
+2. *Death review* — what killed a player and what protection they had at impact. **(M2)**
+3. *Damage taken* — which players a mechanic hit and how often across pulls. **(M3.1)**
 4. *General slicing* — tables/timelines/events filtered for a specific question. **(M4)**
 
 ---
@@ -102,7 +101,7 @@ Left:     roster sidebar grouped by role (Tanks / Healers / DPS), class-colored,
 Main:     view tabs →
             1. Cooldowns   (M1 — built first)
             2. Deaths      (M2)
-            3. Damage taken / Avoidable (M3)
+            3. Damage taken (M3.1)
             4. Tables / Events (M4)
 Detail:   contextual right-rail / drawer (selected cast, death, player)
 ```
@@ -114,8 +113,7 @@ re-fetches an in-progress report (cache bypass) so the tool stays current during
 
 ## 4. Milestones
 
-Each milestone is independently shippable. **M0 and M1 are fully specced below; M2–M4 are high-level
-and will each get their own full spec before work begins.**
+Each milestone is independently shippable.
 
 ### M0 — Live WCL report ingestion  *(#1 PRIORITY — do this before anything else)*
 
@@ -187,14 +185,14 @@ was measured 2026-08-20 by `bench-raid.mjs`: a filter click costs ~17ms above th
 - [x] Visual treatment is recognizably faithful to the reference tools.
 - [x] p95 interaction (filter toggle, player switch) **< 100ms** on a 30-pull encounter.
 
-### M2 — Death analysis  *(high-level — needs its own full spec)*
-Reconstruct each death: killing blow, pre-death damage sequence, overkill, active defensives/absorbs,
-and an **explainable** preventability heuristic (took avoidable mechanic, defensive available-but-
-unused, no external, etc.). → **Elaborate into a dedicated spec before building.**
+### M2 — Death analysis  *(spec: `docs/SPEC-M2.md`)*
+Reconstruct the fatal hit, recent damage, active defenses and earlier casts. Readiness is uncertain.
+Only curated encounter exemptions carry a no-fault note. Repeats groups deaths by player and
+killing blow across distinct pulls.
 
-### M3 — Damage taken & avoidable  *(high-level — needs its own full spec)*
-Damage-taken breakdown by source/ability; flag **avoidable** damage via a curated, editable,
-per-encounter rule set (no API flag exists). → **Dedicated spec before building.**
+### M3 — Damage taken & avoidable  *(spec: `docs/SPEC-M3.md`)*
+M3.1 plots mechanics by player on one pull or across one player's attended pulls. It shares the
+cooldown timeline's Boss row and links lethal hits to M2. Avoidable classification (M3.2) is deferred.
 
 ### M4 — Tables & events  *(high-level — needs its own full spec)*
 WCL-parity tables (DamageDone, Healing, Casts, Buffs, Debuffs, Threat) + raw event view, with rich
@@ -237,7 +235,8 @@ Per-feature budget kept low via server-side `filterExpression` (e.g. `ability.id
 | Pulls | `report.fights { id encounterID name kill fightPercentage startTime endTime difficulty friendlyPlayers phaseTransitions { id startTime } }` | group by `encounterID` |
 | Actors/roles | `report.masterData.actors` + `report.playerDetails` | class via `subType`; roles via playerDetails tanks/healers/dps + spec |
 | Casts (M1) | `report.events(dataType: Casts, hostilityType: Friendlies, fightIDs:[..], filterExpression)` | `data` is JSON; paginate via `nextPageTimestamp` |
-| Deaths (M2) | `report.table(dataType: Deaths)` + `events(dataType: DamageTaken)` | reconstruct pre-death window |
+| Deaths (M2) | Deaths events and per-pull Deaths tables, Casts, CombatantInfo | Victim-scoped DamageTaken and Buffs on opening a death |
+| Damage taken (M3.1) | `report.table(dataType: DamageTaken, viewBy: Ability)` + filtered damage events with resources | Discover effects, then load selected hits |
 | Ability meta | `gameData.ability` / `masterData` icons & names | **current** names/icons — don't rely on training memory |
 
 **Not in the API (must curate):** ability tactical category (defensive/major/utility) and "avoidable"
@@ -252,7 +251,7 @@ Normalized, source-agnostic. Implemented in `packages/core`.
 - **AbilityDef** `{ id, name, category, class?, cooldownSec?, durationSec?, icon? }`.
 - **Actor** `{ id, name, type, subType(class), petOwner? }` · **Role** `tank | healer | dps`.
 - **Fight (pull)** `{ id, encounterID, name, kill, fightPercentage, startTime, endTime, difficulty, friendlyPlayers }`.
-- **CooldownUse** `{ pullId, actorId, abilityId, abilityName, category, lane, offsetMs, durationMs?, icon? }`.
+- **CooldownUse** `{ pullId, actorId, casterIds?, targetId?, abilityId, abilityName, category, lane, offsetMs, durationMs?, icon? }`.
 - **PlayerPullTimeline** `{ actorId, name, class?, role?, uses[], deaths?[] }`.
 - **PhaseMarker** `{ name, offsetMs }`.
 - **TimelinePull** `{ pullId, pullNumber, label, kill, fightPercentage, durationMs, phases[], players[] }`.
@@ -323,7 +322,9 @@ deferred to deploy time. Full rationale + deploy checklist: `docs/DEPLOYMENT.md`
   return ordinary JSON, including when another viewer is already loading a different pair.
   The timeline supports Brotli (quality 5), gzip and uncompressed responses. At equal
   preference it chooses Brotli first. Compression flushes each line as soon as it is ready.
-- *(planned)* `…/deaths` (M2), `…/damage-taken` (M3), tables/events (M4), `PUT /api/abilities/:id`
+- `GET …/deaths`, `GET …/deaths/:deathKey` *(M2)*
+- `GET …/damage-taken/mechanics`, `GET …/damage-taken?abilities=<ids>` *(M3.1)*
+- *(planned)* tables/events (M4), `PUT /api/abilities/:id`
 - *(to retire)* `GET /api/demo/cooldowns` — removed once M0 lands
 
 ---
@@ -396,7 +397,7 @@ tooltip), `DetailDrawer`.
 - **Rate limits** → aggressive immutable-report caching; filtered queries; surface points usage.
 - **Live report staleness** → explicit refresh/bypass; don't cache in-progress indefinitely.
 - **Perf on large encounters** → virtualization + memoization to hold the <100ms budget.
-- **Scope creep** → strict milestone gating; M2–M4 each require their own spec first.
+- **Scope creep** → each new milestone needs its own spec first.
 
 ---
 
@@ -417,34 +418,23 @@ Deployment architecture decided (always-on Node + embedded SQLite on a volume; s
 
 ## 14. Milestone sequencing
 
-Updated 2026-10-16 to match §15. The original order (M0, M1, M1.5, M2, M3, M4) is kept for history;
-the status column is what changed.
-
 | # | Milestone | Status | Where |
 |---|---|---|---|
 | 1 | **M0 live ingestion** | Shipped. Demo path retired. | §15 |
 | 2 | **M1 cooldown timeline** | Shipped, with the automatic Boss row (2026-08-16). | §15, `docs/SPEC-BOSS-ROW-AUTO.md` |
 | 3 | **M1.5 taxonomy hardening** | Partly done. Seed is read-only and authoritative (runtime editor removed). **Open:** hero-talent scoping is dead in production; per-class coverage grows as reports reveal gaps. | `docs/BUG-HERO-SPEC-DETECTION.md` |
-| 4 | **M2 deaths** | Built 2026-06-28. **Hidden** on production builds (dev only). | `docs/SPEC-M2.md`, §15 |
-| 5 | **M3 damage taken** | Built 2026-06-29 as M3.1. **Hidden** on production builds. M3.2 avoidable classification deferred. | `docs/SPEC-M3.md`, §15 |
+| 4 | **M2 deaths** | Included in local production builds for raids. | `docs/SPEC-M2.md`, §15 |
+| 5 | **M3 damage taken** | M3.1 included in local production builds for raids. M3.2 deferred. | `docs/SPEC-M3.md`, §15 |
 | — | **Player Summary** (added, "M4.0") | Shipped 2026-07-03, talents and gear included. | `docs/SPEC-PLAYER-SUMMARY.md` |
 | — | **M5 / M6 Mythic+** (added) | Built 2026-07-09 and 2026-07-18. **Off** in dev and prod since 2026-08-16. | `docs/SPEC-MPLUS.md`, `docs/SPEC-MPLUS-COMPARE.md` |
 | 6 | **M4 tables and events** | Not started. Needs its own spec first. | §4 |
 
-**What is next is an owner decision**, not a queue: the candidates are (a) polish and un-hide M2/M3,
-(b) polish and re-ship Mythic+, (c) fix hero-spec detection, (d) spec M4. Nothing is in flight as
-of the audit date.
+**What is next is an owner decision.** Candidates include polishing and re-shipping Mythic+,
+fixing hero-spec detection and writing the M4 spec.
 
 ---
 
-## 15. What exists today (audited 2026-10-16 against `main` @ 0974b35)
-
-Audited from the code, not from the feature specs' status lines: the route table in
-`apps/server/src/index.ts`, the component tree in `apps/web/src/components/`, the two build-time
-gates (`apps/web/src/flags.ts` and `SHOW_WIP_SECTIONS` in `EncounterView.tsx`), and the tier
-registry `packages/core/src/tiers.ts`. On that commit `pnpm typecheck` is clean and `pnpm test`
-passes (242 server, 90 web). To re-audit: diff the route list below against `grep "^app.get"` on
-`index.ts`, and check each gate's current value.
+## 15. Feature status
 
 **Shipped on the public site** (Railway, root `Dockerfile`, `docs/DEPLOY.md`)
 
@@ -471,15 +461,15 @@ passes (242 server, 90 web). To re-audit: diff the route list below against `gre
   `deaths.ts` no-fault notes are the only encounter-keyed data, plus `reviewTools.ts` once the
   Ula'tek review tools land.
 
+**Raid analysis in local production builds**
+
+- **M2 Deaths** (`docs/SPEC-M2.md`). `useEncounterDeaths` loads the list for `DeathsView` or an
+  open death. `DeathDrawer` uses the same death key from the list, either timeline or a shared link.
+- **M3.1 Damage taken** (`docs/SPEC-M3.md`). `useEncounterDamage` loads the mechanic list and
+  selected hits on demand. Both timelines use `getRaidBossRow` for curated and derived Boss rows.
+
 **Built, but hidden from production builds**
 
-- **M2 Deaths** (`docs/SPEC-M2.md`, built 2026-06-28) and **M3 Damage taken** (`docs/SPEC-M3.md`,
-  built 2026-06-29). Server routes are live: `.../deaths`, `.../deaths/:key`, `.../damage-taken`,
-  `.../damage-taken/mechanics`. The web sections (`DeathsView`, `DeathDrawer`, `DamageMechanicBar`,
-  the Deaths and Damage tabs in `EncounterView`) sit behind
-  `SHOW_WIP_SECTIONS = import.meta.env.DEV`, so they render in `pnpm dev` only. Nothing in the
-  specs records a decision to hide them; the gate comment calls them "unfinished work" awaiting
-  polish.
 - **M5 single-run Mythic+** (`docs/SPEC-MPLUS.md`, built 2026-07-09) and **M6 Keystone Compare**
   (`docs/SPEC-MPLUS-COMPARE.md`, built 2026-07-18). `CompareView`, the dungeon mode of
   `EncounterView`, `services/mplusCompare.ts`, `mplusRankings.ts`, `mplusSeason.ts`, `mdt.ts`, and
@@ -499,12 +489,6 @@ passes (242 server, 90 web). To re-audit: diff the route list below against `gre
   activates: `docs/BUG-HERO-SPEC-DETECTION.md` (found 2026-07-14).
 - `Timeline` interaction budget: the n=25 Compare board exceeds 100ms after the 2026-08-20 node cut;
   `docs/SPEC-MPLUS-COMPARE.md` §11 and §11.1 hold the measurements.
-- Damage taken still reads the hand-curated boss seed through `getBossUsesByPull`, not the derived
-  row: `docs/SPEC-BOSS-ROW-AUTO.md` closing note.
 - Avoidable-damage classification (M3.2) was deferred out of M3: `docs/SPEC-M3.md`.
 - Over-timer keystone completions are handled defensively but have never been observed in a log:
   `docs/SPEC-MPLUS.md` §8.
-
-**Activity.** Commits by month: Aug 40, Sep 2, Oct 3 before this audit (last product change: deploy
-hardening, 2026-10-13).
-`comments.md` is absent, so the feedback queue is empty.

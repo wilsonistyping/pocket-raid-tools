@@ -127,7 +127,9 @@ describe('deferred player data', () => {
     });
     window.history.replaceState(null, '', '/' + CODE + '/encounter/3183');
     await act(async () => { render(<App />); });
+    const before = window.history.length;
     await act(async () => { fireEvent.click(screen.getByTitle(/Seven — player summary/)); });
+    expect(window.history.length).toBe(before + 1);
     expect(window.location.pathname).toBe('/' + CODE + '/player/7');
     expect(reportMock).toHaveBeenLastCalledWith(CODE, expect.objectContaining({ overview: false }));
     expect(screen.getByTitle('Switch player').querySelector('img')?.src).toContain('spell_nature_starfall');

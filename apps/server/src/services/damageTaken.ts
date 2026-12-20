@@ -15,8 +15,10 @@ import type {
 import { wclRequest } from '../wcl/client.js';
 import { DAMAGE_ABILITIES_QUERY } from '../wcl/queries.js';
 import { getEncounterMeta } from './report.js';
+import { analysisVersion } from './raidEvents.js';
+import type { CacheVersion } from '../cache/db.js';
 import type { RaidBossRow } from './cooldowns.js';
-import { fetchEvents, getRoleMap, getRaidBossRow, getRaidBossAbilities, getDeathsByPull, groupByFight } from './cooldowns.js';
+import { fetchEvents, getAnalysisStreams, getRoleMap, getRaidBossRow, getRaidBossAbilities, getDeathsByPull, groupByFight } from './cooldowns.js';
 
 interface DamageTableResult {
   reportData: {
@@ -46,11 +48,11 @@ const DAMAGE_SCOPE = "target.type = 'player' and (source.disposition = 'enemy' o
 const NO_BOSS: RaidBossRow = { abilities: [], usesByPull: new Map() };
 const bossAbilitiesOf = (code: string, encounter: EncounterGroup, meta: ReportMeta, fresh: boolean) =>
   encounter.kind === 'raid' ? getRaidBossAbilities(code, encounter, meta, fresh) : Promise.resolve(NO_BOSS);
-const bossRowOf = (code: string, encounter: EncounterGroup, meta: ReportMeta, fresh: boolean) =>
-  encounter.kind === 'raid' ? getRaidBossRow(code, encounter, meta, fresh) : Promise.resolve(NO_BOSS);
 
 /** The encounter-wide damage ability table for the pulls, cached and validated. */
-async function loadDamageTable(code: string, encounter: EncounterGroup, fresh: boolean): Promise<WclDamageByAbility[]> {
+async function loadDamageTable(
+  code: string, encounter: EncounterGroup, fresh: boolean, version?: CacheVersion,
+): Promise<WclDamageByAbility[]> {
   const fightIDs = encounter.pulls.map((f) => f.id);
   const start = Math.min(...encounter.pulls.map((f) => f.startTime));
   const end = Math.max(...encounter.pulls.map((f) => f.endTime));
@@ -58,7 +60,7 @@ async function loadDamageTable(code: string, encounter: EncounterGroup, fresh: b
     DAMAGE_ABILITIES_QUERY,
     { code, start, end, fightIDs, filter: DAMAGE_SCOPE },
     {
-      refresh: fresh,
+      refresh: fresh, version,
       validate: (r) => {
         const entries = tableEntries(r);
         if (!Array.isArray(entries)) return 'Missing damage ability table';
@@ -90,7 +92,8 @@ export async function getDamageMechanics(
   const fresh = opts.fresh ?? false;
   const { meta, encounter } = await getEncounterMeta(code, encounterID, opts);
   const mechanics = await loadMechanics(
-    loadDamageTable(code, encounter, fresh), meta, bossAbilitiesOf(code, encounter, meta, fresh),
+    loadDamageTable(code, encounter, fresh, analysisVersion(meta, encounter)), meta,
+    bossAbilitiesOf(code, encounter, meta, fresh),
   );
   return { encounterID, encounterName: encounter.name, mechanics };
 }
@@ -123,8 +126,10 @@ export async function getDamageTimeline(
 
   // Use the exact same cast resolution for defaults and the reference row, including when the
   // encounter has no curated seed. Stable order keeps equivalent selections on one cache key.
-  const boss = bossRowOf(code, encounter, meta, fresh);
-  const table = loadDamageTable(code, encounter, fresh);
+  const streams = getAnalysisStreams(meta, encounter, fresh);
+  const boss = encounter.kind === 'raid' ? getRaidBossRow(code, encounter, meta, fresh, streams) : Promise.resolve(NO_BOSS);
+  const version = analysisVersion(meta, encounter);
+  const table = loadDamageTable(code, encounter, fresh, version);
   const mechanicsRequest = loadMechanics(table, meta, boss);
   // Which ids exist comes from the table alone, so the hits query starts on its response rather than
   // waiting for the independent boss query.
@@ -135,13 +140,13 @@ export async function getDamageTimeline(
     if (!ids.length) return [] as WclEvent[];
     const filter = `${DAMAGE_SCOPE} and ability.id in (${ids.join(', ')})`;
     return fetchEvents(code, fightIDs, start, end, 'DamageTaken', filter, fresh, {
-      strict: encounter.kind === 'raid',
+      strict: encounter.kind === 'raid', version,
     });
   });
   const [mechanics, { usesByPull: bossUsesByPull }, deathsByPull, roleMap, damageEvents] = await Promise.all([
     mechanicsRequest,
     boss,
-    getDeathsByPull(code, encounter, fresh),
+    getDeathsByPull(code, encounter, fresh, { streams, version }),
     roles ?? getRoleMap(code, fightIDs, fresh, encounter.kind === 'raid', meta.snapshot),
     damageRequest,
   ]);
