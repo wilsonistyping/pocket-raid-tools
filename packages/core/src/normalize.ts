@@ -16,6 +16,7 @@ import type {
 import { CATEGORY_TO_LANE, MYTHIC_PLUS_DIFFICULTY } from './types.js';
 import type { BossAbilityDef } from './bossAbilities.js';
 import { phaseLabel } from './phases.js';
+import { PRE_DEATH_WINDOW_MS } from './survival.js';
 
 /** Resolve a spellID to its taxonomy entry (server backs this with SQLite + the seed). */
 export type AbilityResolver = (abilityId: number) => AbilityDef | undefined;
@@ -38,7 +39,9 @@ export interface DeathRecord {
 export function deathRecord(event: WclEvent, start: number): DeathRecord | undefined {
   if (event.type !== 'death' || event.targetID == null) return undefined;
   const trigger = event.deathSaveTime;
-  const delayed = typeof trigger === 'number' && trigger >= start && trigger <= event.timestamp;
+  // The detail tier reads only the window before the death, so an earlier trigger has no hit to name.
+  const delayed = typeof trigger === 'number' && trigger >= start && trigger <= event.timestamp &&
+    event.timestamp - trigger <= PRE_DEATH_WINDOW_MS;
   return {
     actorId: event.targetID,
     offsetMs: Math.max(0, event.timestamp - start),

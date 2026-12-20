@@ -140,6 +140,7 @@ function resolveKillingBlow(
   entry: WclDeathEntry,
   hits: DamageTakenEntry[],
   marker: DeathRecord | undefined,
+  previousDeathMs: number | undefined,
   actorName: (id: number) => string | undefined,
   resolve?: SpellLookup,
 ): KillingBlow | undefined {
@@ -148,7 +149,9 @@ function resolveKillingBlow(
   const kb = entry.killingBlow?.guid === id ? entry.killingBlow : undefined;
   const live = resolve?.(id);
   const sourceId = marker?.killerId;
-  const saved = marker?.deathSaveOffsetMs;
+  // A trigger at or before this player's previous death belongs to an earlier life.
+  const saved = marker?.deathSaveOffsetMs != null && marker.deathSaveOffsetMs > (previousDeathMs ?? -1)
+    ? marker.deathSaveOffsetMs : undefined;
   const soleSource = entry.damage?.sources?.length === 1 ? entry.damage.sources[0]!.name : undefined;
   const blow: KillingBlow = {
     abilityId: id,
@@ -304,7 +307,7 @@ export function buildDeathList(args: {
         { actorId: e.id, pullId: fight.id, offsetMs }, actorName, args.resolveAbility)
         .filter((h) => h.offsetMs > (previousDeathMs ?? -1));
       const marker = markers.get(key);
-      const kb = resolveKillingBlow(e, recentDamage, marker, actorName, args.resolveAbility);
+      const kb = resolveKillingBlow(e, recentDamage, marker, previousDeathMs, actorName, args.resolveAbility);
       const noFault = noFaultNote(args.encounter.name, kb);
       const cls = actor?.subType ?? e.type;
       const icon = e.icon?.replace(/\s+/g, '');

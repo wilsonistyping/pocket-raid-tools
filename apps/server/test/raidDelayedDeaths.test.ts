@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildDeathDetail, buildDeathList, deathRecord, normalizeCasts, SEED_ABILITIES } from '@raid/core';
 import type { WclEvent } from '@raid/core';
 import captures from './fixtures/raid/delayed-deaths.json';
+import { PRE_DEATH_WINDOW_MS } from '../../../packages/core/src/survival.js';
 
 // Ula'tek and Midnight Falls. Each death marker names an earlier, non-overkill hit.
 // Retain simultaneous absorbs and five later hits to guard against selecting the final event.
@@ -83,6 +84,40 @@ describe('delayed deaths', () => {
     const { detail, impact } = replay(0, [], { recap, stream: [earlier] });
     expect(detail.killingBlow).toMatchObject({ offsetMs: impact, amount: 126610, absorbed: 259915 });
     expect(detail.recentDamage.map((h) => [h.offsetMs, h.amount])).toEqual([[impact - 500, 900], [impact, 126610]]);
+  });
+
+  it('ignores a trigger the detail window cannot reach', () => {
+    const { fight, marker } = captures[0]!;
+    const at = (ms: number) => deathRecord({ ...marker, deathSaveTime: marker.timestamp - ms }, fight.startTime);
+    expect(at(PRE_DEATH_WINDOW_MS)).toMatchObject({
+      deathSaveOffsetMs: marker.timestamp - PRE_DEATH_WINDOW_MS - fight.startTime, deathSaveAbilityId: 116888,
+    });
+    expect(at(PRE_DEATH_WINDOW_MS + 1)).toMatchObject({ deathSaveOffsetMs: undefined, deathSaveAbilityId: undefined });
+  });
+
+  it('ignores a trigger from the victim’s previous life', () => {
+    const { marker, entry, fight, hits } = captures[0]!;
+    const rec = deathRecord(marker, fight.startTime)!;
+    const earlierMs = rec.deathSaveOffsetMs! + 1000;
+    const [first, second] = buildDeathList({
+      encounter: { encounterID: fight.encounterID, name: fight.name, pulls: [fight] },
+      actors: [{ id: entry.id, type: 'Player', subType: entry.type, name: entry.name }],
+      castsByFight: new Map(), kit: SEED_ABILITIES,
+      markersByFight: new Map([[fight.id, [{ actorId: entry.id, offsetMs: earlierMs }, rec]]]),
+      entriesByFight: new Map([[fight.id, [{ ...entry, timestamp: fight.startTime + earlierMs }, entry]]]),
+    }).deaths;
+    expect(first!.killingBlow?.deathSave).toBeUndefined();
+    expect(second).toMatchObject({ previousDeathMs: earlierMs, offsetMs: rec.offsetMs });
+    const detail = buildDeathDetail({
+      death: second!, fightStart: fight.startTime, deathTs: marker.timestamp, encounterName: fight.name,
+      damageEvents: hits, buffEvents: [], victimCasts: [], externalsOnVictim: [],
+      resolveAbility: () => undefined, actorName: () => undefined, kit: SEED_ABILITIES,
+    });
+    for (const report of [second!, detail]) {
+      const { abilityId, offsetMs, deathSave, amount } = report.killingBlow!;
+      expect({ abilityId, offsetMs, deathSave, amount }).toEqual({ abilityId: 1292403 });
+      expect(report.recentDamage.every((h) => h.offsetMs > earlierMs)).toBe(true);
+    }
   });
 
   it('keeps the nested Environment source from a Deaths-table event', () => {
