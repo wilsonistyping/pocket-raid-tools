@@ -109,7 +109,8 @@ the list is light, detail is paid for only on the deaths an analyst actually ins
   caster. In a captured Obsidian Scales (363916) death, the nearest cast in time was from player 7
   and the aura came from player 10. For personal, immunity and external effects, a different
   caster means **External**. A self-cast external counts as **Personal**. An absent or nonpositive
-  caster id leaves the source unknown. The same rules apply to external casts on the victim.
+  caster id leaves the source unknown. Multiple confirmed casters of the same active defense
+  each get a row. Reapplications by the same caster count once.
 - **Externals cast on the victim** come from the cast stream's `targetID`, which `normalizeCasts`
   now keeps. A press that buffs an ally and also logs a self-targeted event at the same instant
   (Power Infusion) is folded to the ally-targeted marker. An external cast inside the 10 s before
@@ -268,17 +269,21 @@ matches by name. A match sets `preventability: 'no_fault'`, replaces the signals
 note, and suppresses `possible` options and `readiness_unknown`. Other encounters are not curated
 (`docs/TODO.md`).
 
-**Fatal hit.** The marker names the victim, ability and killer. Among the victim's hits for that
-ability, source and source instance:
-- with no death save, the fatal hit is the latest one with overkill, the larger overkill winning a
-  tie at the same instant;
-- with a death save, the intercepted hit shows no overkill in the captured logs, so the fatal hit
-  is the single damaging hit at the logged trigger time. Two damaging hits at that instant (a full
-  absorb beside it is common) leave the amount unknown instead of choosing one.
+**Fatal hit.** Match the victim, life, ability, source and source instance against the marker.
+- For a regular death, prefer the latest hit with overkill, then the largest overkill at that
+  instant. An exact tie leaves the hit unresolved. The damage timeline keeps both marks visible
+  and links neither to the death.
+- A death save records the trigger time. Only a single damaging hit at that time qualifies.
+  A fully absorbed event beside it is common and does not count as a second damaging hit.
+- A unique matching `instakill` records when a player died to the effect. Use that instant for
+  cast and aura timing. It supplies no damage amount and cannot support a readiness suggestion.
+  A valid death-save trigger takes precedence over a later instant kill.
 
-The killing blow takes the hit's source, time, amount, absorb, unmitigated amount and overkill.
-Other simultaneous hits stay separate rows. The M3 damage timeline links the same hit by the same
-rule (`fatalImpact`), so the two views agree.
+The detail reconciles the table recap and the victim's damage stream. A missing hit in one
+source permits fallback to the other. Multiple equally ranked hits in either source, or
+conflicting evidence for the same impact, leave damage, absorbs, overkill and the hit's buff
+snapshot unresolved. The drawer identifies a resolved hit by its source instance and damage
+values as well as the spell and timestamp.
 
 **Delayed deaths.** `killingBlow.offsetMs` is the time of impact and `offsetMs` is the death time,
 which can be later by the length of the save. Hits after impact are not shown. Defenses, casts and
@@ -436,11 +441,11 @@ icons + tooltips over text+color chips, <100ms interactions.
   Within the same encounter and player filter, Back also restores the list filters, view, page
   and expanded repeat. These extra settings are local to the encounter.
 - **Loading.** `useEncounterDeaths` loads the list when Deaths is active or a death is open.
-  Detail loads by key even before the list arrives. If that exact death is missing, the drawer
-  hides cached details and offers Close. Transient errors allow Retry. Refresh bypasses the cache
-  for visible data, including a death opened from a skull. The hook ignores late responses and
-  resumes ordinary reads when the visible data is current. A failed detail refresh keeps Retry uncached
-  while it remains open. Closing it after the list refreshes lets the next player use the cache.
+  Detail loads by key even before the list arrives. An exact 404 hides cached details. A later
+  list that confirms the death can supply the summary while the detail is retried. A skull can
+  still open its detail and offer a separate retry when the list fails.
+  Refresh bypasses the cache for visible data. List and detail retries are independent. A failed
+  detail refresh keeps an explicit retry uncached without forcing polls to reread every pull.
 
 ---
 
