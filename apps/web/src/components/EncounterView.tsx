@@ -351,7 +351,9 @@ export function EncounterView({
   const rosterPulls = (analyzingRaid && section === 'damage' ? damageTimeline?.pulls : null) ?? timeline?.pulls;
   const roster: RosterMember[] = useMemo(() => {
     const map = new Map<number, RosterMember>();
-    if (!rosterPulls && analyzingRaid) {
+    // The report and death list can both lead the loaded timeline by a pull.
+    // Include substitutes while the new marks are loading.
+    if (analyzingRaid) {
       const attended = new Set(group.pulls.flatMap((pull) => pull.friendlyPlayers));
       const roles = new Map(deaths?.deaths.map((d) => [d.actorId, d.role]));
       for (const actor of report.actors) {
@@ -360,6 +362,10 @@ export function EncounterView({
           actorId: actor.id, name: actor.name, class: actor.subType, spec: actor.spec,
           heroSpec: actor.heroSpec, role: roles.get(actor.id),
         });
+      }
+      for (const d of deaths?.deaths ?? []) {
+        if (map.has(d.actorId)) continue;
+        map.set(d.actorId, { actorId: d.actorId, name: d.name, class: d.class, spec: d.spec, role: d.role });
       }
     }
     for (const pull of rosterPulls ?? []) {
@@ -396,14 +402,15 @@ export function EncounterView({
   // Default selected player: the most-active healer (richest timeline), else most-active overall.
   useEffect(() => {
     if (roster.length === 0) return;
-    if (selectedActorId != null && roster.some((m) => m.actorId === selectedActorId)) return;
+    // A partial roster cannot invalidate the explicit victim of a comparison or link.
+    if (selectedActorId != null && (analyzingRaid || roster.some((m) => m.actorId === selectedActorId))) return;
     const healers = roster.filter((m) => m.role === 'healer');
     const pool = healers.length ? healers : roster;
     const best = [...pool].sort(
       (a, b) => (useCountByActor.get(b.actorId) ?? 0) - (useCountByActor.get(a.actorId) ?? 0),
     )[0]!;
     setSelectedActorId(best.actorId);
-  }, [roster, selectedActorId, useCountByActor]);
+  }, [roster, selectedActorId, useCountByActor, analyzingRaid]);
 
   const selectedMember = useMemo(
     () => roster.find((m) => m.actorId === selectedActorId) ?? null,
