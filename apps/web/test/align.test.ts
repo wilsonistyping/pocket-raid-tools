@@ -19,6 +19,15 @@ const altar = [
 ];
 
 describe('phase alignment', () => {
+  it('uses pull time when only one pull was attended, even with a previous phase selection', () => {
+    const pulls = altar.map((p) => ({ ...p, players: p.pullId === 39 ? [{ actorId: 138 }] : [] }));
+    const single = comparePulls(pulls, 138, '2:1');
+    expect(single.options).toEqual([]);
+    expect(single.alignment).toBeNull();
+    expect(single.visible).toEqual([pulls[2]]);
+    expect(single.maxMs).toBe(407987);
+  });
+
   it('compares attended pulls, including empty ones, before aligning and choosing a boss reference', () => {
     const pulls = altar.map((p) => ({ ...p, players: p.pullId === 39 ? [] : [{ actorId: 138, marks: [] }] }));
     const all = comparePulls(pulls, 138, null);
