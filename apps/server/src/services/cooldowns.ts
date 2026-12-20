@@ -17,6 +17,7 @@ import type {
   AbilityDef,
   BossAbilityDef,
   ReportMeta,
+  EncounterCooldownPreview,
   EncounterCooldownResponse,
   EncounterCooldownTimeline,
   EncounterGroup,
@@ -29,7 +30,7 @@ import { loadAbilityMap } from '../cache/db.js';
 import { getDungeonDisplayIds, normalizeName } from './mdt.js';
 import { getReportSnapshot } from './report.js';
 import { readEventStream, type EventType } from './eventPages.js';
-import { getRaidEvents } from './raidEvents.js';
+import { getRaidEvents, type RaidStreams } from './raidEvents.js';
 
 /**
  * Pull all events of one dataType across a set of fights, following pagination. `fresh` uses
@@ -287,7 +288,12 @@ function groupByFight(events: WclEvent[]): Map<number, WclEvent[]> {
   return byFight;
 }
 
-export interface BuildCooldownsOptions {
+interface PreviewOptions {
+  priorityPullId?: number;
+  onPreview?: (preview: EncounterCooldownPreview) => void;
+}
+
+export interface BuildCooldownsOptions extends PreviewOptions {
   /** In flight while the event streams load. Compare uses the supplied metadata as-is. */
   hydratedReport?: Promise<ReportMeta>;
   /**
@@ -386,65 +392,56 @@ export async function buildCooldowns(
   const start = Math.min(...pulls.map((f) => f.startTime));
   const end = Math.max(...pulls.map((f) => f.endTime));
 
-  // Only the full raid view shares completed pulls. Single-player, partial and dungeon
-  // requests keep their original query keys and never populate the raid index.
+  const affixMap = new Map((meta.affixes ?? []).map((a) => [a.id, a]));
+  function assemble(
+    [casts, deaths, enemies]: RaidStreams, roleMap: Map<number, Role>, hydrated: ReportMeta, partial: boolean,
+  ) {
+    // Derivation uses the whole encounter's cast rates. Never infer a mechanic from two pulls.
+    const bossAbilities = deriveRow && !partial ? deriveBossRow(enemies, pulls, meta) : seedAbilities;
+    const bossResolve = isDungeon
+      ? enemyGameIds.length ? makeDungeonEnemyResolver(meta) : undefined
+      : bossAbilities.length ? makeBossAbilityResolver(meta, bossAbilities) : undefined;
+    // Keep the entire roster, pull numbers and time axis even before every pull has events.
+    const timeline = buildEncounterCooldownTimeline(scoped, hydrated.actors, groupByFight(casts), resolve, {
+      roleMap,
+      deathsByPull: groupDeaths(scoped, deaths),
+      bossEventsByPull: groupByFight(enemies),
+      bossResolve,
+      affixResolve: (id) => affixMap.get(id),
+      enemyDedupeMs: ENEMY_DEDUPE_MS,
+      bossSiblingDedupeMs: BOSS_SIBLING_DEDUPE_MS,
+    });
+    if (bossAbilities.length) timeline.bossRowSource = deriveRow ? 'derived' : 'curated';
+    return timeline;
+  }
+
+  // Only the full raid view shares completed pulls. A preview observes the same read and
+  // waits for both player scopes without holding up the remaining event requests.
   const fullRaid = !isDungeon && sourceActorId == null && includeDeaths && includeEnemies &&
     pulls.length === encounter.pulls.length;
+  const preview = opts.onPreview;
   const events = fullRaid
-    ? getRaidEvents(meta, scoped, filter, bossFilter, fresh)
+    ? getRaidEvents(meta, scoped, filter, bossFilter, fresh, opts.priorityPullId,
+        preview && (async (readyPullIds, streams) => {
+          const [roles, report] = await players;
+          preview({ ...assemble(streams, roles, report, true), readyPullIds });
+        }))
     : Promise.all([
         fetchEvents(code, fightIDs, start, end, 'Casts', filter, fresh, sourceActorId),
         includeDeaths ? fetchEvents(code, fightIDs, start, end, 'Deaths', null, fresh, sourceActorId) : [],
         bossFilter || deriveRow ? fetchEnemyCasts(code, fightIDs, start, end, bossFilter, fresh) : [],
       ] as const);
-  const [[castEvents, deathEvents, bossCastEvents], roleMap, hydrated] = await Promise.all([
-    events,
+  const players = Promise.all([
     includeRoles ? getRoleMap(code, fightIDs, fresh, meta.snapshot) : Promise.resolve(new Map<number, Role>()),
     opts.hydratedReport ?? meta,
   ]);
-  const deathsByPull = groupDeaths(scoped, deathEvents);
-
-  // Derivation happens AFTER the fetch, off the events already in hand: deriving first would need a
-  // serial round trip to learn the ids, and we would then re-fetch the very events we just read.
-  const bossAbilities = deriveRow ? deriveBossRow(bossCastEvents, pulls, meta) : seedAbilities;
-  const bossRowSource: 'curated' | 'derived' | undefined = isDungeon
-    ? undefined
-    : bossAbilities.length
-      ? deriveRow
-        ? 'derived'
-        : 'curated'
-      : undefined;
-  const bossResolve = isDungeon
-    ? enemyGameIds.length
-      ? makeDungeonEnemyResolver(meta)
-      : undefined
-    : bossAbilities.length
-      ? makeBossAbilityResolver(meta, bossAbilities)
-      : undefined;
-
-  const eventsByPull = groupByFight(castEvents);
-  const bossEventsByPull = groupByFight(bossCastEvents);
+  const [streams, [roleMap, hydrated]] = await Promise.all([events, players]);
+  const timeline = assemble(streams, roleMap, hydrated, false);
 
   // MDT display-id join for the segment rosters (dungeon only): fills portrait art for mobs
   // WCL left without a curated icon. Best-effort — undefined leaves the payload unchanged.
   const displayIds = isDungeon && includeEnemies ? await getDungeonDisplayIds(scoped.name) : undefined;
 
-  const affixMap = new Map((meta.affixes ?? []).map((a) => [a.id, a]));
-  const timeline = buildEncounterCooldownTimeline(
-    scoped,
-    hydrated.actors,
-    eventsByPull,
-    resolve,
-    {
-      roleMap,
-      deathsByPull,
-      bossEventsByPull,
-      bossResolve,
-      affixResolve: (id) => affixMap.get(id),
-      enemyDedupeMs: ENEMY_DEDUPE_MS,
-      bossSiblingDedupeMs: BOSS_SIBLING_DEDUPE_MS,
-    },
-  );
   if (displayIds) {
     for (const pull of timeline.pulls) {
       for (const seg of pull.segments ?? []) {
@@ -455,9 +452,6 @@ export async function buildCooldowns(
       }
     }
   }
-  // Tell the client which way the Boss row was produced, so a derived row can be labelled as such
-  // rather than passing itself off as curation (spec §7).
-  if (bossRowSource) timeline.bossRowSource = bossRowSource;
   if (sourceActorId == null) return timeline;
 
   // Scoping the FETCH is not enough to scope the RESULT. buildEncounterCooldownTimeline builds a
@@ -488,7 +482,7 @@ export async function buildCooldowns(
 export async function getEncounterCooldowns(
   code: string,
   encounterID: number,
-  opts: { fresh?: boolean; difficulty?: number; includeReport?: boolean } = {},
+  opts: PreviewOptions & { fresh?: boolean; difficulty?: number; includeReport?: boolean } = {},
 ): Promise<EncounterCooldownResponse> {
   // For an in-progress (live) report, `fresh` bypasses cached reads so newly-uploaded pulls show.
   const fresh = opts.fresh ?? false;
@@ -502,6 +496,8 @@ export async function getEncounterCooldowns(
     fightIDs: encounter.pulls.map((f) => f.id),
     fresh,
     hydratedReport,
+    priorityPullId: opts.priorityPullId,
+    onPreview: opts.onPreview,
   });
   return opts.includeReport ? { ...timeline, report: await hydratedReport } : timeline;
 }

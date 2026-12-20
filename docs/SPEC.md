@@ -293,8 +293,9 @@ Monorepo (pnpm workspaces).
   ability taxonomy store; per-feature services; REST endpoints.
 - **`packages/core`** — shared types, event normalizers, ability taxonomy.
 
-**Caching** uses SQLite keyed by query and variables. On a cold raid timeline with at least
-30 minutes of combat before the latest two pulls, load those two first. Split the remaining
+**Caching** uses SQLite keyed by query and variables. On a cold raid timeline, prioritize the
+latest two pulls or the linked pull and a neighbor. If at least 30 minutes of combat remain
+across two or more other pulls, load the priority pair first. Split the remaining
 fights into two groups by active combat time, or three above 50 minutes, and read them in
 parallel. Each group requests casts, deaths and boss casts together. Short encounters and
 manual refreshes read the three streams across the full encounter.
@@ -315,6 +316,11 @@ deferred to deploy time. Full rationale + deploy checklist: `docs/DEPLOYMENT.md`
 - `GET /api/reports/:code/encounters/:id/cooldowns` returns the timeline. The first encounter
   requests `includeReport=1` to get the full report with it. Report-wide specs load alongside
   encounter roles and events. Manual Refresh also sets `fresh=1` to bypass cached reads.
+  With `stream=1`, a split read can return `application/x-ndjson`. The first line contains
+  a `preview` with positions and roster for every pull. Only `readyPullIds` have event data.
+  The next line carries a complete replacement (`complete`) or an `error`. A truncated stream
+  is a failed load. A pull link can supply `pullId` to prioritize that fight. Other reads
+  return ordinary JSON, including when another viewer is already loading a different pair.
 - *(planned)* `…/deaths` (M2), `…/damage-taken` (M3), tables/events (M4), `PUT /api/abilities/:id`
 - *(to retire)* `GET /api/demo/cooldowns` — removed once M0 lands
 

@@ -610,6 +610,17 @@ export interface EncounterCooldownResponse extends EncounterCooldownTimeline {
   report?: ReportMeta;
 }
 
+/** All pull positions, phases and roster entries are known. Only the listed pulls have events. */
+export interface EncounterCooldownPreview extends EncounterCooldownTimeline {
+  readyPullIds: number[];
+}
+
+/** A streamed raid load starts with a preview and ends with a complete replacement or an error. */
+export type CooldownFrame =
+  | { type: 'preview'; timeline: EncounterCooldownPreview }
+  | { type: 'complete'; timeline: EncounterCooldownResponse }
+  | { type: 'error'; error: string };
+
 // ---------------------------------------------------------------------------
 // M2 — death analysis (see docs/SPEC-M2.md)
 // ---------------------------------------------------------------------------

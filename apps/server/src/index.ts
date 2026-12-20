@@ -5,6 +5,7 @@ import type { Context } from 'hono';
 import type { StatusCode } from 'hono/utils/http-status';
 import { ClientError } from 'graphql-request';
 import { cors } from 'hono/cors';
+import { stream } from 'hono/streaming';
 import { timingSafeEqual } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
@@ -36,7 +37,7 @@ import {
   ReviewNotImplementedError,
   ReviewUnavailableError,
 } from './services/review.js';
-import { MYTHIC_DIFFICULTY, reviewToolsFor } from '@raid/core';
+import { MYTHIC_DIFFICULTY, reviewToolsFor, type CooldownFrame, type EncounterCooldownPreview } from '@raid/core';
 
 export const app = new Hono();
 
@@ -440,9 +441,36 @@ app.get('/api/reports/:code/encounters/:encounterID/cooldowns', async (c) => {
   const freshParam = c.req.query('fresh');
   const fresh = freshParam === '1' || freshParam === 'true';
   try {
-    return c.json(await getEncounterCooldowns(code, encounterID, {
-      fresh, difficulty: difficultyParam(c), includeReport: c.req.query('includeReport') === '1',
-    }));
+    const opts = { fresh, difficulty: difficultyParam(c), includeReport: c.req.query('includeReport') === '1' };
+    if (fresh || c.req.query('stream') !== '1') return c.json(await getEncounterCooldowns(code, encounterID, opts));
+
+    // Commit headers only when we have something to show. Hits, short encounters and
+    // pre-preview errors retain the existing JSON response and HTTP status codes.
+    const pull = Number(c.req.query('pullId'));
+    let publish!: (preview: EncounterCooldownPreview) => void;
+    const early = new Promise<EncounterCooldownPreview>((resolve) => { publish = resolve; });
+    const complete = getEncounterCooldowns(code, encounterID, {
+      ...opts, priorityPullId: Number.isSafeInteger(pull) && pull > 0 ? pull : undefined, onPreview: publish,
+    });
+    const first = await Promise.race([early, complete]);
+    if (!('readyPullIds' in first)) return c.json(first);
+
+    c.header('Content-Type', 'application/x-ndjson; charset=utf-8');
+    c.header('Cache-Control', 'no-store');
+    return stream(c, async (out) => {
+      const send = (frame: CooldownFrame) => out.writeln(JSON.stringify(frame));
+      await send({ type: 'preview', timeline: first });
+      try {
+        const timeline = await complete;
+        if (!out.aborted) await send({ type: 'complete', timeline });
+      } catch (err) {
+        // A 200 is already on the wire. Never silently promote the partial view to a success.
+        const error = err instanceof ClientError && err.response.status === 429
+          ? 'Warcraft Logs rate limit reached. Retry after the hourly reset.'
+          : 'Couldn’t load the remaining pulls. Refresh to retry.';
+        if (!out.aborted) await send({ type: 'error', error });
+      }
+    });
   } catch (err) {
     return fail(c, err);
   }

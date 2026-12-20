@@ -5,7 +5,7 @@ import { cacheKey, wclRequest } from '../wcl/client.js';
 import { RAID_EVENTS_QUERY } from '../wcl/queries.js';
 import { readEventStream, type EventRange, type EventResponse, type ReadPage } from './eventPages.js';
 
-type Streams = [casts: WclEvent[], deaths: WclEvent[], boss: WclEvent[]];
+export type RaidStreams = readonly [casts: WclEvent[], deaths: WclEvent[], boss: WclEvent[]];
 interface Batch {
   range: EventRange;
   packed: boolean;
@@ -20,20 +20,15 @@ interface RaidIndex {
   batches: Batch[];
 }
 
-/**
- * Load two pulls first, then at most three groups of roughly equal combat time. A long break
- * costs no events. Leave at least one whole fight for each remaining group. Below 30 minutes
- * of history the extra round trip is unlikely to pay off, so keep the single range.
- */
-function coldRanges(pulls: Fight[]): Fight[][] {
-  const history = pulls.slice(0, -2);
-  const duration = (f: Fight) => f.endTime - f.startTime;
-  let remaining = history.reduce((ms, f) => ms + duration(f), 0);
-  if (history.length < 2 || remaining < 30 * 60_000) return [pulls];
+const duration = (f: Fight) => f.endTime - f.startTime;
+const combatTime = (pulls: Fight[]) => pulls.reduce((ms, f) => ms + duration(f), 0);
 
-  const ranges = [pulls.slice(-2)];
+/** A break costs no events. Leave at least one whole fight for each remaining group. */
+function balanced(history: Fight[], count: number): Fight[][] {
+  let remaining = combatTime(history);
+  const ranges: Fight[][] = [];
   let start = 0;
-  for (let n = Math.min(history.length, remaining > 50 * 60_000 ? 3 : 2); n > 1; n--) {
+  for (let n = Math.min(history.length, count); n > 1; n--) {
     const target = remaining / n;
     let end = start + 1;
     let elapsed = duration(history[start]!);
@@ -51,10 +46,26 @@ function coldRanges(pulls: Fight[]): Fight[][] {
   return ranges;
 }
 
+/** A pull link prioritizes the requested fight and a neighbor. Never span that pair twice. */
+function coldRanges(pulls: Fight[], priorityId: number): Fight[][] {
+  if (pulls.length < 4) return [pulls];
+  const index = pulls.findIndex((f) => f.id === priorityId);
+  const start = index < 0 || index >= pulls.length - 2 ? pulls.length - 2 : Math.max(0, index - 1);
+  const before = pulls.slice(0, start);
+  const after = pulls.slice(start + 2);
+  const historyMs = combatTime(before) + combatTime(after);
+  if (historyMs < 30 * 60_000) return [pulls];
+  const first = pulls.slice(start, start + 2);
+  const slots = historyMs > 50 * 60_000 ? 3 : 2;
+  if (!before.length || !after.length) return [first, ...balanced(before.length ? before : after, slots)];
+  const left = slots === 3 && combatTime(before) > combatTime(after) ? 2 : 1;
+  return [first, ...balanced(before, left), ...balanced(after, slots - left)];
+}
+
 /** A packed range gets the first page of all three streams in one request. */
 async function readBatch(
   batch: Batch, read: ReadPage, castFilter: string | null, bossFilter: string | null,
-): Promise<Streams> {
+): Promise<RaidStreams> {
   const { range } = batch;
   const first = batch.packed
     ? (await read(RAID_EVENTS_QUERY, { ...range, castFilter, bossFilter })).reportData.report
@@ -88,12 +99,19 @@ function previousBatches(key: string, meta: ReportMeta): Batch[] {
 
 // Share one complete operation, including continuations. An older, slower read must never
 // overwrite a newer snapshot or the result of a manual refresh.
-interface Flight { tag: string; fresh: boolean; result: Promise<Streams> }
+interface Flight {
+  tag: string;
+  fresh: boolean;
+  first?: { ids: number[]; events: Promise<RaidStreams> };
+  result: Promise<RaidStreams>;
+}
 const flights = new Map<string, Flight>();
 
 export async function getRaidEvents(
   meta: ReportMeta, encounter: EncounterGroup, castFilter: string | null, bossFilter: string | null, fresh: boolean,
-): Promise<Streams> {
+  priorityPullId?: number,
+  onPreview?: (ids: number[], events: RaidStreams) => Promise<void>,
+): Promise<RaidStreams> {
   const { code } = meta;
   const { pulls, encounterID, difficulty } = encounter;
   const key = cacheKey('raid-events-v1', { code, encounterID, difficulty });
@@ -105,7 +123,7 @@ export async function getRaidEvents(
 
   const batches: Batch[] = [];
   const covered = new Set<number>();
-  const result: Streams = [[], [], []];
+  const result: RaidStreams = [[], [], []];
   for (const prior of fresh ? [] : previousBatches(key, meta)) {
     // Replay the exact original range with today's filters. Replaced, evicted, or differently
     // filtered pages invalidate their entire batch, never just one stream or continuation.
@@ -115,7 +133,7 @@ export async function getRaidEvents(
     );
     if (!keep.length) continue;
     const ids = new Set(keep.map(([id]) => Number(id)));
-    let streams: Streams;
+    let streams: RaidStreams;
     try {
       streams = await readBatch(prior, async (query, vars) => {
         const value = getCache(cacheKey(query, vars), undefined, prior.version);
@@ -135,11 +153,22 @@ export async function getRaidEvents(
 
   const missing = pulls.filter((f) => !covered.has(f.id));
   if (!missing.length) return result;
+  const priority = priorityPullId ?? pulls.at(-1)!.id;
+  // The first viewer picks the order. A follower on a different pull waits for the
+  // complete result rather than paying for another read or showing the wrong preview.
+  async function join(flight: Flight) {
+    const early = flight.first;
+    if (!early || !onPreview || !early.ids.includes(priority)) return flight.result;
+    const [all] = await Promise.all([
+      flight.result, early.events.then((events) => onPreview(early.ids, events)),
+    ]);
+    return all;
+  }
   const active = flights.get(key);
-  if (active?.tag === tag && (!fresh || active.fresh)) return active.result;
+  if (active?.tag === tag && (!fresh || active.fresh)) return join(active);
 
   const version = randomUUID();
-  const ranges = fresh || covered.size ? [missing] : coldRanges(missing);
+  const ranges = fresh || covered.size ? [missing] : coldRanges(missing, priority);
   const requested = ranges.map((fights): Batch => ({
     range: {
       code, start: Math.min(...fights.map((f) => f.startTime)), end: Math.max(...fights.map((f) => f.endTime)),
@@ -163,26 +192,30 @@ export async function getRaidEvents(
     };
     return readBatch(batch, fetchPage, castFilter, bossFilter);
   }
+  const firstEvents = load(first);
   const flight: Flight = {
     tag, fresh,
-    result: load(first).then(async (recent): Promise<Streams> => {
+    first: history.length ? { ids: first.range.fightIDs, events: firstEvents } : undefined,
+    result: firstEvents.then(async (initial): Promise<RaidStreams> => {
       const older = await Promise.all(history.map(load));
+      // Reassemble in chronological order even when the first read was a link into the middle.
+      const ordered = [first, ...history].map((batch, i) => ({
+        batch, events: i === 0 ? initial : older[i - 1]!,
+      })).sort((a, b) => a.batch.range.start - b.batch.range.start);
       if (flights.get(key) === flight && meta.revision != null && meta.segments != null) {
         const index: RaidIndex = {
           revision: meta.revision, segments: meta.segments, endTime: meta.endTime,
-          batches: [...batches, ...history, first],
+          batches: [...batches, ...ordered.map((part) => part.batch)],
         };
         pending.set(key, JSON.stringify(index));
         setCacheBatch(pending, version);
       }
-      const parts = [result, ...older, recent];
+      const parts = [result, ...ordered.map((part) => part.events)];
       return [parts.flatMap((s) => s[0]), parts.flatMap((s) => s[1]), parts.flatMap((s) => s[2])];
+    }).finally(() => {
+      if (flights.get(key) === flight) flights.delete(key);
     }),
   };
   flights.set(key, flight);
-  try {
-    return await flight.result;
-  } finally {
-    if (flights.get(key) === flight) flights.delete(key);
-  }
+  return join(flight);
 }

@@ -168,6 +168,132 @@ describe('long raid encounters', () => {
   });
 });
 
+describe('progressive raid timeline', () => {
+  const url = encounter + '&stream=1&includeReport=1';
+
+  it('delivers real rows to early and late viewers before history finishes, then the exact complete timeline', async () => {
+    progression();
+    let release!: () => void;
+    const paused = new Promise<void>((resolve) => { release = resolve; });
+    request.mockImplementation(async (q, v) => {
+      if (q === RAID_EVENTS_QUERY && !v.fightIDs.includes(11)) await paused;
+      return answer(q, v);
+    });
+    try {
+      const response = await get(url);
+      expect(response.headers.get('content-type')).toContain('application/x-ndjson');
+      expect(response.headers.get('cache-control')).toContain('no-store');
+      const first = response.body!.pipeThrough(new TextDecoderStream()).getReader();
+      const { value } = await first.read();
+      const { type, timeline: preview } = JSON.parse(value!);
+      expect(type).toBe('preview');
+      expect(preview.readyPullIds).toEqual([10, 11]);
+      expect(preview.pulls[8]).toMatchObject({ pullId: 10, pullNumber: 9 });
+      expect(preview.pulls[0].players[0]).toMatchObject({ spec: 'Balance', role: 'healer', uses: [] });
+      expect(offsets(preview)).toEqual([...Array(8).fill(undefined), 1000, 1000]);
+      const joined = await get(url);
+      const second = joined.body!.pipeThrough(new TextDecoderStream()).getReader();
+      expect((await second.read()).value).toBe(value);
+      const legacy = json(encounter + '&includeReport=1');
+      const different = json(url + '&pullId=4');
+      await new Promise((resolve) => setImmediate(resolve));
+      // No early rows may become cache hits before all groups succeed.
+      for (const v of calls(RAID_EVENTS_QUERY)) expect(getCache(cacheKey(RAID_EVENTS_QUERY, v))).toBeUndefined();
+      expect(eventCalls()).toHaveLength(4);
+      release();
+      const frame = JSON.parse((await first.read()).value!);
+      expect(frame.type).toBe('complete');
+      expect(frame.timeline).toEqual(await legacy);
+      expect(frame.timeline).toEqual(await different);
+      expect(JSON.parse((await second.read()).value!)).toEqual(frame);
+      expect((await first.read()).done).toBe(true);
+      expect(frame.timeline.pulls.slice(-2)).toEqual(preview.pulls.slice(-2));
+      const durations = (tl: EncounterCooldownTimeline) => tl.pulls.map((p) => p.durationMs);
+      expect(durations(frame.timeline)).toEqual(durations(preview));
+      expect(frame.timeline.report.actors[0].spec).toBe('Balance');
+      expect(eventCalls()).toHaveLength(4);
+      request.mockClear();
+      expect(await json(url)).toEqual(frame.timeline);
+      expect(request).not.toHaveBeenCalled();
+    } finally {
+      release();
+    }
+  });
+
+  it('finishes a shared read for another viewer after the preview client disconnects', async () => {
+    progression();
+    let release!: () => void;
+    const paused = new Promise<void>((resolve) => { release = resolve; });
+    request.mockImplementation(async (q, v) => {
+      if (q === RAID_EVENTS_QUERY && !v.fightIDs.includes(11)) await paused;
+      return answer(q, v);
+    });
+    try {
+      const viewer = (await get(url)).body!.getReader();
+      expect((await viewer.read()).done).toBe(false);
+      const other = json(encounter);
+      await viewer.cancel();
+      release();
+      const full = await other;
+      expect(offsets(full)).toEqual(Array(10).fill(1000));
+      expect(eventCalls()).toHaveLength(4);
+      request.mockClear();
+      expect(await json(encounter)).toEqual(full);
+      expect(request).not.toHaveBeenCalled();
+    } finally {
+      release();
+    }
+  });
+
+  it.each([2, 5, 10, 11])('prioritizes linked fight %i once without changing pull order', async (id) => {
+    progression();
+    const res = await get(url + '&pullId=' + id);
+    const [preview, full] = (await res.text()).trim().split('\n').map((s) => JSON.parse(s));
+    expect(preview.timeline.readyPullIds).toContain(id);
+    expect(preview.timeline.readyPullIds).toHaveLength(2);
+    expect(eventCalls()[0].fightIDs).toContain(id);
+    expect(eventCalls().flatMap((v) => v.fightIDs).sort((a, b) => a - b)).toEqual(fights.slice(1).map((f) => f.id));
+    expect(eventCalls().length).toBeLessThanOrEqual(4);
+    expect(full.timeline).toEqual(await json(encounter + '&fresh=1&includeReport=1'));
+  });
+
+  it('reports later failures in the stream without committing partial results', async () => {
+    progression();
+    request.mockImplementation(async (q, v) => {
+      if (q === RAID_EVENTS_QUERY && v.fightIDs.includes(2)) throw new Error('internal exception');
+      return answer(q, v);
+    });
+    const res = await get(url);
+    const frames = (await res.text()).trim().split('\n').map((s) => JSON.parse(s));
+    expect(frames.map((f) => f.type)).toEqual(['preview', 'error']);
+    expect(frames[1].error).toContain('Refresh');
+    expect(frames[1].error).not.toContain('internal exception');
+    for (const v of calls(RAID_EVENTS_QUERY)) expect(getCache(cacheKey(RAID_EVENTS_QUERY, v))).toBeUndefined();
+    request.mockReset().mockImplementation(async (q, v) => answer(q, v));
+    expect(offsets(await json(encounter))).toEqual(Array(10).fill(1000));
+    expect(eventCalls()).toHaveLength(4);
+  });
+
+  it('keeps ordinary HTTP errors before a preview and a single JSON response for small, warm or forced reads', async () => {
+    expect((await get(url)).headers.get('content-type')).toContain('application/json');
+    progression();
+    await upload();
+    request.mockImplementation(async (q, v) => q === RAID_EVENTS_QUERY ? wrap(null) : answer(q, v));
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const failed = await get(url);
+      expect(failed.status).toBe(502);
+      expect(failed.headers.get('content-type')).toContain('application/json');
+    } finally {
+      log.mockRestore();
+    }
+    request.mockImplementation(async (q, v) => answer(q, v));
+    const full = await json(url + '&fresh=1');
+    expect(full.pulls).toHaveLength(10);
+    expect(await json(url)).toEqual(full);
+  });
+});
+
 describe('raid event reuse', () => {
   it('keeps the initial bulk reads and fetches only new fights in a single shared request', async () => {
     fights.push(fight(3));
