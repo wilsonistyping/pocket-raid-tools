@@ -117,9 +117,9 @@ the scoped stream tagged Environment, so `buildDamageMechanics` drops both ids
   boss cast is **1253915**. Across the 37 Midnight Falls (L'ura, encounter 3183) pulls of the
   reference report, 539 hits landed and 13 missed. The earlier statement that it has no damage entry
   was wrong.
-- `total` is the damage **before absorbs, including overkill**. A row with `total <= 0` (all
-  misses), a non-positive guid or a `NON_MECHANIC_IDS` id is skipped. Rows rank by `total` descending,
-  ties by ability id.
+- The picker ranks mechanics by WCL's encounter-wide `total`, descending, then by ability id.
+  WCL's handling of absorbs in this field is unconfirmed. Skip rows with `total <= 0`, a
+  non-positive guid or an id in `NON_MECHANIC_IDS`.
 - `DamageMechanic` carries **no hit count** at this tier, and **no victim count**: the table's nested
   targets are capped at five, so only events can say how many players were hit (§4 `victimCount`).
 - A response with no `entries` array fails the request (`Missing damage ability table`) instead of
@@ -155,16 +155,16 @@ offset belongs to the life it ends, so a battle-resurrected player starts a fres
 different sources or source instances never merge. Each stream is then cut by `splitRuns` into
 marks:
 
-- **Ordinary window:** consecutive hits at most `COALESCE_GAP_MS` (1500 ms) apart join when the hit
-  carries WCL's `tick` flag, or when the gap is at least `TRAIN_MIN_GAP_MS` (500 ms). Two non-tick
-  hits closer than 500 ms stay **separate impacts**: Heaven's Glaives lands up to eight nonlethal
-  impacts in 2.6 s, and each must stay visible.
+- **Ordinary window.** Hits at most `COALESCE_GAP_MS` (1500 ms) apart join when the next hit
+  carries WCL's `tick` flag or both hits are direct and at least `TRAIN_MIN_GAP_MS` (500 ms)
+  apart. A direct impact after a tick always starts a new mark. On Ula'tek pull 6, Caustic Waves
+  hits at 63.107 s, ticks at 64.129 s and hits again at 64.794 s. The second impact stays
+  visible. Direct hits closer than 500 ms also stay separate in a Heaven's Glaives volley.
 - **Inferred cadence:** WCL does not flag every periodic effect (Coalesced Venom, Dreadful Presence).
   Within a chain of hits at most 2300 ms apart, a **sustained** sequence (at least 5 hits spanning at
   least 4000 ms) is treated as one window when at least half its gaps are rapid (< 500 ms) or slow
-  (> 1500 ms). A rapid cadence joins any hits with the same tick flag; a slow one joins hits at least
-  500 ms apart, so a close second impact on a slow pulse stays separate. Both duration and repetition
-  are required before the default gaps relax.
+  (> 1500 ms). Both cadences require matching tick flags. A slow cadence also requires a gap
+  of at least 500 ms so a close second impact on a slow pulse stays separate.
 - **Breaks:** a hit linked to a death (below) breaks the window on both sides, so a lethal hit is
   always its own mark even when the death marker arrives seconds later.
 - **Dropped:** misses. **Kept:** fully absorbed hits.
@@ -253,7 +253,7 @@ interface DamageMechanic {
   abilityId: number;               // damage-effect spellID
   name: string;
   icon?: string;
-  total: number;                   // WCL total before absorbs, including overkill
+  total: number;                   // WCL encounter-wide damage total used for ranking
   victimCount?: number;            // distinct players hit; known only once its marks have loaded
   marquee?: boolean;               // default-selected in the picker (§5)
 }
@@ -385,22 +385,26 @@ mirrors the deaths list/detail split and keeps the picker query trivially cachea
 removes duplicates and drops ids outside the damage table. Equivalent selections reuse every page
 of the resulting `ReviewEvents` query. A selection with no matching ids skips this query.
 
-**Client cache tiers** (`hooks/useEncounterDamage.ts`). The web client loads the mechanic list when the
-section is active, applies the marquee default once (a selection the user already made is never
-replaced), then requests the ids it has not loaded, in one request, and lays each response over the
-timeline it already holds so marks for other ids carry over regardless of fetch order. Toggling a
-loaded mechanic filters client-side. Refresh and changes to the report end invalidate old requests.
-Only selected marks and headcounts carry over while reloading. Refresh bypasses the server cache
-until the active list and timeline are current. A failed selection waits for Retry or reselection.
-A successful mechanic response also supplies the pull rows, so a late response for an empty
-selection cannot replace the marks or leave an error on screen.
+**Client cache tiers** (`hooks/useEncounterDamage.ts`). Opening the section loads the mechanic
+list. A previous selection takes precedence over defaults. The client fetches missing ids as a
+batch. Results for other mechanics are reusable when pull ids and durations match. A change
+in coverage triggers a bounded retry for selected effects with incomplete results. Counts
+stay hidden until the selection has coverage. A persistent mismatch offers Retry.
+
+Toggling a loaded mechanic filters client-side. Refresh and changes to the report end invalidate
+old requests. Only selected marks and headcounts carry over while reloading. Clearing the
+selection during Refresh keeps the button busy while a pending request supplies new pull rows.
+A failed selection waits for Retry or reselection.
 
 **Raid links.** `.../damage[/player/<id>|/pull/<fightId>][/abilities/<ids>|none]` restores the
 player or pull and the selected effects on reload, Back and Forward. IDs are unique and sorted
 numerically. Omitting the abilities segment uses defaults. `/abilities/none` keeps the selection
 empty. Changing filters replaces the current history entry. A row jump adds an entry and keeps
 the selected effects. Jumping to a player keeps the phase alignment if the originating pull
-reached that phase visit, otherwise it returns to pull start. A stale player or pull offers First pull.
+reached that phase visit, otherwise it returns to pull start. The selected fight id stays the
+same across live updates and mode changes, even when a timeline is still loading that pull.
+History closes an inspector whose hit leaves the comparison. A stale player or pull offers
+First pull. Refresh can resolve a missing pull before the next report update.
 
 ---
 
@@ -511,9 +515,9 @@ frame after the expected rows or marks appear. The 100 ms budget covers loaded d
 reselecting a loaded mechanic. Initial requests, physical input and opening the phone picker
 are outside that measurement. The 390 px viewport emulates touch on a desktop CPU.
 
-The [offline replay](../apps/server/scripts/verify-raid-analysis.ts) compares selected hits
-and damage totals with WCL's ability table and checks boss casts, phases and death markers
-against the cooldown timeline. Repeated analysis reads reuse the cached pages. The app can
+The [offline replay](../apps/server/scripts/verify-raid-analysis.ts) compares selected hit
+counts and the sum of damage and overkill with WCL's `totalReduced`. It checks boss casts,
+phases and death markers against the cooldown timeline. Repeated reads reuse cached pages. The app can
 still revalidate report metadata after 60 seconds to detect new pulls. Explicit refreshes
 bypass the cache.
 
