@@ -45,18 +45,28 @@ export function validEvent(event: WclEvent): boolean {
   return Number.isFinite(event?.timestamp) && typeof event.type === 'string';
 }
 
+/** A death marker the timeline can place: the pull it ended and who died. */
+function validDeath(event: WclEvent): boolean {
+  return validEvent(event) && Number.isSafeInteger(event.fight) && Number.isSafeInteger(event.targetID);
+}
+
 /**
  * Why an events page cannot be trusted, or undefined when it can. A good page carries an events
  * list and a cursor that is null (the end) or past the one it was asked for. Anything else, such as
  * `report: null`, a dropped field or a cursor that stands still, is a WCL fault: cached, it would
  * replay a short or empty stream on every later read.
  */
-export function eventsPageProblem(res: EventsQueryResult | undefined, cursor: number, checkRows = true): string | undefined {
+export function eventsPageProblem(
+  res: EventsQueryResult | undefined,
+  cursor: number,
+  checkRows = true,
+  validRow: (event: WclEvent) => boolean = validEvent,
+): string | undefined {
   const events = res?.reportData?.report?.events;
   if (!events || !Array.isArray(events.data) || events.nextPageTimestamp === undefined) {
     return 'Warcraft Logs returned an incomplete events page';
   }
-  if (checkRows && !events.data.every(validEvent)) return 'Warcraft Logs returned an invalid event';
+  if (checkRows && !events.data.every(validRow)) return 'Warcraft Logs returned an invalid event';
   const next = events.nextPageTimestamp;
   if (next === null || (typeof next === 'number' && next > cursor)) return undefined;
   return 'Warcraft Logs events paging stopped advancing';
@@ -69,7 +79,8 @@ const MAX_EVENT_PAGES = 200;
  * order. `strict` (raid reads) rejects a bad page before it is cached and fails a stream longer than
  * the page cap, so a WCL fault fails this read and a plain retry refetches only the bad page,
  * instead of every later read drawing a cut-off timeline. Dungeon death details validate only the
- * page envelope and cursor ('pageOnly'). Other dungeon and Compare reads remain lenient.
+ * page envelope and cursor ('pageOnly'). Other dungeon and Compare reads remain lenient. `validRow`
+ * is the row check a strict read applies.
  */
 export async function followEventPages(
   query: string,
@@ -77,6 +88,7 @@ export async function followEventPages(
   start: number,
   fresh: boolean,
   strict: boolean | 'pageOnly',
+  validRow: (event: WclEvent) => boolean = validEvent,
 ): Promise<WclEvent[]> {
   const all: WclEvent[] = [];
   let cursor = start;
@@ -85,7 +97,9 @@ export async function followEventPages(
     const data = await wclRequest<EventsQueryResult>(
       query,
       vars(at),
-      strict ? { refresh: fresh, validate: (res) => eventsPageProblem(res, at, strict === true) } : { refresh: fresh },
+      strict
+        ? { refresh: fresh, validate: (res) => eventsPageProblem(res, at, strict === true, validRow) }
+        : { refresh: fresh },
     );
     const events = data.reportData.report?.events;
     if (!events) return all;
@@ -119,7 +133,10 @@ export async function fetchEvents(
      * actor; see EVENTS_BY_ACTOR_QUERY.
      */
     sourceID?: number;
-    /** See {@link followEventPages}. Raid reads pass true. */
+    /**
+     * See {@link followEventPages}. Raid reads pass true. A strict Deaths page also needs each
+     * marker's pull and victim, or the timeline would silently drop that death.
+     */
     strict?: boolean;
   } = {},
 ): Promise<WclEvent[]> {
@@ -139,6 +156,7 @@ export async function fetchEvents(
     start,
     fresh,
     strict,
+    dataType === 'Deaths' ? validDeath : validEvent,
   );
 }
 
