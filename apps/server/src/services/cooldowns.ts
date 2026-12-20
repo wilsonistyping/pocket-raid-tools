@@ -47,6 +47,26 @@ export function validEvent(event: WclEvent): boolean {
   return Number.isFinite(event?.timestamp) && typeof event.type === 'string';
 }
 
+const CAST_TYPES = new Set(['cast', 'begincast', 'empowerstart', 'empowerend']);
+
+/** Both cast streams need a caster. Damage groups by victim and can lack a source. */
+function validSpellRow(fightIDs: number[], stream: 'Casts' | 'DamageTaken') {
+  const fights = new Set(fightIDs);
+  return (event: WclEvent) => {
+    if (!validEvent(event) || event.fight == null || !fights.has(event.fight) ||
+        !Number.isSafeInteger(event.abilityGameID)) return false;
+    if (stream === 'Casts') {
+      return CAST_TYPES.has(event.type) && Number.isSafeInteger(event.sourceID) &&
+        (event.targetID == null || Number.isSafeInteger(event.targetID));
+    }
+    return event.type === 'damage' && Number.isSafeInteger(event.targetID) &&
+      (event.sourceID == null || Number.isSafeInteger(event.sourceID)) &&
+      Number.isFinite(event.amount) &&
+      (event.absorbed == null || Number.isFinite(event.absorbed)) &&
+      (event.overkill == null || Number.isFinite(event.overkill));
+  };
+}
+
 /** A death marker the timeline can place: the pull it ended and who died. */
 function validDeath(event: WclEvent): boolean {
   return validEvent(event) && Number.isSafeInteger(event.fight) && Number.isSafeInteger(event.targetID);
@@ -63,6 +83,7 @@ export function eventsPageProblem(
   cursor: number,
   checkRows = true,
   validRow: (event: WclEvent) => boolean = validEvent,
+  lastPage = false,
 ): string | undefined {
   const events = res?.reportData?.report?.events;
   if (!events || !Array.isArray(events.data) || events.nextPageTimestamp === undefined) {
@@ -70,8 +91,9 @@ export function eventsPageProblem(
   }
   if (checkRows && !events.data.every(validRow)) return 'Warcraft Logs returned an invalid event';
   const next = events.nextPageTimestamp;
-  if (next === null || (typeof next === 'number' && next > cursor)) return undefined;
-  return 'Warcraft Logs events paging stopped advancing';
+  if (next === null) return undefined;
+  if (!Number.isFinite(next) || next <= cursor) return 'Warcraft Logs events paging stopped advancing';
+  if (lastPage) return `Warcraft Logs returned more than ${MAX_EVENT_PAGES} event pages`;
 }
 
 const MAX_EVENT_PAGES = 200;
@@ -100,7 +122,10 @@ export async function followEventPages(
       query,
       vars(at),
       strict
-        ? { refresh: fresh, validate: (res) => eventsPageProblem(res, at, strict === true, validRow) }
+        ? {
+            refresh: fresh,
+            validate: (res) => eventsPageProblem(res, at, strict === true, validRow, page === MAX_EVENT_PAGES - 1),
+          }
         : { refresh: fresh },
     );
     const events = data.reportData.report?.events;
@@ -109,7 +134,6 @@ export async function followEventPages(
     if (events.nextPageTimestamp == null) return all;
     cursor = events.nextPageTimestamp;
   }
-  if (strict) throw new Error(`Warcraft Logs returned more than ${MAX_EVENT_PAGES} event pages`);
   return all;
 }
 
@@ -161,7 +185,8 @@ export async function fetchEvents(
     start,
     fresh,
     strict,
-    dataType === 'Deaths' ? validDeath : validEvent,
+    strict && (dataType === 'Casts' || dataType === 'DamageTaken') ? validSpellRow(fightIDs, dataType)
+      : dataType === 'Deaths' ? validDeath : validEvent,
   );
 }
 
@@ -182,6 +207,7 @@ export async function fetchEnemyCasts(
     start,
     fresh,
     strict,
+    strict ? validSpellRow(fightIDs, 'Casts') : validEvent,
   );
 }
 

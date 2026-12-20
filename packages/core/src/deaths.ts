@@ -80,25 +80,44 @@ type EmbeddedEvent = WclEvent & {
 
 type SpellLookup = (id: number) => { name?: string; icon?: string } | undefined;
 
+type Impact = Pick<DamageTakenEntry, 'offsetMs' | 'amount' | 'overkill'>;
+
+function compareImpacts(a: Impact, b: Impact) {
+  return a.offsetMs - b.offsetMs || (a.overkill ?? 0) - (b.overkill ?? 0);
+}
+
 /**
  * A death save can intercept the original blow without overkill. Only a unique damaging hit at
  * the logged trigger time qualifies: fully absorbed duplicates at the same instant are common.
  * Callers first narrow to the marker's victim, life, spell and source.
  */
-export function fatalImpact<T extends { offsetMs: number; amount: number; overkill?: number }>(
+function impactEvidence<T extends Impact>(
   hits: T[], trigger?: number,
-): T | undefined {
+): T | 'ambiguous' | undefined {
   if (trigger != null) {
     const matches = hits.filter((h) => h.offsetMs === trigger && h.amount > 0);
-    return matches.length === 1 ? matches[0] : undefined;
+    return matches.length > 1 ? 'ambiguous' : matches[0];
   }
   let last: T | undefined;
+  let tied = false;
   for (const hit of hits) {
     if ((hit.overkill ?? 0) <= 0) continue;
-    if (!last || hit.offsetMs > last.offsetMs ||
-        (hit.offsetMs === last.offsetMs && hit.overkill! >= last.overkill!)) last = hit;
+    const rank = last ? compareImpacts(hit, last) : 1;
+    if (rank > 0) {
+      last = hit;
+      tied = false;
+    } else if (rank === 0) {
+      tied = true;
+    }
   }
-  return last;
+  return tied ? 'ambiguous' : last;
+}
+
+export function fatalImpact<T extends Impact>(
+  hits: T[], trigger?: number,
+): T | undefined {
+  const hit = impactEvidence(hits, trigger);
+  return hit === 'ambiguous' ? undefined : hit;
 }
 
 function blowCandidates(hits: DamageTakenEntry[], kb: KillingBlow) {
@@ -108,26 +127,43 @@ function blowCandidates(hits: DamageTakenEntry[], kb: KillingBlow) {
 }
 
 function fatalHit(hits: DamageTakenEntry[], kb: KillingBlow) {
-  return fatalImpact(blowCandidates(hits, kb), kb.deathSave ? kb.offsetMs : undefined);
+  return impactEvidence(blowCandidates(hits, kb), kb.deathSave ? kb.offsetMs : undefined);
 }
 
-/** The full stream shows several damaging hits at the trigger, so none of them is the blow. */
-function ambiguousTrigger(hits: DamageTakenEntry[], kb: KillingBlow): boolean {
-  return kb.deathSave != null &&
-    blowCandidates(hits, kb).filter((h) => h.offsetMs === kb.offsetMs && h.amount > 0).length > 1;
+/** Instant kills have a timestamp but no damage payload. A death save names the original impact. */
+function instantKillTime(
+  events: EmbeddedEvent[], fightStart: number,
+  death: Pick<DeathReport, 'actorId' | 'pullId' | 'offsetMs' | 'previousDeathMs'>, kb: KillingBlow,
+) {
+  if (kb.deathSave) return undefined;
+  const matches = events.filter((e) => e.type === 'instakill' && e.targetID === death.actorId &&
+    (e.fight == null || e.fight === death.pullId) &&
+    (e.ability?.guid ?? e.abilityGameID) === kb.abilityId &&
+    (kb.sourceId == null || (e.sourceID ?? e.source?.id) === kb.sourceId) &&
+    (kb.sourceInstance == null || e.sourceInstance === kb.sourceInstance) &&
+    e.timestamp > fightStart + (death.previousDeathMs ?? -1) &&
+    e.timestamp <= fightStart + death.offsetMs &&
+    e.timestamp >= fightStart + death.offsetMs - PRE_DEATH_WINDOW_MS);
+  return matches.length === 1 ? matches[0]!.timestamp - fightStart : undefined;
+}
+
+/** Missing fields in a shorter recap are fine. Contradictory values cannot identify one hit. */
+function conflictingHits(a: DamageTakenEntry, b: DamageTakenEntry) {
+  return (['sourceId', 'sourceInstance', 'amount', 'absorbed', 'unmitigated', 'overkill'] as const)
+    .some((key) => a[key] != null && b[key] != null && a[key] !== b[key]);
 }
 
 function withoutHit(kb: KillingBlow): KillingBlow {
-  const { amount, absorbed, unmitigated, overkill, ...blow } = kb;
-  return blow;
+  const { amount, absorbed, unmitigated, overkill, offsetMs, ...blow } = kb;
+  return kb.deathSave ? { ...blow, offsetMs } : blow;
 }
 
-function withHit(kb: KillingBlow, hit: DamageTakenEntry): KillingBlow {
+function withHit(kb: KillingBlow, hit: DamageTakenEntry, keepMarkerSource = false): KillingBlow {
   return {
     ...kb,
-    sourceId: hit.sourceId ?? kb.sourceId,
-    sourceName: hit.sourceName ?? kb.sourceName,
-    sourceInstance: hit.sourceInstance ?? kb.sourceInstance,
+    sourceId: keepMarkerSource ? kb.sourceId : hit.sourceId ?? kb.sourceId,
+    sourceName: keepMarkerSource ? kb.sourceName : hit.sourceName ?? kb.sourceName,
+    sourceInstance: keepMarkerSource ? kb.sourceInstance : hit.sourceInstance ?? kb.sourceInstance,
     offsetMs: hit.offsetMs,
     amount: hit.amount,
     absorbed: hit.absorbed,
@@ -144,6 +180,7 @@ export function deathSaveInLife(marker: DeathRecord | undefined, previousDeathMs
 
 function resolveKillingBlow(
   entry: WclDeathEntry,
+  fightStart: number,
   hits: DamageTakenEntry[],
   marker: DeathRecord | undefined,
   previousDeathMs: number | undefined,
@@ -169,8 +206,13 @@ function resolveKillingBlow(
     sourceId,
     sourceName: sourceId != null ? actorName(sourceId) : soleSource,
   };
+  const instant = instantKillTime(entry.events ?? [], fightStart, {
+    actorId: entry.id, pullId: entry.fight, offsetMs: entry.timestamp - fightStart, previousDeathMs,
+  }, blow);
+  if (instant != null) return { ...blow, offsetMs: instant };
   const lethal = fatalHit(hits, blow);
-  return lethal ? withHit(blow, lethal) : blow;
+  // Only the marker may narrow the source before detail checks for competing hits.
+  return lethal && lethal !== 'ambiguous' ? withHit(blow, lethal, true) : blow;
 }
 
 /** Both streams can contain non-damage events and damage to other units. */
@@ -206,7 +248,12 @@ function damageHits(
       overkill: e.overkill,
     });
   }
-  return hits.sort((a, b) => a.offsetMs - b.offsetMs || (a.overkill ?? 0) - (b.overkill ?? 0));
+  // A stable display order for tied overkills does not select either one as lethal.
+  return hits.sort((a, b) => compareImpacts(a, b) || (a.overkill ? (
+    a.abilityId - b.abilityId || (a.sourceId ?? 0) - (b.sourceId ?? 0) ||
+    (a.sourceInstance ?? 0) - (b.sourceInstance ?? 0) || a.amount - b.amount ||
+    (a.absorbed ?? -1) - (b.absorbed ?? -1) || (a.unmitigated ?? -1) - (b.unmitigated ?? -1)
+  ) : 0));
 }
 
 function damageBreakdown(entry: WclDeathEntry): DamageSourceEntry[] {
@@ -311,7 +358,7 @@ export function buildDeathList(args: {
         { actorId: e.id, pullId: fight.id, offsetMs }, actorName, args.resolveAbility)
         .filter((h) => h.offsetMs > (previousDeathMs ?? -1));
       const marker = markers.get(key);
-      const kb = resolveKillingBlow(e, recentDamage, marker, previousDeathMs, actorName, args.resolveAbility);
+      const kb = resolveKillingBlow(e, fight.startTime, recentDamage, marker, previousDeathMs, actorName, args.resolveAbility);
       const noFault = noFaultNote(args.encounter.name, kb);
       const cls = actor?.subType ?? e.type;
       const icon = e.icon?.replace(/\s+/g, '');
@@ -395,23 +442,36 @@ export function buildDeathDetail(args: {
 
   const windowed = damageHits(args.damageEvents, fightStart, death, args.actorName, args.resolveAbility)
     .filter((h) => h.offsetMs > (death.previousDeathMs ?? -1));
-  // A scoped window may be empty or end before the table's lethal hit. The table's short recap
-  // can show one hit at a death save's trigger where the full stream shows several.
+  // Neither stream is guaranteed complete. Missing evidence permits fallback, ambiguity does not.
   const kb = death.killingBlow;
-  const fatal = kb && fatalHit(windowed, kb);
-  const ambiguous = !!kb && !fatal && ambiguousTrigger(windowed, kb);
+  const instant = kb && !kb.deathSave && kb.amount == null
+    ? kb.offsetMs ?? instantKillTime(args.damageEvents, fightStart, death, kb) : undefined;
   const hits = windowed.length ? windowed : [...death.recentDamage];
-  if (windowed.length && kb && !fatal && !ambiguous) {
+  let killingBlow = kb;
+  let fatal: DamageTakenEntry | undefined;
+  if (kb && instant != null) {
+    killingBlow = { ...kb, offsetMs: instant };
+  } else if (kb) {
+    const scoped = fatalHit(windowed, kb);
     const embedded = fatalHit(death.recentDamage, kb);
-    if (embedded) hits.push(embedded);
+    if (scoped === 'ambiguous' || embedded === 'ambiguous' ||
+        (scoped && embedded && (kb.deathSave || compareImpacts(scoped, embedded) === 0) &&
+          conflictingHits(scoped, embedded))) {
+      killingBlow = withoutHit(kb);
+    } else if (scoped) {
+      fatal = scoped;
+      killingBlow = withHit(kb, scoped);
+    } else if (embedded) {
+      killingBlow = withHit(kb, embedded);
+      if (windowed.length) hits.push(embedded);
+    }
   }
-  const killingBlow = kb && (fatal ? withHit(kb, fatal) : ambiguous ? withoutHit(kb) : kb);
   const before = killingBlow?.deathSave ? hits.filter((h) => h.offsetMs <= killingBlow.offsetMs!) : hits;
   const recentDamage = before.sort((a, b) => a.offsetMs - b.offsetMs).slice(-RECENT_DAMAGE_COUNT);
   if (fatal && !recentDamage.includes(fatal)) recentDamage[0] = fatal;
 
   const impact = killingBlow?.offsetMs;
-  const hit = impact == null ? undefined : args.damageEvents.find((e) =>
+  const hit = impact == null || killingBlow?.amount == null ? undefined : args.damageEvents.find((e) =>
     e.type === 'damage' && e.timestamp === fightStart + impact && e.targetID === death.actorId &&
     (e.fight == null || e.fight === death.pullId) && e.abilityGameID === killingBlow?.abilityId &&
     (killingBlow?.sourceId == null || killingBlow.sourceId === e.sourceID) &&
