@@ -109,14 +109,23 @@ interface Flight {
 }
 const flights = new Map<string, Flight>();
 
+const indexKey = (code: string, { encounterID, difficulty }: EncounterGroup) =>
+  cacheKey('raid-events-v1', { code, encounterID, difficulty });
+
+/** Analysis opened on its own should only fetch the streams that view needs. */
+export function hasRaidTimeline(code: string, encounter: EncounterGroup) {
+  const key = indexKey(code, encounter);
+  return flights.has(key) || getCache(key) != null;
+}
+
 export async function getRaidEvents(
   meta: ReportMeta, encounter: EncounterGroup, castFilter: string | null, bossFilter: string | null, fresh: boolean,
   priorityPullId?: number,
   onPreview?: (ids: number[], events: RaidStreams) => Promise<void>,
 ): Promise<RaidStreams> {
   const { code } = meta;
-  const { pulls, encounterID, difficulty } = encounter;
-  const key = cacheKey('raid-events-v1', { code, encounterID, difficulty });
+  const { pulls } = encounter;
+  const key = indexKey(code, encounter);
   const tag = cacheKey(RAID_EVENTS_QUERY, [meta.snapshot, pulls, castFilter, bossFilter]);
   const completed = new Map<number, string>();
   for (const fight of pulls) {

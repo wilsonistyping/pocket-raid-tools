@@ -16,7 +16,7 @@ import { wclRequest } from '../wcl/client.js';
 import { DAMAGE_ABILITIES_QUERY } from '../wcl/queries.js';
 import { getEncounterMeta } from './report.js';
 import type { RaidBossRow } from './cooldowns.js';
-import { fetchEvents, getRoleMap, getRaidBossRow, getRaidBossAbilities, getDeathsByPull, groupByFight } from './cooldowns.js';
+import { fetchEvents, getAnalysisStreams, getRoleMap, getRaidBossRow, getRaidBossAbilities, getDeathsByPull, groupByFight } from './cooldowns.js';
 
 interface DamageTableResult {
   reportData: {
@@ -46,8 +46,6 @@ const DAMAGE_SCOPE = "target.type = 'player' and (source.disposition = 'enemy' o
 const NO_BOSS: RaidBossRow = { abilities: [], usesByPull: new Map() };
 const bossAbilitiesOf = (code: string, encounter: EncounterGroup, meta: ReportMeta, fresh: boolean) =>
   encounter.kind === 'raid' ? getRaidBossAbilities(code, encounter, meta, fresh) : Promise.resolve(NO_BOSS);
-const bossRowOf = (code: string, encounter: EncounterGroup, meta: ReportMeta, fresh: boolean) =>
-  encounter.kind === 'raid' ? getRaidBossRow(code, encounter, meta, fresh) : Promise.resolve(NO_BOSS);
 
 /** The encounter-wide damage ability table for the pulls, cached and validated. */
 async function loadDamageTable(code: string, encounter: EncounterGroup, fresh: boolean): Promise<WclDamageByAbility[]> {
@@ -123,7 +121,8 @@ export async function getDamageTimeline(
 
   // Use the exact same cast resolution for defaults and the reference row, including when the
   // encounter has no curated seed. Stable order keeps equivalent selections on one cache key.
-  const boss = bossRowOf(code, encounter, meta, fresh);
+  const streams = getAnalysisStreams(meta, encounter, fresh);
+  const boss = encounter.kind === 'raid' ? getRaidBossRow(code, encounter, meta, fresh, streams) : Promise.resolve(NO_BOSS);
   const table = loadDamageTable(code, encounter, fresh);
   const mechanicsRequest = loadMechanics(table, meta, boss);
   // Which ids exist comes from the table alone, so the hits query starts on its response rather than
@@ -141,7 +140,7 @@ export async function getDamageTimeline(
   const [mechanics, { usesByPull: bossUsesByPull }, deathsByPull, roleMap, damageEvents] = await Promise.all([
     mechanicsRequest,
     boss,
-    getDeathsByPull(code, encounter, fresh),
+    getDeathsByPull(code, encounter, fresh, { streams }),
     roles ?? getRoleMap(code, fightIDs, fresh, encounter.kind === 'raid', meta.snapshot),
     damageRequest,
   ]);

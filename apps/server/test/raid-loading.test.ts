@@ -107,6 +107,58 @@ function progression(minutes = [8, 6, 6, 8, 12, 10, 4, 6, 2, 2]) {
   })];
 }
 
+describe('raid analysis during streamed uploads', () => {
+  const deaths = encounter.replace('/cooldowns', '/deaths');
+  const damage = encounter.replace('/cooldowns', '/damage-taken');
+
+  // The same raw events are available in both the combined and single-stream queries.
+  // Give each pull a distinct timestamp to expose leaks and dropped ranges.
+  function analysisAnswer(q: string, v: Vars) {
+    if (q.includes('query DeathsTable') || q.includes('query DamageAbilities')) {
+      return wrap({ table: { data: { entries: [] } } });
+    }
+    const result = answer(q, v);
+    if (q !== RAID_EVENTS_QUERY && q !== ENEMY_CASTS_QUERY && q !== EVENTS_QUERY) return result;
+    const times = v.fightIDs.map((fight) => ({
+      fight, timestamp: fights.find((f) => f.id === fight)!.startTime + castTime + fight,
+    }));
+    const boss = page(times.map((e) => ({ ...e, type: 'cast', sourceID: 23, abilityGameID: 1298367 })));
+    const markers = page(times.map((e) => ({ ...e, type: 'death', targetID: 7, killerID: 23, killingAbilityGameID: 1298367 })));
+    if (q === RAID_EVENTS_QUERY) return wrap({ ...result.reportData.report, deaths: markers, boss });
+    if (q === ENEMY_CASTS_QUERY) return wrap({ events: boss });
+    if (v.dataType === 'Deaths') return wrap({ events: markers });
+    return result;
+  }
+
+  it.each(['warm', 'loading'])('reuses the %s split cooldown ranges in both analysis views', async (state) => {
+    progression();
+    let release!: () => void;
+    const paused = new Promise<void>((done) => { release = done; });
+    request.mockImplementation(async (q, vars) => {
+      if (state === 'loading' && q === RAID_EVENTS_QUERY) await paused;
+      return analysisAnswer(q, vars);
+    });
+    const timeline = json(encounter);
+    if (state === 'warm') await timeline;
+    else await new Promise((resolve) => setImmediate(resolve));
+    const analysis = Promise.all([json(deaths), json(damage)]);
+    await new Promise((resolve) => setImmediate(resolve));
+    release();
+    const [cd, [list, hits]] = await Promise.all([timeline, analysis]);
+    expect(cd.pulls).toHaveLength(10);
+    expect(list.deaths).toHaveLength(10);
+    for (const [i, pull] of hits.pulls.entries()) {
+      expect(pull.bossUses).toHaveLength(1);
+      expect(pull.bossUses).toEqual(cd.pulls[i].bossUses);
+      expect(pull.players[0].deaths).toEqual([castTime + pull.pullId]);
+      expect(list.deaths.some((d) => d.key === `${pull.pullId}:7:${castTime + pull.pullId}`)).toBe(true);
+    }
+    expect(calls(RAID_EVENTS_QUERY)).toHaveLength(4);
+    expect(calls(EVENTS_QUERY).map((v) => v.dataType)).toEqual(['CombatantInfo']);
+    expect(calls(ENEMY_CASTS_QUERY)).toHaveLength(0);
+  });
+});
+
 describe('long raid encounters', () => {
   it('reads the latest two first and shares balanced, disjoint history across viewers', async () => {
     progression();

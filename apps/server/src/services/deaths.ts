@@ -17,7 +17,7 @@ import { DEATHS_TABLE_QUERY, TARGET_EVENTS_QUERY } from '../wcl/queries.js';
 import { loadAbilityMap } from '../cache/db.js';
 import { getEncounterMeta } from './report.js';
 import {
-  fetchEvents, followEventPages, getDeathsByPull, getRoleMap, groupByFight, makeAbilityResolver, trackedCastFilter, validEvent,
+  fetchEvents, followEventPages, getAnalysisStreams, getDeathsByPull, getRoleMap, groupByFight, makeAbilityResolver, trackedCastFilter, validEvent,
 } from './cooldowns.js';
 
 interface DeathsTableResult {
@@ -106,10 +106,12 @@ async function loadDeaths(code: string, encounterID: number, opts: DeathOptions,
   const kit = [...abilityMap.keys()].map((id) => resolve(id)!);
   const strict = encounter.kind === 'raid';
   const entriesByFight = new Map<number, WclDeathEntry[]>();
+  const streams = getAnalysisStreams(meta, encounter, fresh, abilityMap);
   const [roleMap, castEvents, markersByFight, combatants] = await Promise.all([
     roles ?? getRoleMap(code, fightIDs, fresh, strict, meta.snapshot),
-    fetchEvents(code, fightIDs, start, end, 'Casts', trackedCastFilter(abilityMap), fresh, { strict }),
-    getDeathsByPull(code, encounter, fresh),
+    streams ? streams.then(([casts]) => casts)
+      : fetchEvents(code, fightIDs, start, end, 'Casts', trackedCastFilter(abilityMap), fresh, { strict }),
+    getDeathsByPull(code, encounter, fresh, { streams }),
     // Missing build data only removes cross-pull evidence. Casts on this pull still stand.
     encounter.kind === 'raid'
       ? fetchEvents(code, fightIDs, start, end, 'CombatantInfo', null, fresh, { strict }).catch(() => [])
