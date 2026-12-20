@@ -142,5 +142,9 @@ it('keeps a substitute selected when Compare opens over the previous pull’s ca
   expect(player()).toBe('15');
   await act(async () => resolveDamage(damage(group)));
   expect(player()).toBe('15');
-  expect(screen.getByRole('button', { name: /Cosmic Fracture, 1:29.520.*lethal/ })).toBeTruthy();
+  const comparedHit = () => screen.getByRole('button', { name: /Cosmic Fracture, 1:29.520.*lethal/ });
+  expect(comparedHit().getAttribute('aria-current')).toBe('true');
+  fireEvent.click(screen.getByRole('button', { name: 'Deaths' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Damage taken' }));
+  expect(comparedHit().hasAttribute('aria-current')).toBe(false);
 });
