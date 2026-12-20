@@ -205,7 +205,7 @@ export function EncounterView({
   const [deathPlayer, setDeathPlayer] = useState<number | null>(initialSection === 'deaths' ? initialActorId ?? null : null);
   const deathsViewMemory = useRef<DeathsViewMemory | null>(null);
   const {
-    deaths, deathsLoading, deathsError, retryDeaths, refreshDeaths,
+    deaths, deathsLoading, deathsRefreshing, deathsError, retryDeaths, refreshDeaths,
     selectedDeathKey, deathDetail, detailLoading, detailError, openDeath, openDeathKey, closeDeath, retryDetail,
   } = useEncounterDeaths(report.code, encounter, section === 'deaths', report.endTime);
 
@@ -1290,6 +1290,7 @@ export function EncounterView({
   }, [deaths, deathDetail]);
 
   const difficulty = group?.difficulty;
+  const refreshBusy = refreshing || deathsRefreshing;
 
   // ---- Layout shell inputs (RESPONSIVE.md #2) ------------------------------
   /** Route section switches (the nav slot); entering Deaths seeds its player filter. */
@@ -1484,10 +1485,10 @@ export function EncounterView({
                 type="button"
                 className="refresh"
                 onClick={() => void refresh()}
-                disabled={refreshing}
+                disabled={refreshBusy}
                 title="Re-fetch this encounter, bypassing the cache (for a live, in-progress report)"
               >
-                <span className={refreshing ? 'spin' : ''}>⟳</span> <span className="refresh-label">Refresh</span>
+                <span className={refreshBusy ? 'spin' : ''}>⟳</span> <span className="refresh-label">Refresh</span>
               </button>
             </div>
           </>

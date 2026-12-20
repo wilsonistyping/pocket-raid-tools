@@ -7,6 +7,7 @@ export interface EncounterDeathsState {
   /** The list tier, carried over a reload until the next list lands. */
   deaths: EncounterDeaths | null;
   deathsLoading: boolean;
+  deathsRefreshing: boolean;
   deathsError: string | null;
   retryDeaths: () => void;
   refreshDeaths: () => void;
@@ -236,6 +237,7 @@ export function useEncounterDeaths(
   return {
     deaths: s.list,
     deathsLoading: s.listBusy,
+    deathsRefreshing: s.fresh && (((active || key != null) && s.listBusy) || (key != null && s.inflight.has(key))),
     deathsError: s.listError?.message ?? null,
     retryDeaths,
     refreshDeaths,

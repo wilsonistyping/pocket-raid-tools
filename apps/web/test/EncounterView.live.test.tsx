@@ -1,8 +1,8 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import {
   buildDeathList, buildEncounterCooldownTimeline, deathRecord,
-  type ReportMeta,
+  type EncounterDeaths, type ReportMeta,
 } from '@raid/core';
 import capture from '../../server/test/fixtures/raid/damage-cache.json';
 import { api } from '../src/api.js';
@@ -66,4 +66,15 @@ it('does not show an earlier death when the last refreshed pull was deathless', 
   render(<EncounterView {...props} initialSection="deaths" />);
   fireEvent.click(await screen.findByRole('button', { name: /Latest pull/ }));
   expect(screen.getByText('No matching deaths on the latest pull.')).toBeTruthy();
+});
+
+it('does not unlock Refresh when cooldowns finish ahead of the new list', async () => {
+  let resolveList!: (list: EncounterDeaths) => void;
+  vi.mocked(api.encounterDeaths).mockReturnValueOnce(new Promise((resolve) => { resolveList = resolve; }));
+  render(<EncounterView {...props} initialSection="deaths" />);
+  await screen.findByRole('button', { name: /Latest pull/ });
+  await act(async () => { fireEvent.click(refresh()); });
+  expect(refresh().hasAttribute('disabled')).toBe(true);
+  await act(async () => resolveList(deaths(group)));
+  expect(refresh().hasAttribute('disabled')).toBe(false);
 });
