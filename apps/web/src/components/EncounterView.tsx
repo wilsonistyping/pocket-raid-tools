@@ -233,7 +233,7 @@ export function EncounterView({
   const [comparedDeathKey, setComparedDeathKey] = useState<string>();
   const {
     mechanics, selectedDmg, setSelectedDmg, damageTimeline, damageLoading,
-    damageError, retryDamage, refreshDamage, unlistedDmg,
+    hasSelectionData, damageRefreshing, damageError, retryDamage, refreshDamage, unlistedDmg,
   } = useEncounterDamage(report.code, encounter, section === 'damage', report.endTime);
 
   // ---- Review tools state (docs/SPEC-ULATEK-REVIEW.md) --------------------
@@ -819,6 +819,7 @@ export function EncounterView({
     [damageTimeline, selectedActorId, alignPhase],
   );
   const { alignment: dmgAlignment, options: dmgAlignOptions } = damageComparison;
+  const damagePending = damageLoading && !hasSelectionData;
   const damageAxisMax = dmgMode === 'byPull' ? (damageSelectedPull?.durationMs ?? 1) : damageComparison.maxMs;
   const damageAxisPhases = dmgMode === 'byPull' ? damageSelectedPull?.phases
     : dmgAlignment ? [dmgAlignment.anchor] : undefined;
@@ -1115,7 +1116,7 @@ export function EncounterView({
       selected={listedDmg}
       rows={damageRows}
       byPlayer={dmgMode === 'byPlayer'}
-      ready={!!damageTimeline && !damageLoading && !damageError}
+      ready={hasSelectionData}
     />
   );
 
@@ -1164,7 +1165,7 @@ export function EncounterView({
   }
 
   const difficulty = group?.difficulty;
-  const refreshBusy = refreshing || deathsRefreshing;
+  const refreshBusy = refreshing || deathsRefreshing || (section === 'damage' && damageRefreshing);
 
   // ---- Layout shell inputs (RESPONSIVE.md #2) ------------------------------
   /** Route section switches (the nav slot); entering Deaths seeds its player filter. */
@@ -1656,12 +1657,12 @@ export function EncounterView({
               </div>
               {damageError && (
                 <div role="alert" className="banner error">
-                  {analysisError(damageError, 'damage taken')}
+                  {analysisError(damageError, 'damage taken')}{hasSelectionData && ' Showing earlier results.'}
                   <button className="banner-action" onClick={retryDamage}>Retry</button>
                 </div>
               )}
-              {damageLoading && <div className="banner" role="status">Loading damage…</div>}
-              {!!unlistedDmg.length && !damageError && !damageLoading && (
+              {damagePending && <div className="banner" role="status">Loading damage…</div>}
+              {!!unlistedDmg.length && !damageError && !damagePending && (
                 <div className="banner" role="status">
                   No matching damage for {unlistedDmg.map((id) =>
                     `${report.abilities.find((a) => a.gameID === id)?.name ?? 'spell'} #${id}`,
@@ -1681,7 +1682,7 @@ export function EncounterView({
                 />
               )}
               {tier === 'desktop' && mechanics.length > 0 && damagePicker}
-              {damageTimeline && !damageError && !damageLoading && !mechanics.length && !unlistedDmg.length && (
+              {damageTimeline && !damageError && !damagePending && !mechanics.length && !unlistedDmg.length && (
                 <div className="banner" role="status">No incoming damage recorded.</div>
               )}
               {damageTimeline ? (

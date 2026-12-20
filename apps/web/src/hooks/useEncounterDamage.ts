@@ -22,6 +22,7 @@ export interface EncounterDamage {
   /** The displayed pulls have a result for every selection, even during a refresh. */
   hasSelectionData: boolean;
   damageLoading: boolean;
+  damageRefreshing: boolean;
   damageError: string | null;
   retryDamage: () => void;
   refreshDamage: () => void;
@@ -360,6 +361,7 @@ export function useEncounterDamage(
   }, [mechanics, s.selected]);
 
   const failedSelected = [...s.selected].sort((a, b) => a - b).find((id) => s.failed.has(id));
+  const damageLoading = s.mechanicsBusy || s.skeletonBusy || [...s.selected].some((id) => s.inflight.has(id));
   return {
     mechanics: mechanics ?? NO_MECHANICS,
     selectedDmg: s.selected,
@@ -367,7 +369,8 @@ export function useEncounterDamage(
     setSelectedDmg,
     damageTimeline: s.timeline,
     hasSelectionData: s.timeline != null && [...s.selected].every((id) => s.loaded.has(id)),
-    damageLoading: s.mechanicsBusy || s.skeletonBusy || [...s.selected].some((id) => s.inflight.has(id)),
+    damageLoading,
+    damageRefreshing: s.fresh && damageLoading,
     damageError:
       s.mechanicsError ?? s.skeletonError ?? (failedSelected != null ? s.failed.get(failedSelected)! : null),
     retryDamage,

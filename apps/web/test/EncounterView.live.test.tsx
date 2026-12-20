@@ -105,6 +105,25 @@ it('does not unlock Refresh when cooldowns finish ahead of the new list', async 
   expect(refresh().hasAttribute('disabled')).toBe(false);
 });
 
+it.each(['poll', 'refresh'])('keeps complete damage counts in place during a %s', async (action) => {
+  let resolveDamage!: (value: EncounterDamageTimeline) => void;
+  vi.mocked(api.damageTimeline).mockResolvedValueOnce(damage(firstPull))
+    .mockReturnValueOnce(new Promise((resolve) => { resolveDamage = resolve; }));
+  const view = render(<EncounterView {...props} initialSection="damage" />);
+  const counts = await screen.findByText(/players hit/);
+  const prior = counts.textContent;
+  await act(async () => {
+    if (action === 'poll') view.rerender(<EncounterView {...props} initialSection="damage" report={report} />);
+    else fireEvent.click(refresh());
+  });
+  expect(api.damageTimeline).toHaveBeenCalledTimes(2);
+  expect(screen.queryByText('Loading damage…')).toBeNull();
+  expect(screen.getByText(/players hit/).textContent).toBe(prior);
+  if (action === 'refresh') expect(refresh().hasAttribute('disabled')).toBe(true);
+  await act(async () => resolveDamage(damage(group)));
+  expect(refresh().hasAttribute('disabled')).toBe(false);
+});
+
 it('keeps a substitute selected when Compare opens over the previous pull’s cached roster', async () => {
   let resolveDamage!: (value: EncounterDamageTimeline) => void;
   vi.mocked(api.damageTimeline).mockResolvedValueOnce(damage(firstPull))
