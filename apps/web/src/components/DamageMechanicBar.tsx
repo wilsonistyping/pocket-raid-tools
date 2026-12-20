@@ -12,7 +12,7 @@ import type { TimelineRow } from './Timeline.js';
 import './DamageMechanicBar.css';
 
 interface Props {
-  /** Ranked by encounter-wide damage before absorbs. */
+  /** Ranked by WCL's encounter-wide damage total. */
   mechanics: DamageMechanic[];
   selected: Set<number>;
   onToggle: (abilityId: number) => void;
@@ -64,12 +64,15 @@ export function DamageSummary({ mechanics, selected, rows, byPlayer, ready }: Pi
   );
 }
 
+const totalLabel = 'WCL damage total across all pulls';
+const describeTotal = (m: DamageMechanic) => `${totalLabel} — ${m.total.toLocaleString()}`;
+
 function damageStats(m: DamageMechanic) {
   return (
     <div className="dmg-tip">
       <div className="dmg-tip-amt">{m.name} <span className="dmg-tip-unit">#{m.abilityId}</span></div>
       <div className="dmg-tip-meta">
-        <span>{m.total.toLocaleString()} before absorbs across all pulls</span>
+        <span>{describeTotal(m)}</span>
         {m.victimCount != null && (
           <span>{m.victimCount} {m.victimCount === 1 ? 'player' : 'players'}</span>
         )}
@@ -140,7 +143,7 @@ export function DamageMechanicBar({ mechanics, selected, onToggle, onSelectOnly 
         )}
       </div>
       {expanded && (
-        <div className="dmg-options" role="group" aria-label="Damage before absorbs across all pulls">
+        <div className="dmg-options" role="group" aria-label={totalLabel}>
           {!matches.length && <div role="status">No matching mechanics</div>}
           {matches.map((m) => {
             const id = m.abilityId;
@@ -176,7 +179,7 @@ export function DamageMechanicBar({ mechanics, selected, onToggle, onSelectOnly 
                 >
                   <span className="dmg-check" aria-hidden>{active && '✓'}</span>
                   <span className="dmg-name">{m.name}{names.get(m.name)! > 1 && <small> #{id}</small>}</span>
-                  <span className="dmg-total" title={`${m.total.toLocaleString()} before absorbs across all pulls`}>
+                  <span className="dmg-total" title={describeTotal(m)}>
                     {m.total >= 1_000_000_000 ? `${(m.total / 1_000_000_000).toFixed(2)}B` : fmtAmount(m.total)}
                   </span>
                 </button>
