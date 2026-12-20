@@ -34,7 +34,7 @@ const hit = {
 describe.each([
   ['Casts', cast, ['fight', 'sourceID', 'abilityGameID']],
   ['EnemyCasts', boss, ['fight', 'sourceID', 'abilityGameID']],
-  ['DamageTaken', hit, ['fight', 'targetID', 'abilityGameID']],
+  ['DamageTaken', hit, ['fight', 'targetID', 'abilityGameID', 'amount']],
 ] as const)('strict %s', (stream, row, required) => {
   const code = stream === 'Casts' ? report.code : 'FIXTURECODE40';
   const scope = [code, [row.fight], row.timestamp, row.timestamp + 1] as const;
@@ -61,7 +61,7 @@ describe.each([
 
   it('allows an empty page and optional fields', async () => {
     const partial = stream === 'DamageTaken'
-      ? { ...hit, sourceID: undefined, maxHitPoints: undefined, absorbed: undefined }
+      ? { ...hit, sourceID: undefined, maxHitPoints: undefined, amount: 0, overkill: undefined }
       : { ...row, targetID: undefined };
     request.mockResolvedValueOnce(page([])).mockResolvedValueOnce(page([partial]));
     expect(await read()).toEqual([]);

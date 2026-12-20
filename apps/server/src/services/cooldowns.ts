@@ -59,7 +59,7 @@ function validSpellRow(fightIDs: number[], stream: 'Casts' | 'DamageTaken') {
     }
     return event.type === 'damage' && Number.isSafeInteger(event.targetID) &&
       (event.sourceID == null || Number.isSafeInteger(event.sourceID)) &&
-      (event.amount == null || Number.isFinite(event.amount)) &&
+      Number.isFinite(event.amount) &&
       (event.absorbed == null || Number.isFinite(event.absorbed)) &&
       (event.overkill == null || Number.isFinite(event.overkill));
   };
