@@ -45,6 +45,26 @@ export function validEvent(event: WclEvent): boolean {
   return Number.isFinite(event?.timestamp) && typeof event.type === 'string';
 }
 
+const CAST_TYPES = new Set(['cast', 'begincast', 'empowerstart', 'empowerend']);
+
+/** Both cast streams need a caster. Damage groups by victim and can lack a source. */
+function validSpellRow(fightIDs: number[], stream: 'Casts' | 'DamageTaken') {
+  const fights = new Set(fightIDs);
+  return (event: WclEvent) => {
+    if (!validEvent(event) || event.fight == null || !fights.has(event.fight) ||
+        !Number.isSafeInteger(event.abilityGameID)) return false;
+    if (stream === 'Casts') {
+      return CAST_TYPES.has(event.type) && Number.isSafeInteger(event.sourceID) &&
+        (event.targetID == null || Number.isSafeInteger(event.targetID));
+    }
+    return event.type === 'damage' && Number.isSafeInteger(event.targetID) &&
+      (event.sourceID == null || Number.isSafeInteger(event.sourceID)) &&
+      (event.amount == null || Number.isFinite(event.amount)) &&
+      (event.absorbed == null || Number.isFinite(event.absorbed)) &&
+      (event.overkill == null || Number.isFinite(event.overkill));
+  };
+}
+
 /** A death marker the timeline can place: the pull it ended and who died. */
 function validDeath(event: WclEvent): boolean {
   return validEvent(event) && Number.isSafeInteger(event.fight) && Number.isSafeInteger(event.targetID);
@@ -160,7 +180,8 @@ export async function fetchEvents(
     start,
     fresh,
     strict,
-    dataType === 'Deaths' ? validDeath : validEvent,
+    strict && (dataType === 'Casts' || dataType === 'DamageTaken') ? validSpellRow(fightIDs, dataType)
+      : dataType === 'Deaths' ? validDeath : validEvent,
   );
 }
 
@@ -181,6 +202,7 @@ export async function fetchEnemyCasts(
     start,
     fresh,
     strict,
+    strict ? validSpellRow(fightIDs, 'Casts') : validEvent,
   );
 }
 
