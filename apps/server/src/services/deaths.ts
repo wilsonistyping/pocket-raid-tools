@@ -30,12 +30,17 @@ interface DeathsTableResult {
 
 const tableEntries = (res: DeathsTableResult | undefined) => res?.reportData?.report?.table?.data?.entries;
 
+/** The list reads every icon as text: the spec from `Class-Spec`, the rest as icon slugs. */
+const optionalText = (value: unknown) => value == null || typeof value === 'string';
+
 function validDeath(row: WclDeathEntry): boolean {
   if (!Number.isSafeInteger(row?.id) || !Number.isSafeInteger(row.fight) || !Number.isFinite(row.timestamp)) return false;
   const { abilities, sources } = row.damage ?? {};
-  return (row.events == null || (Array.isArray(row.events) && row.events.every(validEvent))) &&
+  return optionalText(row.icon) && optionalText(row.killingBlow?.abilityIcon) &&
+    (row.events == null || (Array.isArray(row.events) && row.events.every((e) =>
+      validEvent(e) && optionalText(e.ability?.abilityIcon)))) &&
     (abilities == null || (Array.isArray(abilities) && abilities.every((a) =>
-      Number.isSafeInteger(a?.guid) && Number.isFinite(a.total)))) &&
+      Number.isSafeInteger(a?.guid) && Number.isFinite(a.total) && optionalText(a.icon)))) &&
     (sources == null || (Array.isArray(sources) && sources.every((s) => s != null)));
 }
 
