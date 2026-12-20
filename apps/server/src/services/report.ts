@@ -1,5 +1,5 @@
 import { groupFightsByEncounter, findEncounterGroup, detectHeroSpec, resolvePlayerDetails, isKeystoneFight } from '@raid/core';
-import type { ReportMeta, Fight, Actor, AffixRef, DungeonPull, RawTalent, RawPlayerDetailsEntry, Role } from '@raid/core';
+import type { ReportMeta, Fight, Actor, AffixRef, DungeonPull, RawTalent, RawPlayerDetailsEntry, RawPlayerDetailsBuckets, Role } from '@raid/core';
 import { wclRequest } from '../wcl/client.js';
 import { AFFIXES_QUERY, PLAYER_DETAILS_QUERY, REPORT_QUERY } from '../wcl/queries.js';
 
@@ -131,7 +131,7 @@ interface PlayerDetailsResult {
   reportData: {
     report: {
       playerDetails: {
-        data?: { playerDetails?: { tanks?: RawPlayerDetail[]; healers?: RawPlayerDetail[]; dps?: RawPlayerDetail[] } };
+        data?: { playerDetails?: RawPlayerDetailsBuckets<RawPlayerDetail> };
       } | null;
     } | null;
   };
@@ -141,23 +141,58 @@ interface RawPlayerDetail extends RawPlayerDetailsEntry {
   combatantInfo?: { talents?: RawTalent[] };
 }
 
-function playerDetailsProblem(data: PlayerDetailsResult): string | undefined {
-  const players = data?.reportData?.report?.playerDetails?.data?.playerDetails;
-  const valid = (p: RawPlayerDetail) => Number.isSafeInteger(p?.id) &&
-    optionalRows(p.specs) && optionalRows(p.combatantInfo?.talents);
-  if (!players || typeof players !== 'object' || Array.isArray(players) ||
-      !optionalRows(players.tanks, valid) || !optionalRows(players.healers, valid) || !optionalRows(players.dps, valid)) {
-    return 'Warcraft Logs returned incomplete player details';
-  }
+/** Keep the role bucket and usable fields even when one player's enrichment is broken. */
+function usablePlayer(p: RawPlayerDetail): RawPlayerDetail {
+  const icon = optionalString(p.icon);
+  const specs = optionalRows(p.specs, (s) => typeof s === 'string' ||
+    (s != null && typeof s === 'object' && optionalString(s.spec) && (s.count == null || Number.isFinite(s.count))));
+  const talents = optionalRows(p.combatantInfo?.talents, (t) =>
+    t != null && typeof t === 'object' && optionalString(t.name) && (t.id == null || Number.isSafeInteger(t.id)));
+  if (icon && specs && talents) return p;
+  return {
+    id: p.id,
+    icon: icon ? p.icon : undefined,
+    specs: specs ? p.specs : undefined,
+    combatantInfo: talents ? p.combatantInfo : undefined,
+  };
 }
+
+const INCOMPLETE_ENRICHMENT = 'Warcraft Logs returned invalid player specialization data';
 
 /** Report-wide specs and encounter roles use the same playerDetails payload and cache key. */
 export async function getPlayers(code: string, fightIDs: number[], refresh: boolean, raid: boolean) {
-  const res = await wclRequest<PlayerDetailsResult>(PLAYER_DETAILS_QUERY, { code, fightIDs }, {
-    refresh,
-    ...(raid ? { validate: playerDetailsProblem } : {}),
-  });
-  return resolvePlayerDetails(res.reportData.report?.playerDetails?.data?.playerDetails);
+  // Validation runs on cache hits and upstream responses. Keep a local fallback only for
+  // this read. Reject the raw response so a normal retry can still repair the shared key.
+  let partial: RawPlayerDetailsBuckets<RawPlayerDetail> | undefined;
+  function validate(data: PlayerDetailsResult) {
+    partial = undefined;
+    const players = data?.reportData?.report?.playerDetails?.data?.playerDetails;
+    if (!players || typeof players !== 'object' || Array.isArray(players)) {
+      return 'Warcraft Logs returned incomplete player details';
+    }
+    for (const bucket of ['tanks', 'healers', 'dps'] as const) {
+      const rows = players[bucket];
+      if (rows == null) continue;
+      if (!Array.isArray(rows) || !rows.every((p) => Number.isSafeInteger(p?.id))) {
+        return 'Warcraft Logs returned incomplete player details';
+      }
+      if (rows.some((p) => usablePlayer(p) !== p)) {
+        partial ??= { ...players };
+        partial[bucket] = rows.map(usablePlayer);
+      }
+    }
+    if (partial) return INCOMPLETE_ENRICHMENT;
+  }
+  try {
+    const res = await wclRequest<PlayerDetailsResult>(PLAYER_DETAILS_QUERY, { code, fightIDs }, {
+      refresh,
+      ...(raid ? { validate } : {}),
+    });
+    return resolvePlayerDetails(res.reportData.report?.playerDetails?.data?.playerDetails);
+  } catch (error) {
+    if (partial && error instanceof Error && error.message === INCOMPLETE_ENRICHMENT) return resolvePlayerDetails(partial);
+    throw error;
+  }
 }
 
 /** Class token from a WCL "Class-Spec" icon string ("DeathKnight-Blood" -> "DeathKnight"). */
@@ -178,7 +213,7 @@ interface PlayerScope {
  * Map actorId -> the player's spec + hero spec across the whole report (raid night). Spec: when a
  * player ran more than one spec we omit it, so the UI falls back to the class icon (comments.md #21).
  * Hero spec: detected from `combatantInfo.talents` (absent on older logs -> undefined). Both are
- * best-effort — any failure leaves players class-only.
+ * best-effort. A failed hero lookup leaves the player's spec and role intact.
  */
 async function getPlayerScopeMap(
   code: string,
@@ -190,9 +225,14 @@ async function getPlayerScopeMap(
   try {
     const players = await getPlayers(code, fightIDs, refresh, raid);
     for (const [id, { spec, entries, role }] of players) {
-      const withTalents = entries.find((e) => e.combatantInfo?.talents?.length) ?? entries[0]!;
-      const heroSpec = detectHeroSpec(withTalents.combatantInfo?.talents, classFromIcon(withTalents.icon));
-      map.set(id, { spec, heroSpec, role });
+      const scope: PlayerScope = { spec, role };
+      map.set(id, scope);
+      try {
+        const withTalents = entries.find((e) => e.combatantInfo?.talents?.length);
+        if (withTalents) scope.heroSpec = detectHeroSpec(withTalents.combatantInfo?.talents, classFromIcon(withTalents.icon));
+      } catch {
+        // A failed hero lookup affects only this player's hero tree.
+      }
     }
   } catch {
     // best-effort; the UI falls back to class icons / class-spec scoping

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import details from './fixtures/wcl/playerDetails-combatantInfo.json';
 import fatalHits from './fixtures/raid/fatal-hits.json';
 import keystoneReport from './fixtures/wcl/report-query.json';
 
@@ -16,8 +17,8 @@ vi.mock('../src/wcl/auth.js', () => ({ getAccessToken: vi.fn(async () => 'test-t
 
 const { clearCache } = await import('../src/cache/db.js');
 const { isCached, wclRequest } = await import('../src/wcl/client.js');
-const { REPORT_QUERY } = await import('../src/wcl/queries.js');
-const { getReportMeta } = await import('../src/services/report.js');
+const { REPORT_QUERY, PLAYER_DETAILS_QUERY } = await import('../src/wcl/queries.js');
+const { getReportMeta, getEncounterMeta } = await import('../src/services/report.js');
 const { getEncounterCooldowns } = await import('../src/services/cooldowns.js');
 
 // Coiled Altar pulls 37 and 39.
@@ -35,6 +36,7 @@ const NO_ENCOUNTER = raidReport(pulls.map(({ encounterID: _, ...f }) => f));
 const page = (data: unknown[]) => ({ reportData: { report: { events: { data, nextPageTimestamp: null } } } });
 
 const calls: string[] = [];
+let playerDetails: unknown;
 let report: unknown = raidReport(pulls);
 let hold: Promise<unknown> | undefined;
 
@@ -43,12 +45,13 @@ beforeEach(() => {
   calls.length = 0;
   report = raidReport(pulls);
   hold = undefined;
+  playerDetails = {};
   requestMock.mockReset();
   requestMock.mockImplementation(async (query: string) => {
     const op = /query\s+(\w+)/.exec(query)![1]!;
     calls.push(op);
     if (op === 'Report') return hold ?? report;
-    if (op === 'PlayerDetails') return { reportData: { report: { playerDetails: { data: { playerDetails: {} } } } } };
+    if (op === 'PlayerDetails') return { reportData: { report: { playerDetails: { data: { playerDetails } } } } };
     if (op === 'Affixes') return { gameData: { affixes: [] } };
     return page([]);
   });
@@ -61,6 +64,61 @@ function drain(): string[] {
 }
 
 const cooldowns = (fresh = false) => getEncounterCooldowns(CODE, ENCOUNTER, { fresh });
+
+describe('raid player enrichment', () => {
+  const players = details.data.playerDetails;
+  const tank = players.tanks[0]!;
+  const read = (fresh = false) => getEncounterMeta(CODE, ENCOUNTER, { fresh });
+  const vars = { code: CODE, fightIDs: pulls.map((p) => p.id) };
+
+  it.each([
+    ['non-string icon', { icon: 43 }],
+    ['non-string icon and absent specs', { icon: 43, specs: undefined }],
+    ['invalid talent name', { combatantInfo: { talents: [{ name: 43 }] } }],
+    ['invalid spec name', { specs: [{ spec: 43 }] }],
+  ])('keeps all five roles despite %s without persisting the bad data', async (_, patch) => {
+    playerDetails = players;
+    const good = await read();
+    expect(good.roles?.size).toBe(5);
+    expect(good.roles?.get(tank.id)).toBe('tank');
+    drain();
+
+    playerDetails = { ...players, tanks: [{ ...tank, ...patch }] };
+    expect((await read(true)).roles).toEqual(good.roles);
+    expect(drain()).toEqual(['PlayerDetails', 'Report']);
+    expect((await read()).roles).toEqual(good.roles);
+    expect(drain()).toEqual([]);
+    expect(await wclRequest(PLAYER_DETAILS_QUERY, vars)).toEqual({
+      reportData: { report: { playerDetails: details } },
+    });
+
+    await wclRequest(PLAYER_DETAILS_QUERY, vars, { refresh: true });
+    drain();
+    playerDetails = players;
+    expect((await read()).roles).toEqual(good.roles);
+    expect(drain()).toEqual(['PlayerDetails']);
+    await read();
+    expect(drain()).toEqual([]);
+  });
+
+  it('uses roles on a cold read with a bad icon, then retries just the player query', async () => {
+    playerDetails = { ...players, tanks: [{ ...tank, icon: 43 }] };
+    expect((await read()).roles?.size).toBe(5);
+    expect(isCached(PLAYER_DETAILS_QUERY, vars)).toBe(false);
+    drain();
+    playerDetails = players;
+    expect((await read()).roles?.size).toBe(5);
+    expect(drain()).toEqual(['PlayerDetails']);
+  });
+
+  it('caches missing icons, nullable icons and absent talents', async () => {
+    playerDetails = { ...players, tanks: [{ id: tank.id, icon: null }], healers: [{ id: players.healers[0]!.id }] };
+    expect((await read()).roles?.size).toBe(5);
+    drain();
+    expect((await read()).roles?.size).toBe(5);
+    expect(drain()).toEqual([]);
+  });
+});
 
 describe('raid report fields', () => {
   const { ability } = fatalHits[0]!.entry.events[0]!;
