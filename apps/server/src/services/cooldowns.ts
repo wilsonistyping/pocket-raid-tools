@@ -61,6 +61,7 @@ export function eventsPageProblem(
   cursor: number,
   checkRows = true,
   validRow: (event: WclEvent) => boolean = validEvent,
+  lastPage = false,
 ): string | undefined {
   const events = res?.reportData?.report?.events;
   if (!events || !Array.isArray(events.data) || events.nextPageTimestamp === undefined) {
@@ -68,8 +69,9 @@ export function eventsPageProblem(
   }
   if (checkRows && !events.data.every(validRow)) return 'Warcraft Logs returned an invalid event';
   const next = events.nextPageTimestamp;
-  if (next === null || (typeof next === 'number' && next > cursor)) return undefined;
-  return 'Warcraft Logs events paging stopped advancing';
+  if (next === null) return undefined;
+  if (!Number.isFinite(next) || next <= cursor) return 'Warcraft Logs events paging stopped advancing';
+  if (lastPage) return `Warcraft Logs returned more than ${MAX_EVENT_PAGES} event pages`;
 }
 
 const MAX_EVENT_PAGES = 200;
@@ -98,7 +100,10 @@ export async function followEventPages(
       query,
       vars(at),
       strict
-        ? { refresh: fresh, validate: (res) => eventsPageProblem(res, at, strict === true, validRow) }
+        ? {
+            refresh: fresh,
+            validate: (res) => eventsPageProblem(res, at, strict === true, validRow, page === MAX_EVENT_PAGES - 1),
+          }
         : { refresh: fresh },
     );
     const events = data.reportData.report?.events;
@@ -107,7 +112,6 @@ export async function followEventPages(
     if (events.nextPageTimestamp == null) return all;
     cursor = events.nextPageTimestamp;
   }
-  if (strict) throw new Error(`Warcraft Logs returned more than ${MAX_EVENT_PAGES} event pages`);
   return all;
 }
 
