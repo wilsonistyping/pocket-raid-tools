@@ -350,6 +350,29 @@ it('never substitutes the first cached pull while the linked live pull is still 
   expect(screen.getByRole('button', { name: lethalHit })).toBeTruthy();
 });
 
+it.each([
+  ['deaths/player/15/death/5:25:89589', 'All deaths'],
+  ['damage/abilities/', 'First pull'],
+])('recovers an invalid target within its encounter for %s', async (tail, action) => {
+  vi.mocked(api.report).mockResolvedValue(report);
+  const path = `/${code}/encounter/${encounterID}/mythic/${tail}`;
+  window.history.replaceState(null, '', path);
+  render(<App />);
+  await act(async () => {});
+  expect(window.location.pathname).toBe(path);
+  expect(screen.getByRole('alert').textContent).toContain('This link is incomplete or invalid.');
+  expect(api.deathDetail).not.toHaveBeenCalled();
+  expect(api.damageTimeline).not.toHaveBeenCalled();
+  expect(api.encounterDeaths).not.toHaveBeenCalled();
+  await act(async () => click(action));
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(window.location.pathname).not.toBe(path);
+  expect(api.report).toHaveBeenCalledOnce();
+  expect(api.deathDetail).not.toHaveBeenCalled();
+  if (action === 'All deaths') expect(screen.getByRole('button', { name: firstRow })).toBeTruthy();
+  else expect(screen.getByText(/players hit/)).toBeTruthy();
+});
+
 it('keeps an unconfirmed player link intact until recovery, even with an empty attendance list', async () => {
   const incomplete = { ...group, pulls: [{ ...fights[0]!, friendlyPlayers: [] }, fights[1]!] };
   vi.mocked(api.report).mockResolvedValue({ ...report, encounters: [incomplete] });

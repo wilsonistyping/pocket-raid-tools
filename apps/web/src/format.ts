@@ -126,6 +126,8 @@ export interface AppRoute {
   /** By-pull selection (WCL fight id) inside an encounter. */
   pullId?: number;
   section?: 'deaths' | 'damage';
+  /** A recognized raid section with a rejected target. Never infer a player or pull from it. */
+  invalidTarget?: boolean;
   deathKey?: string;
   /** Omitted selects the defaults. An empty list explicitly clears every mechanic. */
   abilityIds?: number[];
@@ -181,7 +183,7 @@ function difficultySlug(difficulty: number): string {
  * links), and the app then opens the highest difficulty pulled.
  * Null for "/" and anything else.
  */
-export function parseAppPath(pathname: string): AppRoute | null {
+export function parseAppPath(pathname: string, options?: { recoverAnalysis?: boolean }): AppRoute | null {
   const code = parseReportPath(pathname);
   if (code) return { code, view: 'overview' };
   let m = pathname.match(/^\/([A-Za-z0-9]{10,})\/player\/(\d+)\/?$/);
@@ -202,7 +204,12 @@ export function parseAppPath(pathname: string): AppRoute | null {
     if (!m[6]) return route;
     if (!Number.isSafeInteger(route.encounterID) || route.encounterID! <= 0) return null;
     if (route.difficulty != null && (!Number.isSafeInteger(route.difficulty) || route.difficulty <= 0)) return null;
-    return parseAnalysisPath(route, m[6]);
+    const parsed = parseAnalysisPath(route, m[6]);
+    if (!parsed && options?.recoverAnalysis) {
+      const section = m[6].split('/')[0];
+      if (section === 'deaths' || section === 'damage') return { ...route, section, invalidTarget: true };
+    }
+    return parsed;
   }
   return null;
 }

@@ -119,7 +119,7 @@ export function App() {
           return;
         }
         const canonical = routePath({ ...route, difficulty: group.difficulty ?? undefined });
-        if (window.location.pathname !== canonical) window.history.replaceState(null, '', canonical);
+        if (!route.invalidTarget && window.location.pathname !== canonical) window.history.replaceState(null, '', canonical);
       }
       const byPull = route.pullId != null || (route.actorId == null && group?.kind === 'dungeon');
       const section: Section = route.section ?? (byPull ? 'byPull' : 'byPlayer');
@@ -137,6 +137,7 @@ export function App() {
         actorId: route.actorId,
         pullId: route.pullId,
         deathKey: route.deathKey,
+        invalidTarget: route.invalidTarget,
         abilityIds: route.abilityIds,
       });
     } else if (route.view === 'player' && route.actorId != null) {
@@ -378,7 +379,7 @@ export function App() {
     } else if (window.location.pathname === PATCH_NOTES_PATH) {
       setView('patchNotes');
     } else {
-      const initial = parseAppPath(window.location.pathname);
+      const initial = parseAppPath(window.location.pathname, { recoverAnalysis: true });
       if (initial) void loadReport(initial.code, { route: initial });
     }
     const onPop = () => {
@@ -394,7 +395,7 @@ export function App() {
         setView('patchNotes');
         return;
       }
-      const parsed = parseAppPath(window.location.pathname);
+      const parsed = parseAppPath(window.location.pathname, { recoverAnalysis: true });
       if (!parsed) {
         goHome();
       } else if (reportRef.current?.code === parsed.code) {

@@ -87,6 +87,7 @@ const SECTION_GLYPHS: Record<Section, ReactNode> = {
 /** Route steering for a mounted EncounterView (popstate replay; `seq` marks each navigation). */
 export interface EncounterRouteNav extends EncounterRouteSub {
   seq: number;
+  invalidTarget?: boolean;
 }
 
 /** The canonical sub-route of the current selection, reported back for the URL. */
@@ -101,6 +102,7 @@ export interface EncounterRouteSub {
 /** A link can outlive a re-upload. Never attribute its data to the default healer or first pull. */
 function missingRaidTarget(nav: EncounterRouteNav, group: EncounterGroup) {
   if (nav.section !== 'deaths' && nav.section !== 'damage') return;
+  if (nav.invalidTarget) return 'This link is incomplete or invalid.';
   const [deathPull, victim] = nav.deathKey?.split(':').map(Number) ?? [];
   const pullId = nav.pullId ?? deathPull;
   const actorId = nav.actorId ?? victim;
