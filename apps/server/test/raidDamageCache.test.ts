@@ -195,9 +195,9 @@ describe('mechanic discovery', () => {
     });
   });
 
-  it('fails on an unknown encounter before any damage query', async () => {
+  it('rejects an unknown encounter before spending points on players or damage', async () => {
     await expect(getDamageMechanics(CODE, 999999)).rejects.toThrow('not found');
-    expect(families(drain())).toEqual(['PlayerDetails', 'Report']);
+    expect(drain()).toEqual(['Report']);
   });
 });
 

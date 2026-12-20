@@ -65,6 +65,8 @@ export interface TimelineBand {
 
 export interface TimelineRow {
   id: string | number;
+  /** The pull is known but its events have not arrived. An empty track is not yet a result. */
+  pending?: boolean;
   /** Rich, caller-built label (pull info, or class-colored player name). */
   labelMain: ReactNode;
   labelSub?: ReactNode;
@@ -95,6 +97,7 @@ export interface TimelineRow {
 
 interface Props {
   rows: TimelineRow[];
+  progress?: { ready: number; total: number };
   /** Shared time-axis maximum (ms) so every row aligns. */
   maxMs: number;
   /** Labeled phase ticks for the axis header (used in by-pull mode). */
@@ -291,6 +294,7 @@ function revealRow(timeline: HTMLElement, target: HTMLElement) {
 
 export function Timeline({
   rows,
+  progress,
   maxMs,
   axisPhases,
   axisBands,
@@ -946,7 +950,13 @@ export function Timeline({
       >
       {/* Axis */}
       <div className="tl-row tl-axis">
-        <div className="tl-label" />
+        <div className="tl-label">
+          {progress && (
+            <span className="tl-progress" role="status" aria-label={`${progress.ready} of ${progress.total} pulls loaded`}>
+              {progress.ready} / {progress.total} pulls
+            </span>
+          )}
+        </div>
         <div className="tl-track">
           {ticks.map((t) => (
             <div
@@ -1029,7 +1039,12 @@ export function Timeline({
             <span>{row.group}</span>
           </div>
         )}
-        <div data-raid-casts={castSource ? true : undefined} className={`tl-row${row.sticky ? ' tl-row--sticky' : ''}${rowDense ? ' tl-row-dense' : ''}`}>
+        <div
+          className={`tl-row${row.sticky ? ' tl-row--sticky' : ''}${rowDense ? ' tl-row-dense' : ''}`}
+          data-raid-casts={castSource ? true : undefined}
+          data-timeline-row={row.id}
+          aria-busy={row.pending || undefined}
+        >
           <div
             className={`tl-label${row.onLabelClick ? ' tl-label--link' : ''}`}
             style={row.accent ? { borderLeftColor: row.accent } : undefined}
@@ -1127,7 +1142,12 @@ export function Timeline({
                 ? renderDamage(row, u, i, hideTime, damageKey(u, row.startMs ?? 0, seenHits))
                 : renderCast(row, u, i, hideTime),
             )}
-            {row.uses.length === 0 && <div className="tl-empty">{emptyLabel ?? 'no tracked casts'}</div>}
+            {row.pending ? (
+              <div className="tl-pending" aria-hidden="true" style={{
+                left: `${pct(row.startMs ?? 0, maxMs)}%`,
+                right: `${100 - pct(row.durationMs, maxMs)}%`,
+              }} />
+            ) : row.uses.length === 0 && <div className="tl-empty">{emptyLabel ?? 'no tracked casts'}</div>}
           </div>
         </div>
         </Fragment>

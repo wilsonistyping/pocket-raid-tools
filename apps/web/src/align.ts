@@ -95,12 +95,13 @@ export function alignToPhase(pulls: AlignablePull[], phase: PhaseOption | number
 
 /** Use the visible pull with the most time after the anchor that actually has boss casts. */
 export function bossReference<T extends AlignablePull & { bossUses: unknown[] }>(
-  pulls: T[], alignment: Alignment | null,
+  pulls: T[], alignment: Alignment | null, pending?: (pull: T) => boolean,
 ): T | undefined {
   let ref: T | undefined;
   let end = -1;
   for (const pull of pulls) {
-    if (!pull.bossUses.length) continue;
+    // A still-loading pull can hold the longest reference row. Reserve its place until it finishes.
+    if (!pull.bossUses.length && !pending?.(pull)) continue;
     const delta = alignment ? alignment.deltas.get(pull.pullId) : 0;
     if (delta == null || pull.durationMs + delta <= end) continue;
     ref = pull;
