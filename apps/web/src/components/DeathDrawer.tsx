@@ -27,11 +27,17 @@ interface Props {
 
 function RecentHits({ death }: { death: DeathReport }) {
   const kb = death.killingBlow;
-  // A simultaneous hit or later tick can follow the actual killing blow.
-  const fatal = death.recentDamage.find((hit) =>
+  // Equal hits can land together from different instances of the same enemy.
+  const matches = death.recentDamage.filter((hit) =>
     kb && kb.offsetMs === hit.offsetMs && kb.abilityId === hit.abilityId &&
     kb.amount === hit.amount && kb.overkill === hit.overkill &&
-    (hit.sourceId == null || kb.sourceId === hit.sourceId),
+    kb.absorbed === hit.absorbed && kb.unmitigated === hit.unmitigated &&
+    (hit.sourceId == null || kb.sourceId === hit.sourceId) &&
+    (hit.sourceInstance == null || kb.sourceInstance === hit.sourceInstance),
+  );
+  // An embedded hit may lack the marker's source. Accept it only if unambiguous.
+  const fatal = matches.length === 1 ? matches[0] : matches.find((hit) =>
+    kb?.sourceId === hit.sourceId && kb?.sourceInstance === hit.sourceInstance,
   );
   return (
     <table className="dd-hits" aria-label="Recent hits">
