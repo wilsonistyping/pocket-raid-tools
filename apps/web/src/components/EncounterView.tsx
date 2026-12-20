@@ -17,7 +17,7 @@ import { SHOW_REVIEW } from '../flags.js';
 import { ReviewView, type PlayerInfo, type PullInfo } from './ReviewView.js';
 import type { FetchReviewWindow } from '../reviewStore.js';
 import { api, type EncounterRef } from '../api.js';
-import { analysisError } from '../analysisError.js';
+import { analysisDiagnostic, analysisError } from '../analysisError.js';
 import { RosterSidebar, type RosterMember } from './RosterSidebar.js';
 import { PullSidebar } from './PullSidebar.js';
 import { PlayerHeader, type TrackedAbility } from './PlayerHeader.js';
@@ -223,7 +223,7 @@ export function EncounterView({
   const [deathPlayer, setDeathPlayer] = useState<number | null>(initialSection === 'deaths' ? initialActorId ?? null : null);
   const deathsViewMemory = useRef<DeathsViewMemory | null>(null);
   const {
-    deaths, deathsLoading, deathsError, retryDeaths, refreshDeaths,
+    deaths, deathsLoading, deathsRefreshing, deathsError, retryDeaths, refreshDeaths,
     selectedDeathKey, deathDetail, detailLoading, detailError, openDeath, openDeathKey, closeDeath, retryDetail,
   } = useEncounterDeaths(report.code, encounter, section === 'deaths', report.endTime);
 
@@ -278,8 +278,8 @@ export function EncounterView({
     try {
       const next = await api.encounterCooldowns(report.code, encounter, { fresh, signal: request.signal });
       if (!request.signal.aborted) setTimeline(next);
-    } catch {
-      if (!request.signal.aborted) setError('Couldn’t load the cooldown timeline.');
+    } catch (e) {
+      if (!request.signal.aborted) setError(analysisError(analysisDiagnostic(e), 'the cooldown timeline'));
     } finally {
       if (!request.signal.aborted) setLoading(false);
     }
@@ -1157,6 +1157,7 @@ export function EncounterView({
   }
 
   const difficulty = group?.difficulty;
+  const refreshBusy = refreshing || deathsRefreshing;
 
   // ---- Layout shell inputs (RESPONSIVE.md #2) ------------------------------
   /** Route section switches (the nav slot); entering Deaths seeds its player filter. */
@@ -1350,10 +1351,10 @@ export function EncounterView({
                 type="button"
                 className="refresh"
                 onClick={() => void refresh()}
-                disabled={refreshing}
+                disabled={refreshBusy}
                 title="Re-fetch this encounter, bypassing the cache (for a live, in-progress report)"
               >
-                <span className={refreshing ? 'spin' : ''}>⟳</span> <span className="refresh-label">Refresh</span>
+                <span className={refreshBusy ? 'spin' : ''}>⟳</span> <span className="refresh-label">Refresh</span>
               </button>
             </div>
           </>
@@ -1594,7 +1595,7 @@ export function EncounterView({
               deaths={deaths?.deaths ?? null}
               loading={deathsLoading}
               error={analysisError(deathsError, 'deaths')}
-              latestPullId={group?.pulls.at(-1)?.id}
+              latestPullId={deaths?.latestPullId ?? group?.pulls.at(-1)?.id}
               totalDeaths={deaths?.totalDeaths}
               onRetry={retryDeaths}
               playerFilter={deathPlayer}

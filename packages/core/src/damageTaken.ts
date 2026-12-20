@@ -23,7 +23,7 @@ import type {
 } from './types.js';
 import type { DeathRecord } from './normalize.js';
 import { pullLabel } from './normalize.js';
-import { fatalImpact, iconSlug, PRE_DEATH_WINDOW_MS } from './deaths.js';
+import { deathSaveInLife, fatalImpact, iconSlug, PRE_DEATH_WINDOW_MS } from './deaths.js';
 import { phaseLabel } from './phases.js';
 
 /** Default upper gap for consecutive pulses. */
@@ -161,14 +161,14 @@ function lifeAt(deaths: DeathRecord[] | undefined, offsetMs: number): number {
 }
 
 /** The damage timeline and the death recap must identify the same hit, including delayed deaths. */
-function linkDeath(death: DeathRecord, streams: Stream[]): void {
+function linkDeath(death: DeathRecord, streams: Stream[], previousDeathMs: number | undefined): void {
   if (death.abilityId == null) return;
   const candidates = streams.filter((s) => s.abilityId === death.abilityId &&
     (death.killerId == null || s.sourceId == null || s.sourceId === death.killerId) &&
     (death.killerInstance == null || s.sourceInstance == null || s.sourceInstance === death.killerInstance))
     .flatMap((s) => s.hits)
     .filter((h) => h.offsetMs <= death.offsetMs && death.offsetMs - h.offsetMs <= PRE_DEATH_WINDOW_MS);
-  const lethal = fatalImpact(candidates, death.deathSaveOffsetMs);
+  const lethal = fatalImpact(candidates, deathSaveInLife(death, previousDeathMs));
   if (lethal) lethal.deathOffsetMs = death.offsetMs;
 }
 
@@ -284,9 +284,10 @@ export function normalizeDamageTaken(
   }
 
   for (const [actorId, deaths] of deathsOf) {
-    deaths.forEach((d, life) =>
-      linkDeath(d, [...streams.values()].filter((s) => s.actorId === actorId && s.life === life)),
-    );
+    deaths.forEach((d, life) => {
+      const inLife = [...streams.values()].filter((s) => s.actorId === actorId && s.life === life);
+      linkDeath(d, inLife, deaths[life - 1]?.offsetMs);
+    });
   }
 
   const actorName = opts.actorName ?? (() => undefined);

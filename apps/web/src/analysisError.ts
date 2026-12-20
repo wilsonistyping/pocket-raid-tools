@@ -9,7 +9,9 @@ export function isMissingDeath(error: string): boolean {
 }
 
 /** The API client keeps the server's error text or, for non-JSON responses, the HTTP status line. */
-export function analysisError(error: string | null, subject: 'deaths' | 'damage taken' | 'full details'): string | null {
+export function analysisError(
+  error: string | null, subject: 'deaths' | 'damage taken' | 'full details' | 'the cooldown timeline',
+): string | null {
   if (error == null) return null;
   if (subject === 'full details' && isMissingDeath(error)) return 'This death isn’t in the log.';
   if (/^Warcraft Logs rate limit reached/i.test(error)) return 'Warcraft Logs hit its hourly limit. Try again later.';

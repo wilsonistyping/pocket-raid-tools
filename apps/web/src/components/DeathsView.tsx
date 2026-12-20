@@ -244,7 +244,7 @@ export function DeathsView({
 
   // The pager and active filters can wrap. Pin the open group's identity and
   // column labels directly below them for as long as its rows are in view.
-  const loaded = !!deaths && !error;
+  const loaded = !!deaths;
   useLayoutEffect(() => {
     const header = head.current;
     const clicked = toggled.current;
@@ -302,15 +302,17 @@ export function DeathsView({
     if (memory) memory.current = { playerFilter, abilities: [...abilities], scope, cutoff, view, page, expanded };
   }, [memory, playerFilter, abilities, scope, cutoff, view, page, expanded]);
 
-  if (error) {
-    return (
-      <div role="alert" className="banner error">
-        {error}
-        {onRetry && <button className="banner-action" disabled={loading} onClick={onRetry}>Retry</button>}
-      </div>
-    );
-  }
-  if (!deaths) return <div role="status" className="banner">Loading deaths…</div>;
+  const missing = deaths && totalDeaths != null ? totalDeaths - deaths.length : 0;
+  const warning = error || missing > 0 ? (
+    <div role="alert" className="banner error">
+      <span>
+        {error}{error && deaths && ' Showing earlier results.'}
+        {missing > 0 && ` ${missing} ${missing === 1 ? 'death' : 'deaths'} missing.`}
+      </span>
+      {onRetry && <button className="banner-action" disabled={loading} onClick={onRetry}>Retry</button>}
+    </div>
+  ) : null;
+  if (!deaths) return warning ?? <div role="status" className="banner">Loading deaths…</div>;
 
   const views = { Deaths: filtered.length, 'Latest pull': latest.length, Repeats: repeats.length };
   const pages = Math.ceil(views[view] / PAGE_SIZE);
@@ -335,12 +337,7 @@ export function DeathsView({
 
   return (
     <div className="deaths-view" ref={top}>
-      {totalDeaths != null && totalDeaths > deaths.length && (
-        <div role="alert" className="banner error">
-          {totalDeaths - deaths.length} {totalDeaths - deaths.length === 1 ? 'death' : 'deaths'} missing.
-          {onRetry && <button className="banner-action" onClick={onRetry}>Retry</button>}
-        </div>
-      )}
+      {warning}
       <FilterSlot label="Death view options">
         <div className="deaths-filters">
           <div className="picker">

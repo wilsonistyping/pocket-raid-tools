@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import fatalHits from './fixtures/raid/fatal-hits.json';
 
 process.env.CACHE_DB_PATH = join(mkdtempSync(join(tmpdir(), 'prt-raid-abort-')), 'cache.sqlite');
 const { request } = vi.hoisted(() => ({ request: vi.fn() }));
@@ -27,4 +28,31 @@ describe('leaving raid analysis', () => {
       (await import('../src/cache/db.js')).clearCache();
     },
   );
+});
+
+describe('leaving the cooldown timeline', () => {
+  const [{ fight, actors }] = fatalHits;
+  const report = { reportData: { report: {
+    code: 'QxhvCpGFWrPL64Rg', title: 'Sanitized', startTime: 0, endTime: 8_000_000, zone: null, guild: null,
+    masterData: { actors, abilities: [] }, phases: [],
+    fights: [{ ...fight, bossPercentage: fight.fightPercentage, friendlyPlayers: [138] }],
+  } } };
+  const players = { reportData: { report: { playerDetails: { data: { playerDetails: {} } } } } };
+
+  it.each(['Report', 'PlayerDetails'])('stops at %s when the caller leaves during the report read', async (op) => {
+    const controller = new AbortController();
+    const ops: string[] = [];
+    request.mockReset();
+    request.mockImplementation(async (query: string) => {
+      const name = /query\s+(\w+)/.exec(query)![1]!;
+      ops.push(name);
+      if (name === op) controller.abort();
+      return name === 'Report' ? report : players;
+    });
+    const url = `http://localhost/api/reports/QxhvCpGFWrPL64Rg/encounters/${fight.encounterID}/cooldowns`;
+    const response = await app.request(new Request(url, { signal: controller.signal }));
+    expect(response.status).toBe(499);
+    expect(ops).toEqual(op === 'Report' ? ['Report'] : ['Report', 'PlayerDetails']);
+    (await import('../src/cache/db.js')).clearCache();
+  });
 });
