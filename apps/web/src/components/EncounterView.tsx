@@ -18,7 +18,7 @@ import { SHOW_REVIEW } from '../flags.js';
 import { ReviewView, type PlayerInfo, type PullInfo } from './ReviewView.js';
 import type { FetchReviewWindow } from '../reviewStore.js';
 import { api, type EncounterRef } from '../api.js';
-import { analysisError } from '../analysisError.js';
+import { analysisDiagnostic, analysisError } from '../analysisError.js';
 import { RosterSidebar, type RosterMember } from './RosterSidebar.js';
 import { PullSidebar } from './PullSidebar.js';
 import { PlayerHeader, type TrackedAbility } from './PlayerHeader.js';
@@ -242,18 +242,25 @@ export function EncounterView({
   const [deathPlayer, setDeathPlayer] = useState<number | null>(initialSection === 'deaths' ? initialActorId ?? null : null);
   const deathsViewMemory = useRef<DeathsViewMemory | null>(null);
   const {
-    deaths, deathsLoading, deathsError, retryDeaths, refreshDeaths,
+    deaths, deathsLoading, deathsRefreshing, deathsError, retryDeaths, refreshDeaths,
     selectedDeathKey, deathDetail, detailLoading, detailError, openDeath, openDeathKey, closeDeath, retryDetail,
   } = useEncounterDeaths(report.code, encounter, section === 'deaths' && !linkError, report.endTime);
 
   const [dmgMode, setDmgMode] = useState<DamageMode>(
     initialSection === 'damage' && initialActorId != null ? 'byPlayer' : 'byPull',
   );
-  const [comparedDeathKey, setComparedDeathKey] = useState<string>();
+  const [comparedDeath, setComparedDeath] = useState<{ key: string; actorId: number; abilityId: number }>();
   const {
     mechanics, selectedDmg, setSelectedDmg, damageTimeline, damageLoading,
-    damageError, retryDamage, refreshDamage, unlistedDmg,
+    hasSelectionData, damageRefreshing, damageError, retryDamage, refreshDamage, unlistedDmg,
   } = useEncounterDamage(report.code, encounter, section === 'damage' && !linkError, report.endTime);
+
+  // Compare reveals the lethal hit once. Returning to a previous selection is ordinary browsing.
+  useEffect(() => {
+    if (!comparedDeath) return;
+    if (section !== 'damage' || dmgMode !== 'byPlayer' || selectedActorId !== comparedDeath.actorId ||
+        selectedDmg.size !== 1 || !selectedDmg.has(comparedDeath.abilityId)) setComparedDeath(undefined);
+  }, [section, dmgMode, selectedActorId, selectedDmg, comparedDeath]);
 
   // ---- Review tools state (docs/SPEC-ULATEK-REVIEW.md) --------------------
   // Only encounters with registered tools ask the server at all; the section is listed only once
@@ -297,8 +304,8 @@ export function EncounterView({
     try {
       const next = await api.encounterCooldowns(report.code, encounter, { fresh, signal: request.signal });
       if (!request.signal.aborted) setTimeline(next);
-    } catch {
-      if (!request.signal.aborted) setError('Couldn’t load the cooldown timeline.');
+    } catch (e) {
+      if (!request.signal.aborted) setError(analysisError(analysisDiagnostic(e), 'the cooldown timeline'));
     } finally {
       if (!request.signal.aborted) setLoading(false);
     }
@@ -370,7 +377,9 @@ export function EncounterView({
   const rosterPulls = (analyzingRaid && section === 'damage' ? damageTimeline?.pulls : null) ?? timeline?.pulls;
   const roster: RosterMember[] = useMemo(() => {
     const map = new Map<number, RosterMember>();
-    if (!rosterPulls && analyzingRaid) {
+    // The report and death list can both lead the loaded timeline by a pull.
+    // Include substitutes while the new marks are loading.
+    if (analyzingRaid) {
       const attended = new Set(group.pulls.flatMap((pull) => pull.friendlyPlayers));
       const roles = new Map(deaths?.deaths.map((d) => [d.actorId, d.role]));
       for (const actor of report.actors) {
@@ -379,6 +388,10 @@ export function EncounterView({
           actorId: actor.id, name: actor.name, class: actor.subType, spec: actor.spec,
           heroSpec: actor.heroSpec, role: roles.get(actor.id),
         });
+      }
+      for (const d of deaths?.deaths ?? []) {
+        if (map.has(d.actorId)) continue;
+        map.set(d.actorId, { actorId: d.actorId, name: d.name, class: d.class, spec: d.spec, role: d.role });
       }
     }
     for (const pull of rosterPulls ?? []) {
@@ -415,14 +428,15 @@ export function EncounterView({
   // Default selected player: the most-active healer (richest timeline), else most-active overall.
   useEffect(() => {
     if (roster.length === 0) return;
-    if (selectedActorId != null && roster.some((m) => m.actorId === selectedActorId)) return;
+    // A partial roster cannot invalidate the explicit victim of a comparison or link.
+    if (selectedActorId != null && (analyzingRaid || roster.some((m) => m.actorId === selectedActorId))) return;
     const healers = roster.filter((m) => m.role === 'healer');
     const pool = healers.length ? healers : roster;
     const best = [...pool].sort(
       (a, b) => (useCountByActor.get(b.actorId) ?? 0) - (useCountByActor.get(a.actorId) ?? 0),
     )[0]!;
     setSelectedActorId(best.actorId);
-  }, [roster, selectedActorId, useCountByActor]);
+  }, [roster, selectedActorId, useCountByActor, analyzingRaid]);
 
   const selectedMember = useMemo(
     () => roster.find((m) => m.actorId === selectedActorId) ?? null,
@@ -856,6 +870,7 @@ export function EncounterView({
     [damageTimeline, selectedActorId, alignPhase],
   );
   const { alignment: dmgAlignment, options: dmgAlignOptions } = damageComparison;
+  const damagePending = damageLoading && !hasSelectionData;
   const damageAxisMax = dmgMode === 'byPull' ? (damageSelectedPull?.durationMs ?? 1) : damageComparison.maxMs;
   const damageAxisPhases = dmgMode === 'byPull' ? damageSelectedPull?.phases
     : dmgAlignment ? [dmgAlignment.anchor] : undefined;
@@ -1153,14 +1168,14 @@ export function EncounterView({
       selected={listedDmg}
       rows={damageRows}
       byPlayer={dmgMode === 'byPlayer'}
-      ready={!!damageTimeline && !damageLoading && !damageError}
+      ready={hasSelectionData}
     />
   );
 
   // A death skull on the cooldown timeline opens the same M2 detail drawer. The row id identifies
   // the pull (across-pulls) or the player (by-pull); the other comes from the current selection.
   function onTimelineDeathClick(rowId: string | number, offsetMs: number) {
-    setComparedDeathKey(undefined);
+    setComparedDeath(undefined);
     // The row id is a player id in the by-pull layouts (the pull is the selection) and a pull id in
     // the by-player layouts (the player is the selection) — same for cooldowns and damage-taken.
     const perPlayerRow = section === 'byPlayer' || (section === 'damage' && dmgMode === 'byPlayer');
@@ -1185,7 +1200,7 @@ export function EncounterView({
   function compareDeath(death: DeathReport) {
     if (!death.killingBlow) return;
     closeDeath();
-    setComparedDeathKey(death.key);
+    setComparedDeath({ key: death.key, actorId: death.actorId, abilityId: death.killingBlow.abilityId });
     // A previous phase choice can otherwise hide the fatal pull entirely.
     setAlignPhase(null);
     setSelectedActorId(death.actorId);
@@ -1203,6 +1218,7 @@ export function EncounterView({
   }
 
   const difficulty = group?.difficulty;
+  const refreshBusy = refreshing || deathsRefreshing || (section === 'damage' && damageRefreshing);
 
   // ---- Layout shell inputs (RESPONSIVE.md #2) ------------------------------
   /** Route section switches (the nav slot); entering Deaths seeds its player filter. */
@@ -1399,10 +1415,10 @@ export function EncounterView({
                 type="button"
                 className="refresh"
                 onClick={() => void refresh()}
-                disabled={refreshing}
+                disabled={refreshBusy}
                 title="Re-fetch this encounter, bypassing the cache (for a live, in-progress report)"
               >
-                <span className={refreshing ? 'spin' : ''}>⟳</span> <span className="refresh-label">Refresh</span>
+                <span className={refreshBusy ? 'spin' : ''}>⟳</span> <span className="refresh-label">Refresh</span>
               </button>
             </div>
           </>
@@ -1651,7 +1667,7 @@ export function EncounterView({
               deaths={deaths?.deaths ?? null}
               loading={deathsLoading}
               error={analysisError(deathsError, 'deaths')}
-              latestPullId={group?.pulls.at(-1)?.id}
+              latestPullId={deaths?.latestPullId ?? group?.pulls.at(-1)?.id}
               totalDeaths={deaths?.totalDeaths}
               onRetry={retryDeaths}
               playerFilter={deathPlayer}
@@ -1705,12 +1721,12 @@ export function EncounterView({
               </div>
               {damageError && (
                 <div role="alert" className="banner error">
-                  {analysisError(damageError, 'damage taken')}
+                  {analysisError(damageError, 'damage taken')}{hasSelectionData && ' Showing earlier results.'}
                   <button className="banner-action" onClick={retryDamage}>Retry</button>
                 </div>
               )}
-              {damageLoading && <div className="banner" role="status">Loading damage…</div>}
-              {!!unlistedDmg.length && !damageError && !damageLoading && (
+              {damagePending && <div className="banner" role="status">Loading damage…</div>}
+              {!!unlistedDmg.length && !damageError && !damagePending && (
                 <div className="banner" role="status">
                   No matching damage for {unlistedDmg.map((id) =>
                     `${report.abilities.find((a) => a.gameID === id)?.name ?? 'spell'} #${id}`,
@@ -1730,7 +1746,7 @@ export function EncounterView({
                 />
               )}
               {tier === 'desktop' && mechanics.length > 0 && damagePicker}
-              {damageTimeline && !damageError && !damageLoading && !mechanics.length && !unlistedDmg.length && (
+              {damageTimeline && !damageError && !damagePending && !mechanics.length && !unlistedDmg.length && (
                 <div className="banner" role="status">No incoming damage recorded.</div>
               )}
               {damageTimeline ? (
@@ -1741,7 +1757,11 @@ export function EncounterView({
                   axisPhases={damageAxisPhases}
                   anchorMs={dmgMode === 'byPlayer' ? dmgAlignment?.anchorMs : undefined}
                   onDeathClick={onTimelineDeathClick}
-                  revealDeathKey={comparedDeathKey}
+                  onDamageDeath={(key) => {
+                    setComparedDeath(undefined);
+                    openDeathKey(key);
+                  }}
+                  revealDeathKey={comparedDeath?.key}
                   rowJump={{ mode: dmgMode, originId: dmgMode === 'byPull' ? damageSelectedPull?.pullId : selectedActorId }}
                   emptyLabel=""
                 />

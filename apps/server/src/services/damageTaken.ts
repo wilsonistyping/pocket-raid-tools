@@ -15,6 +15,7 @@ import type {
 import { wclRequest } from '../wcl/client.js';
 import { DAMAGE_ABILITIES_QUERY } from '../wcl/queries.js';
 import { getEncounterMeta } from './report.js';
+import type { RaidBossRow } from './cooldowns.js';
 import { fetchEvents, getRoleMap, getRaidBossRow, getRaidBossAbilities, getDeathsByPull, groupByFight } from './cooldowns.js';
 
 interface DamageTableResult {
@@ -38,36 +39,46 @@ function makeDamageResolver(meta: ReportMeta): (id: number) => { name?: string; 
 // would drop e.g. Radiance and Deadly Venom, which WCL assigns to the Environment.
 const DAMAGE_SCOPE = "target.type = 'player' and (source.disposition = 'enemy' or source.name = 'Environment')";
 
-async function loadMechanics(
-  code: string,
-  encounter: EncounterGroup,
-  meta: ReportMeta,
-  fresh: boolean,
-  bossRow = getRaidBossAbilities(code, encounter, meta, fresh),
-): Promise<DamageMechanic[]> {
+/**
+ * Boss discovery is a raid concept: it may issue an unfiltered enemy-cast query. A dungeon group has
+ * no Boss row, so it answers empty without any request (as it did before the raid Boss row existed).
+ */
+const NO_BOSS: RaidBossRow = { abilities: [], usesByPull: new Map() };
+const bossAbilitiesOf = (code: string, encounter: EncounterGroup, meta: ReportMeta, fresh: boolean) =>
+  encounter.kind === 'raid' ? getRaidBossAbilities(code, encounter, meta, fresh) : Promise.resolve(NO_BOSS);
+const bossRowOf = (code: string, encounter: EncounterGroup, meta: ReportMeta, fresh: boolean) =>
+  encounter.kind === 'raid' ? getRaidBossRow(code, encounter, meta, fresh) : Promise.resolve(NO_BOSS);
+
+/** The encounter-wide damage ability table for the pulls, cached and validated. */
+async function loadDamageTable(code: string, encounter: EncounterGroup, fresh: boolean): Promise<WclDamageByAbility[]> {
   const fightIDs = encounter.pulls.map((f) => f.id);
   const start = Math.min(...encounter.pulls.map((f) => f.startTime));
   const end = Math.max(...encounter.pulls.map((f) => f.endTime));
-  const [res, { abilities }] = await Promise.all([
-    wclRequest<DamageTableResult>(
-      DAMAGE_ABILITIES_QUERY,
-      { code, start, end, fightIDs, filter: DAMAGE_SCOPE },
-      {
-        refresh: fresh,
-        validate: (r) => {
-          const entries = tableEntries(r);
-          if (!Array.isArray(entries)) return 'Missing damage ability table';
-          if (encounter.kind === 'raid' && !entries.every((a) => Number.isSafeInteger(a?.guid) && Number.isFinite(a.total))) {
-            return 'Invalid damage ability table';
-          }
-        },
+  const res = await wclRequest<DamageTableResult>(
+    DAMAGE_ABILITIES_QUERY,
+    { code, start, end, fightIDs, filter: DAMAGE_SCOPE },
+    {
+      refresh: fresh,
+      validate: (r) => {
+        const entries = tableEntries(r);
+        if (!Array.isArray(entries)) return 'Missing damage ability table';
+        if (encounter.kind === 'raid' && !entries.every((a) => Number.isSafeInteger(a?.guid) && Number.isFinite(a.total))) {
+          return 'Invalid damage ability table';
+        }
       },
-    ),
-    bossRow,
-  ]);
-  return buildDamageMechanics({
-    entries: tableEntries(res)!, resolve: makeDamageResolver(meta), marqueeNames: abilities.map((b) => b.name),
-  });
+    },
+  );
+  return tableEntries(res)!;
+}
+
+/** The boss row only flags marquee defaults; it never changes which mechanics the table lists. */
+async function loadMechanics(
+  table: Promise<WclDamageByAbility[]>,
+  meta: ReportMeta,
+  bossRow: Promise<Pick<RaidBossRow, 'abilities'>>,
+): Promise<DamageMechanic[]> {
+  const [entries, { abilities }] = await Promise.all([table, bossRow]);
+  return buildDamageMechanics({ entries, resolve: makeDamageResolver(meta), marqueeNames: abilities.map((b) => b.name) });
 }
 
 /** M3.1 Tier 1: the ranked damage-mechanic list for the picker. */
@@ -78,7 +89,9 @@ export async function getDamageMechanics(
 ): Promise<{ encounterID: number; encounterName: string; mechanics: DamageMechanic[] }> {
   const fresh = opts.fresh ?? false;
   const { meta, encounter } = await getEncounterMeta(code, encounterID, opts);
-  const mechanics = await loadMechanics(code, encounter, meta, fresh);
+  const mechanics = await loadMechanics(
+    loadDamageTable(code, encounter, fresh), meta, bossAbilitiesOf(code, encounter, meta, fresh),
+  );
   return { encounterID, encounterName: encounter.name, mechanics };
 }
 
@@ -110,11 +123,15 @@ export async function getDamageTimeline(
 
   // Use the exact same cast resolution for defaults and the reference row, including when the
   // encounter has no curated seed. Stable order keeps equivalent selections on one cache key.
-  const boss = getRaidBossRow(code, encounter, meta, fresh);
-  const mechanicsRequest = loadMechanics(code, encounter, meta, fresh, boss);
-  const damageRequest = mechanicsRequest.then((mechanics) => {
+  const boss = bossRowOf(code, encounter, meta, fresh);
+  const table = loadDamageTable(code, encounter, fresh);
+  const mechanicsRequest = loadMechanics(table, meta, boss);
+  // Which ids exist comes from the table alone, so the hits query starts on its response rather than
+  // waiting for the independent boss query.
+  const damageRequest = table.then((entries) => {
     const requested = new Set(abilityIds);
-    const ids = mechanics.map((m) => m.abilityId).filter((id) => requested.has(id)).sort((a, b) => a - b);
+    const ids = buildDamageMechanics({ entries, resolve: masterResolve }).map((m) => m.abilityId)
+      .filter((id) => requested.has(id)).sort((a, b) => a - b);
     if (!ids.length) return [] as WclEvent[];
     const filter = `${DAMAGE_SCOPE} and ability.id in (${ids.join(', ')})`;
     return fetchEvents(code, fightIDs, start, end, 'DamageTaken', filter, fresh, {

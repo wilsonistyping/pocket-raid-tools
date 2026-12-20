@@ -15,7 +15,7 @@ import type { DeathRecord } from './normalize.js';
 import { phaseLabel } from './phases.js';
 
 import { observedBuilds, PRE_DEATH_WINDOW_MS, survivalAudit } from './survival.js';
-export { isDefenseCategory, PRE_DEATH_WINDOW_MS } from './survival.js';
+export { isDefenseCategory, observedBuilds, PRE_DEATH_WINDOW_MS } from './survival.js';
 
 /**
  * How many pre-death hits the strip surfaces — the *most recent* by time (comments.md #23). A
@@ -101,11 +101,25 @@ export function fatalImpact<T extends { offsetMs: number; amount: number; overki
   return last;
 }
 
-function fatalHit(hits: DamageTakenEntry[], kb: KillingBlow) {
-  const candidates = hits.filter((h) => h.abilityId === kb.abilityId &&
+function blowCandidates(hits: DamageTakenEntry[], kb: KillingBlow) {
+  return hits.filter((h) => h.abilityId === kb.abilityId &&
     (kb.sourceId == null || h.sourceId == null || h.sourceId === kb.sourceId) &&
     (kb.sourceInstance == null || h.sourceInstance == null || h.sourceInstance === kb.sourceInstance));
-  return fatalImpact(candidates, kb.deathSave ? kb.offsetMs : undefined);
+}
+
+function fatalHit(hits: DamageTakenEntry[], kb: KillingBlow) {
+  return fatalImpact(blowCandidates(hits, kb), kb.deathSave ? kb.offsetMs : undefined);
+}
+
+/** The full stream shows several damaging hits at the trigger, so none of them is the blow. */
+function ambiguousTrigger(hits: DamageTakenEntry[], kb: KillingBlow): boolean {
+  return kb.deathSave != null &&
+    blowCandidates(hits, kb).filter((h) => h.offsetMs === kb.offsetMs && h.amount > 0).length > 1;
+}
+
+function withoutHit(kb: KillingBlow): KillingBlow {
+  const { amount, absorbed, unmitigated, overkill, ...blow } = kb;
+  return blow;
 }
 
 function withHit(kb: KillingBlow, hit: DamageTakenEntry): KillingBlow {
@@ -122,10 +136,17 @@ function withHit(kb: KillingBlow, hit: DamageTakenEntry): KillingBlow {
   };
 }
 
+/** A trigger at or before this player's previous death belongs to an earlier life. */
+export function deathSaveInLife(marker: DeathRecord | undefined, previousDeathMs: number | undefined) {
+  const trigger = marker?.deathSaveOffsetMs;
+  return trigger != null && trigger > (previousDeathMs ?? -1) ? trigger : undefined;
+}
+
 function resolveKillingBlow(
   entry: WclDeathEntry,
   hits: DamageTakenEntry[],
   marker: DeathRecord | undefined,
+  previousDeathMs: number | undefined,
   actorName: (id: number) => string | undefined,
   resolve?: SpellLookup,
 ): KillingBlow | undefined {
@@ -134,7 +155,7 @@ function resolveKillingBlow(
   const kb = entry.killingBlow?.guid === id ? entry.killingBlow : undefined;
   const live = resolve?.(id);
   const sourceId = marker?.killerId;
-  const saved = marker?.deathSaveOffsetMs;
+  const saved = deathSaveInLife(marker, previousDeathMs);
   const soleSource = entry.damage?.sources?.length === 1 ? entry.damage.sources[0]!.name : undefined;
   const blow: KillingBlow = {
     abilityId: id,
@@ -290,7 +311,7 @@ export function buildDeathList(args: {
         { actorId: e.id, pullId: fight.id, offsetMs }, actorName, args.resolveAbility)
         .filter((h) => h.offsetMs > (previousDeathMs ?? -1));
       const marker = markers.get(key);
-      const kb = resolveKillingBlow(e, recentDamage, marker, actorName, args.resolveAbility);
+      const kb = resolveKillingBlow(e, recentDamage, marker, previousDeathMs, actorName, args.resolveAbility);
       const noFault = noFaultNote(args.encounter.name, kb);
       const cls = actor?.subType ?? e.type;
       const icon = e.icon?.replace(/\s+/g, '');
@@ -341,6 +362,7 @@ export function buildDeathList(args: {
   return {
     encounterID: args.encounter.encounterID,
     encounterName: args.encounter.name,
+    latestPullId: args.encounter.pulls.at(-1)?.id,
     deaths,
     totalDeaths: deaths.length,
   };
@@ -364,20 +386,27 @@ export function buildDeathDetail(args: {
   actorName: (id: number) => string | undefined;
   heroSpec?: string;
   encounterName: string;
+  /**
+   * Same-build presses on other pulls. The list withholds them while the fatal hit is unknown,
+   * so a detail that recovers the hit needs the lookup itself.
+   */
+  observedOn?: ReturnType<typeof observedBuilds>;
 }): DeathReport {
   const { death, fightStart } = args;
 
   const windowed = damageHits(args.damageEvents, fightStart, death, args.actorName, args.resolveAbility)
     .filter((h) => h.offsetMs > (death.previousDeathMs ?? -1));
-  // A scoped window may be empty or end before the table's lethal hit.
+  // A scoped window may be empty or end before the table's lethal hit. The table's short recap
+  // can show one hit at a death save's trigger where the full stream shows several.
   const kb = death.killingBlow;
   const fatal = kb && fatalHit(windowed, kb);
-  const hits = windowed.length ? windowed : death.recentDamage;
-  if (windowed.length && kb && !fatal) {
+  const ambiguous = !!kb && !fatal && ambiguousTrigger(windowed, kb);
+  const hits = windowed.length ? windowed : [...death.recentDamage];
+  if (windowed.length && kb && !fatal && !ambiguous) {
     const embedded = fatalHit(death.recentDamage, kb);
     if (embedded) hits.push(embedded);
   }
-  const killingBlow = kb && fatal ? withHit(kb, fatal) : kb;
+  const killingBlow = kb && (fatal ? withHit(kb, fatal) : ambiguous ? withoutHit(kb) : kb);
   const before = killingBlow?.deathSave ? hits.filter((h) => h.offsetMs <= killingBlow.offsetMs!) : hits;
   const recentDamage = before.sort((a, b) => a.offsetMs - b.offsetMs).slice(-RECENT_DAMAGE_COUNT);
   if (fatal && !recentDamage.includes(fatal)) recentDamage[0] = fatal;
@@ -395,7 +424,7 @@ export function buildDeathDetail(args: {
     externalsOnVictim: args.externalsOnVictim,
     kit: args.kit,
     heroSpec: args.heroSpec,
-    observedOn: (_, id) => death.defenses.find((d) => d.abilityId === id)?.observedPull,
+    observedOn: args.observedOn ?? ((_, id) => death.defenses.find((d) => d.abilityId === id)?.observedPull),
     auras: { fightStart, events: args.buffEvents, snapshot: typeof hit?.buffs === 'string' ? hit.buffs : undefined },
     actorName: args.actorName,
   });

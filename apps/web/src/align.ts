@@ -114,7 +114,8 @@ export function comparePulls<T extends AlignablePull & { players: { actorId: num
   pulls: T[], actorId: number | null, phaseKey: string | null,
 ) {
   const attended = actorId == null ? pulls : pulls.filter((p) => p.players.some((a) => a.actorId === actorId));
-  const options = phaseOptions(attended);
+  // A phase chosen for another player must not shift the ruler when the picker is hidden.
+  const options = attended.length > 1 ? phaseOptions(attended) : [];
   const phase = options.find((o) => o.key === phaseKey);
   const alignment = phase ? alignToPhase(attended, phase) : null;
   return {

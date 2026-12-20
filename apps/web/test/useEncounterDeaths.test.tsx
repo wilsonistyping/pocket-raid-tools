@@ -126,12 +126,35 @@ describe('useEncounterDeaths', () => {
     expect(listCalls).toHaveLength(1);
     act(() => result.current.retryDeaths());
     expect(listCalls).toHaveLength(2);
+    expect(listCalls[1]!.fresh).toBe(false);
     await settle(() => listCalls[1]!.resolve(LIST));
     await settle(() => detailCalls[1]!.reject(new Error('Death not found')));
     expect(result.current.deaths).toBe(LIST);
     expect(result.current.deathsError).toBeNull();
     expect(result.current.detailError).toBe('Death not found');
     expect(result.current.deathDetail).toBe(C);
+  });
+
+  it('retries a partial list uncached once without discarding the open detail', async () => {
+    const { result } = setup({ active: true });
+    const partial = { ...LIST, deaths: [A, B] };
+    await settle(() => listCalls[0]!.resolve(partial));
+    act(() => result.current.openDeath(A));
+    await settle(() => detailCalls[0]!.resolve(full(A)));
+    expect(listCalls).toHaveLength(1);
+
+    act(() => result.current.retryDeaths());
+    act(() => result.current.retryDeaths());
+    expect(listCalls).toHaveLength(2);
+    expect(listCalls[1]!.fresh).toBe(true);
+    expect(result.current.deaths).toBe(partial);
+    expect(result.current.deathsLoading).toBe(true);
+    await settle(() => listCalls[1]!.resolve(LIST));
+    expect(result.current.deaths).toBe(LIST);
+    expect(result.current.deathDetail).toEqual(full(A));
+    expect(detailCalls).toHaveLength(1);
+    act(() => result.current.openDeath(C));
+    expect(detailCalls[1]!.fresh).toBe(false);
   });
 
   it('replaces cached evidence with an absent death until the report changes', async () => {
@@ -360,6 +383,43 @@ describe('useEncounterDeaths', () => {
       }
     },
   );
+
+  it.each(['list', 'detail'])('keeps only the failed list retry uncached when the %s finishes first', async (first) => {
+    const { result } = setup({ active: false });
+    act(() => result.current.openDeathKey(A.key));
+    await settle(() => listCalls[0]!.resolve(LIST));
+    await settle(() => detailCalls[0]!.resolve(full(A)));
+    act(() => result.current.refreshDeaths());
+    const failList = () => listCalls[1]!.reject(new Error('429 Too Many Requests'));
+    const finishDetail = () => detailCalls[1]!.resolve(full(A));
+    await settle(first === 'list' ? failList : finishDetail);
+    await settle(first === 'list' ? finishDetail : failList);
+
+    expect(result.current.deaths).toBe(LIST);
+    expect(result.current.deathsError).toBe('429 Too Many Requests');
+    act(() => result.current.openDeathKey(B.key));
+    expect(detailCalls[2]).toMatchObject({ key: B.key, fresh: false });
+    expect(listCalls).toHaveLength(2);
+    act(() => result.current.retryDeaths());
+    expect(listCalls[2]!.fresh).toBe(true);
+    expect(detailCalls).toHaveLength(3);
+    await settle(() => listCalls[2]!.resolve(LIST));
+    expect(result.current.deathsError).toBeNull();
+  });
+
+  it('keeps new skulls in a pending detail refresh after the list fails', async () => {
+    const { result } = setup({ active: true });
+    await settle(() => listCalls[0]!.resolve(LIST));
+    act(() => result.current.refreshDeaths());
+    act(() => result.current.openDeath(A));
+    await settle(() => listCalls[1]!.reject(new Error('503 Service Unavailable')));
+    act(() => result.current.openDeath(B));
+    expect(detailCalls[1]!.fresh).toBe(true);
+    await settle(() => detailCalls[0]!.resolve(full(A)));
+    await settle(() => detailCalls[1]!.resolve(full(B)));
+    act(() => result.current.openDeath(C));
+    expect(detailCalls[2]!.fresh).toBe(false);
+  });
 
   it('keeps a Refresh uncached until it lands: pending opens and retries', async () => {
     const { result } = setup({ active: true });

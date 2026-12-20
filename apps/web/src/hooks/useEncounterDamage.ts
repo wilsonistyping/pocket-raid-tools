@@ -14,10 +14,15 @@ export interface EncounterDamage {
   /** The picker list: Tier 1, or the timeline payload's copy while Tier 1 is missing. */
   mechanics: DamageMechanic[];
   selectedDmg: Set<number>;
+  /** Defaults or an explicit selection (including none) are ready to share. */
+  selectionReady: boolean;
   setSelectedDmg: Dispatch<SetStateAction<Set<number>>>;
   /** Marks for every id loaded this session; the caller filters to `selectedDmg`. */
   damageTimeline: EncounterDamageTimeline | null;
+  /** The displayed pulls have a result for every selection, even during a refresh. */
+  hasSelectionData: boolean;
   damageLoading: boolean;
+  damageRefreshing: boolean;
   damageError: string | null;
   retryDamage: () => void;
   refreshDamage: () => void;
@@ -44,7 +49,7 @@ interface State {
   mechanicsError: string | null;
   timeline: EncounterDamageTimeline | null;
   timelineGen: number;
-  /** Ids with marks in `timeline` from this generation. */
+  /** Ids resolved for the displayed timelineGen, including results with no hits. */
   loaded: ReadonlySet<number>;
   inflight: ReadonlySet<number>;
   /** Waiting for an id-less timeline request to supply the pulls and rows. */
@@ -57,6 +62,8 @@ interface State {
 }
 
 const NO_MECHANICS: DamageMechanic[] = [];
+const NO_IDS: ReadonlySet<number> = new Set();
+const currentLoaded = (s: State) => s.timelineGen === s.gen ? s.loaded : NO_IDS;
 const union = (a: ReadonlySet<number>, ids: number[]) => new Set([...a, ...ids]);
 const minus = (a: ReadonlySet<number>, ids: number[]) => new Set([...a].filter((id) => !ids.includes(id)));
 const byMark = (a: DamageTakenMark, b: DamageTakenMark) => a.offsetMs - b.offsetMs || a.abilityId - b.abilityId;
@@ -114,8 +121,9 @@ const settled = (s: State): State =>
 /** Drop stale marks and stop forcing fresh reads if the only failure just left the selection.
  * A visible error still keeps Retry uncached. */
 function reconcileSelection(s: State): State {
-  const timeline = pruneTimeline(s.timeline, (id) => s.selected.has(id) || s.loaded.has(id));
-  return settled(timeline === s.timeline ? s : { ...s, timeline });
+  const loaded = s.timelineGen === s.gen ? s.loaded : new Set([...s.loaded].filter((id) => s.selected.has(id)));
+  const timeline = pruneTimeline(s.timeline, (id) => s.selected.has(id) || loaded.has(id));
+  return settled({ ...s, loaded, timeline });
 }
 
 /**
@@ -224,7 +232,8 @@ function createStore(code: string, encounter: EncounterRef, reportEnd: number) {
             ...s,
             timeline: mergeTimeline(s.timeline, tl, new Set(ids)),
             timelineGen: gen,
-            loaded: union(s.loaded, ids),
+            // The first response replaces the pulls. Older marks may remain, but can't cover new pulls.
+            loaded: union(currentLoaded(s), ids),
             inflight: minus(s.inflight, ids),
             skeletonBusy: false,
             skeletonError: null,
@@ -258,8 +267,9 @@ function createStore(code: string, encounter: EncounterRef, reportEnd: number) {
       // The timeline waits for a settled selection, so the defaults are never fetched just to be replaced.
       if (!state.seeded) return;
       const s = state;
+      const loaded = currentLoaded(s);
       const missing = [...s.selected]
-        .filter((id) => !s.loaded.has(id) && !s.inflight.has(id) && !s.failed.has(id))
+        .filter((id) => !loaded.has(id) && !s.inflight.has(id) && !s.failed.has(id))
         .sort((a, b) => a - b);
       if (missing.length) requestTimeline(missing);
       else if (s.timelineGen !== s.gen && !s.inflight.size && !s.skeletonBusy && !s.skeletonError && !s.failed.size)
@@ -284,7 +294,6 @@ function createStore(code: string, encounter: EncounterRef, reportEnd: number) {
         fresh: fresh || state.fresh,
         mechanicsBusy: false,
         mechanicsError: null,
-        loaded: new Set(),
         inflight: new Set(),
         skeletonBusy: false,
         skeletonError: null,
@@ -352,12 +361,16 @@ export function useEncounterDamage(
   }, [mechanics, s.selected]);
 
   const failedSelected = [...s.selected].sort((a, b) => a - b).find((id) => s.failed.has(id));
+  const damageLoading = s.mechanicsBusy || s.skeletonBusy || [...s.selected].some((id) => s.inflight.has(id));
   return {
     mechanics: mechanics ?? NO_MECHANICS,
     selectedDmg: s.selected,
+    selectionReady: s.seeded,
     setSelectedDmg,
     damageTimeline: s.timeline,
-    damageLoading: s.mechanicsBusy || s.skeletonBusy || [...s.selected].some((id) => s.inflight.has(id)),
+    hasSelectionData: s.timeline != null && [...s.selected].every((id) => s.loaded.has(id)),
+    damageLoading,
+    damageRefreshing: s.fresh && damageLoading,
     damageError:
       s.mechanicsError ?? s.skeletonError ?? (failedSelected != null ? s.failed.get(failedSelected)! : null),
     retryDamage,

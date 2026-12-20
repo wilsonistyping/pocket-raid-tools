@@ -165,6 +165,28 @@ describe('Deaths list', () => {
     expect(retry).toHaveBeenCalledOnce();
     rerender(<DeathsView {...props} totalDeaths={5} onRetry={retry} />);
     expect(screen.getByRole('alert').textContent).toContain('1 death missing');
+    click('Retry');
+    expect(retry).toHaveBeenCalledTimes(2);
+    rerender(<DeathsView {...props} totalDeaths={5} loading onRetry={retry} />);
+    expect(button('Retry').hasAttribute('disabled')).toBe(true);
+  });
+
+  it('keeps the filtered list usable and identifies stale results after a failed refresh', () => {
+    const retry = vi.fn();
+    const select = vi.fn();
+    const { rerender } = render(<DeathsView {...props} />);
+    click('No-fault');
+    const row = button(/Pull 1, death 3.*No-fault/);
+    rerender(<DeathsView {...props} error="The request timed out." onRetry={retry} onSelectDeath={select} />);
+    expect(screen.getByRole('alert').textContent).toContain('The request timed out. Showing earlier results.');
+    expect(rows()).toEqual([row]);
+    fireEvent.click(row);
+    expect(select).toHaveBeenCalledWith(third);
+    click('Retry');
+    expect(retry).toHaveBeenCalledOnce();
+    rerender(<DeathsView {...props} />);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(pressed('No-fault')).toBe('true');
   });
 });
 
