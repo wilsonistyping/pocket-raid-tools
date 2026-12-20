@@ -539,3 +539,19 @@ it('shares the fight selected from the damage rail even when the report still la
   expect(view.container.querySelector('.dmg-pullhead')?.getAttribute('data-pull-id')).toBe('5');
   expect(window.location.pathname).toBe(raidPath + '/damage/pull/5/abilities/' + fracture);
 });
+
+it('keeps old cooldown rows offscreen while waiting for the selected fight', async () => {
+  const pending = deferred<typeof cooldowns>();
+  vi.mocked(api.encounterCooldowns).mockResolvedValueOnce(previousCooldowns).mockReturnValueOnce(pending.promise);
+  const route = { section: 'damage' as const, pullId: 4, abilityIds: [fracture], seq: 1 };
+  const view = render(<EncounterView {...props} initialSection="damage" routeNav={route} report={previousReport} />);
+  await screen.findByText(/players hit/);
+  view.rerender(<EncounterView {...props} initialSection="damage" routeNav={{ ...route, seq: 2, pullId: 5 }} />);
+  await screen.findByRole('button', { name: lethalHit });
+  fireEvent.click(screen.getAllByRole('button', { name: 'Pull' })[0]!);
+  expect(view.container.querySelectorAll('.tl-row')).toHaveLength(0);
+  expect(screen.getByRole('status').textContent).toContain('Loading pull');
+  await pending.resolve(cooldowns);
+  expect(view.container.querySelector('.bypull-head')?.textContent).toContain(cooldowns.pulls[1]!.label);
+  expect(view.container.querySelectorAll('.tl-row').length).toBeGreaterThan(0);
+});

@@ -736,7 +736,7 @@ export function EncounterView({
       }));
 
     if (section === 'byPull') {
-      const pull = timeline.pulls[selectedPullIdx] ?? timeline.pulls[0];
+      const pull = timeline.pulls[selectedPullIdx];
       if (!pull) return [];
       const bands = isDungeon ? segBands(pull) : undefined;
       const phases = isDungeon ? undefined : pull.phases;
@@ -1638,7 +1638,7 @@ export function EncounterView({
                   </div>
                 </FilterSlot>
               )}
-              {timeline ? (
+              {selectedPull ? (
                 <Timeline
                   castSource={castSource}
                   rows={rows}
@@ -1656,7 +1656,9 @@ export function EncounterView({
                   onAbilityMenu={openAbilityMenu}
                 />
               ) : (
-                !error && <div className="banner">{loading ? 'Loading…' : 'No data.'}</div>
+                !error && <div className="banner" role="status">
+                  {loading || refreshing ? 'Loading pull…' : 'No data.'}
+                </div>
               )}
             </>
           )}
