@@ -43,6 +43,20 @@ describe('sustained damage windows', () => {
     ]);
   });
 
+  it('starts a new Caustic Waves mark when a direct impact follows a tick by 665 ms', () => {
+    expect(replay('waves')).toMatchObject([
+      { offsetMs: 63107, durationMs: 1022, hitCount: 2, amount: 1019157, absorbed: 10294, unmitigatedAmount: 1387430 },
+      { offsetMs: 64794, hitCount: 1, amount: 452415, absorbed: 4569, unmitigatedAmount: 873161 },
+    ]);
+  });
+
+  it('groups ticks with the new impact even when that impact was fully absorbed', () => {
+    expect(replay('absorbedWaves')).toMatchObject([
+      { offsetMs: 119496, durationMs: 835, hitCount: 2, amount: 990571, absorbed: 285375 },
+      { offsetMs: 120859, durationMs: 2462, hitCount: 4, amount: 402026, absorbed: 3421412 },
+    ]);
+  });
+
   it('preserves every impact in a short Glaives volley and the killing blow', () => {
     const marks = replay('glaives');
     expect(marks.map((m) => m.offsetMs)).toEqual([75726, 75787, 75927, 76131, 76438, 78134, 78212, 78322, 78495]);
