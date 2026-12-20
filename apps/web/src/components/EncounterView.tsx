@@ -105,7 +105,7 @@ function raidAttendees(pull: EncounterGroup['pulls'][number]): number[] {
 }
 
 /** A link can outlive a re-upload. Never attribute its data to the default healer or first pull. */
-function missingRaidTarget(nav: EncounterRouteNav, group: EncounterGroup, refreshed?: EncounterCooldownTimeline) {
+function missingRaidTarget(nav: Omit<EncounterRouteNav, 'seq'>, group: EncounterGroup, refreshed?: EncounterCooldownTimeline) {
   if (nav.section !== 'deaths' && nav.section !== 'damage') return;
   if (nav.invalidTarget) return 'This link is incomplete or invalid.';
   const [deathPull, victim] = nav.deathKey?.split(':').map(Number) ?? [];
@@ -267,9 +267,17 @@ export function EncounterView({
   // Only an exact key from this encounter can override missing attendance or a missing pull.
   const confirmedDeath = metadataError && replay?.deathKey && !replay.invalidTarget && !deathsError &&
     deaths?.deaths.some((death) => death.key === replay.deathKey);
-  const linkError = confirmedDeath ? undefined : metadataError;
+  // A legacy cooldown link can supply an actor before any roster has loaded. Validate
+  // the inherited filter just as we would if the reader opened its Deaths URL directly.
+  const filterError = useMemo(() => {
+    if (replay || section !== 'deaths' || deathPlayer == null || group?.kind !== 'raid' ||
+        deaths?.deaths.some((death) => death.actorId === deathPlayer)) return;
+    return missingRaidTarget({ section: 'deaths', actorId: deathPlayer }, group, timeline ?? undefined);
+  }, [replay, section, deathPlayer, group, deaths, timeline]);
+  const linkError = confirmedDeath ? undefined : metadataError ?? filterError;
   const leaveMissingLink = () => {
     if (linkError && replay) setAppliedSeq(replay.seq);
+    if (filterError) setDeathPlayer(null);
   };
 
   const [dmgMode, setDmgMode] = useState<DamageMode>(
@@ -514,7 +522,7 @@ export function EncounterView({
 
   // Replace ordinary selection changes. Drilling into a death or across timelines pushes a step.
   useEffect(() => {
-    if (!onRouteSync || replay || linkError) return;
+    if (!onRouteSync || replay) return;
     if (section === 'deaths') {
       onRouteSync({ section, actorId: deathPlayer ?? undefined, deathKey: selectedDeathKey ?? undefined }, 'replace');
     } else if (section === 'damage') {
@@ -529,7 +537,7 @@ export function EncounterView({
     } else {
       onRouteSync({}, 'replace');
     }
-  }, [onRouteSync, replay, linkError, section, selectedActorId, pullId, deathPlayer, selectedDeathKey,
+  }, [onRouteSync, replay, section, selectedActorId, pullId, deathPlayer, selectedDeathKey,
       dmgMode, selectedDmg, selectionReady]);
 
   function selectDeath(d: DeathReport) {

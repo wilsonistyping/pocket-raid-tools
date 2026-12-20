@@ -597,3 +597,19 @@ it('keeps a missing link recoverable if the refreshed fight still lacks its vict
   expect(screen.getByRole('alert')).toBeTruthy();
   expect(api.deathDetail).not.toHaveBeenCalled();
 });
+
+it('keeps an unconfirmed legacy player out of an empty death report while cooldowns load', async () => {
+  const pending = deferred<typeof cooldowns>();
+  vi.mocked(api.report).mockResolvedValue(report);
+  vi.mocked(api.encounterCooldowns).mockReturnValueOnce(pending.promise);
+  window.history.replaceState(null, '', raidPath + '/player/9999');
+  render(<App />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Deaths' }));
+  await pending.resolve(cooldowns);
+  expect(window.location.pathname).toBe(raidPath + '/deaths/player/9999');
+  expect(screen.queryByText('No deaths.')).toBeNull();
+  expect(screen.getByRole('alert').textContent).toContain('linked player');
+  click('All deaths');
+  await screen.findByRole('button', { name: secondRow });
+  expect(window.location.pathname).toBe(raidPath + '/deaths');
+});
