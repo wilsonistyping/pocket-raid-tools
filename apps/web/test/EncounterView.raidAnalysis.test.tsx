@@ -613,3 +613,26 @@ it('keeps an unconfirmed legacy player out of an empty death report while cooldo
   await screen.findByRole('button', { name: secondRow });
   expect(window.location.pathname).toBe(raidPath + '/deaths');
 });
+
+it('restores omitted mechanic defaults on Back while an explicit empty filter is still loading', async () => {
+  const pending = deferred<{ encounterID: number; encounterName: string; mechanics: typeof mechanics }>();
+  vi.mocked(api.report).mockResolvedValue(report);
+  vi.mocked(api.damageMechanics).mockReturnValueOnce(pending.promise);
+  vi.mocked(api.damageTimeline).mockReturnValueOnce(new Promise(() => {}));
+  const defaults = raidPath + '/damage/pull/4';
+  const none = raidPath + '/damage/player/15/abilities/none';
+  window.history.replaceState(null, '', defaults);
+  window.history.pushState(null, '', none);
+  render(<App />);
+  await waitFor(() => expect(api.damageTimeline).toHaveBeenCalledTimes(1));
+  expect(vi.mocked(api.damageTimeline).mock.calls[0]![2]).toEqual([]);
+  await traverse(-1);
+  expect(window.location.pathname).toBe(defaults);
+  await pending.resolve({ ...boss, mechanics });
+  await screen.findByRole('button', { name: 'Shattered Sky', pressed: true });
+  expect(window.location.pathname).toBe(defaults + '/abilities/' +
+    mechanics.filter((m) => m.marquee).map((m) => m.abilityId).sort((a, b) => a - b).join(','));
+  await traverse(1);
+  expect(window.location.pathname).toBe(none);
+  expect(screen.getByRole('button', { name: 'Shattered Sky', pressed: false })).toBeTruthy();
+});

@@ -287,7 +287,7 @@ export function EncounterView({
   );
   const [comparedDeath, setComparedDeath] = useState<{ key: string; actorId: number; abilityId: number }>();
   const {
-    mechanics, selectedDmg, setSelectedDmg, selectionReady, damageTimeline, damageLoading,
+    mechanics, selectedDmg, setSelectedDmg, resetDamageDefaults, selectionReady, damageTimeline, damageLoading,
     hasSelectionData, damageRefreshing, damageError, retryDamage, refreshDamage, unlistedDmg,
   } = useEncounterDamage(report.code, encounter, section === 'damage' && !linkError, report.endTime);
 
@@ -521,9 +521,8 @@ export function EncounterView({
     if (replay.section === 'damage') {
       setDmgMode(replay.actorId != null && !linkError ? 'byPlayer' : 'byPull');
       if (linkError) setSelectedPullId(null);
-      if (replay.abilityIds || mechanics.length) {
-        setSelectedDmg(new Set(replay.abilityIds ?? defaultDamageIds(mechanics)));
-      }
+      if (replay.abilityIds) setSelectedDmg(new Set(replay.abilityIds));
+      else resetDamageDefaults();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- apply a waiting link when its target appears
   }, [replay, linkError]);
