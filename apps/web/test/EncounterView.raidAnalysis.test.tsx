@@ -299,3 +299,75 @@ it('restores an empty mechanic selection on Back and the same life on Forward af
   expect(api.deathDetail).toHaveBeenCalledOnce();
   expect(api.report).toHaveBeenCalledOnce();
 });
+
+it.each(['pull', 'death'] as const)('opens a missing %s when its pull arrives on the next poll', async (kind) => {
+  const earlier = { ...report, endTime: startTime + fights[0]!.endTime, encounters: [{ ...group, pulls: fights.slice(0, 1) }] };
+  const target = kind === 'pull'
+    ? { section: 'damage' as const, pullId: 5, abilityIds: [fracture] }
+    : { section: 'deaths' as const, actorId: 15, deathKey: secondKey };
+  const nav = { ...target, seq: 1 };
+  const sync = vi.fn();
+  const linked = { ...props, initialSection: target.section, routeNav: nav, onRouteSync: sync };
+  const view = render(<EncounterView {...linked} report={earlier} />);
+  await screen.findByRole('alert');
+  expect(sync).not.toHaveBeenCalled();
+  expect(api.damageTimeline).not.toHaveBeenCalled();
+  expect(api.deathDetail).not.toHaveBeenCalled();
+
+  view.rerender(<EncounterView {...linked} report={report} />);
+  if (kind === 'pull') {
+    await screen.findByRole('button', { name: lethalHit });
+    expect(view.container.querySelector('.dmg-pullhead')?.getAttribute('data-pull-id')).toBe('5');
+    expect(api.damageTimeline).toHaveBeenCalledOnce();
+  } else {
+    await drawer().findByRole('row', { name: /Killing blow, 69 ms before death/ });
+    expect(api.deathDetail).toHaveBeenCalledWith(code, encounter, secondKey, expect.anything());
+  }
+  expect(screen.queryByRole('alert')).toBeNull();
+  for (const [route] of sync.mock.calls) expect(route).toEqual(target);
+  expect(sync).toHaveBeenCalled();
+});
+
+it('keeps an unconfirmed player link intact until recovery, even with an empty attendance list', async () => {
+  const incomplete = { ...group, pulls: [{ ...fights[0]!, friendlyPlayers: [] }, fights[1]!] };
+  vi.mocked(api.report).mockResolvedValue({ ...report, encounters: [incomplete] });
+  const path = `/${code}/encounter/${encounterID}/mythic/damage/player/9999/abilities/1254076`;
+  window.history.replaceState(null, '', path);
+  render(<App />);
+  await act(async () => {});
+  expect(window.location.pathname).toBe(path);
+  expect(screen.getByRole('alert')).toBeTruthy();
+  expect(api.damageTimeline).not.toHaveBeenCalled();
+  click('First pull');
+  await screen.findByText(/players hit/);
+  expect(window.location.pathname).toBe(path.replace('player/9999', 'pull/4'));
+});
+
+it('keeps a confirmed actor ID even when player metadata has not arrived', async () => {
+  const partial = { ...report, actors: actors.filter((a) => a.id !== 15) };
+  const nav = { seq: 1, section: 'damage' as const, actorId: 15, abilityIds: [fracture] };
+  const pending = deferred<EncounterDamageTimeline>();
+  vi.mocked(api.damageTimeline).mockReturnValueOnce(pending.promise);
+  vi.mocked(api.encounterCooldowns).mockReturnValueOnce(new Promise(() => {}));
+  const sync = vi.fn();
+  render(<EncounterView {...props} initialSection="damage" initialActorId={15} report={partial}
+    routeNav={nav} onRouteSync={sync} />);
+  await act(async () => {});
+  await pending.resolve(damage([fracture]));
+  expect(screen.getByRole('button', { name: lethalHit })).toBeTruthy();
+  for (const [route] of sync.mock.calls) expect(route.actorId).toBe(15);
+});
+
+it('closes the lethal hit inspector when Back restores the pull view', async () => {
+  vi.mocked(api.report).mockResolvedValue(report);
+  const base = `/${code}/encounter/${encounterID}/mythic/damage`;
+  window.history.replaceState(null, '', `${base}/pull/5/abilities/${fracture}`);
+  window.history.pushState(null, '', `${base}/player/15/abilities/${fracture}`);
+  render(<App />);
+  fireEvent.click(await screen.findByRole('button', { name: lethalHit }));
+  await screen.findByText('Death details');
+  await traverse(-1);
+  expect(document.querySelector('.dmg-pullhead')?.getAttribute('data-pull-id')).toBe('5');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(api.deathDetail).not.toHaveBeenCalled();
+});

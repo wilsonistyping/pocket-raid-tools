@@ -106,7 +106,8 @@ function missingRaidTarget(nav: EncounterRouteNav, group: EncounterGroup) {
   const actorId = nav.actorId ?? victim;
   const pulls = pullId == null ? group.pulls : group.pulls.filter((pull) => pull.id === pullId);
   if (!pulls.length) return 'The linked pull isn’t in this encounter.';
-  if (actorId != null && pulls.every((p) => p.friendlyPlayers.length && !p.friendlyPlayers.includes(actorId))) {
+  if (actorId != null && !pulls.some((p) => p.friendlyPlayers.includes(actorId))) {
+    if (pulls.some((p) => !p.friendlyPlayers.length)) return 'The log hasn’t confirmed this player’s attendance.';
     return deathPull ? 'The linked player wasn’t on this pull.' : 'The linked player isn’t in this encounter.';
   }
 }
@@ -184,11 +185,11 @@ export function EncounterView({
   // color channel, segment bands, and the by-run default section.
   const isDungeon = group?.kind === 'dungeon';
   const showAnalysis = group?.kind === 'raid' || import.meta.env.DEV;
-  const [dismissedLink, setDismissedLink] = useState<number>();
-  const linkError = useMemo(() => routeNav && group && routeNav.seq !== dismissedLink
-    ? missingRaidTarget(routeNav, group) : undefined, [routeNav, group, dismissedLink]);
+  const [appliedSeq, setAppliedSeq] = useState<number | null>(null);
+  const replay = routeNav && routeNav.seq !== appliedSeq ? routeNav : null;
+  const linkError = useMemo(() => replay && group ? missingRaidTarget(replay, group) : undefined, [replay, group]);
   const leaveMissingLink = () => {
-    if (linkError) setDismissedLink(routeNav?.seq);
+    if (linkError && replay) setAppliedSeq(replay.seq);
   };
   const castSource = useMemo(() => {
     if (isDungeon) return undefined;
@@ -427,7 +428,7 @@ export function EncounterView({
 
   // Default selected player: the most-active healer (richest timeline), else most-active overall.
   useEffect(() => {
-    if (roster.length === 0) return;
+    if (roster.length === 0 || (replay?.actorId != null && !linkError)) return;
     // A partial roster cannot invalidate the explicit victim of a comparison or link.
     if (selectedActorId != null && (analyzingRaid || roster.some((m) => m.actorId === selectedActorId))) return;
     const healers = roster.filter((m) => m.role === 'healer');
@@ -436,7 +437,7 @@ export function EncounterView({
       (a, b) => (useCountByActor.get(b.actorId) ?? 0) - (useCountByActor.get(a.actorId) ?? 0),
     )[0]!;
     setSelectedActorId(best.actorId);
-  }, [roster, selectedActorId, useCountByActor, analyzingRaid]);
+  }, [roster, selectedActorId, useCountByActor, analyzingRaid, replay, linkError]);
 
   const selectedMember = useMemo(
     () => roster.find((m) => m.actorId === selectedActorId) ?? null,
@@ -465,13 +466,13 @@ export function EncounterView({
 
   // A route can arrive on mount or via browser history. Do not replace its URL with the
   // previous render's selection during replay, or request defaults before an explicit selection.
-  const [appliedSeq, setAppliedSeq] = useState<number | null>(null);
-  const replay = routeNav && routeNav.seq !== appliedSeq ? routeNav : null;
   useLayoutEffect(() => {
     if (!replay) return;
-    setAppliedSeq(replay.seq);
+    // A live upload may still supply a missing player or pull. Until then only an
+    // explicit recovery action can replace that link with the fallback selection.
+    if (!linkError) setAppliedSeq(replay.seq);
     if (replay.section) setSection(replay.section);
-    if (replay.actorId != null && !linkError) setSelectedActorId(replay.actorId);
+    if (replay.actorId != null) setSelectedActorId(linkError ? null : replay.actorId);
     if (replay.pullId != null) setSelectedPullIdx(pullIndex(replay.pullId));
     if (replay.section === 'deaths') setDeathPlayer(linkError ? null : replay.actorId ?? null);
     if (replay.deathKey && !linkError) openDeathKey(replay.deathKey);
@@ -483,8 +484,8 @@ export function EncounterView({
         setSelectedDmg(new Set(replay.abilityIds ?? defaultDamageIds(mechanics)));
       }
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- each history entry is applied once
-  }, [replay]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- apply a waiting link when its target appears
+  }, [replay, linkError]);
 
   // Replace ordinary selection changes. Drilling into a death or across timelines pushes a step.
   const pullId = group?.pulls[selectedPullIdx]?.id;
