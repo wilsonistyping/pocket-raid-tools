@@ -235,6 +235,10 @@ export function App() {
 
   /** Drill from the overview into an encounter (boss panel → across-pulls; pull card → by-pull). */
   function openEncounter(enc: EncounterRef, section: 'byPull' | 'byPlayer', pullId?: number, actorId?: number) {
+    // The current raid already owns its history entry, including any open or pending death.
+    if (view === 'encounter' && selectedEncounter?.encounterID === enc.encounterID &&
+        selectedEncounter.difficulty === enc.difficulty &&
+        findEncounterGroup(report?.encounters ?? [], enc.encounterID, enc.difficulty)?.kind === 'raid') return;
     setRouteNav(null);
     setEntry({ section, pullId: pullId ?? null });
     setEntryActorId(actorId ?? null);

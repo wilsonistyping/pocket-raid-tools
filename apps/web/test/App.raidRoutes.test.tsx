@@ -21,6 +21,7 @@ const report: ReportMeta = {
   code, title: 'Raid', startTime: 0, endTime: 100, actors: [], abilities: [],
   encounters: [
     { ...encounter, kind: 'raid', name: 'Boss', pulls: [] },
+    { ...encounter, difficulty: 4, kind: 'raid', name: 'Boss', pulls: [] },
     { encounterID: 123, difficulty: 1, kind: 'dungeon', name: 'Run', pulls: [] },
   ],
 };
@@ -77,9 +78,14 @@ it('canonicalizes a damage link in place and clears history state on ordinary en
   expect(current().routeNav).toMatchObject({ section: 'damage', actorId: 12, abilityIds: [2, 10] });
   expect(window.location.pathname).toBe(base + '/damage/player/12/abilities/2,10');
   expect(window.history.length).toBe(length);
+  const replay = current().routeNav;
   act(() => current().onSelectEncounter(encounter));
+  expect(current().routeNav).toBe(replay);
+  expect(window.history.length).toBe(length);
+  expect(window.location.pathname).toBe(base + '/damage/player/12/abilities/2,10');
+  act(() => current().onSelectEncounter({ ...encounter, difficulty: 4 }));
   expect(current().routeNav).toBeNull();
-  expect(window.location.pathname).toBe(base);
+  expect(window.location.pathname).toBe(base.replace('mythic', 'heroic'));
 });
 
 it.each(['123/1/deaths', '999/mythic/damage'])('keeps analysis out of non-raid links (%s)', async (tail) => {
