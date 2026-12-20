@@ -197,10 +197,7 @@ export function EncounterView({
   const showAnalysis = group?.kind === 'raid' || (isDungeon && import.meta.env.DEV);
   const [appliedSeq, setAppliedSeq] = useState<number | null>(null);
   const replay = routeNav && routeNav.seq !== appliedSeq ? routeNav : null;
-  const linkError = useMemo(() => replay && group ? missingRaidTarget(replay, group) : undefined, [replay, group]);
-  const leaveMissingLink = () => {
-    if (linkError && replay) setAppliedSeq(replay.seq);
-  };
+  const metadataError = useMemo(() => replay && group ? missingRaidTarget(replay, group) : undefined, [replay, group]);
   const castSource = useMemo(() => {
     if (isDungeon) return undefined;
     const names = new Map(report.actors.map((actor) => [actor.id, actor.name]));
@@ -257,7 +254,16 @@ export function EncounterView({
   const {
     deaths, deathsLoading, deathsRefreshing, deathsError, retryDeaths, refreshDeaths,
     selectedDeathKey, deathDetail, detailLoading, detailError, openDeath, openDeathKey, closeDeath, retryDetail,
-  } = useEncounterDeaths(report.code, encounter, section === 'deaths' && !linkError, report.endTime);
+  } = useEncounterDeaths(report.code, encounter, section === 'deaths' && !metadataError, report.endTime);
+
+  // Back can return to a death from a newer encounter response than the report poll.
+  // Only an exact key from this encounter can override missing attendance or a missing pull.
+  const confirmedDeath = metadataError && replay?.deathKey && !replay.invalidTarget && !deathsError &&
+    deaths?.deaths.some((death) => death.key === replay.deathKey);
+  const linkError = confirmedDeath ? undefined : metadataError;
+  const leaveMissingLink = () => {
+    if (linkError && replay) setAppliedSeq(replay.seq);
+  };
 
   const [dmgMode, setDmgMode] = useState<DamageMode>(
     initialSection === 'damage' && initialActorId != null ? 'byPlayer' : 'byPull',

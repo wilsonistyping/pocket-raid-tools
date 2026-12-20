@@ -555,3 +555,13 @@ it('keeps old cooldown rows offscreen while waiting for the selected fight', asy
   expect(view.container.querySelector('.bypull-head')?.textContent).toContain(cooldowns.pulls[1]!.label);
   expect(view.container.querySelectorAll('.tl-row').length).toBeGreaterThan(0);
 });
+
+it('reopens the confirmed death on Back before the next metadata poll', async () => {
+  vi.mocked(api.encounterCooldowns).mockResolvedValue(previousCooldowns);
+  await compareAfterPullArrives();
+  await traverse(-1);
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(drawer().getByRole('link', { name: 'Cosmic Fracture' })).toBeTruthy();
+  expect(window.location.pathname).toBe(raidPath + '/deaths/death/' + secondKey);
+  expect(api.report).toHaveBeenCalledOnce();
+});
