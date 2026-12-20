@@ -16,6 +16,7 @@ import type {
 import { CATEGORY_TO_LANE, MYTHIC_PLUS_DIFFICULTY } from './types.js';
 import type { BossAbilityDef } from './bossAbilities.js';
 import { phaseLabel } from './phases.js';
+import { PRE_DEATH_WINDOW_MS } from './survival.js';
 
 /** Resolve a spellID to its taxonomy entry (server backs this with SQLite + the seed). */
 export type AbilityResolver = (abilityId: number) => AbilityDef | undefined;
@@ -27,6 +28,29 @@ export type BossAbilityResolver = (abilityId: number) => BossAbilityDef | undefi
 export interface DeathRecord {
   actorId: number;
   offsetMs: number;
+  killerId?: number;
+  killerInstance?: number;
+  abilityId?: number;
+  /** Trigger of a recorded death save, before the eventual death (e.g. Shroud of Purgatory). */
+  deathSaveOffsetMs?: number;
+  deathSaveAbilityId?: number;
+}
+
+export function deathRecord(event: WclEvent, start: number): DeathRecord | undefined {
+  if (event.type !== 'death' || event.targetID == null) return undefined;
+  const trigger = event.deathSaveTime;
+  // The detail tier reads only the window before the death, so an earlier trigger has no hit to name.
+  const delayed = typeof trigger === 'number' && trigger >= start && trigger <= event.timestamp &&
+    event.timestamp - trigger <= PRE_DEATH_WINDOW_MS;
+  return {
+    actorId: event.targetID,
+    offsetMs: Math.max(0, event.timestamp - start),
+    killerId: typeof event.killerID === 'number' ? event.killerID : undefined,
+    killerInstance: typeof event.killerInstance === 'number' ? event.killerInstance : undefined,
+    abilityId: typeof event.killingAbilityGameID === 'number' ? event.killingAbilityGameID : undefined,
+    deathSaveOffsetMs: delayed ? trigger - start : undefined,
+    deathSaveAbilityId: delayed && typeof event.deathSaveAbilityGameID === 'number' ? event.deathSaveAbilityGameID : undefined,
+  };
 }
 
 /** True when a fight is a Mythic+ keystone run (one long fight per run; SPEC-MPLUS §3). */
@@ -266,12 +290,19 @@ function collapse(
   key: (u: CooldownUse) => string,
 ): CooldownUse[] {
   if (windowMs == null) return uses;
-  const lastAt = new Map<string, number>();
+  const last = new Map<string, CooldownUse>();
   return uses.filter((u) => {
     const k = key(u);
-    const prev = lastAt.get(k);
-    if (prev != null && u.offsetMs - prev < windowMs) return false;
-    lastAt.set(k, u.offsetMs);
+    const prev = last.get(k);
+    if (prev && u.offsetMs - prev.offsetMs < windowMs) {
+      // Only raid siblings can share a key across actors, e.g. both Caustic Waves casters.
+      if (u.actorId !== prev.actorId) {
+        const casters = (prev.casterIds ??= [prev.actorId]);
+        if (!casters.includes(u.actorId)) casters.push(u.actorId);
+      }
+      return false;
+    }
+    last.set(k, u);
     return true;
   });
 }

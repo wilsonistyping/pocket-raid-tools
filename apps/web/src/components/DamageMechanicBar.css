@@ -1,0 +1,210 @@
+.dmg-picker {
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  margin-bottom: var(--sp-8);
+  font-size: var(--fs-ui);
+  font-variant-numeric: tabular-nums;
+  --dmg-row: var(--ic-lg);
+}
+
+.dmg-picker :is(.dmg-toolbar, .dmg-option) button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-6);
+  padding: 0 var(--sp-8);
+  border: none;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.dmg-picker :is(.dmg-toolbar, .dmg-option) button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.dmg-picker :is(.dmg-toolbar, .dmg-option) button:enabled:hover {
+  background: var(--surface-4);
+  color: var(--text);
+}
+
+.dmg-picker :is(button, input):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.dmg-toolbar,
+.dmg-heading,
+.dmg-actions {
+  display: flex;
+}
+
+.dmg-toolbar {
+  min-height: var(--dmg-row);
+  align-items: stretch;
+  color: var(--muted);
+  background: var(--bg-elev2);
+}
+
+.dmg-heading {
+  align-items: center;
+  gap: var(--sp-6);
+  padding: 0 var(--sp-8);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.dmg-heading span,
+.dmg-summary {
+  color: var(--muted-dim);
+  font-weight: 400;
+}
+
+.dmg-summary {
+  align-self: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+  padding-inline: var(--sp-8);
+}
+
+.dmg-actions {
+  margin-left: auto;
+}
+
+.dmg-toolbar .dmg-actions button {
+  border-left: 1px solid var(--border);
+}
+
+.dmg-toolbar input {
+  min-width: 0;
+  width: 16em;
+  background: var(--bg);
+  border: none;
+  border-left: 1px solid var(--border);
+  padding: 0 var(--sp-8);
+  color-scheme: dark;
+}
+
+.dmg-toolbar input::placeholder {
+  color: var(--muted-dim);
+}
+
+.dmg-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 24em), 1fr));
+  max-height: calc(4 * (var(--dmg-row) + 1px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  gap: 1px;
+  background: var(--border);
+  border-top: 1px solid var(--border);
+}
+
+.dmg-options [role='status'] {
+  grid-column: 1 / -1;
+  line-height: var(--dmg-row);
+  padding-inline: var(--sp-8);
+  color: var(--muted-dim);
+  background: var(--bg-elev);
+}
+
+.dmg-option {
+  display: flex;
+  min-width: 0;
+  min-height: var(--dmg-row);
+  background: var(--bg-elev);
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.dmg-picker .dmg-option .dmg-inspect {
+  padding: 0;
+  min-width: var(--dmg-row);
+}
+
+.dmg-option:not(.is-selected) .spell-icon {
+  opacity: 0.7;
+}
+
+.dmg-picker .dmg-option .dmg-toggle {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+}
+
+.dmg-check {
+  width: var(--sp-12);
+  flex: none;
+}
+
+.dmg-total,
+.dmg-option small {
+  font-size: var(--fs-meta);
+  color: var(--muted-dim);
+  font-weight: 400;
+}
+
+.dmg-total {
+  margin-left: auto;
+}
+
+.dmg-name {
+  overflow-wrap: anywhere;
+}
+
+.dmg-option.is-selected {
+  background: var(--surface-3);
+}
+
+.dmg-option.is-selected .dmg-toggle {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.dmg-picker .dmg-option .dmg-only {
+  border-left: 1px solid var(--border);
+  min-width: var(--touch-target);
+}
+
+@media (hover: none), (pointer: coarse) {
+  .dmg-picker {
+    --dmg-row: var(--touch-target);
+  }
+
+  .dmg-actions button {
+    min-width: var(--touch-target);
+  }
+}
+
+/* In the FilterSlot sheet, let the sheet own all scrolling. */
+.sheet-body .dmg-picker {
+  border: none;
+  margin: 0;
+}
+
+.sheet-body .dmg-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-sticky-head);
+  flex-wrap: wrap;
+}
+
+.sheet-body .dmg-toolbar > * {
+  min-height: var(--dmg-row);
+}
+
+.sheet-body .dmg-options {
+  max-height: none;
+  overflow: visible;
+}
+
+@media (max-width: 639px) {
+  .dmg-toolbar input {
+    width: 100%;
+    font-size: var(--fs-page);
+    border: none;
+    border-top: 1px solid var(--border);
+  }
+}

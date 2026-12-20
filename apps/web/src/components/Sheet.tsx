@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { onEscape } from './escape.js';
 
 interface Props {
   /** Bottom sheet (phone rail/inspector/filter) or left sheet (tablet rail). */
@@ -16,6 +17,19 @@ interface Props {
 /** Drag distance (px) on the handle before release dismisses the sheet. */
 const DISMISS_PX = 70;
 
+// Sheets are sibling portals even when one opens from inside another.
+const sheets: { panel: HTMLElement; opener: HTMLElement | null }[] = [];
+
+function tabStops(panel: HTMLElement) {
+  return Array.from(panel.querySelectorAll<HTMLElement>(
+    'button, input, select, textarea, a[href], [tabindex], [contenteditable="true"]',
+  )).filter((el) =>
+    el.tabIndex >= 0 && !el.matches(':disabled, input[type="hidden"]') &&
+    !el.closest('[hidden], [inert]') && getComputedStyle(el).visibility === 'visible' &&
+    (el.checkVisibility?.() ?? getComputedStyle(el).display !== 'none'),
+  );
+}
+
 /**
  * The overlay primitive behind every rail/inspector/filter surface on touch tiers
  * (RESPONSIVE.md #2.3). Square, grayscale, one shadow (a true overlay, DESIGN.md #6); scrim tap,
@@ -26,18 +40,48 @@ const DISMISS_PX = 70;
 export function Sheet({ side = 'bottom', label, variant, onClose, children }: Props) {
   const panelRef = useRef<HTMLDivElement>(null);
   const dragFrom = useRef<number | null>(null);
+  // A parent render can replace onClose without changing the order of open surfaces.
+  const closeRef = useRef(onClose);
+  useEffect(() => { closeRef.current = onClose; }, [onClose]);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+    const panel = panelRef.current!;
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const sheet = { panel, opener };
+    sheets.push(sheet);
+    const removeEscape = onEscape(() => closeRef.current());
+    panel.focus();
+    return () => {
+      removeEscape();
+      const index = sheets.indexOf(sheet);
+      sheets.splice(index, 1);
+      const above = sheets[index];
+      if (above) {
+        // If the parent closes first, pass its return target to the remaining sheet.
+        if (panel.contains(above.opener)) above.opener = sheet.opener;
+        return;
+      }
+      sheet.opener?.focus();
+      const parent = sheets.at(-1)?.panel;
+      if (parent && !parent.contains(document.activeElement)) parent.focus();
+    };
+  }, []);
 
-  // Move focus into the dialog on open and hand it back on close.
   useEffect(() => {
-    const prev = document.activeElement as HTMLElement | null;
-    panelRef.current?.focus();
-    return () => prev?.focus?.();
+    const onKey = (e: KeyboardEvent) => {
+      const panel = panelRef.current;
+      if (!panel || sheets.at(-1)?.panel !== panel || e.defaultPrevented) return;
+      if (e.key === 'Tab') {
+        e.preventDefault();
+        // Content can change between keystrokes as a different hit loads.
+        const stops = tabStops(panel);
+        const index = stops.findIndex((el) => el === document.activeElement);
+        const next = e.shiftKey ? (index <= 0 ? stops.at(-1) : stops[index - 1]) : stops[index + 1];
+        (next ?? stops[0] ?? panel).focus();
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
   }, []);
 
   function onHandleDown(e: React.PointerEvent) {
@@ -64,6 +108,7 @@ export function Sheet({ side = 'bottom', label, variant, onClose, children }: Pr
         ref={panelRef}
         className={`sheet sheet--${side}${variant ? ` sheet--${variant}` : ''}`}
         role="dialog"
+        aria-modal="true"
         aria-label={label}
         tabIndex={-1}
       >

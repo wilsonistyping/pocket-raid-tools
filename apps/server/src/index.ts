@@ -17,7 +17,7 @@ import { verifyAuth } from './wcl/auth.js';
 import { runInRequest, RequestAbortedError } from './wcl/requestContext.js';
 import { getReportMeta, getReportSnapshot } from './services/report.js';
 import { getEncounterCooldowns } from './services/cooldowns.js';
-import { getEncounterDeaths, getDeathDetail } from './services/deaths.js';
+import { getEncounterDeaths, getDeathDetail, DeathKeyError, DeathNotFoundError } from './services/deaths.js';
 import { getDamageMechanics, getDamageTimeline } from './services/damageTaken.js';
 import { getPlayerSummary } from './services/summary.js';
 import { getGuildReports, resolveGuild } from './services/guild.js';
@@ -534,6 +534,8 @@ app.get('/api/reports/:code/encounters/:encounterID/deaths/:key', async (c) => {
       getDeathDetail(code, encounterID, key, { fresh, difficulty: difficultyParam(c) }),
     ));
   } catch (err) {
+    if (err instanceof DeathKeyError) return c.json({ error: err.message }, 400);
+    if (err instanceof DeathNotFoundError) return c.json({ error: err.message }, 404);
     return abortOr(c, err);
   }
 });

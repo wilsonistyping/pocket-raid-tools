@@ -2,7 +2,7 @@ import { GraphQLClient } from 'graphql-request';
 import { createHash } from 'node:crypto';
 import { env } from '../env.js';
 import { getAccessToken } from './auth.js';
-import { deleteCache, getCache, setCache } from '../cache/db.js';
+import { deleteCache, getCache, setCache, type CacheVersion } from '../cache/db.js';
 import { coalesce, weightOf } from './upstream.js';
 import { currentGate, throwIfCandidateTimedOut } from './boardContext.js';
 import { currentRequestGate } from './requestContext.js';
@@ -22,8 +22,8 @@ export function cacheKey(query: string, variables: unknown): string {
 export interface WclRequestOptions<T = unknown> {
   /** A wide time range can cost more than the usual page for its query family. */
   minimumWeight?: number;
-  /** A changed upload can invalidate player details without changing any fight IDs. */
-  version?: string;
+  /** An upload can change players or event evidence without changing fight IDs or times. */
+  version?: CacheVersion;
   /**
    * Cache the response keyed by (query, variables). Defaults to true — WCL report data is
    * immutable once a log finishes uploading, so caching keeps us well under the rate limit.
@@ -161,11 +161,12 @@ export async function wclRequest<T>(
   reqGate?.throwIfStopped();
 
   const weight = Math.max(weightOf(query), opts.minimumWeight ?? 0);
-  const flightKey = opts.version == null ? key : key + ':' + opts.version;
+  const version = typeof opts.version === 'string' ? opts.version : opts.version?.value;
+  const flightKey = version == null ? key : key + ':' + version;
   const run = () => execute<T>(query, variables).then(accepted);
   const flight = coalesce<T>(useCache ? flightKey : null, weight, run, {
     onOwnerResult: (data) => {
-      if (useCache) setCache(key, JSON.stringify(data), opts.version);
+      if (useCache) setCache(key, JSON.stringify(data), version);
     },
     beforeOwnerExec: gate ? () => gate.charge(weight) : undefined,
   });
