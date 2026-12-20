@@ -89,3 +89,20 @@ it.each(['123/1/deaths', '999/mythic/damage'])('keeps analysis out of non-raid l
   expect(EncounterView).not.toHaveBeenCalled();
   expect(window.location.pathname).toBe('/' + code);
 });
+
+it.each([
+  ['Try again', death, { section: 'deaths', actorId: 12, deathKey: '7:12:0' }, false],
+  [/Refresh from WCL/, damage, { section: 'damage', pullId: 7, abilityIds: [] }, true],
+] as const)('keeps the shared destination when a failed report load is retried with %s', async (action, path, target, fresh) => {
+  vi.mocked(api.report).mockRejectedValueOnce(new Error('Report unavailable'));
+  window.history.replaceState(null, '', path);
+  const length = window.history.length;
+  render(<App />);
+  const retry = await screen.findByRole('button', { name: action });
+  await act(async () => retry.click());
+  expect(screen.queryByText('Encounter')).toBeTruthy();
+  expect(current().routeNav).toMatchObject(target);
+  expect(window.location.pathname).toBe(path);
+  expect(window.history.length).toBe(length);
+  expect(api.report).toHaveBeenLastCalledWith(code, { fresh, revalidate: !fresh });
+});

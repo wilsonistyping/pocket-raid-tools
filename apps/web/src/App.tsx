@@ -70,7 +70,7 @@ export function App() {
   // How the encounter was entered — replayed as EncounterView's initial section/pull on mount.
   const [entry, setEntry] = useState<{ section: Section; pullId: number | null }>({ section: 'byPlayer', pullId: null });
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ message: string; code: string; route?: AppRoute } | null>(null);
   // Phone: the "⋯" sheet is the Keystone Compare entry (RESPONSIVE.md #4.1). Loading a report,
   // guilds and recents are the home page's job now, so nothing else lives behind it.
   const tier = useBreakpoint();
@@ -188,20 +188,21 @@ export function App() {
       // Remember the open in this browser's history (per-user; the server keeps no record).
       recordReport(meta);
       if (meta.encounters.length === 0) {
-        setError(
+        setError({
+          code, route: opts.route,
           // Distinguish "we hid them" from "there are none": a keystone-only log is a complete,
           // healthy report, so telling the user to refresh it would send them in circles.
-          raw.encounters.length > 0
+          message: raw.encounters.length > 0
             ? 'This report only contains Mythic+ runs. Mythic+ analysis is not available yet.'
             : // A live log opened mid-upload caches as an empty snapshot; offer a cache-bypassing reload.
               opts.fresh
               ? 'This report has no boss encounters yet.'
               : 'No boss encounters found. If this is a live log, refresh to re-pull from WCL.',
-        );
+        });
       }
     } catch (e) {
       if (seq !== loadSeqRef.current) return;
-      setError(errMsg(e));
+      setError({ message: errMsg(e), code, route: opts.route });
       setReport(null);
     } finally {
       if (seq === loadSeqRef.current) setLoading(false);
@@ -496,30 +497,26 @@ export function App() {
 
       {error && (
         <div className="banner error">
-          <span>{error}</span>
-          {reportCode && (
-            <>
-              {/* Plain retry rides the cache (free, and the natural response to a rate-limit
-                  banner); the WCL re-pull costs 5x in the rate limit, so it stays the second,
-                  deliberate choice. */}
-              <button
-                type="button"
-                className="banner-action"
-                onClick={() => void loadReport(reportCode)}
-                disabled={loading}
-              >
-                Try again
-              </button>
-              <button
-                type="button"
-                className="banner-action"
-                onClick={() => void loadReport(reportCode, { fresh: true })}
-                disabled={loading}
-              >
-                <span className={loading ? 'spin' : ''}>⟳</span> Refresh from WCL
-              </button>
-            </>
-          )}
+          <span>{error.message}</span>
+          {/* Plain retry rides the cache (free, and the natural response to a rate-limit
+              banner); the WCL re-pull costs 5x in the rate limit, so it stays the second,
+              deliberate choice. */}
+          <button
+            type="button"
+            className="banner-action"
+            onClick={() => void loadReport(error.code, { route: error.route, fresh: false })}
+            disabled={loading}
+          >
+            Try again
+          </button>
+          <button
+            type="button"
+            className="banner-action"
+            onClick={() => void loadReport(error.code, { route: error.route, fresh: true })}
+            disabled={loading}
+          >
+            <span className={loading ? 'spin' : ''}>⟳</span> Refresh from WCL
+          </button>
         </div>
       )}
 
