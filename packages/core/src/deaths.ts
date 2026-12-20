@@ -15,7 +15,7 @@ import type { DeathRecord } from './normalize.js';
 import { phaseLabel } from './phases.js';
 
 import { observedBuilds, PRE_DEATH_WINDOW_MS, survivalAudit } from './survival.js';
-export { isDefenseCategory, PRE_DEATH_WINDOW_MS } from './survival.js';
+export { isDefenseCategory, observedBuilds, PRE_DEATH_WINDOW_MS } from './survival.js';
 
 /**
  * How many pre-death hits the strip surfaces — the *most recent* by time (comments.md #23). A
@@ -381,6 +381,11 @@ export function buildDeathDetail(args: {
   actorName: (id: number) => string | undefined;
   heroSpec?: string;
   encounterName: string;
+  /**
+   * Same-build presses on other pulls. The list withholds them while the fatal hit is unknown,
+   * so a detail that recovers the hit needs the lookup itself.
+   */
+  observedOn?: ReturnType<typeof observedBuilds>;
 }): DeathReport {
   const { death, fightStart } = args;
 
@@ -414,7 +419,7 @@ export function buildDeathDetail(args: {
     externalsOnVictim: args.externalsOnVictim,
     kit: args.kit,
     heroSpec: args.heroSpec,
-    observedOn: (_, id) => death.defenses.find((d) => d.abilityId === id)?.observedPull,
+    observedOn: args.observedOn ?? ((_, id) => death.defenses.find((d) => d.abilityId === id)?.observedPull),
     auras: { fightStart, events: args.buffEvents, snapshot: typeof hit?.buffs === 'string' ? hit.buffs : undefined },
     actorName: args.actorName,
   });

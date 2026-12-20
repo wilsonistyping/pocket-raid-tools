@@ -2,6 +2,7 @@ import {
   buildDeathList,
   buildDeathDetail,
   normalizeCasts,
+  observedBuilds,
   PRE_DEATH_WINDOW_MS,
 } from '@raid/core';
 import type {
@@ -136,7 +137,7 @@ async function loadDeaths(code: string, encounterID: number, opts: DeathOptions,
     encounter, actors: meta.actors, entriesByFight, castsByFight, kit, roleMap, markersByFight,
     combatants, resolveAbility, onlyPullId,
   });
-  return { list, encounter, actors: meta.actors, resolveAbility, castsByFight, kit };
+  return { list, encounter, actors: meta.actors, resolveAbility, castsByFight, combatants, kit };
 }
 
 export async function getEncounterDeaths(
@@ -151,7 +152,7 @@ export async function getDeathDetail(
   if (!/^\d+:\d+:\d+$/.test(key)) throw new DeathKeyError('Invalid death key');
   const fresh = opts.fresh ?? false;
   const notFound = () => new DeathNotFoundError(`Death ${key} not found in encounter ${encounterID}`);
-  const { list, encounter, actors, resolveAbility, castsByFight, kit } =
+  const { list, encounter, actors, resolveAbility, castsByFight, combatants, kit } =
     await loadDeaths(code, encounterID, opts, Number(key.split(':')[0])).catch((err) => {
       throw err instanceof PullNotFoundError ? notFound() : err;
     });
@@ -175,5 +176,6 @@ export async function getDeathDetail(
     actorName: (id) => actorById.get(id)?.name,
     heroSpec: actorById.get(death.actorId)?.heroSpec,
     encounterName: encounter.name,
+    observedOn: observedBuilds(combatants, castsByFight, new Map(encounter.pulls.map((f, i) => [f.id, i + 1]))),
   });
 }
