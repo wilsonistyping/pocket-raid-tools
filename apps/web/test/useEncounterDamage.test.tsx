@@ -274,6 +274,90 @@ describe('useEncounterDamage', () => {
     expect(result.current.damageTimeline).toBe(tl);
   });
 
+  it('fills in earlier mechanics when a new selection discovers another pull', async () => {
+    const { result } = await loaded();
+    act(() => result.current.setSelectedDmg(toggle(GLAIVES)));
+    await settle(() => tlCalls[1]!.resolve(serve([GLAIVES], [3, 7, 9])));
+    act(() => result.current.setSelectedDmg(toggle(GLAIVES)));
+
+    expect(result.current.hasSelectionData).toBe(false);
+    expect(result.current.mechanics[0]!.victimCount).toBeUndefined();
+    expect(marksOf(result.current.damageTimeline, 3, 11)).toEqual([[SKY, 5000], [GLAIVES, 5000]]);
+    expect(tlCalls.slice(2).map((c) => c.ids)).toEqual([[SKY]]);
+    await settle(() => tlCalls[2]!.resolve(serve([SKY], [3, 7, 9])));
+    expect(result.current.hasSelectionData).toBe(true);
+    expect(marksOf(result.current.damageTimeline, 9, 11)).toEqual([[SKY, 400]]);
+    act(() => result.current.setSelectedDmg(toggle(GLAIVES)));
+    expect(result.current.hasSelectionData).toBe(true);
+    expect(tlCalls).toHaveLength(3);
+  });
+
+  it.each(['id', 'duration'])('invalidates cached coverage when only a pull’s %s changes', async (change) => {
+    const { result } = await loaded();
+    const updated = (ids: number[]) => {
+      const tl = serve(ids, change === 'id' ? [3, 9] : [3, 7]);
+      if (change === 'duration') tl.pulls[1]!.durationMs += 5000;
+      return tl;
+    };
+    act(() => result.current.setSelectedDmg(new Set([GLAIVES])));
+    await settle(() => tlCalls[1]!.resolve(updated([GLAIVES])));
+    expect(result.current.hasSelectionData).toBe(true);
+    expect(tlCalls).toHaveLength(2);
+    expect(marksOf(result.current.damageTimeline, 3, 11)).toEqual([[SKY, 5000], [GLAIVES, 5000]]);
+    if (change === 'duration') expect(marksOf(result.current.damageTimeline, 7, 12)).toEqual([[GLAIVES, 1000]]);
+    act(() => result.current.setSelectedDmg(toggle(SKY)));
+    expect(result.current.hasSelectionData).toBe(false);
+    expect(tlCalls[2]!.ids).toEqual([SKY]);
+    await settle(() => tlCalls[2]!.resolve(updated([SKY])));
+    expect(result.current.hasSelectionData).toBe(true);
+  });
+
+  it.each(['pulls', 'duration', 'id'])('keeps newer rows when a late response has stale %s', async (change) => {
+    const { result } = setup({ active: true });
+    await settle(() => mechCalls[0]!.resolve(listed()));
+    act(() => result.current.setSelectedDmg(toggle(GLAIVES)));
+    const newer = (ids: number[]) => {
+      const pulls = change === 'id' ? [3, 9] : [3, 7];
+      const tl = serve(ids, change === 'pulls' ? [3, 7, 9] : pulls);
+      if (change === 'duration') tl.pulls[1]!.durationMs += 5000;
+      return tl;
+    };
+    await settle(() => tlCalls[1]!.resolve(newer([GLAIVES])));
+    const shown = result.current.damageTimeline;
+    await settle(() => tlCalls[0]!.resolve(serve([SKY])));
+    expect(result.current.damageTimeline).toEqual(shown);
+    expect(result.current.hasSelectionData).toBe(false);
+    expect(tlCalls[2]!.ids).toEqual([SKY]);
+
+    if (change !== 'id') {
+      // A stale server cache must not cause an unbounded retry loop.
+      await settle(() => tlCalls[2]!.resolve(serve([SKY])));
+      expect(result.current.damageTimeline).toEqual(shown);
+      expect(result.current.hasSelectionData).toBe(false);
+      expect(result.current.damageError).toBeTruthy();
+      expect(tlCalls).toHaveLength(3);
+      act(() => result.current.retryDamage());
+    }
+    await settle(() => tlCalls.at(-1)!.resolve(newer([SKY])));
+    expect(result.current.hasSelectionData).toBe(true);
+    expect(result.current.damageError).toBeNull();
+    expect(marksOf(result.current.damageTimeline, 3, 11)).toEqual([[SKY, 5000], [GLAIVES, 5000]]);
+  });
+
+  it('stops automatic requests if the pull grows between every pair of reads', async () => {
+    const { result } = await loaded();
+    act(() => result.current.setSelectedDmg(toggle(GLAIVES)));
+    for (const i of [1, 2, 3]) {
+      const call = tlCalls[i]!;
+      const next = serve(call.ids);
+      next.pulls[1]!.durationMs += i * 1000;
+      await settle(() => call.resolve(next));
+    }
+    expect(result.current.hasSelectionData).toBe(false);
+    expect(result.current.damageError).toBeTruthy();
+    expect(tlCalls).toHaveLength(4);
+  });
+
   it('keeps loaded marks when one mechanic fails and retries only when asked', async () => {
     const { result, rerender } = await loaded();
     act(() => result.current.setSelectedDmg(toggle(GLAIVES)));
