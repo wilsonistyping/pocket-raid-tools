@@ -1720,7 +1720,7 @@ export function EncounterView({
               deaths={deaths?.deaths ?? null}
               loading={deathsLoading}
               error={analysisError(deathsError, 'deaths')}
-              latestPullId={group?.pulls.at(-1)?.id}
+              latestPullId={deaths?.latestPullId ?? group?.pulls.at(-1)?.id}
               totalDeaths={deaths?.totalDeaths}
               onRetry={retryDeaths}
               playerFilter={deathPlayer}

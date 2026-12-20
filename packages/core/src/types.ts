@@ -721,6 +721,8 @@ export interface DeathReport {
 export interface EncounterDeaths {
   encounterID: number;
   encounterName: string;
+  /** Last pull in the same snapshot as the list, even when nobody died on it. */
+  latestPullId?: number;
   deaths: DeathReport[];
   /**
    * Total deaths WCL reported for the encounter. Equals `deaths.length` under normal coverage;

@@ -362,6 +362,7 @@ export function buildDeathList(args: {
   return {
     encounterID: args.encounter.encounterID,
     encounterName: args.encounter.name,
+    latestPullId: args.encounter.pulls.at(-1)?.id,
     deaths,
     totalDeaths: deaths.length,
   };
