@@ -5,8 +5,10 @@ import captures from './fixtures/raid/delayed-deaths.json';
 
 // Ula'tek and Midnight Falls. Each death marker names an earlier, non-overkill hit.
 // Retain simultaneous absorbs and five later hits to guard against selecting the final event.
-function replay(i: number, extra: WclEvent[] = []) {
-  const { marker, entry, fight, casts, hits } = captures[i]!;
+// `recap` stands in for the Deaths table's embedded events; `stream` for the full DamageTaken window.
+function replay(i: number, extra: WclEvent[] = [], { recap, stream }: { recap?: WclEvent[]; stream?: WclEvent[] } = {}) {
+  const { marker, fight, casts, hits } = captures[i]!;
+  const entry = recap ? { ...captures[i]!.entry, events: recap } : captures[i]!.entry;
   const rec = deathRecord(marker, fight.startTime)!;
   const resolve = (id: number) => SEED_ABILITIES.find((d) => d.id === id);
   const ctx = { pullId: fight.id, pullStart: fight.startTime, resolve };
@@ -18,7 +20,7 @@ function replay(i: number, extra: WclEvent[] = []) {
     entriesByFight: new Map([[fight.id, [entry]]]), kit: SEED_ABILITIES,
     resolveAbility: (id) => id === marker.deathSaveAbilityGameID ? { name: 'Shroud of Purgatory' } : undefined,
   }).deaths[0]!;
-  const events = [...hits, ...extra];
+  const events = [...(stream ?? hits), ...extra];
   const detail = buildDeathDetail({
     death, fightStart: fight.startTime, deathTs: marker.timestamp, encounterName: fight.name,
     damageEvents: events, buffEvents: [], victimCasts: uses, externalsOnVictim: [],
@@ -56,6 +58,31 @@ describe('delayed deaths', () => {
     for (const ts of [fight.startTime - 1, marker.timestamp + 1]) {
       expect(deathRecord({ ...marker, deathSaveTime: ts }, fight.startTime)?.deathSaveOffsetMs).toBeUndefined();
     }
+  });
+
+  it('lets the full stream overrule a recap that shows one of two hits at the trigger', () => {
+    const { hits, marker } = captures[0]!;
+    const trigger = hits.find((e) => e.timestamp === marker.deathSaveTime && e.amount > 0)!;
+    const recap = [{ ...trigger, ability: { guid: trigger.abilityGameID, name: 'Mortal Swipe' } }];
+    const { death, detail, impact } = replay(0, [{ ...trigger, amount: 1 }], { recap });
+    expect(death.killingBlow).toMatchObject({ offsetMs: impact, amount: 126610 });
+    expect(detail.killingBlow).toMatchObject({ offsetMs: impact, deathSave: 'Shroud of Purgatory', sourceId: 111 });
+    for (const field of ['amount', 'absorbed', 'unmitigated', 'overkill'] as const) {
+      expect(detail.killingBlow?.[field]).toBeUndefined();
+    }
+    expect(detail.recentDamage.filter((h) => h.offsetMs === impact).map((h) => h.amount)).toEqual([126610, 1]);
+    const offsets = detail.recentDamage.map((h) => h.offsetMs);
+    expect(offsets).toEqual([...offsets].sort((a, b) => a - b));
+  });
+
+  it('adds the recap’s hit once, in order, when the full stream lacks it', () => {
+    const { hits, marker } = captures[0]!;
+    const trigger = hits.find((e) => e.timestamp === marker.deathSaveTime && e.amount > 0)!;
+    const recap = [{ ...trigger, ability: { guid: trigger.abilityGameID, name: 'Mortal Swipe' } }];
+    const earlier = { ...trigger, timestamp: trigger.timestamp - 500, abilityGameID: 1297338, absorbed: 0, amount: 900 };
+    const { detail, impact } = replay(0, [], { recap, stream: [earlier] });
+    expect(detail.killingBlow).toMatchObject({ offsetMs: impact, amount: 126610, absorbed: 259915 });
+    expect(detail.recentDamage.map((h) => [h.offsetMs, h.amount])).toEqual([[impact - 500, 900], [impact, 126610]]);
   });
 
   it('keeps the nested Environment source from a Deaths-table event', () => {

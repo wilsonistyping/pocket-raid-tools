@@ -101,11 +101,25 @@ export function fatalImpact<T extends { offsetMs: number; amount: number; overki
   return last;
 }
 
-function fatalHit(hits: DamageTakenEntry[], kb: KillingBlow) {
-  const candidates = hits.filter((h) => h.abilityId === kb.abilityId &&
+function blowCandidates(hits: DamageTakenEntry[], kb: KillingBlow) {
+  return hits.filter((h) => h.abilityId === kb.abilityId &&
     (kb.sourceId == null || h.sourceId == null || h.sourceId === kb.sourceId) &&
     (kb.sourceInstance == null || h.sourceInstance == null || h.sourceInstance === kb.sourceInstance));
-  return fatalImpact(candidates, kb.deathSave ? kb.offsetMs : undefined);
+}
+
+function fatalHit(hits: DamageTakenEntry[], kb: KillingBlow) {
+  return fatalImpact(blowCandidates(hits, kb), kb.deathSave ? kb.offsetMs : undefined);
+}
+
+/** The full stream shows several damaging hits at the trigger, so none of them is the blow. */
+function ambiguousTrigger(hits: DamageTakenEntry[], kb: KillingBlow): boolean {
+  return kb.deathSave != null &&
+    blowCandidates(hits, kb).filter((h) => h.offsetMs === kb.offsetMs && h.amount > 0).length > 1;
+}
+
+function withoutHit(kb: KillingBlow): KillingBlow {
+  const { amount, absorbed, unmitigated, overkill, ...blow } = kb;
+  return blow;
 }
 
 function withHit(kb: KillingBlow, hit: DamageTakenEntry): KillingBlow {
@@ -369,15 +383,17 @@ export function buildDeathDetail(args: {
 
   const windowed = damageHits(args.damageEvents, fightStart, death, args.actorName, args.resolveAbility)
     .filter((h) => h.offsetMs > (death.previousDeathMs ?? -1));
-  // A scoped window may be empty or end before the table's lethal hit.
+  // A scoped window may be empty or end before the table's lethal hit. The table's short recap
+  // can show one hit at a death save's trigger where the full stream shows several.
   const kb = death.killingBlow;
   const fatal = kb && fatalHit(windowed, kb);
-  const hits = windowed.length ? windowed : death.recentDamage;
-  if (windowed.length && kb && !fatal) {
+  const ambiguous = !!kb && !fatal && ambiguousTrigger(windowed, kb);
+  const hits = windowed.length ? windowed : [...death.recentDamage];
+  if (windowed.length && kb && !fatal && !ambiguous) {
     const embedded = fatalHit(death.recentDamage, kb);
     if (embedded) hits.push(embedded);
   }
-  const killingBlow = kb && fatal ? withHit(kb, fatal) : kb;
+  const killingBlow = kb && (fatal ? withHit(kb, fatal) : ambiguous ? withoutHit(kb) : kb);
   const before = killingBlow?.deathSave ? hits.filter((h) => h.offsetMs <= killingBlow.offsetMs!) : hits;
   const recentDamage = before.sort((a, b) => a.offsetMs - b.offsetMs).slice(-RECENT_DAMAGE_COUNT);
   if (fatal && !recentDamage.includes(fatal)) recentDamage[0] = fatal;
