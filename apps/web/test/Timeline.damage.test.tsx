@@ -101,6 +101,54 @@ describe('Damage taken timeline', () => {
     expect(open).toHaveBeenCalledWith(19, 13_312);
   });
 
+  it('dismisses a filtered hit on the same pull even when its overlapping opener remains', () => {
+    const view = (uses: TimelineRow['uses']) => (
+      <Timeline rows={[{ ...row, uses }]} maxMs={90_000} rowJump={{ mode: 'byPlayer', originId: 7 }}
+        onDamageDeath={vi.fn()} />
+    );
+    const { rerender } = render(view([hit, shielded]));
+    const wave = screen.getByRole('button', { name: /Wave/ });
+    wave.focus();
+    fireEvent.click(wave);
+    fireEvent.click(screen.getByRole('button', { name: 'Previous damage event' }));
+    expect(screen.getByRole('button', { name: 'Death details' })).toBeTruthy();
+    rerender(view([shielded]));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: /Wave/ }));
+    rerender(view([hit, shielded]));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('cycles through simultaneous impacts of the same spell from the same source', () => {
+    const second = { ...hit, amount: 54_321, deathOffsetMs: undefined };
+    render(<Timeline rows={[{ ...row, uses: [hit, second] }]} maxMs={90_000} />);
+    fireEvent.click(screen.getByRole('button', { name: /Storm.*54321/ }));
+    const panel = within(screen.getByRole('dialog'));
+    expect(panel.getByText('54,321')).toBeTruthy();
+    fireEvent.click(panel.getByRole('button', { name: 'Next damage event' }));
+    expect(panel.getByText('94,732')).toBeTruthy();
+    fireEvent.click(panel.getByRole('button', { name: 'Previous damage event' }));
+    expect(panel.getByText('54,321')).toBeTruthy();
+  });
+
+  it('refreshes the inspected hit and its neighbors in pull time, then closes when the row leaves', () => {
+    const twin = { ...hit, sourceId: 18, sourceName: 'Gale', deathOffsetMs: undefined };
+    const { rerender } = render(<Timeline rows={[{ ...row, uses: [hit, twin, shielded] }]} maxMs={90_000} />);
+    fireEvent.click(screen.getByRole('button', { name: /Wave/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Previous damage event' }));
+    const panel = within(screen.getByRole('dialog'));
+    expect(panel.getByText('Gale')).toBeTruthy();
+    rerender(<Timeline rows={[{ ...row, startMs: 0, uses: [
+      { ...hit, offsetMs: 12_003 }, { ...twin, offsetMs: 12_003, amount: 82_100 },
+    ] }]} maxMs={90_000} />);
+    expect(panel.getByText('82,100')).toBeTruthy();
+    expect(panel.getByText('2 / 2')).toBeTruthy();
+    fireEvent.click(panel.getByRole('button', { name: 'Next damage event' }));
+    expect(panel.getByText('Cloud')).toBeTruthy();
+    rerender(<Timeline rows={[]} maxMs={90_000} />);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it.each([
     ['byPlayer', 7, 'byPull', 7],
     ['byPlayer', 7, 'byPlayer', 8],

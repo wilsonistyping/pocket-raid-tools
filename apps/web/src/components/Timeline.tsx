@@ -202,20 +202,44 @@ function DamageStats({ mark: m, startMs = 0 }: { mark: DamageTakenMark; startMs?
 }
 
 interface DamageSelection {
-  row: TimelineRow;
-  marks: DamageTakenMark[];
-  index: number;
+  rowId: TimelineRow['id'];
+  centerMs: number;
+  radiusMs: number;
+  key: string;
 }
 
-function DamageInspector({ selection, onClose, onDeathClick, onDamageDeath }: {
+// Row indices change when an unrelated effect is hidden. Only count duplicates of the
+// same impact, so simultaneous hits remain reachable and the opener keeps its focus.
+function damageKey(mark: DamageTakenMark, startMs: number, seen: Map<string, number>) {
+  const id = `${useKey(pullTime(mark, startMs))}:${mark.sourceId ?? ''}`;
+  const occurrence = seen.get(id) ?? 0;
+  seen.set(id, occurrence + 1);
+  return `${id}:${occurrence}`;
+}
+
+function DamageInspector({ selection, row, onClose, onDeathClick, onDamageDeath }: {
   selection: DamageSelection;
+  row: TimelineRow | undefined;
   onClose: () => void;
   onDeathClick: Props['onDeathClick'];
   onDamageDeath: Props['onDamageDeath'];
 }) {
-  const { row, marks } = selection;
-  const [index, setIndex] = useState(selection.index);
-  const mark = marks[index]!;
+  const [key, setKey] = useState(selection.key);
+  // Keep the original hit area in pull time, but resolve its contents against current filters.
+  const marks: { key: string; mark: DamageTakenMark }[] = [];
+  const seen = new Map<string, number>();
+  const startMs = row?.startMs ?? 0;
+  for (const mark of row?.uses ?? []) {
+    if (isDamageMark(mark) && Math.abs(mark.offsetMs - startMs - selection.centerMs) < selection.radiusMs) {
+      marks.push({ key: damageKey(mark, startMs, seen), mark });
+    }
+  }
+  const index = marks.findIndex((event) => event.key === key);
+  useLayoutEffect(() => {
+    if (index < 0) onClose();
+  }, [index, onClose]);
+  if (!row || index < 0) return null;
+  const { mark } = marks[index]!;
   const death = mark.deathOffsetMs;
   return (
     <Sheet label="Damage taken" variant="damage" onClose={onClose}>
@@ -223,9 +247,9 @@ function DamageInspector({ selection, onClose, onDeathClick, onDamageDeath }: {
         <span>{row.labelMain}</span>
         {marks.length > 1 && (
           <>
-            <button type="button" aria-label="Previous damage event" onClick={() => setIndex((index + marks.length - 1) % marks.length)}>‹</button>
+            <button type="button" aria-label="Previous damage event" onClick={() => setKey(marks.at(index - 1)!.key)}>‹</button>
             <span>{index + 1} / {marks.length}</span>
-            <button type="button" aria-label="Next damage event" onClick={() => setIndex((index + 1) % marks.length)}>›</button>
+            <button type="button" aria-label="Next damage event" onClick={() => setKey(marks[(index + 1) % marks.length]!.key)}>›</button>
           </>
         )}
         <button type="button" aria-label="Close" onClick={onClose}>×</button>
@@ -759,15 +783,12 @@ export function Timeline({
     if (x < panX || x > panX + innerW) setPanX(clamp(x - innerW / 2, 0, panMax(zoom)));
   }
 
-  // Resolve collisions at activation, once per click rather than once per marker per pan.
+  // Measure the collision window at activation, once per click rather than once per marker per pan.
   // Use the actual hit width on touch where the invisible target extends beyond the icon.
-  function inspectDamage(row: TimelineRow, mark: DamageTakenMark, button: HTMLButtonElement) {
+  function inspectDamage(row: TimelineRow, mark: DamageTakenMark, key: string, button: HTMLButtonElement) {
     const width = fine ? (tier === 'phone' ? ICON.xs : ICON.cast)
       : parseFloat(getComputedStyle(button).getPropertyValue('--touch-target')) || ICON.cast;
-    const marks = row.uses.filter((u): u is DamageTakenMark =>
-      isDamageMark(u) && (Math.abs(u.offsetMs - mark.offsetMs) * pxPerSec / 1000 < width),
-    );
-    setDamage({ row, marks, index: marks.indexOf(mark) });
+    setDamage({ rowId: row.id, centerMs: mark.offsetMs - (row.startMs ?? 0), radiusMs: width * 1000 / pxPerSec, key });
   }
 
   // Marks are in time order. A sparse row can still have a tight burst, and a dense row
@@ -788,7 +809,7 @@ export function Timeline({
     if (amount.length * 6 <= space) return amount;
   }
 
-  const renderDamage = (row: TimelineRow, m: DamageTakenMark, idx: number, hideTime: boolean) => {
+  const renderDamage = (row: TimelineRow, m: DamageTakenMark, idx: number, hideTime: boolean, key: string) => {
     const label = damageLabel(row, m, idx, hideTime);
     const death = m.deathOffsetMs;
     const lethal = death != null;
@@ -798,14 +819,14 @@ export function Timeline({
     return (
       <button
         type="button"
-        key={`${useKey(m)}:${idx}`}
+        key={key}
         ref={linked ? (button) => { linkedHit.current = button && { button, offsetMs: m.offsetMs }; } : undefined}
         className={`tl-cast tl-dmg${lethal ? ' tl-dmg-lethal' : ''}${absorbedOnly ? ' tl-dmg-absorbed' : ''}${linked ? ' is-selected' : ''}`}
         aria-current={linked || undefined}
         aria-haspopup="dialog"
         aria-label={`${m.abilityName}, ${hitTime(time)}, ${m.amount} taken${lethal ? ', lethal' : absorbedOnly ? ', fully absorbed' : ''}`}
         style={{ left: `${pct(m.offsetMs, maxMs)}%` }}
-        onClick={(e) => inspectDamage(row, m, e.currentTarget)}
+        onClick={(e) => inspectDamage(row, m, key, e.currentTarget)}
         onFocus={(e) => revealMark(e, m.offsetMs)}
         {...anchorProps(m.abilityId, <DamageStats mark={m} startMs={row.startMs} />)}
       >
@@ -994,6 +1015,7 @@ export function Timeline({
         // Matches `.tl-dense .tl-cast-time, .tl-row-dense .tl-cast-time { display: none }` exactly,
         // so skipping the node changes node count and nothing else.
         const rowDense = rowIsDense(row.uses);
+        const seenHits = new Map<string, number>();
         const hideTime = dense || rowDense;
         const { onLabelClick } = row;
         const activate = rowJump && onLabelClick ? () => {
@@ -1101,7 +1123,9 @@ export function Timeline({
             )}
             {/* markers — cooldown casts (M1) or damage-taken hits (M3.1) */}
             {row.uses.map((u, i) =>
-              isDamageMark(u) ? renderDamage(row, u, i, hideTime) : renderCast(row, u, i, hideTime),
+              isDamageMark(u)
+                ? renderDamage(row, u, i, hideTime, damageKey(u, row.startMs ?? 0, seenHits))
+                : renderCast(row, u, i, hideTime),
             )}
             {row.uses.length === 0 && <div className="tl-empty">{emptyLabel ?? 'no tracked casts'}</div>}
           </div>
@@ -1112,7 +1136,7 @@ export function Timeline({
       </div>
       {!damage && tooltip}
       {damage && (
-        <DamageInspector selection={damage} onClose={() => setDamage(null)}
+        <DamageInspector selection={damage} row={rows.find((r) => r.id === damage.rowId)} onClose={() => setDamage(null)}
           onDeathClick={onDeathClick} onDamageDeath={onDamageDeath} />
       )}
       {/* Segment mob-roster card: every creature in the hovered pull, with head-counts. */}
