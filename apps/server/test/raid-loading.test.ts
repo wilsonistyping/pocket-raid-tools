@@ -107,6 +107,127 @@ function progression(minutes = [8, 6, 6, 8, 12, 10, 4, 6, 2, 2]) {
   })];
 }
 
+describe('raid analysis during streamed uploads', () => {
+  const deaths = encounter.replace('/cooldowns', '/deaths');
+  const damage = encounter.replace('/cooldowns', '/damage-taken');
+
+  // The same raw events are available in both the combined and single-stream queries.
+  // Give each pull a distinct timestamp to expose leaks and dropped ranges.
+  function analysisAnswer(q: string, v: Vars) {
+    if (q.includes('query DeathsTable')) return wrap({ table: { data: { entries: [] } } });
+    if (q.includes('query DamageAbilities')) {
+      return wrap({ table: { data: { entries: [{ guid: 1298367, name: "Mother's Wrath", total: castTime }] } } });
+    }
+    if (q.includes('query ReviewEvents')) return wrap({ events: page([{
+      type: 'damage', timestamp: fights[1]!.startTime + castTime, amount: castTime,
+      fight: 2, sourceID: 23, targetID: 7, abilityGameID: 1298367,
+    }]) });
+    if (q.includes('query TargetEvents')) return wrap({ events: page() });
+    const result = answer(q, v);
+    if (q !== RAID_EVENTS_QUERY && q !== ENEMY_CASTS_QUERY && q !== EVENTS_QUERY) return result;
+    const times = v.fightIDs.map((fight) => ({
+      fight, timestamp: fights.find((f) => f.id === fight)!.startTime + castTime + fight,
+    }));
+    const boss = page(times.map((e) => ({ ...e, type: 'cast', sourceID: 23, abilityGameID: 1298367 })));
+    const markers = page(times.map((e) => ({ ...e, type: 'death', targetID: 7, killerID: 23, killingAbilityGameID: 1298367 })));
+    if (q === RAID_EVENTS_QUERY) return wrap({ ...result.reportData.report, deaths: markers, boss });
+    if (q === ENEMY_CASTS_QUERY) return wrap({ events: boss });
+    if (v.dataType === 'Deaths') return wrap({ events: markers });
+    return result;
+  }
+
+  it.each(['warm', 'loading'])('reuses the %s split cooldown ranges in both analysis views', async (state) => {
+    progression();
+    let release!: () => void;
+    const paused = new Promise<void>((done) => { release = done; });
+    request.mockImplementation(async (q, vars) => {
+      if (state === 'loading' && q === RAID_EVENTS_QUERY) await paused;
+      return analysisAnswer(q, vars);
+    });
+    const timeline = json(encounter);
+    if (state === 'warm') await timeline;
+    else await new Promise((resolve) => setImmediate(resolve));
+    const analysis = Promise.all([json(deaths), json(damage)]);
+    await new Promise((resolve) => setImmediate(resolve));
+    release();
+    const [cd, [list, hits]] = await Promise.all([timeline, analysis]);
+    expect(cd.pulls).toHaveLength(10);
+    expect(list.deaths).toHaveLength(10);
+    for (const [i, pull] of hits.pulls.entries()) {
+      expect(pull.bossUses).toHaveLength(1);
+      expect(pull.bossUses).toEqual(cd.pulls[i].bossUses);
+      expect(pull.players[0].deaths).toEqual([castTime + pull.pullId]);
+      expect(list.deaths.some((d) => d.key === `${pull.pullId}:7:${castTime + pull.pullId}`)).toBe(true);
+    }
+    expect(calls(RAID_EVENTS_QUERY)).toHaveLength(4);
+    expect(calls(EVENTS_QUERY).map((v) => v.dataType)).toEqual(['CombatantInfo']);
+    expect(calls(ENEMY_CASTS_QUERY)).toHaveLength(0);
+  });
+
+  it('refreshes evidence on a corrected upload even when the fight IDs and times are unchanged', async () => {
+    request.mockImplementation(async (q, v) => analysisAnswer(q, v));
+    const marks = damage + '&abilities=1298367';
+    const detail = deaths.replace('?', '/2:7:1002?');
+    const original = await json(marks);
+    expect(original.pulls[0].players[0].marks[0].amount).toBe(1000);
+    await json(detail);
+    // A re-export corrects the hit and removes the old death. The report metadata poll
+    // exposes a new revision with the same segments, report end and pull windows.
+    revision++;
+    castTime = 2300;
+    await json(path + '?fresh=1&overview=1');
+    request.mockClear();
+    const updated = await json(marks);
+    expect(updated.pulls[0].players[0].marks[0].amount).toBe(2300);
+    expect(updated.mechanics[0].total).toBe(2300);
+    expect(updated.pulls[0].players[0].deaths).toEqual([2302]);
+    expect(updated.pulls[0].bossUses[0].offsetMs).toBe(2302);
+    expect((await get(detail)).status).toBe(404);
+    expect((await json(deaths)).deaths[0].offsetMs).toBe(2302);
+    expect(request.mock.calls.filter(([q]) => q.includes('query DeathsTable'))).toHaveLength(1);
+    expect(calls(EVENTS_QUERY).filter((v) => v.dataType === 'CombatantInfo')).toHaveLength(1);
+    request.mockClear();
+    expect(await json(marks)).toEqual(updated);
+    await json(deaths);
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it('rechecks the victim windows on re-export even if the same death key survives', async () => {
+    request.mockImplementation(async (q, v) => {
+      if (q.includes('query TargetEvents') && v.dataType === 'Buffs' && revision > 1) {
+        return wrap({ events: page([{
+          type: 'applybuff', fight: 2, sourceID: 7, targetID: 7, abilityGameID: 22812,
+          timestamp: fights[1]!.startTime + 500,
+        }]) });
+      }
+      return analysisAnswer(q, v);
+    });
+    const detail = deaths.replace('?', '/2:7:1002?');
+    const first = await json(detail);
+    expect(first.defenses.some((d) => d.state === 'active')).toBe(false);
+    revision++;
+    await json(path + '?fresh=1&overview=1');
+    request.mockClear();
+    const updated = await json(detail);
+    expect(updated.defenses).toContainEqual(expect.objectContaining({ abilityId: 22812, state: 'active' }));
+    expect(request.mock.calls.filter(([q]) => q.includes('query TargetEvents'))).toHaveLength(2);
+    request.mockClear();
+    expect(await json(detail)).toEqual(updated);
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it('keeps finished death tables across appends and reloads the unfinished table', async () => {
+    request.mockImplementation(async (q, v) => analysisAnswer(q, v));
+    fights.push({ ...fight(3), inProgress: true });
+    await json(deaths);
+    fights[2]!.inProgress = false;
+    await upload(fight(4));
+    await json(deaths);
+    const tables = request.mock.calls.filter(([q]) => q.includes('query DeathsTable'));
+    expect(tables.map(([, v]) => v.fightIDs)).toEqual([[3], [4]]);
+  });
+});
+
 describe('long raid encounters', () => {
   it('reads the latest two first and shares balanced, disjoint history across viewers', async () => {
     progression();
@@ -177,6 +298,84 @@ describe('long raid encounters', () => {
 
 describe('progressive raid timeline', () => {
   const url = encounter + '&stream=1&includeReport=1';
+
+  it.each(['before', 'after'])('shares an issued page with a viewer arriving %s the first viewer leaves', async (when) => {
+    progression();
+    const controller = new AbortController();
+    let release!: () => void;
+    const paused = new Promise<void>((resolve) => { release = resolve; });
+    request.mockImplementation(async (q, v) => {
+      if (q === RAID_EVENTS_QUERY && v.fightIDs.includes(11)) await paused;
+      return answer(q, v);
+    });
+    const first = app.request(url, { signal: controller.signal });
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(eventCalls()).toHaveLength(1);
+    let follower = when === 'before' ? get(encounter) : undefined;
+    await new Promise((resolve) => setImmediate(resolve));
+    controller.abort();
+    try {
+      expect((await first).status).toBe(499);
+      follower ??= get(encounter);
+      await new Promise((resolve) => setImmediate(resolve));
+    } finally {
+      release();
+    }
+    const response = await follower;
+    expect(response.status).toBe(200);
+    expect(offsets(await response.json())).toEqual(Array(10).fill(1000));
+    expect(eventCalls()).toHaveLength(4);
+    request.mockClear();
+    expect(offsets(await json(encounter))).toEqual(Array(10).fill(1000));
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it('stops paging when the last viewer leaves after the preview', async () => {
+    progression();
+    const controller = new AbortController();
+    let release!: () => void;
+    const paused = new Promise<void>((resolve) => { release = resolve; });
+    request.mockImplementation(async (q, v) => {
+      if (q === RAID_EVENTS_QUERY && v.fightIDs.includes(2)) {
+        await paused;
+        return wrap({ casts: page([], 20100), deaths: page(), boss: page() });
+      }
+      return answer(q, v);
+    });
+    const response = await app.request(url, { signal: controller.signal });
+    const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
+    expect(JSON.parse((await reader.read()).value!).type).toBe('preview');
+    controller.abort();
+    release();
+    await reader.cancel();
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(calls(EVENTS_QUERY)).toEqual([]);
+    for (const v of calls(RAID_EVENTS_QUERY)) expect(getCache(cacheKey(RAID_EVENTS_QUERY, v))).toBeUndefined();
+  });
+
+  it.each([
+    ['deaths', { type: 'death', timestamp: 12, targetID: 7 }],
+    ['casts', { type: 'cast', timestamp: 13, fight: 11, abilityGameID: 22812 }],
+    ['boss', { type: 'cast', timestamp: 14, fight: 99, sourceID: 8, abilityGameID: 22 }],
+  ] as const)('rejects unusable %s rows in a packed range before publishing or caching it', async (key, row) => {
+    progression();
+    request.mockImplementation(async (q, v) => {
+      if (q === RAID_EVENTS_QUERY && v.fightIDs.includes(11)) {
+        return wrap({ casts: page(), deaths: page(), boss: page(), [key]: page([row]) });
+      }
+      return answer(q, v);
+    });
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      expect((await get(url)).status).toBe(502);
+    } finally {
+      log.mockRestore();
+    }
+    expect(eventCalls()).toHaveLength(1);
+    expect(getCache(cacheKey(RAID_EVENTS_QUERY, eventCalls()[0]))).toBeUndefined();
+    request.mockReset().mockImplementation(async (q, v) => answer(q, v));
+    expect(offsets(await json(encounter))).toEqual(Array(10).fill(1000));
+  });
 
   it('delivers real rows to early and late viewers before history finishes, then the exact complete timeline', async () => {
     progression();

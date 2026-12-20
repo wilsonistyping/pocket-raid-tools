@@ -1,8 +1,8 @@
 # SPEC: Automatic Boss row
 
-Status: **BUILT 2026-08-16.** Steps 1-4 complete: pure deriver, calibration gate passed (§5.1),
-wired into `cooldowns.ts`, and `bossRowSource` deliberately kept back-end only (§7). Remaining
-follow-up: the Damage taken view still reads the seed only, via `getBossUsesByPull`.
+Status: **BUILT 2026-08-16.** Pure deriver, calibration gate passed (§5.1), wired into
+`cooldowns.ts`, and `bossRowSource` deliberately kept back-end only (§7). The Damage taken view
+reads the same row as the cooldown timeline (2026-12-19, §7): one request, curated seed else derived.
 
 ## 1. Problem
 
@@ -19,8 +19,8 @@ That has two costs:
    a tier is exactly when the Boss row is most useful.
 2. **Hand curation is inconsistent, and provably so.** The 12.1 seed dropped Nymrissa's Lingering
    Frost (158 casts) and Nek'zali's Ritual Burn (367) as filler, but kept Nek'zali's Gravebound
-   Advance (130) and Twin Fangs' Caustic Deluge (122). Those decisions are not reconcilable under any
-   single rule. They were per-boss judgement calls with no written criterion.
+   Advance (130). Those decisions are not reconcilable under any single rule. They were per-boss
+   judgement calls with no written criterion.
 
 An explicit rule would be more consistent than the hand pass, auditable, and applicable to encounters
 nobody has curated.
@@ -52,10 +52,16 @@ The source is instead the existing `ENEMY_CASTS_QUERY` (`apps/server/src/wcl/que
 so both the cast count and the distinct instance count are exact rather than inferred. It is the same
 query the Boss row already uses for curated encounters, so no new query shape is introduced.
 
+**Scope of the sample.** One request covers **every pull of the encounter** (`fightIDs` = all pulls,
+`startTime` to `endTime` spanning them). `deriveBossRow` counts `cast` events only: counting
+`begincast` too would double every cast that has a cast bar and halve the apparent rate of exactly
+the slow, telegraphed mechanics worth keeping. An instance is the pair `sourceID:sourceInstance`
+(`sourceInstance` is absent for a single-instance NPC, which collapses to one key).
+
 **Cost:** the filtered call is cheap because `filterExpression` scopes it to tracked ids. Unfiltered,
 it returns every enemy cast in the encounter, which is materially larger. It is one paginated query
 per encounter, cached like every other WCL response, and it only runs for encounters that have no
-seed entry. Measure it in the calibration script and record the real number here before wiring it in.
+seed entry. Measured at 33 rate-limit points for ten encounters, one pull each (§5.1).
 
 ### 4.1 The discriminator is casts per unit, not casts per pull
 
@@ -67,8 +73,12 @@ effect.
 So the rule must normalize by **distinct source actor count**, and by pull duration:
 
 ```
-rate = casts / distinctSourceActors / pullDurationMinutes
+rate = casts / distinctSourceInstances / sampledMinutes
 ```
+
+`sampledMinutes` is the summed duration of the encounter's pulls (`sampledDurationMs`), not the
+wall-clock span, because the downtime between pulls never produced a cast. Casts, instances and
+minutes all accumulate across the sampled pulls.
 
 A high rate means a tick effect or a filler attack. A low rate means a mechanic on a cooldown. This
 is the one number the whole filter turns on, and it is the thing that must be calibrated rather than
@@ -78,8 +88,8 @@ guessed.
 
 **Do not pick thresholds by intuition.** The archived Season 1 tier is a labeled data set: 10
 encounters whose whitelists came from lorrgs, curated by humans who were not us, plus the pulls that
-produced them. Season 2's hand seed adds 7 more, with the caveat in §1 that it is internally
-inconsistent.
+produced them. Season 2's hand seed adds 10 more (nine raid bosses plus the Nymrissa lair), with the
+caveat in §1 that it is internally inconsistent.
 
 Procedure:
 
@@ -90,15 +100,15 @@ Procedure:
    at that threshold, not just accuracy: a false negative (a dropped mechanic) is worse than a false
    positive (one extra icon).
 4. Re-run against the Season 2 hand seed. **Disagreements there are a review queue for the seed, not
-   automatically failures of the rule.** Caustic Deluge and Gravebound Advance are the first two
-   entries in that queue.
+   automatically failures of the rule.** Gravebound Advance is the first entry in that queue.
 
 If no threshold reaches acceptable agreement, this feature does not ship, and we say so.
 
 ### 5.1 Result: GATE PASSED (2026-08-16)
 
 `apps/server/scripts/calibrate-boss-row.ts`, run over all 10 archived encounters (one representative
-pull each, 1,981 enemy cast events, 33 rate-limit points total).
+pull each, 1,981 enemy cast events, 33 rate-limit points total). The rate formula is the same one
+production applies to all pulls of an encounter (§4.1), so the threshold carries over.
 
 **Chosen threshold: `maxCastRate = 4`** casts per source instance per minute.
 
@@ -136,12 +146,17 @@ with zero extras.
 
 Independent of rate, always drop:
 
-- Abilities whose name contains `[DNT]` or `[PH]`. These are unshipped developer placeholders.
-  Nymrissa's Murloc Wave is a live example. `services/spelldb.ts` already filters these for the
-  taxonomy editor, so reuse that predicate rather than writing a second one.
-- Player spells that appear under an `Environment` source. Anti-Magic Zone (145629) appeared in every
-  single encounter sampled. Cross-check against the player taxonomy and drop on a hit.
-- Melee and auto-attack.
+- Abilities whose name contains `[DNT]` or `[PH]` (case-insensitive). These are unshipped developer
+  placeholders. Nymrissa's Murloc Wave is a live example. The predicate lives in
+  `packages/core/src/bossAbilityDerive.ts`, because the deriver is pure and the server's spell
+  database is not importable there.
+- Player spells. A row whose id is in the player taxonomy is dropped. WCL logs a player effect under
+  its *effect* id rather than the taxonomy's cast id (Anti-Magic Zone reaches the enemy cast table as
+  145629, the taxonomy knows 51052, and the row appeared in every encounter sampled), so an
+  `Environment`-sourced row with a single source is also dropped when its lowercased name matches a
+  taxonomy name. The name match is limited to `Environment` rows: Zul'jan's boss ability
+  `Guillotine` shares a name with a Warlock spell.
+- Melee. The exact name `Melee`, case-insensitive; a substring match would eat real abilities.
 
 Note that `Environment` is not always noise. Twin Fangs' Caustic Globule is Environment-sourced and
 is a real mechanic, and L'ura's no-fault death logic already relies on Environment attribution. Drop
@@ -154,10 +169,24 @@ seedFor(encounterID) ?? derivedFrom(report)
 ```
 
 Per encounter, not per ability. A curated encounter is fully curated, so a partial seed never gets
-silently topped up with derived rows that a human chose to leave out. Encounters with an empty seed
-entry, currently 3445 and 3492, fall through to derivation.
+silently topped up with derived rows that a human chose to leave out. An encounter falls through to
+derivation when `bossAbilitiesFor` returns nothing for it: no entry, or an empty one. Every encounter
+of the current tier is curated, so the live case is an encounter outside the registry, such as the
+archived 3135 Dimensius (13 pulls in the reference report). Tests withhold a seed to exercise the
+path on a Venomous Abyss capture.
 
-The response marks which path produced the row via `EncounterCooldownTimeline.bossRowSource`.
+One row serves both views. `getRaidBossRow` builds it once per encounter from one
+`ENEMY_CASTS_QUERY` (seed-filtered when curated, unfiltered when derived), so the cooldown timeline
+and Damage taken issue identical variables, hit the same cache entry, and draw the same marks:
+masterData names and icons, pull-relative offsets, and a 1 s same-name sibling dedupe (a mechanic's
+sibling ids that fire on one cast collapse to one mark; ids further apart stay). Damage taken also
+reads the row's ability names through `getRaidBossAbilities` to choose its default mechanics
+(`SPEC-M3.md` §5): a curated encounter answers from the seed and masterData with no WCL request, an
+uncurated one from the shared cast query.
+
+The response marks which path produced the row via `EncounterCooldownTimeline.bossRowSource`. It is
+set only when the row has at least one mechanic, so an uncurated encounter that yields none carries
+no source and draws no Boss row. M+ never sets it.
 
 **Owner's decision, 2026-08-16: this stays back-end only. The UI does not surface it.** The derived
 row is understood as the first pass that appears when a new encounter shows up, and it is replaced
@@ -168,11 +197,14 @@ curation workflow.
 ## 8. Known limits
 
 - **Short pulls give a thin sample.** Sszorak's sampled pull yielded 6 abilities total. A derived row
-  from a 60-second wipe will miss late mechanics. Prefer the longest available pull, and aggregate
-  across pulls in the encounter rather than trusting one.
+  from a 60-second wipe will miss late mechanics. Production derives from every pull of the
+  encounter, so a long pull anywhere in the report fills the row in; an encounter with only short
+  wipes still gets a thin one.
 - Derived rows carry no `durationSec`, so no duration window is drawn. Cast tables give counts, not
   effect windows.
-- Names and icons come from `masterData`, which is already the case for curated rows.
+- Names and icons come from `masterData`, which is already the case for curated rows. A spell
+  `masterData` does not name shows as `Spell <id>`.
+- Derived rows list lowest cast rate first, with every sibling id kept (one entry per spell id).
 
 ## 9. Build sequence
 
@@ -182,9 +214,13 @@ curation workflow.
    constant in this module, because step 2 is what sets it.
 2. Calibration script in `apps/server/scripts/`, following the `phase0-*.ts` pattern. Output the
    threshold table and the agreement numbers from §5. **This is a gate, not a step.**
-3. Wire into `cooldowns.ts` at the two `bossAbilitiesFor` call sites, behind §7 precedence.
-4. `bossRowSource` through the payload and into the web timeline.
-5. Fixture test in `apps/server/test/` using a sanitized cast table, per the fixtures README.
+3. **DONE.** Wire into `cooldowns.ts` behind §7 precedence: `loadRaidBossRow` (the row and its
+   marks) and `getRaidBossAbilities` (the ability list alone) both call `bossAbilitiesFor`. The
+   cooldown timeline and Damage taken both go through them.
+4. **DONE.** `bossRowSource` through the payload. Not into the web timeline, by decision (§7).
+5. **DONE.** Tests in `apps/server/test/`: `bossAbilityDerive.test.ts` (rate, hard filters, ordering,
+   verdicts) and `raidBossRow.test.ts` (one row in both views from one upstream query, sibling ids,
+   curated and derived names) on sanitized captures in `fixtures/raid/boss-row.json`.
 
 ## 10. Acceptance criteria
 

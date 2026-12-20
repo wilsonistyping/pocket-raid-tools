@@ -1,0 +1,731 @@
+[
+  {
+    "fight": {
+      "id": 21,
+      "name": "Ula'tek",
+      "encounterID": 3492,
+      "startTime": 5910189,
+      "endTime": 6009223,
+      "difficulty": 5,
+      "kill": false,
+      "fightPercentage": 92.33,
+      "phaseTransitions": [
+        {
+          "id": 1,
+          "startTime": 5910189
+        }
+      ]
+    },
+    "actors": [
+      {
+        "id": 13,
+        "name": "Player13",
+        "type": "Player",
+        "subType": "Druid"
+      },
+      {
+        "id": 111,
+        "name": "Ula'tek",
+        "type": "NPC",
+        "subType": "Boss"
+      },
+      {
+        "id": 113,
+        "name": "Gore Rattle",
+        "type": "NPC",
+        "subType": "Boss"
+      },
+      {
+        "id": 327,
+        "name": "Blightscale Wretch",
+        "type": "NPC",
+        "subType": "NPC"
+      },
+      {
+        "id": 9,
+        "name": "Player9",
+        "type": "Player",
+        "subType": "Druid"
+      }
+    ],
+    "entry": {
+      "id": 13,
+      "type": "Druid",
+      "icon": "Druid-Balance",
+      "timestamp": 5986014,
+      "fight": 21,
+      "overkill": 5402,
+      "events": [
+        {
+          "timestamp": 5986010,
+          "type": "damage",
+          "sourceID": 113,
+          "sourceInstance": 1,
+          "sourceIsFriendly": false,
+          "targetID": 13,
+          "targetIsFriendly": true,
+          "ability": {
+            "name": "Rattler Slam",
+            "guid": 1299206,
+            "type": 8,
+            "abilityIcon": "spell_shaman_earthquake.jpg"
+          },
+          "fight": 21,
+          "hitType": 1,
+          "amount": 355581,
+          "mitigated": 512102,
+          "unmitigatedAmount": 873085,
+          "overkill": 5402,
+          "isAoE": true,
+          "targetMarker": 6
+        },
+        {
+          "timestamp": 5985813,
+          "type": "damage",
+          "sourceID": 327,
+          "sourceInstance": 1,
+          "sourceIsFriendly": false,
+          "targetID": 13,
+          "targetIsFriendly": true,
+          "ability": {
+            "name": "Fester Burst",
+            "guid": 1310763,
+            "type": 8,
+            "abilityIcon": "inv_ability_poison_nova.jpg"
+          },
+          "fight": 21,
+          "hitType": 1,
+          "amount": 41346,
+          "mitigated": 58654,
+          "unmitigatedAmount": 100000,
+          "isAoE": true,
+          "tick": true,
+          "targetMarker": 6
+        },
+        {
+          "timestamp": 5985194,
+          "type": "damage",
+          "sourceID": 111,
+          "sourceIsFriendly": false,
+          "targetID": 13,
+          "targetIsFriendly": true,
+          "ability": {
+            "name": "Necrotic Vapors",
+            "guid": 1286835,
+            "type": 8,
+            "abilityIcon": "ability_creature_poison_06.jpg"
+          },
+          "fight": 21,
+          "hitType": 1,
+          "amount": 21322,
+          "mitigated": 30248,
+          "unmitigatedAmount": 51570,
+          "isAoE": true,
+          "targetMarker": 6
+        }
+      ],
+      "killingBlow": {
+        "name": "Rattler Slam",
+        "guid": 1299206,
+        "type": 8,
+        "abilityIcon": "spell_shaman_earthquake.jpg"
+      },
+      "name": "Player13",
+      "damage": {
+        "total": 3811108,
+        "abilities": [
+          {
+            "guid": 1292403,
+            "name": "Caustic Waves",
+            "total": 2593000,
+            "totalReduced": 2393195,
+            "type": 8,
+            "icon": "inv_ability_poison_wave.jpg"
+          },
+          {
+            "guid": 1310763,
+            "name": "Fester Burst",
+            "total": 598435,
+            "totalReduced": 593711,
+            "type": 8,
+            "icon": "inv_ability_poison_nova.jpg"
+          },
+          {
+            "guid": 1299206,
+            "name": "Rattler Slam",
+            "total": 360983,
+            "type": 8,
+            "icon": "spell_shaman_earthquake.jpg"
+          },
+          {
+            "guid": 1286835,
+            "name": "Necrotic Vapors",
+            "total": 258690,
+            "totalReduced": 256726,
+            "type": 8,
+            "icon": "ability_creature_poison_06.jpg"
+          }
+        ],
+        "sources": [
+          {
+            "name": "Ula'tek",
+            "total": 2851690,
+            "totalReduced": 2649921,
+            "type": "Boss"
+          },
+          {
+            "name": "Blightscale Wretch",
+            "total": 598435,
+            "totalReduced": 593711,
+            "type": "NPC"
+          },
+          {
+            "name": "Gore Rattle",
+            "total": 360983,
+            "type": "Boss"
+          }
+        ]
+      }
+    },
+    "marker": {
+      "timestamp": 5986014,
+      "type": "death",
+      "sourceID": -1,
+      "targetID": 13,
+      "abilityGameID": 0,
+      "fight": 21,
+      "killerID": 113,
+      "killerInstance": 1,
+      "killingAbilityGameID": 1299206,
+      "targetMarker": 6
+    },
+    "casts": [
+      {
+        "timestamp": 5975950,
+        "type": "cast",
+        "sourceID": 13,
+        "targetID": -1,
+        "abilityGameID": 22812,
+        "fight": 21,
+        "sourceMarker": 6
+      },
+      {
+        "timestamp": 5978701,
+        "type": "cast",
+        "sourceID": 9,
+        "targetID": 13,
+        "abilityGameID": 102342,
+        "fight": 21,
+        "targetMarker": 6
+      },
+      {
+        "timestamp": 5981955,
+        "type": "cast",
+        "sourceID": 13,
+        "targetID": -1,
+        "abilityGameID": 22842,
+        "fight": 21,
+        "sourceMarker": 6
+      }
+    ],
+    "buffs": [
+      {
+        "timestamp": 5975950,
+        "type": "applybuff",
+        "sourceID": 13,
+        "targetID": 13,
+        "abilityGameID": 22812,
+        "fight": 21,
+        "sourceMarker": 6,
+        "targetMarker": 6
+      },
+      {
+        "timestamp": 5977099,
+        "type": "applybuff",
+        "sourceID": 13,
+        "targetID": 13,
+        "abilityGameID": 22842,
+        "fight": 21,
+        "sourceMarker": 6,
+        "targetMarker": 6
+      },
+      {
+        "timestamp": 5978702,
+        "type": "applybuff",
+        "sourceID": 9,
+        "targetID": 13,
+        "abilityGameID": 102342,
+        "fight": 21,
+        "targetMarker": 6
+      },
+      {
+        "timestamp": 5980113,
+        "type": "removebuff",
+        "sourceID": 13,
+        "targetID": 13,
+        "abilityGameID": 22842,
+        "fight": 21,
+        "sourceMarker": 6,
+        "targetMarker": 6
+      },
+      {
+        "timestamp": 5981955,
+        "type": "applybuff",
+        "sourceID": 13,
+        "targetID": 13,
+        "abilityGameID": 22842,
+        "fight": 21,
+        "sourceMarker": 6,
+        "targetMarker": 6
+      },
+      {
+        "timestamp": 5983513,
+        "type": "removebuff",
+        "sourceID": 13,
+        "targetID": 13,
+        "abilityGameID": 22842,
+        "fight": 21,
+        "sourceMarker": 6,
+        "targetMarker": 6
+      },
+      {
+        "timestamp": 5986010,
+        "type": "removebuff",
+        "sourceID": 9,
+        "targetID": 13,
+        "abilityGameID": 102342,
+        "fight": 21,
+        "targetMarker": 6
+      },
+      {
+        "timestamp": 5986010,
+        "type": "removebuff",
+        "sourceID": 13,
+        "targetID": 13,
+        "abilityGameID": 22812,
+        "fight": 21,
+        "sourceMarker": 6,
+        "targetMarker": 6
+      }
+    ],
+    "hits": [
+      {
+        "timestamp": 5985813,
+        "type": "damage",
+        "sourceID": 327,
+        "sourceInstance": 1,
+        "targetID": 13,
+        "abilityGameID": 1310763,
+        "fight": 21,
+        "buffs": "22812.24858.102342.207400.462568.",
+        "hitType": 1,
+        "amount": 41346,
+        "mitigated": 58654,
+        "unmitigatedAmount": 100000,
+        "isAoE": true,
+        "tick": true,
+        "targetMarker": 6
+      },
+      {
+        "timestamp": 5986010,
+        "type": "damage",
+        "sourceID": 113,
+        "sourceInstance": 1,
+        "targetID": 13,
+        "abilityGameID": 1299206,
+        "fight": 21,
+        "buffs": "22812.24858.102342.207400.462568.",
+        "hitType": 1,
+        "amount": 355581,
+        "mitigated": 512102,
+        "unmitigatedAmount": 873085,
+        "overkill": 5402,
+        "isAoE": true,
+        "targetMarker": 6
+      }
+    ]
+  },
+  {
+    "fight": {
+      "id": 37,
+      "name": "The Coiled Altar",
+      "encounterID": 3429,
+      "startTime": 6191085,
+      "endTime": 6379641,
+      "difficulty": 3,
+      "kill": false,
+      "fightPercentage": 72.18,
+      "phaseTransitions": [
+        {
+          "id": 1,
+          "startTime": 6191085
+        },
+        {
+          "id": 2,
+          "startTime": 6319559
+        }
+      ]
+    },
+    "actors": [
+      {
+        "id": 12,
+        "name": "Player12",
+        "type": "Player",
+        "subType": "DeathKnight",
+        "spec": "Unholy"
+      },
+      {
+        "id": 316,
+        "name": "Zul'jan",
+        "type": "NPC",
+        "subType": "Boss"
+      },
+      {
+        "id": 125,
+        "name": "Player125",
+        "type": "Player",
+        "subType": "Monk"
+      }
+    ],
+    "entry": {
+      "id": 12,
+      "type": "DeathKnight",
+      "icon": "DeathKnight-Unholy",
+      "timestamp": 6231200,
+      "fight": 37,
+      "overkill": 726659,
+      "events": [
+        {
+          "timestamp": 6231188,
+          "type": "damage",
+          "sourceID": 316,
+          "sourceIsFriendly": false,
+          "targetID": 12,
+          "targetIsFriendly": true,
+          "ability": {
+            "name": "Sever",
+            "guid": 1299684,
+            "type": 1,
+            "abilityIcon": "ability_criticalstrike.jpg"
+          },
+          "fight": 37,
+          "hitType": 1,
+          "amount": 676658,
+          "unmitigatedAmount": 1613266,
+          "overkill": 726659,
+          "absorbed": 783924,
+          "isAoE": true
+        }
+      ],
+      "killingBlow": {
+        "name": "Sever",
+        "guid": 1299684,
+        "type": 1,
+        "abilityIcon": "ability_criticalstrike.jpg"
+      },
+      "name": "Player12",
+      "damage": {
+        "total": 2187241,
+        "abilities": [
+          {
+            "guid": 1299684,
+            "name": "Sever",
+            "total": 2187241,
+            "totalReduced": 1403317,
+            "type": 1,
+            "icon": "ability_criticalstrike.jpg"
+          }
+        ],
+        "sources": [
+          {
+            "name": "Zul'jan",
+            "total": 2187241,
+            "totalReduced": 1403317,
+            "type": "Boss"
+          }
+        ]
+      }
+    },
+    "marker": {
+      "timestamp": 6231200,
+      "type": "death",
+      "sourceID": -1,
+      "targetID": 12,
+      "abilityGameID": 0,
+      "fight": 37,
+      "killerID": 316,
+      "killingAbilityGameID": 1299684
+    },
+    "casts": [
+      {
+        "timestamp": 6215758,
+        "type": "cast",
+        "sourceID": 125,
+        "targetID": 12,
+        "abilityGameID": 116849,
+        "fight": 37
+      },
+      {
+        "timestamp": 6230432,
+        "type": "cast",
+        "sourceID": 12,
+        "targetID": -1,
+        "abilityGameID": 48707,
+        "fight": 37
+      },
+      {
+        "timestamp": 6230847,
+        "type": "cast",
+        "sourceID": 12,
+        "targetID": -1,
+        "abilityGameID": 48792,
+        "fight": 37
+      }
+    ],
+    "buffs": [
+      {
+        "timestamp": 6215758,
+        "type": "applybuff",
+        "sourceID": 125,
+        "targetID": 12,
+        "abilityGameID": 116849,
+        "fight": 37,
+        "absorb": 383047
+      },
+      {
+        "timestamp": 6227787,
+        "type": "removebuff",
+        "sourceID": 125,
+        "targetID": 12,
+        "abilityGameID": 116849,
+        "fight": 37,
+        "absorb": 336785
+      },
+      {
+        "timestamp": 6230432,
+        "type": "applybuff",
+        "sourceID": 12,
+        "targetID": 12,
+        "abilityGameID": 48707,
+        "fight": 37,
+        "absorb": 385882
+      },
+      {
+        "timestamp": 6230847,
+        "type": "applybuff",
+        "sourceID": 12,
+        "targetID": 12,
+        "abilityGameID": 48792,
+        "fight": 37
+      },
+      {
+        "timestamp": 6231187,
+        "type": "removebuff",
+        "sourceID": 12,
+        "targetID": 12,
+        "abilityGameID": 48707,
+        "fight": 37,
+        "absorb": 370141
+      },
+      {
+        "timestamp": 6231187,
+        "type": "removebuff",
+        "sourceID": 12,
+        "targetID": 12,
+        "abilityGameID": 48792,
+        "fight": 37
+      }
+    ],
+    "hits": [
+      {
+        "timestamp": 6231186,
+        "type": "damage",
+        "sourceID": 316,
+        "targetID": 12,
+        "abilityGameID": 1299838,
+        "fight": 37,
+        "buffs": "48707.48792.210372.391571.453773.467281.",
+        "hitType": 1,
+        "amount": 0,
+        "mitigated": 10528,
+        "unmitigatedAmount": 26587,
+        "absorbed": 16059,
+        "isAoE": false
+      },
+      {
+        "timestamp": 6231188,
+        "type": "damage",
+        "sourceID": 316,
+        "targetID": 12,
+        "abilityGameID": 1299684,
+        "fight": 37,
+        "buffs": "48707.48792.210372.391571.453773.467281.",
+        "hitType": 1,
+        "amount": 676658,
+        "unmitigatedAmount": 1613266,
+        "overkill": 726659,
+        "absorbed": 783924,
+        "isAoE": true
+      }
+    ]
+  },
+  {
+    "fight": {
+      "id": 4,
+      "name": "Midnight Falls",
+      "encounterID": 3183,
+      "startTime": 1018919,
+      "endTime": 1050152,
+      "difficulty": 5,
+      "kill": false,
+      "fightPercentage": 99.98,
+      "phaseTransitions": [
+        {
+          "id": 1,
+          "startTime": 1018919
+        }
+      ]
+    },
+    "actors": [
+      {
+        "id": 5,
+        "name": "Player5",
+        "type": "Player",
+        "subType": "Priest",
+        "spec": "Shadow"
+      },
+      {
+        "id": 63,
+        "name": "L'ura",
+        "type": "NPC",
+        "subType": "Boss"
+      }
+    ],
+    "entry": {
+      "id": 5,
+      "type": "Priest",
+      "icon": "Priest-Shadow",
+      "timestamp": 1028081,
+      "fight": 4,
+      "overkill": 759449,
+      "events": [
+        {
+          "timestamp": 1028081,
+          "type": "damage",
+          "sourceID": 63,
+          "sourceIsFriendly": false,
+          "targetID": 5,
+          "targetIsFriendly": true,
+          "ability": {
+            "name": "Terminate",
+            "guid": 1286276,
+            "type": 106,
+            "abilityIcon": "ability_revendreth_demonhunter.jpg"
+          },
+          "fight": 4,
+          "hitType": 1,
+          "amount": 402281,
+          "mitigated": 3987285,
+          "unmitigatedAmount": 5149015,
+          "overkill": 759449,
+          "isAoE": false
+        }
+      ],
+      "killingBlow": {
+        "name": "Terminate",
+        "guid": 1286276,
+        "type": 106,
+        "abilityIcon": "ability_revendreth_demonhunter.jpg"
+      },
+      "name": "Player5",
+      "damage": {
+        "total": 1161730,
+        "abilities": [
+          {
+            "guid": 1286276,
+            "name": "Terminate",
+            "total": 1161730,
+            "type": 106,
+            "icon": "ability_revendreth_demonhunter.jpg"
+          }
+        ],
+        "sources": [
+          {
+            "name": "L'ura",
+            "total": 1161730,
+            "type": "Boss"
+          }
+        ]
+      }
+    },
+    "marker": {
+      "timestamp": 1028081,
+      "type": "death",
+      "sourceID": -1,
+      "targetID": 5,
+      "abilityGameID": 0,
+      "fight": 4,
+      "killerID": 63,
+      "killingAbilityGameID": 1286276
+    },
+    "casts": [
+      {
+        "timestamp": 1024029,
+        "type": "cast",
+        "sourceID": 5,
+        "targetID": -1,
+        "abilityGameID": 47585,
+        "fight": 4
+      }
+    ],
+    "buffs": [
+      {
+        "timestamp": 1024029,
+        "type": "applybuff",
+        "sourceID": 5,
+        "targetID": 5,
+        "abilityGameID": 47585,
+        "fight": 4
+      },
+      {
+        "timestamp": 1028081,
+        "type": "removebuff",
+        "sourceID": 5,
+        "targetID": 5,
+        "abilityGameID": 47585,
+        "fight": 4
+      }
+    ],
+    "hits": [
+      {
+        "timestamp": 1027921,
+        "type": "damage",
+        "sourceID": 63,
+        "targetID": 5,
+        "abilityGameID": 1249797,
+        "fight": 4,
+        "buffs": "47585.",
+        "hitType": 1,
+        "amount": 15835,
+        "mitigated": 57225,
+        "unmitigatedAmount": 73060,
+        "isAoE": true
+      },
+      {
+        "timestamp": 1028081,
+        "type": "damage",
+        "sourceID": 63,
+        "targetID": 5,
+        "abilityGameID": 1286276,
+        "fight": 4,
+        "buffs": "47585.",
+        "hitType": 1,
+        "amount": 402281,
+        "mitigated": 3987285,
+        "unmitigatedAmount": 5149015,
+        "overkill": 759449,
+        "isAoE": false
+      }
+    ]
+  }
+]

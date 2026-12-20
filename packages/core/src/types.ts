@@ -449,6 +449,8 @@ export interface WclEvent {
 export interface CooldownUse {
   pullId: number;
   actorId: number;
+  /** Raid casts merged across distinct enemies. Includes the first cast's actorId. */
+  casterIds?: number[];
   abilityId: number;
   abilityName: string;
   category: AbilityCategory;
@@ -598,9 +600,8 @@ export interface EncounterCooldownTimeline {
   pulls: TimelinePull[];
   /**
    * How the Boss row was produced (`docs/SPEC-BOSS-ROW-AUTO.md` §7). `curated` is the hand-checked
-   * whitelist; `derived` was computed from this report's own enemy casts, so it is noisier and the
-   * UI should say so. Absent when there is no Boss row, or for dungeons, which scope enemy casts by
-   * NPC instead of by ability.
+   * whitelist. `derived` comes from this report's enemy casts. Absent when no abilities are
+   * tracked or for dungeons, which scope enemy casts by NPC.
    */
   bossRowSource?: 'curated' | 'derived';
 }
@@ -631,9 +632,17 @@ export interface KillingBlow {
   abilityName: string;
   icon?: string;
   /** Boss/add that dealt it. */
+  sourceId?: number;
   sourceName?: string;
+  sourceInstance?: number;
+  /** WCL names a death-save aura whose expiry delayed the death marker. */
+  deathSave?: string;
+  /** Time of impact, which can precede the death marker. */
+  offsetMs?: number;
   /** Damage of the lethal hit, when resolvable from the death-window events. */
   amount?: number;
+  absorbed?: number;
+  unmitigated?: number;
   /** How far past 0 hp the blow landed — a burst-size signal. */
   overkill?: number;
 }
@@ -657,6 +666,8 @@ export interface DamageTakenEntry {
   abilityId: number;
   abilityName: string;
   icon?: string;
+  sourceId?: number;
+  sourceInstance?: number;
   sourceName?: string;
   amount: number;
   unmitigated?: number;
@@ -665,22 +676,23 @@ export interface DamageTakenEntry {
 }
 
 /** How a survival tool relates to the death. */
-export type DefenseKind = 'personal' | 'external' | 'immunity' | 'raid_cd' | 'absorb';
+export type DefenseKind = 'personal' | 'external' | 'immunity' | 'raid_cd' | 'absorb' | 'unknown';
 
-/** A survival tool that was active at death, or available-but-unused. */
+/** A logged aura or cast, or a possible option backed by this player's own casts. */
 export interface DefenseUse {
   abilityId: number;
   name: string;
   icon?: string;
   kind: DefenseKind;
-  /** `active` = up at the moment of death; `available_unused` = off cooldown and not used. */
-  state: 'active' | 'available_unused';
-  /** For active externals: who cast it on the victim. */
+  state: 'active' | 'cast' | 'possible';
+  fromActorId?: number;
   fromActorName?: string;
-  /** For active tools: ms of buff remaining at death (when the duration is known). */
-  remainingMs?: number;
-  /** For available_unused: ms since the victim last used it this pull (undefined = never). */
+  /** Time from the cast to the fatal hit, falling back to the death time. */
   sinceLastUseMs?: number;
+  /** Nominal taxonomy cooldown. Charges, resets and modifiers are not in the cast log. */
+  cooldownMs?: number;
+  /** Evidence for an uncast option: the same player used it with an identical logged build. */
+  observedPull?: number;
 }
 
 /** An explainable preventability finding — a fact, never a black-box score. */
@@ -689,18 +701,14 @@ export interface PreventabilitySignal {
   /** Stable key, e.g. 'personal_defensive_unused'. */
   code: string;
   severity: SignalSeverity;
-  /** Short human label ("Shield Wall was available"). */
+  /** Short human label. */
   label: string;
   /** One-line elaboration with the numbers. */
   detail?: string;
 }
 
-/**
- * Transparent rollup of the signals. `unknown` when data/taxonomy coverage is insufficient;
- * `no_fault` is a curated, encounter-specific exemption (a raid-wide wipe mechanic), kept distinct
- * from `unlikely` so it can be filtered/read separately rather than blamed on the victim's tools.
- */
-export type Preventability = 'likely' | 'partly' | 'unlikely' | 'no_fault' | 'unknown';
+/** The log does not establish preventability. Only explicit encounter exemptions are scored. */
+export type Preventability = 'no_fault' | 'unknown';
 
 /** A reconstructed death. List tier fills identity/killing-blow/cheap signals; detail tier the rest. */
 export interface DeathReport {
@@ -711,7 +719,7 @@ export interface DeathReport {
   actorId: number;
   name: string;
   class?: string;
-  /** Spec name when the player ran a single spec this report; else undefined (class fallback). */
+  /** Spec on this pull, falling back to a single-spec report. */
   spec?: string;
   role?: Role;
   /** Death time from pull start. */
@@ -721,9 +729,11 @@ export interface DeathReport {
   killingBlow?: KillingBlow;
   /** Top damage sources in the death window (list tier). */
   damageBreakdown: DamageSourceEntry[];
-  /** Pre-death damage sequence (detail tier; empty until the detail call). */
+  /** Embedded lethal sequence, extended by the scoped damage query in detail. */
   recentDamage: DamageTakenEntry[];
-  /** Active + available-but-unused survival tools (detail tier; empty until the detail call). */
+  /** Last death this pull, to keep the previous life out of the damage and aura history. */
+  previousDeathMs?: number;
+  /** Cast evidence in both tiers, enriched with auras in detail. */
   defenses: DefenseUse[];
   signals: PreventabilitySignal[];
   preventability: Preventability;
@@ -735,6 +745,8 @@ export interface DeathReport {
 export interface EncounterDeaths {
   encounterID: number;
   encounterName: string;
+  /** Last pull in the same snapshot as the list, even when nobody died on it. */
+  latestPullId?: number;
   deaths: DeathReport[];
   /**
    * Total deaths WCL reported for the encounter. Equals `deaths.length` under normal coverage;
@@ -771,13 +783,15 @@ export interface DamageTakenMark {
   unmitigatedAmount?: number;
   /** Shield-eaten portion; a fully-absorbed hit (amount 0, absorbed > 0) still registers. Summed. */
   absorbed?: number;
-  /** > 0 means the hit was lethal (ties to the M2 death); the max over a coalesced window. */
+  /** Excess damage. A cheat death can log overkill without a corresponding death. */
   overkill?: number;
+  /** Matched death marker, in original pull time even on a phase-aligned axis. */
+  deathOffsetMs?: number;
   /** 1 for a discrete hit; N for a coalesced DoT window. */
   hitCount: number;
   /** Tick-window span (ms) when coalesced (drawn as the faint bar); absent for a single hit. */
   durationMs?: number;
-  /** Amount as a fraction (0..1) of the victim's max HP, when resolvable. Reserved (omitted in v1). */
+  /** Fraction of the victim's max HP at impact. A multi-hit window can exceed one. */
   hpPctMax?: number;
   /** The source actor (boss / NPC / environment) that dealt it. */
   sourceId?: number;
@@ -785,18 +799,17 @@ export interface DamageTakenMark {
 }
 
 /**
- * One mechanic in the picker — the Tier-1 ranked list, aggregated from the DamageTaken table's
- * per-player ability breakdowns (`buildDamageMechanics`). Ranked by `total`.
+ * One damage effect in WCL's encounter-wide DamageTaken table viewed by ability.
  */
 export interface DamageMechanic {
   /** The damage-effect spellID. */
   abilityId: number;
   name: string;
   icon?: string;
-  /** Total damage taken by the raid this encounter. */
+  /** WCL's encounter-wide DamageTaken table total, used to rank effects. */
   total: number;
-  /** Distinct players hit (a spread / soak read), from the table aggregation. */
-  victimCount: number;
+  /** Distinct players hit. Only known once the hit stream has loaded. */
+  victimCount?: number;
   /**
    * Default-selected in the picker: name-matched against the encounter's boss-cast whitelist
    * (`bossAbilities.ts`) OR among the top mechanics by total (excluding melee/auto). SPEC-M3 §5.

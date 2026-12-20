@@ -97,7 +97,7 @@ describe('early raid pulls', () => {
   it('keeps the player, filters and full time scale without calling an unloaded row empty', async () => {
     const { send, finish, fetch } = fixture();
     render(<EncounterView encounter={ref} report={report} onSelectEncounter={vi.fn()} />);
-    send(line(preview));
+    await act(async () => send(line(preview)));
     await screen.findByRole('status', { name: '2 of 4 pulls loaded' });
     const row = (id: string) => document.querySelector('[data-timeline-row="' + id + '"]')!;
     const mark = '.tl-cast[data-ability-id="22812"]';
@@ -124,7 +124,7 @@ describe('early raid pulls', () => {
   it('keeps a pull link selected across both frames', async () => {
     const { send, finish, fetch } = fixture();
     render(<EncounterView encounter={ref} report={report} initialSection="byPull" initialPullId={13} onSelectEncounter={vi.fn()} />);
-    send(line(preview));
+    await act(async () => send(line(preview)));
     await screen.findByRole('status', { name: '2 of 4 pulls loaded' });
     expect(fetch.mock.calls.find(([url]) => url.includes('/cooldowns'))?.[0]).toContain('stream=1&pullId=13');
     expect(document.querySelector('.pull-row.is-active')?.textContent).toContain('#3');
@@ -136,11 +136,11 @@ describe('early raid pulls', () => {
   it('keeps a useful preview on failure and recovers through a full JSON refresh', async () => {
     const { send, channel, fetch } = fixture();
     render(<EncounterView encounter={ref} report={report} onSelectEncounter={vi.fn()} />);
-    send(line(preview));
+    await act(async () => send(line(preview)));
     await screen.findByRole('status', { name: '2 of 4 pulls loaded' });
-    send(line({ type: 'error', error: 'Remaining pulls unavailable. Refresh to retry.' }));
+    send(line({ type: 'error', error: 'Couldn’t load the remaining pulls. Refresh to retry.' }));
     channel.close();
-    await screen.findByText(/Remaining pulls unavailable/);
+    await screen.findByText(/Couldn’t load the remaining pulls/);
     expect(document.querySelectorAll('.tl-cast')).toHaveLength(2);
     fireEvent.click(screen.getByTitle(/Re-fetch this encounter/));
     await waitFor(() => expect(document.querySelector('.tl-progress')).toBeNull());
@@ -152,7 +152,7 @@ describe('early raid pulls', () => {
   it('ignores a superseded stream even if its fetch implementation ignores abort', async () => {
     const { send, finish, fetch } = fixture();
     render(<EncounterView encounter={ref} report={report} onSelectEncounter={vi.fn()} />);
-    send(line(preview));
+    await act(async () => send(line(preview)));
     await screen.findByRole('status', { name: '2 of 4 pulls loaded' });
     fireEvent.click(screen.getByTitle(/Re-fetch this encounter/));
     await waitFor(() => expect(document.querySelector('.tl-progress')).toBeNull());

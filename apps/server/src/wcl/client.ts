@@ -2,7 +2,7 @@ import { GraphQLClient } from 'graphql-request';
 import { createHash } from 'node:crypto';
 import { env } from '../env.js';
 import { getAccessToken } from './auth.js';
-import { deleteCache, getCache, setCache } from '../cache/db.js';
+import { deleteCache, getCache, setCache, type CacheVersion } from '../cache/db.js';
 import { coalesce, weightOf } from './upstream.js';
 import { currentGate, throwIfCandidateTimedOut } from './boardContext.js';
 import { currentRequestGate } from './requestContext.js';
@@ -19,11 +19,11 @@ export function cacheKey(query: string, variables: unknown): string {
     .digest('hex');
 }
 
-export interface WclRequestOptions {
+export interface WclRequestOptions<T = unknown> {
   /** A wide time range can cost more than the usual page for its query family. */
   minimumWeight?: number;
-  /** A changed upload can invalidate player details without changing any fight IDs. */
-  version?: string;
+  /** An upload can change players or event evidence without changing fight IDs or times. */
+  version?: CacheVersion;
   /**
    * Cache the response keyed by (query, variables). Defaults to true — WCL report data is
    * immutable once a log finishes uploading, so caching keeps us well under the rate limit.
@@ -48,6 +48,14 @@ export interface WclRequestOptions {
    * (`docs/SPEC-MPLUS-COMPARE.md` §5). Age runs from the last write, not the last read.
    */
   ttlMs?: number;
+  /**
+   * Reject a malformed response, such as `report: null` or a page cursor that does not advance,
+   * instead of caching it: return a message to reject, undefined to accept. The flight owner runs
+   * it before the cache write, so a bad response is never stored, a failed `refresh` leaves the
+   * previous good entry in place, and every follower gets the same error. A cached row that fails it
+   * reads as a miss, which heals rows stored before the check existed. Omitted, nothing changes.
+   */
+  validate?: (data: T) => string | undefined;
 }
 
 /** Whether a response for (query, variables) is already cached (and, with `ttlMs`, still fresh). */
@@ -106,21 +114,29 @@ async function execute<T>(query: string, variables: Record<string, unknown>): Pr
 export async function wclRequest<T>(
   query: string,
   variables: Record<string, unknown> = {},
-  opts: WclRequestOptions = {},
+  opts: WclRequestOptions<T> = {},
 ): Promise<T> {
   const useCache = opts.cache ?? true;
   const refresh = opts.refresh ?? false;
   const key = cacheKey(query, variables);
+  const { validate } = opts;
+  const accepted = (data: T): T => {
+    const problem = validate?.(data);
+    if (problem) throw new Error(problem);
+    return data;
+  };
 
   // 1. Cache.
   if (useCache && !refresh) {
     const hit = getCache(key, opts.ttlMs, opts.version);
     if (hit !== undefined) {
+      let row: { data: T } | undefined;
       try {
-        return JSON.parse(hit) as T;
+        row = { data: JSON.parse(hit) as T };
       } catch {
         deleteCache(key); // corrupt row: refetch and overwrite instead of failing on it forever
       }
+      if (row && !validate?.(row.data)) return row.data;
     }
   }
 
@@ -145,10 +161,12 @@ export async function wclRequest<T>(
   reqGate?.throwIfStopped();
 
   const weight = Math.max(weightOf(query), opts.minimumWeight ?? 0);
-  const flightKey = opts.version == null ? key : key + ':' + opts.version;
-  const flight = coalesce<T>(useCache ? flightKey : null, weight, () => execute<T>(query, variables), {
+  const version = typeof opts.version === 'string' ? opts.version : opts.version?.value;
+  const flightKey = version == null ? key : key + ':' + version;
+  const run = () => execute<T>(query, variables).then(accepted);
+  const flight = coalesce<T>(useCache ? flightKey : null, weight, run, {
     onOwnerResult: (data) => {
-      if (useCache) setCache(key, JSON.stringify(data), opts.version);
+      if (useCache) setCache(key, JSON.stringify(data), version);
     },
     beforeOwnerExec: gate ? () => gate.charge(weight) : undefined,
   });
@@ -156,7 +174,8 @@ export async function wclRequest<T>(
   // Race the caller's await against its lifecycle: a board via the board gate, a single request via
   // the request gate. In both the flight itself is untouched and still caches. They are mutually
   // exclusive, so this ordering never drops one in favour of the other.
-  if (gate) return await gate.raceAwait(flight);
-  if (reqGate) return await reqGate.raceAwait(flight);
-  return await flight;
+  // A follower re-checks: the flight it joined may belong to a caller that passed no validator.
+  if (gate) return accepted(await gate.raceAwait(flight));
+  if (reqGate) return accepted(await reqGate.raceAwait(flight));
+  return accepted(await flight);
 }

@@ -15,9 +15,9 @@ import { compressTimeline } from './timelineCompression.js';
 import { allAbilities, pruneCache } from './cache/db.js';
 import { verifyAuth } from './wcl/auth.js';
 import { runInRequest, RequestAbortedError } from './wcl/requestContext.js';
-import { getReportMeta } from './services/report.js';
+import { getReportMeta, getReportSnapshot } from './services/report.js';
 import { getEncounterCooldowns } from './services/cooldowns.js';
-import { getEncounterDeaths, getDeathDetail } from './services/deaths.js';
+import { getEncounterDeaths, getDeathDetail, DeathKeyError, DeathNotFoundError } from './services/deaths.js';
 import { getDamageMechanics, getDamageTimeline } from './services/damageTaken.js';
 import { getPlayerSummary } from './services/summary.js';
 import { getGuildReports, resolveGuild } from './services/guild.js';
@@ -384,7 +384,10 @@ app.get('/api/reports/:code', async (c) => {
     const revalidateParam = c.req.query('revalidate');
     const revalidate = revalidateParam === '1' || revalidateParam === 'true';
     const overview = c.req.query('overview') === '1';
-    const meta = await getReportMeta(c.req.param('code'), { fresh, revalidate, hydratePlayerScope: !overview });
+    const code = c.req.param('code');
+    const meta = overview
+      ? (await getReportSnapshot(code, { fresh, revalidate })).meta
+      : await getReportMeta(code, { fresh, revalidate });
     // Deliberately NOT recorded server-side: report/guild history is per-user, kept in the
     // browser (apps/web/src/history.ts), so users of a shared deployment don't see each other's.
     // The full master data remains in the shared WCL cache for the first encounter.
@@ -443,14 +446,16 @@ app.get('/api/reports/:code/encounters/:encounterID/cooldowns', compressTimeline
   const fresh = freshParam === '1' || freshParam === 'true';
   try {
     const opts = { fresh, difficulty: difficultyParam(c), includeReport: c.req.query('includeReport') === '1' };
-    if (fresh || c.req.query('stream') !== '1') return c.json(await getEncounterCooldowns(code, encounterID, opts));
+    const read = (options: Parameters<typeof getEncounterCooldowns>[2]) =>
+      runInRequest(c.req.raw.signal, () => getEncounterCooldowns(code, encounterID, options));
+    if (fresh || c.req.query('stream') !== '1') return c.json(await read(opts));
 
     // Commit headers only when we have something to show. Hits, short encounters and
     // pre-preview errors retain the existing JSON response and HTTP status codes.
     const pull = Number(c.req.query('pullId'));
     let publish!: (preview: EncounterCooldownPreview) => void;
     const early = new Promise<EncounterCooldownPreview>((resolve) => { publish = resolve; });
-    const complete = getEncounterCooldowns(code, encounterID, {
+    const complete = read({
       ...opts, priorityPullId: Number.isSafeInteger(pull) && pull > 0 ? pull : undefined, onPreview: publish,
     });
     const first = await Promise.race([early, complete]);
@@ -473,7 +478,7 @@ app.get('/api/reports/:code/encounters/:encounterID/cooldowns', compressTimeline
       }
     });
   } catch (err) {
-    return fail(c, err);
+    return abortOr(c, err);
   }
 });
 
@@ -505,9 +510,11 @@ app.get('/api/reports/:code/encounters/:encounterID/deaths', async (c) => {
   const freshParam = c.req.query('fresh');
   const fresh = freshParam === '1' || freshParam === 'true';
   try {
-    return c.json(await getEncounterDeaths(code, encounterID, { fresh, difficulty: difficultyParam(c) }));
+    return c.json(await runInRequest(c.req.raw.signal, () =>
+      getEncounterDeaths(code, encounterID, { fresh, difficulty: difficultyParam(c) }),
+    ));
   } catch (err) {
-    return fail(c, err);
+    return abortOr(c, err);
   }
 });
 
@@ -523,9 +530,13 @@ app.get('/api/reports/:code/encounters/:encounterID/deaths/:key', async (c) => {
   const freshParam = c.req.query('fresh');
   const fresh = freshParam === '1' || freshParam === 'true';
   try {
-    return c.json(await getDeathDetail(code, encounterID, key, { fresh, difficulty: difficultyParam(c) }));
+    return c.json(await runInRequest(c.req.raw.signal, () =>
+      getDeathDetail(code, encounterID, key, { fresh, difficulty: difficultyParam(c) }),
+    ));
   } catch (err) {
-    return fail(c, err);
+    if (err instanceof DeathKeyError) return c.json({ error: err.message }, 400);
+    if (err instanceof DeathNotFoundError) return c.json({ error: err.message }, 404);
+    return abortOr(c, err);
   }
 });
 
@@ -539,9 +550,11 @@ app.get('/api/reports/:code/encounters/:encounterID/damage-taken/mechanics', asy
   const freshParam = c.req.query('fresh');
   const fresh = freshParam === '1' || freshParam === 'true';
   try {
-    return c.json(await getDamageMechanics(code, encounterID, { fresh, difficulty: difficultyParam(c) }));
+    return c.json(await runInRequest(c.req.raw.signal, () =>
+      getDamageMechanics(code, encounterID, { fresh, difficulty: difficultyParam(c) }),
+    ));
   } catch (err) {
-    return fail(c, err);
+    return abortOr(c, err);
   }
 });
 
@@ -560,9 +573,11 @@ app.get('/api/reports/:code/encounters/:encounterID/damage-taken', async (c) => 
   const freshParam = c.req.query('fresh');
   const fresh = freshParam === '1' || freshParam === 'true';
   try {
-    return c.json(await getDamageTimeline(code, encounterID, abilityIds, { fresh, difficulty: difficultyParam(c) }));
+    return c.json(await runInRequest(c.req.raw.signal, () =>
+      getDamageTimeline(code, encounterID, abilityIds, { fresh, difficulty: difficultyParam(c) }),
+    ));
   } catch (err) {
-    return fail(c, err);
+    return abortOr(c, err);
   }
 });
 

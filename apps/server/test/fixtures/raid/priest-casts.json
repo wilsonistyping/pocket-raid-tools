@@ -1,0 +1,138 @@
+[
+  {
+    "timestamp": 6193463,
+    "type": "cast",
+    "sourceID": 138,
+    "targetID": -1,
+    "abilityGameID": 1291894,
+    "fight": 37
+  },
+  {
+    "timestamp": 6197474,
+    "type": "cast",
+    "sourceID": 138,
+    "targetID": 135,
+    "abilityGameID": 10060,
+    "fight": 37
+  },
+  {
+    "timestamp": 6197493,
+    "type": "cast",
+    "sourceID": 138,
+    "targetID": 138,
+    "abilityGameID": 10060,
+    "fight": 37
+  },
+  {
+    "timestamp": 6199380,
+    "type": "cast",
+    "sourceID": 138,
+    "targetID": 138,
+    "abilityGameID": 472433,
+    "fight": 37
+  },
+  {
+    "timestamp": 6221282,
+    "type": "cast",
+    "sourceID": 138,
+    "targetID": -1,
+    "abilityGameID": 121536,
+    "fight": 37
+  },
+  {
+    "timestamp": 6228360,
+    "type": "cast",
+    "sourceID": 138,
+    "targetID": -1,
+    "abilityGameID": 121536,
+    "fight": 37
+  },
+  {
+    "timestamp": 6239476,
+    "type": "cast",
+    "sourceID": 138,
+    "targetID": -1,
+    "abilityGameID": 121536,
+    "fight": 37
+  },
+  {
+    "timestamp": 6250546,
+    "type": "cast",
+    "sourceID": 138,
+    "targetID": -1,
+    "abilityGameID": 1291894,
+    "fight": 37
+  },
+  {
+    "timestamp": 6268844,
+    "type": "begincast",
+    "sourceID": 138,
+    "targetID": -1,
+    "abilityGameID": 421453,
+    "fight": 37
+  },
+  {
+    "timestamp": 6269884,
+    "type": "cast",
+    "sourceID": 138,
+    "targetID": 316,
+    "abilityGameID": 421453,
+    "fight": 37
+  },
+  {
+    "timestamp": 6280513,
+    "type": "cast",
+    "sourceID": 138,
+    "targetID": -1,
+    "abilityGameID": 121536,
+    "fight": 37
+  },
+  {
+    "timestamp": 6289376,
+    "type": "cast",
+    "sourceID": 138,
+    "targetID": -1,
+    "abilityGameID": 121536,
+    "fight": 37
+  },
+  {
+    "timestamp": 6301549,
+    "type": "cast",
+    "sourceID": 138,
+    "targetID": 138,
+    "abilityGameID": 472433,
+    "fight": 37
+  },
+  {
+    "timestamp": 6312825,
+    "type": "cast",
+    "sourceID": 138,
+    "targetID": -1,
+    "abilityGameID": 1291894,
+    "fight": 37
+  },
+  {
+    "timestamp": 6331378,
+    "type": "cast",
+    "sourceID": 138,
+    "targetID": 9,
+    "abilityGameID": 10060,
+    "fight": 37
+  },
+  {
+    "timestamp": 6331396,
+    "type": "cast",
+    "sourceID": 138,
+    "targetID": 138,
+    "abilityGameID": 10060,
+    "fight": 37
+  },
+  {
+    "timestamp": 6347126,
+    "type": "cast",
+    "sourceID": 138,
+    "targetID": 134,
+    "abilityGameID": 527,
+    "fight": 37
+  }
+]
