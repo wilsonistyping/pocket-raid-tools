@@ -143,6 +143,8 @@ describe('useEncounterDamage', () => {
     const { result, rerender } = setup({ active: false });
     expect(mechCalls).toHaveLength(0);
     expect(result.current.damageTimeline).toBeNull();
+    expect(result.current.selectionReady).toBe(false);
+    expect(result.current.hasSelectionData).toBe(false);
 
     rerender({ active: true });
     expect(mechCalls).toHaveLength(1);
@@ -152,6 +154,8 @@ describe('useEncounterDamage', () => {
     await settle(() => mechCalls[0]!.resolve(listed()));
     expect(result.current.mechanics).toEqual(TABLE);
     expect([...result.current.selectedDmg]).toEqual([SKY]);
+    expect(result.current.selectionReady).toBe(true);
+    expect(result.current.hasSelectionData).toBe(false);
     expect(tlCalls.map((c) => [c.ids, c.fresh])).toEqual([[[SKY], false]]);
 
     rerender({ active: true, enc: { ...ENC } });
@@ -161,10 +165,68 @@ describe('useEncounterDamage', () => {
     expect(mechCalls).toHaveLength(1);
     expect(tlCalls).toHaveLength(1);
     expect(result.current.damageLoading).toBe(false);
+    expect(result.current.hasSelectionData).toBe(true);
     expect(result.current.damageError).toBeNull();
     expect(marksOf(result.current.damageTimeline, 3, 11)).toEqual([[SKY, 5000]]);
     // The headcount comes from the loaded hits; the list itself has none.
     expect(result.current.mechanics.map((m) => m.victimCount)).toEqual([2, undefined, undefined]);
+  });
+
+  it('distinguishes a cleared filter from defaults that have not loaded yet', async () => {
+    const { result, rerender } = setup({ active: true });
+    act(() => result.current.setSelectedDmg(new Set()));
+    expect(result.current.selectionReady).toBe(true);
+    expect(result.current.hasSelectionData).toBe(false);
+    await settle(() => tlCalls[0]!.resolve(serve([])));
+    expect(result.current.hasSelectionData).toBe(true);
+    await settle(() => mechCalls[0]!.resolve(listed()));
+    expect(result.current.selectedDmg.size).toBe(0);
+    act(() => result.current.refreshDamage());
+    expect(result.current.hasSelectionData).toBe(true);
+    expect(result.current.damageLoading).toBe(true);
+    rerender({ active: true, enc: { ...ENC, difficulty: 4 } });
+    expect(result.current.selectionReady).toBe(false);
+    expect(result.current.hasSelectionData).toBe(false);
+  });
+
+  it('retains complete results through a poll, failed refresh and retry even for zero hits', async () => {
+    const { result, rerender } = setup({ active: true });
+    act(() => result.current.setSelectedDmg(new Set([SKY, GLAIVES])));
+    await settle(() => mechCalls[0]!.resolve(listed()));
+    await settle(() => tlCalls[0]!.resolve(serve([SKY, GLAIVES], [9])));
+    expect(result.current.hasSelectionData).toBe(true);
+    rerender({ active: true, end: 2000 });
+    expect(result.current.hasSelectionData).toBe(true);
+    expect(result.current.damageLoading).toBe(true);
+    act(() => result.current.refreshDamage());
+    await settle(() => mechCalls[2]!.resolve(listed()));
+    expect(result.current.hasSelectionData).toBe(true);
+    expect(result.current.damageLoading).toBe(true);
+    await settle(() => tlCalls[2]!.reject(new Error('503 Service Unavailable')));
+    expect(result.current.hasSelectionData).toBe(true);
+    expect(result.current.damageError).toBe('503 Service Unavailable');
+    expect(result.current.damageLoading).toBe(false);
+    act(() => result.current.retryDamage());
+    expect(result.current.hasSelectionData).toBe(true);
+    expect(result.current.damageLoading).toBe(true);
+    await settle(() => tlCalls[3]!.resolve(serve([SKY, GLAIVES], [9])));
+    expect(result.current.hasSelectionData).toBe(true);
+    expect(result.current.damageLoading).toBe(false);
+  });
+
+  it('does not count retained marks as complete for new pulls or after deselection', async () => {
+    const { result, rerender } = await loaded();
+    rerender({ active: true, end: 2000 });
+    act(() => result.current.setSelectedDmg(toggle(GLAIVES)));
+    expect(result.current.hasSelectionData).toBe(false);
+    await settle(() => tlCalls[2]!.resolve(serve([GLAIVES], [3, 7, 9])));
+    expect(result.current.hasSelectionData).toBe(false);
+    act(() => result.current.setSelectedDmg(toggle(SKY)));
+    expect(result.current.hasSelectionData).toBe(true);
+    act(() => result.current.setSelectedDmg(toggle(SKY)));
+    expect(result.current.hasSelectionData).toBe(false);
+    await settle(() => tlCalls[1]!.resolve(serve([SKY], [3, 7, 9])));
+    expect(result.current.hasSelectionData).toBe(true);
   });
 
   it('keeps a selection made before opening and reports an id the list lacks', async () => {
@@ -217,6 +279,7 @@ describe('useEncounterDamage', () => {
     act(() => result.current.setSelectedDmg(toggle(GLAIVES)));
     await settle(() => tlCalls[1]!.reject(new Error('Could not reach the server.')));
     expect(result.current.damageError).toBe('Could not reach the server.');
+    expect(result.current.hasSelectionData).toBe(false);
     expect(result.current.damageLoading).toBe(false);
     expect(marksOf(result.current.damageTimeline, 3, 11)).toEqual([[SKY, 5000]]);
 
@@ -244,6 +307,8 @@ describe('useEncounterDamage', () => {
     const { result, rerender } = setup({ active: true });
     await settle(() => mechCalls[0]!.reject(new Error('Encounter 3183 not found in report tHWrbwRdF68JxNLG')));
     expect(result.current.damageError).toBe('Encounter 3183 not found in report tHWrbwRdF68JxNLG');
+    expect(result.current.selectionReady).toBe(false);
+    expect(result.current.hasSelectionData).toBe(false);
     rerender({ active: false });
     rerender({ active: true });
     expect(mechCalls).toHaveLength(1);
@@ -267,6 +332,7 @@ describe('useEncounterDamage', () => {
     expect(tlCalls.slice(2).map((c) => [c.ids, c.fresh])).toEqual([[[SKY, GLAIVES], false]]);
     expect(result.current.damageTimeline).toBe(shown);
     expect(result.current.damageLoading).toBe(true);
+    expect(result.current.hasSelectionData).toBe(false);
 
     await settle(() => tlCalls[1]!.resolve(serve([GLAIVES])));
     await settle(() => tlCalls[1]!.reject(new Error('aborted')));
@@ -387,6 +453,7 @@ describe('useEncounterDamage', () => {
     expect(tlCalls.slice(2).map((c) => c.ids)).toEqual([[SKY]]);
     act(() => result.current.setSelectedDmg(toggle(GLAIVES)));
     expect(tlCalls.slice(3).map((c) => c.ids)).toEqual([[GLAIVES]]);
+    expect(result.current.hasSelectionData).toBe(false);
     const glaives = () => result.current.mechanics.find((m) => m.abilityId === GLAIVES)!;
     // Still picked from before the reload, Shattered Sky keeps its marks while the new ones load.
     expect(marksOf(result.current.damageTimeline, 3, 11)).toEqual([[SKY, 5000]]);
@@ -413,6 +480,7 @@ describe('useEncounterDamage', () => {
     const { result } = setup({ active: true });
     await settle(() => mechCalls[0]!.resolve(listed([])));
     expect(result.current.selectedDmg.size).toBe(0);
+    expect(result.current.selectionReady).toBe(true);
     expect(tlCalls.map((c) => c.ids)).toEqual([[]]);
     expect(result.current.damageLoading).toBe(true);
     await settle(() => tlCalls[0]!.resolve(serve([])));
@@ -432,6 +500,7 @@ describe('useEncounterDamage', () => {
   it('recovers from a failed empty selection when a mechanic supplies the pull rows', async () => {
     const { result, rerender } = await emptySelection();
     await settle(() => tlCalls[0]!.reject(new Error('503 Service Unavailable')));
+    expect(result.current.hasSelectionData).toBe(false);
     expect(result.current.damageError).toBe('503 Service Unavailable');
     rerender({ active: true });
     expect(tlCalls.map((c) => c.ids)).toEqual([[]]);
