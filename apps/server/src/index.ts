@@ -438,9 +438,11 @@ app.get('/api/reports/:code/encounters/:encounterID/cooldowns', async (c) => {
   const freshParam = c.req.query('fresh');
   const fresh = freshParam === '1' || freshParam === 'true';
   try {
-    return c.json(await getEncounterCooldowns(code, encounterID, { fresh, difficulty: difficultyParam(c) }));
+    return c.json(await runInRequest(c.req.raw.signal, () =>
+      getEncounterCooldowns(code, encounterID, { fresh, difficulty: difficultyParam(c) }),
+    ));
   } catch (err) {
-    return fail(c, err);
+    return abortOr(c, err);
   }
 });
 
