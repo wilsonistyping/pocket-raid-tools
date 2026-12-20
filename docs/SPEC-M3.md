@@ -215,7 +215,8 @@ death) is **not** lethal.
   request, plus one unfiltered EnemyCasts request when the encounter has no boss seed. A timeline
   adds the Deaths stream, seed-filtered EnemyCasts for a curated boss, encounter PlayerDetails if
   the report scope differs and ReviewEvents for listed selections. A derived row reuses the picker’s
-  EnemyCasts query. Event streams can span pages. All are cached by `(query, variables)`.
+  EnemyCasts query. Streams can span multiple pages. On versioned raids, Damage taken can join
+  a running cooldown request or read its cached batches for boss casts and deaths.
   `?fresh=1` re-requests the queries the response uses and updates the cache (parent §5).
 
 ---
@@ -380,10 +381,14 @@ absent or malformed falls back to the highest difficulty, as for every encounter
 `[DECIDED]` (owner, 2026-06-29) **ship the two-endpoint split** (not a single merged endpoint): it
 mirrors the deaths list/detail split and keeps the picker query trivially cacheable.
 
-**Server cache tiers.** The table, the boss casts and the deaths each cache once per
-`(query, variables)` and are shared by every selection. The server sorts the requested effect ids,
-removes duplicates and drops ids outside the damage table. Equivalent selections reuse every page
-of the resulting `ReviewEvents` query. A selection with no matching ids skips this query.
+**Server cache tiers.** Selections share the damage table, boss casts and deaths. Cache lookups
+use `(query, variables)` and check the upload version when available. Corrected uploads invalidate
+old hits and totals even when pull times stay the same. An unchanged set of finished pulls can
+reuse its pages after an append. Unfinished pulls require an exact report snapshot.
+
+The server sorts the requested effect ids, removes duplicates and drops ids outside the damage
+table. Equivalent selections reuse every page of the resulting `ReviewEvents` query. A selection
+with no matching ids skips this query.
 
 **Client cache tiers** (`hooks/useEncounterDamage.ts`). Opening the section loads the mechanic
 list. A previous selection takes precedence over defaults. The client fetches missing ids as a
@@ -391,9 +396,10 @@ batch. Results for other mechanics are reusable when pull ids and durations matc
 in coverage triggers a bounded retry for selected effects with incomplete results. Counts
 stay hidden until the selection has coverage. A persistent mismatch offers Retry.
 
-Toggling a loaded mechanic filters client-side. Refresh and changes to the report end invalidate
-old requests. Only selected marks and headcounts carry over while reloading. Clearing the
-selection during Refresh keeps the button busy while a pending request supplies new pull rows.
+Toggling a loaded mechanic filters client-side. Refresh or a changed report snapshot invalidates
+old requests. Without a snapshot, the client uses the report end time. Only selected marks
+and headcounts carry over while reloading. Clearing the selection during Refresh keeps the
+button busy while a pending request supplies new pull rows.
 A failed selection waits for Retry or reselection.
 
 **Raid links.** `.../damage[/player/<id>|/pull/<fightId>][/abilities/<ids>|none]` restores the

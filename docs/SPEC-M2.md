@@ -117,16 +117,17 @@ the list is light, detail is paid for only on the deaths an analyst actually ins
   impact, after the previous death, is listed as a cast unless its aura is already listed as
   active.
 
-### Reuse, not re-fetch
-The M1 cooldown service already caches the Casts + Deaths streams per `(query,variables)`.
-M2's detail tier reuses those cached responses for the victim's own casts and death offsets;
-only DamageTaken + Buffs are genuinely new queries. Caching is immutable-report-safe; `?fresh=1`
-bypasses for live reports, same as M1.
+### Cache reuse
 
-The list tier also reuses the M1 `Casts` stream, the `Deaths` events and a
-`CombatantInfo` stream (raid encounters only; if it fails, only cross-pull evidence is lost).
-`?fresh=1` refreshes the cached responses and writes them back instead of skipping the cache, so
-the next viewer reads the repaired entry.
+On versioned raids, Deaths joins the cooldown timeline's in-flight request or reads its cached
+batches for casts and death markers. A standalone request can fetch those streams directly.
+The list reads a death table for each pull and uses CombatantInfo for cross-pull evidence.
+A missing CombatantInfo stream leaves the current pull's casts intact. Once the list has loaded,
+opening a death adds only the victim's DamageTaken and Buffs windows.
+
+A corrected upload invalidates evidence even if pull ids and times stay the same. When a log
+only appends pulls, unchanged finished pulls keep their tables and victim windows. Unfinished
+pulls require an exact report snapshot. A successful `?fresh=1` replaces the cached responses.
 
 ---
 
