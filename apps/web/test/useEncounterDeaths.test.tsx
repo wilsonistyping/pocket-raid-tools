@@ -126,12 +126,35 @@ describe('useEncounterDeaths', () => {
     expect(listCalls).toHaveLength(1);
     act(() => result.current.retryDeaths());
     expect(listCalls).toHaveLength(2);
+    expect(listCalls[1]!.fresh).toBe(false);
     await settle(() => listCalls[1]!.resolve(LIST));
     await settle(() => detailCalls[1]!.reject(new Error('Death not found')));
     expect(result.current.deaths).toBe(LIST);
     expect(result.current.deathsError).toBeNull();
     expect(result.current.detailError).toBe('Death not found');
     expect(result.current.deathDetail).toBe(C);
+  });
+
+  it('retries a partial list uncached once without discarding the open detail', async () => {
+    const { result } = setup({ active: true });
+    const partial = { ...LIST, deaths: [A, B] };
+    await settle(() => listCalls[0]!.resolve(partial));
+    act(() => result.current.openDeath(A));
+    await settle(() => detailCalls[0]!.resolve(full(A)));
+    expect(listCalls).toHaveLength(1);
+
+    act(() => result.current.retryDeaths());
+    act(() => result.current.retryDeaths());
+    expect(listCalls).toHaveLength(2);
+    expect(listCalls[1]!.fresh).toBe(true);
+    expect(result.current.deaths).toBe(partial);
+    expect(result.current.deathsLoading).toBe(true);
+    await settle(() => listCalls[1]!.resolve(LIST));
+    expect(result.current.deaths).toBe(LIST);
+    expect(result.current.deathDetail).toEqual(full(A));
+    expect(detailCalls).toHaveLength(1);
+    act(() => result.current.openDeath(C));
+    expect(detailCalls[1]!.fresh).toBe(false);
   });
 
   it('replaces cached evidence with an absent death until the report changes', async () => {

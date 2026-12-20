@@ -140,7 +140,11 @@ function createStore(code: string, encounter: EncounterRef, reportEnd: number) {
       set(settled({ ...state, selected: null, opened: null }));
     },
     retryList() {
-      set({ ...state, fresh: state.fresh || !!state.listError?.fresh, listError: null });
+      const { list, listError, listBusy } = state;
+      const partial = list && list.totalDeaths > list.deaths.length;
+      if (listBusy || (!listError && !partial)) return;
+      // A partial response can already be cached. Reload just the list, keeping details intact.
+      set({ ...state, fresh: listError?.fresh ?? true, listGen: -1, listError: null });
       sync();
     },
     retryDetail() {
