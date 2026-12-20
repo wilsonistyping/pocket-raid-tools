@@ -142,7 +142,7 @@ export async function getDamageTimeline(
     mechanicsRequest,
     boss,
     getDeathsByPull(code, encounter, fresh),
-    roles ?? getRoleMap(code, fightIDs, fresh, encounter.kind === 'raid'),
+    roles ?? getRoleMap(code, fightIDs, fresh, encounter.kind === 'raid', meta.snapshot),
     damageRequest,
   ]);
 
