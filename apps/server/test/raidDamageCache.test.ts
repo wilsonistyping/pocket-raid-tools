@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { WclEvent } from '@raid/core';
 import fixture from './fixtures/raid/damage-cache.json';
+import dungeonReport from './fixtures/wcl/report-query.json';
 
 // The real wclRequest, SQLite cache and Damage taken services, on sanitized Midnight Falls captures
 // (pulls 4 and 5). Only the network edge is replaced. The fake answers like WCL: it applies the
@@ -37,6 +38,8 @@ const calls: Call[] = [];
 let tableTotal = 0;
 /** Replaces the table's own name for Heaven's Glaives; masterData still carries the current one. */
 let tableName: string | undefined;
+/** When set, replaces the whole Report response (a keystone report for the dungeon-group tests). */
+let reportOverride: Record<string, unknown> | undefined;
 
 const scopedFilter = (f: string) =>
   f.includes("target.type = 'player'") && f.includes("source.disposition = 'enemy'") && f.includes("source.name = 'Environment'");
@@ -56,7 +59,7 @@ const page = (data: unknown[]) => ({ reportData: { report: { events: { data, nex
 function respond(kind: string, query: string, v: Record<string, any>): unknown {
   switch (kind) {
     case 'Report':
-      return { reportData: { report: { code: v.code, ...fixture.report } } };
+      return { reportData: { report: { code: v.code, ...(reportOverride ?? fixture.report) } } };
     case 'PlayerDetails':
       return { reportData: { report: { playerDetails: { data: { playerDetails: fixture.playerDetails } } } } };
     case 'DamageTable': {
@@ -107,6 +110,7 @@ beforeEach(() => {
   calls.length = 0;
   tableTotal = 0;
   tableName = undefined;
+  reportOverride = undefined;
   requestMock.mockReset();
   requestMock.mockImplementation(async (query: string, vars: Record<string, any>) => {
     const kind = kindOf(query, vars);
@@ -362,5 +366,32 @@ describe('fresh=1 bypass', () => {
     const stale = await getDamageTimeline(CODE, ENCOUNTER, [HEAVENS_GLAIVES]);
     expect(drain()).toEqual([]);
     expect(stale.mechanics.find((m) => m.abilityId === HEAVENS_GLAIVES)?.total).not.toBe(777);
+  });
+});
+
+describe('dungeon groups', () => {
+  // The real two-run keystone capture. A dungeon group has no Boss row, so neither endpoint may reach
+  // for the raid boss discovery, which is an unfiltered enemy-cast query over every pull.
+  const first = dungeonReport.fights.find((f) => (f.keystoneLevel ?? 0) > 0)!;
+  const DUNGEON = first.encounterID;
+  beforeEach(() => {
+    reportOverride = {
+      ...dungeonReport,
+      fights: dungeonReport.fights.filter((f) => f.encounterID === DUNGEON).map((f) => ({ ...f, keystoneAffixes: [] })),
+    };
+  });
+
+  it('opens the picker from the table alone, with no enemy-cast request', async () => {
+    const { mechanics } = await getDamageMechanics(CODE, DUNGEON);
+    expect(mechanics.length).toBeGreaterThan(0);
+    expect(callsOf('EnemyCasts')).toEqual([]);
+  });
+
+  it('plots a selection with an empty boss row and no enemy-cast request', async () => {
+    const t = await getDamageTimeline(CODE, DUNGEON, [HEAVENS_GLAIVES]);
+    expect(callsOf('DamageHits')).toHaveLength(1);
+    expect(callsOf('EnemyCasts')).toEqual([]);
+    expect(t.pulls.length).toBeGreaterThan(1);
+    expect(t.pulls.every((p) => p.bossUses.length === 0)).toBe(true);
   });
 });

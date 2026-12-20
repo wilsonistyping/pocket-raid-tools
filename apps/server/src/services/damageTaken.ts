@@ -15,6 +15,7 @@ import type {
 import { wclRequest } from '../wcl/client.js';
 import { DAMAGE_ABILITIES_QUERY } from '../wcl/queries.js';
 import { getEncounterMeta } from './report.js';
+import type { RaidBossRow } from './cooldowns.js';
 import { fetchEvents, getRoleMap, getRaidBossRow, getRaidBossAbilities, getDeathsByPull, groupByFight } from './cooldowns.js';
 
 interface DamageTableResult {
@@ -38,12 +39,22 @@ function makeDamageResolver(meta: ReportMeta): (id: number) => { name?: string; 
 // would drop e.g. Radiance and Deadly Venom, which WCL assigns to the Environment.
 const DAMAGE_SCOPE = "target.type = 'player' and (source.disposition = 'enemy' or source.name = 'Environment')";
 
+/**
+ * Boss discovery is a raid concept: it may issue an unfiltered enemy-cast query. A dungeon group has
+ * no Boss row, so it answers empty without any request (as it did before the raid Boss row existed).
+ */
+const NO_BOSS: RaidBossRow = { abilities: [], usesByPull: new Map() };
+const bossAbilitiesOf = (code: string, encounter: EncounterGroup, meta: ReportMeta, fresh: boolean) =>
+  encounter.kind === 'raid' ? getRaidBossAbilities(code, encounter, meta, fresh) : Promise.resolve(NO_BOSS);
+const bossRowOf = (code: string, encounter: EncounterGroup, meta: ReportMeta, fresh: boolean) =>
+  encounter.kind === 'raid' ? getRaidBossRow(code, encounter, meta, fresh) : Promise.resolve(NO_BOSS);
+
 async function loadMechanics(
   code: string,
   encounter: EncounterGroup,
   meta: ReportMeta,
   fresh: boolean,
-  bossRow = getRaidBossAbilities(code, encounter, meta, fresh),
+  bossRow = bossAbilitiesOf(code, encounter, meta, fresh),
 ): Promise<DamageMechanic[]> {
   const fightIDs = encounter.pulls.map((f) => f.id);
   const start = Math.min(...encounter.pulls.map((f) => f.startTime));
@@ -110,7 +121,7 @@ export async function getDamageTimeline(
 
   // Use the exact same cast resolution for defaults and the reference row, including when the
   // encounter has no curated seed. Stable order keeps equivalent selections on one cache key.
-  const boss = getRaidBossRow(code, encounter, meta, fresh);
+  const boss = bossRowOf(code, encounter, meta, fresh);
   const mechanicsRequest = loadMechanics(code, encounter, meta, fresh, boss);
   const damageRequest = mechanicsRequest.then((mechanics) => {
     const requested = new Set(abilityIds);
