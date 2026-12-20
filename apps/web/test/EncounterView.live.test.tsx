@@ -59,6 +59,28 @@ it('offers a cached cooldown retry with a useful rate-limit message', async () =
   expect(screen.queryByRole('alert')).toBeNull();
 });
 
+it('keeps Refresh busy and uncached when a live poll replaces a manual cooldown read', async () => {
+  let release!: () => void;
+  const full = buildEncounterCooldownTimeline(group, actors, new Map(), () => undefined);
+  const view = render(<EncounterView {...props} initialSection="byPull" />);
+  await act(async () => {});
+  vi.mocked(api.encounterCooldowns)
+    .mockImplementationOnce((_, __, options) => new Promise((_, reject) => {
+      options!.signal!.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
+    }))
+    .mockReturnValueOnce(new Promise((resolve) => { release = () => resolve(full); }));
+  await act(async () => { fireEvent.click(refresh()); });
+  await act(async () => view.rerender(<EncounterView {...props} report={report} initialSection="byPull" />));
+  expect(refresh().hasAttribute('disabled')).toBe(true);
+  expect(api.encounterCooldowns).toHaveBeenLastCalledWith(code, encounter, expect.objectContaining({ fresh: true }));
+  await act(async () => release());
+  expect(refresh().hasAttribute('disabled')).toBe(false);
+  expect(screen.queryByRole('alert')).toBeNull();
+  view.rerender(<EncounterView {...props} report={{ ...report, endTime: endTime + 1 }} initialSection="byPull" />);
+  await act(async () => {});
+  expect(api.encounterCooldowns).toHaveBeenLastCalledWith(code, encounter, expect.objectContaining({ fresh: false }));
+});
+
 it('uses the refreshed death list’s latest pull before the next report poll', async () => {
   render(<EncounterView {...props} initialSection="deaths" />);
   fireEvent.click(await screen.findByRole('button', { name: /Latest pull/ }));
