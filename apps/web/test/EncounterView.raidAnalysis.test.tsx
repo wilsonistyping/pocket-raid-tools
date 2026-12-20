@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import {
   buildDamageMechanics, buildDeathDetail, buildDeathList, buildEncounterCooldownTimeline,
@@ -158,7 +158,8 @@ it('keeps the second life selected when the first finishes late, then compares j
   click('Death details');
   expect(drawer().getByRole('row', { name: /Killing blow, 69 ms before death/ })).toBeTruthy();
   expect(api.deathDetail).toHaveBeenCalledTimes(2);
-  expect(sync).toHaveBeenCalledWith(expect.objectContaining({ section: 'deaths', deathKey: secondKey }), 'push');
+  expect(sync).toHaveBeenCalledWith(expect.objectContaining({ section: 'deaths', deathKey: firstKey }), 'push');
+  expect(sync).toHaveBeenCalledWith(expect.objectContaining({ section: 'deaths', deathKey: secondKey }), 'replace');
   expect(sync).toHaveBeenCalledWith({ section: 'damage', actorId: 15, abilityIds: [fracture] }, 'push');
 });
 
@@ -382,4 +383,49 @@ it('closes the lethal hit inspector when Back restores the pull view', async () 
   expect(document.querySelector('.dmg-pullhead')?.getAttribute('data-pull-id')).toBe('5');
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(api.deathDetail).not.toHaveBeenCalled();
+});
+
+it('closes repeated drawer visits without adding duplicate Back steps', async () => {
+  vi.mocked(api.report).mockResolvedValue(report);
+  const base = `/${code}/encounter/${encounterID}/mythic`;
+  const before = base + '/damage/player/15/abilities/none';
+  const listPath = base + '/deaths';
+  window.history.replaceState(null, '', before);
+  window.history.pushState(null, '', listPath);
+  render(<App />);
+  await screen.findByRole('button', { name: firstRow });
+  for (const row of [firstRow, secondRow]) {
+    click(row);
+    await drawer().findByRole('table');
+    fireEvent.click(drawer().getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(window.location.pathname).toBe(listPath));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  }
+  await traverse(-1);
+  expect(window.location.pathname).toBe(before);
+  await traverse(1);
+  expect(window.location.pathname).toBe(listPath);
+  await traverse(1);
+  expect(window.location.pathname).toBe(`${listPath}/death/${secondKey}`);
+  expect(drawer().getByRole('link', { name: 'Cosmic Fracture' })).toBeTruthy();
+});
+
+it('keeps one history entry while switching deaths and closes a direct link in place', async () => {
+  vi.mocked(api.report).mockResolvedValue(report);
+  const listPath = `/${code}/encounter/${encounterID}/mythic/deaths`;
+  window.history.replaceState(null, '', listPath + '/death/' + secondKey);
+  const length = window.history.length;
+  render(<App />);
+  await screen.findByRole('dialog');
+  fireEvent.click(drawer().getByRole('button', { name: 'Close' }));
+  expect(window.location.pathname).toBe(listPath);
+  expect(window.history.length).toBe(length);
+  click(firstRow);
+  const afterOpen = window.history.length;
+  click(secondRow);
+  expect(window.location.pathname).toBe(listPath + '/death/' + secondKey);
+  expect(window.history.length).toBe(afterOpen);
+  await traverse(-1);
+  expect(window.location.pathname).toBe(listPath);
+  expect(screen.queryByRole('dialog')).toBeNull();
 });

@@ -131,6 +131,8 @@ export interface EncounterViewProps {
   /** Report the canonical sub-route as selections change ('replace'), or on a deliberate
       cross-view jump ('push': by-pull player label → by-player). */
   onRouteSync?: (sub: EncounterRouteSub, mode: 'push' | 'replace') => void;
+  /** Consume the list's history entry when closing a drawer opened from it. */
+  onReturnToDeaths?: () => boolean;
   /** Open a player's report-wide summary page (the by-player identity block). */
   onOpenPlayer?: (actorId: number) => void;
   /** Return to the overview (boss panels). */
@@ -171,6 +173,7 @@ export function EncounterView({
   initialActorId,
   routeNav,
   onRouteSync,
+  onReturnToDeaths,
   onOpenPlayer,
   onBack,
 }: EncounterViewProps) {
@@ -510,7 +513,13 @@ export function EncounterView({
 
   function selectDeath(d: DeathReport) {
     openDeath(d);
-    onRouteSync?.({ section: 'deaths', actorId: deathPlayer ?? undefined, deathKey: d.key }, 'push');
+    onRouteSync?.({ section: 'deaths', actorId: deathPlayer ?? undefined, deathKey: d.key },
+      selectedDeathKey ? 'replace' : 'push');
+  }
+
+  function dismissDeath() {
+    if (section === 'deaths' && onReturnToDeaths?.()) return;
+    closeDeath();
   }
 
   /** A player jump must keep its originating pull visible, even after an earlier phase comparison. */
@@ -1445,13 +1454,13 @@ export function EncounterView({
                     loading={detailLoading}
                     error={detailError}
                     onRetry={retryDetail}
-                    onClose={closeDeath}
+                    onClose={dismissDeath}
                     related={relatedDeaths}
                     onRelated={openDeath}
                     onCompare={!isDungeon ? compareDeath : undefined}
                   />
                 ),
-                onClose: closeDeath,
+                onClose: dismissDeath,
                 label: 'Death detail',
               }
             : null

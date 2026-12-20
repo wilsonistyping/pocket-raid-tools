@@ -82,6 +82,7 @@ export function App() {
   // Initial deep link and subsequent history replays within a mounted encounter.
   const [routeNav, setRouteNav] = useState<EncounterRouteNav | null>(null);
   const routeSeq = useRef(0);
+  const returningToDeaths = useRef(false);
   // Keystone Compare (docs/SPEC-MPLUS-COMPARE.md): a report-independent mode. Its selection lives in
   // `/compare?…`; the view is entered directly, not off a loaded report.
   const [compareRoute, setCompareRoute] = useState<CompareRoute | null>(null);
@@ -320,8 +321,20 @@ export function App() {
       abilityIds: sub.abilityIds,
     });
     if (window.location.pathname === path) return;
-    if (mode === 'push') window.history.pushState(null, '', path);
-    else window.history.replaceState(null, '', path);
+    // Only a drawer opened from the list owns a Back step. Retain it when
+    // switching victims, but never send a direct link back to another site.
+    const drawer = section === 'deaths' && sub.deathKey != null;
+    if (mode === 'push') window.history.pushState(drawer ? { fromDeathList: true } : null, '', path);
+    else window.history.replaceState(drawer ? window.history.state : null, '', path);
+  }
+
+  function returnToDeathList(): boolean {
+    if (!window.history.state?.fromDeathList) return false;
+    if (!returningToDeaths.current) {
+      returningToDeaths.current = true;
+      window.history.back();
+    }
+    return true;
   }
 
   /**
@@ -369,6 +382,7 @@ export function App() {
       if (initial) void loadReport(initial.code, { route: initial });
     }
     const onPop = () => {
+      returningToDeaths.current = false;
       if (SHOW_MPLUS && isComparePath(window.location.pathname)) {
         // Back/forward into or within compare: replay the URL selection, no report involved.
         setReport(null);
@@ -528,6 +542,7 @@ export function App() {
           initialActorId={entryActorId}
           routeNav={routeNav}
           onRouteSync={syncEncounterRoute}
+          onReturnToDeaths={returnToDeathList}
           onOpenPlayer={openPlayer}
           onSelectEncounter={(enc) =>
             openEncounter(
