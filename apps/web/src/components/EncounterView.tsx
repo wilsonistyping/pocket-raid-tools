@@ -105,12 +105,16 @@ function raidAttendees(pull: EncounterGroup['pulls'][number]): number[] {
 }
 
 /** A link can outlive a re-upload. Never attribute its data to the default healer or first pull. */
-function missingRaidTarget(nav: EncounterRouteNav, group: EncounterGroup) {
+function missingRaidTarget(nav: EncounterRouteNav, group: EncounterGroup, refreshed?: EncounterCooldownTimeline) {
   if (nav.section !== 'deaths' && nav.section !== 'damage') return;
   if (nav.invalidTarget) return 'This link is incomplete or invalid.';
   const [deathPull, victim] = nav.deathKey?.split(':').map(Number) ?? [];
   const pullId = nav.pullId ?? deathPull;
   const actorId = nav.actorId ?? victim;
+  // An uncached raid timeline already confirms each fight and its attendees. A manual
+  // refresh can resolve a waiting link without another report request or a minute-long wait.
+  if (refreshed?.pulls.some((p) => (pullId == null || p.pullId === pullId) &&
+      (actorId == null || p.players.some((player) => player.actorId === actorId)))) return;
   const pulls = pullId == null ? group.pulls : group.pulls.filter((pull) => pull.id === pullId);
   if (!pulls.length) return 'The linked pull isn’t in this encounter.';
   if (actorId != null && !pulls.some((p) => raidAttendees(p).includes(actorId))) {
@@ -186,7 +190,9 @@ export function EncounterView({
 }: EncounterViewProps) {
   const { encounterID } = encounter;
   const group = findEncounterGroup(report.encounters, encounterID, encounter.difficulty);
-  const [timeline, setTimeline] = useState<EncounterCooldownTimeline | null>(null);
+  const [snapshot, setSnapshot] = useState<{ timeline: EncounterCooldownTimeline; refreshedAt?: number }>();
+  const timeline = snapshot?.timeline ?? null;
+  const refreshed = snapshot?.refreshedAt === report.endTime ? snapshot?.timeline : undefined;
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -197,7 +203,8 @@ export function EncounterView({
   const showAnalysis = group?.kind === 'raid' || (isDungeon && import.meta.env.DEV);
   const [appliedSeq, setAppliedSeq] = useState<number | null>(null);
   const replay = routeNav && routeNav.seq !== appliedSeq ? routeNav : null;
-  const metadataError = useMemo(() => replay && group ? missingRaidTarget(replay, group) : undefined, [replay, group]);
+  const metadataError = useMemo(() => replay && group ? missingRaidTarget(replay, group, refreshed) : undefined,
+    [replay, group, refreshed]);
   const castSource = useMemo(() => {
     if (isDungeon) return undefined;
     const names = new Map(report.actors.map((actor) => [actor.id, actor.name]));
@@ -322,7 +329,7 @@ export function EncounterView({
     if (!timeline) setLoading(true);
     try {
       const next = await api.encounterCooldowns(report.code, encounter, { fresh, signal: request.signal });
-      if (!request.signal.aborted) setTimeline(next);
+      if (!request.signal.aborted) setSnapshot({ timeline: next, refreshedAt: fresh ? report.endTime : undefined });
     } catch (e) {
       if (!request.signal.aborted) setError(analysisError(analysisDiagnostic(e), 'the cooldown timeline'));
     } finally {

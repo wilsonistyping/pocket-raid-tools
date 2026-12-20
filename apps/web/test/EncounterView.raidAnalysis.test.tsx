@@ -565,3 +565,35 @@ it('reopens the confirmed death on Back before the next metadata poll', async ()
   expect(window.location.pathname).toBe(raidPath + '/deaths/death/' + secondKey);
   expect(api.report).toHaveBeenCalledOnce();
 });
+
+it.each(['damage', 'deaths'])('resolves a waiting %s link from refreshed pulls without waiting for a poll', async (section) => {
+  vi.mocked(api.report).mockResolvedValue(previousReport);
+  vi.mocked(api.encounterCooldowns).mockResolvedValueOnce(previousCooldowns);
+  const path = raidPath + (section === 'damage' ? '/damage/pull/5/abilities/' + fracture : '/deaths/death/' + secondKey);
+  window.history.replaceState(null, '', path);
+  render(<App />);
+  await screen.findByRole('alert');
+  expect(api.damageTimeline).not.toHaveBeenCalled();
+  expect(api.deathDetail).not.toHaveBeenCalled();
+  click(/Refresh/);
+  if (section === 'damage') {
+    await screen.findByRole('button', { name: lethalHit });
+    expect(document.querySelector('.dmg-pullhead')?.getAttribute('data-pull-id')).toBe('5');
+  } else {
+    await screen.findByRole('link', { name: 'Cosmic Fracture' });
+  }
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(window.location.pathname).toBe(path);
+  expect(api.encounterCooldowns).toHaveBeenCalledTimes(2);
+  expect(api.report).toHaveBeenCalledOnce();
+});
+
+it('keeps a missing link recoverable if the refreshed fight still lacks its victim', async () => {
+  vi.mocked(api.report).mockResolvedValue(previousReport);
+  window.history.replaceState(null, '', raidPath + '/deaths/death/5:9999:89589');
+  render(<App />);
+  await screen.findByRole('alert');
+  await act(async () => click(/Refresh/));
+  expect(screen.getByRole('alert')).toBeTruthy();
+  expect(api.deathDetail).not.toHaveBeenCalled();
+});
