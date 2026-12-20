@@ -4,6 +4,7 @@ import type {
   DeathReport,
   EncounterGroup,
   EncounterCooldownTimeline,
+  EncounterDamageTimeline,
   DamageTakenMark,
   PullDamageTimeline,
   ReportMeta,
@@ -105,14 +106,16 @@ function raidAttendees(pull: EncounterGroup['pulls'][number]): number[] {
 }
 
 /** A link can outlive a re-upload. Never attribute its data to the default healer or first pull. */
-function missingRaidTarget(nav: Omit<EncounterRouteNav, 'seq'>, group: EncounterGroup, refreshed?: EncounterCooldownTimeline) {
+function missingRaidTarget(
+  nav: Omit<EncounterRouteNav, 'seq'>, group: EncounterGroup,
+  refreshed?: EncounterCooldownTimeline | EncounterDamageTimeline,
+) {
   if (nav.section !== 'deaths' && nav.section !== 'damage') return;
   if (nav.invalidTarget) return 'This link is incomplete or invalid.';
   const [deathPull, victim] = nav.deathKey?.split(':').map(Number) ?? [];
   const pullId = nav.pullId ?? deathPull;
   const actorId = nav.actorId ?? victim;
-  // An uncached raid timeline already confirms each fight and its attendees. A manual
-  // refresh can resolve a waiting link without another report request or a minute-long wait.
+  // Encounter timelines can confirm a fight and its attendees before the report poll.
   if (refreshed?.pulls.some((p) => (pullId == null || p.pullId === pullId) &&
       (actorId == null || p.players.some((player) => player.actorId === actorId)))) return;
   const pulls = pullId == null ? group.pulls : group.pulls.filter((pull) => pull.id === pullId);
@@ -276,20 +279,24 @@ export function EncounterView({
         deaths?.deaths.some((death) => death.actorId === deathPlayer)) return;
     return missingRaidTarget({ section: 'deaths', actorId: deathPlayer }, group, timeline ?? undefined);
   }, [replay, section, deathPlayer, group, deaths, timeline]);
-  const linkError = confirmedDeath ? undefined : metadataError ?? filterError;
-  const leaveMissingLink = () => {
-    if (linkError && replay) setAppliedSeq(replay.seq);
-    if (filterError) setDeathPlayer(null);
-  };
-
   const [dmgMode, setDmgMode] = useState<DamageMode>(
     initialSection === 'damage' && initialActorId != null ? 'byPlayer' : 'byPull',
   );
   const [comparedDeath, setComparedDeath] = useState<{ key: string; actorId: number; abilityId: number }>();
   const {
     mechanics, selectedDmg, setSelectedDmg, resetDamageDefaults, selectionReady, damageTimeline, damageLoading,
-    hasSelectionData, damageRefreshing, damageError, retryDamage, refreshDamage, unlistedDmg,
-  } = useEncounterDamage(report.code, encounter, section === 'damage' && !linkError, report.endTime);
+    timelineCurrent, hasSelectionData, damageRefreshing, damageError, retryDamage, refreshDamage, unlistedDmg,
+  } = useEncounterDamage(report.code, encounter, section === 'damage' && !metadataError, report.endTime);
+
+  // Back can target a pull first seen in Damage taken. A timeline retained across a
+  // report change can still be displayed while loading, but cannot validate a new link.
+  const confirmedDamage = metadataError && replay?.section === 'damage' && group && timelineCurrent &&
+    damageTimeline && !missingRaidTarget(replay, group, damageTimeline);
+  const linkError = confirmedDeath || confirmedDamage ? undefined : metadataError ?? filterError;
+  const leaveMissingLink = () => {
+    if (linkError && replay) setAppliedSeq(replay.seq);
+    if (filterError) setDeathPlayer(null);
+  };
 
   // Compare reveals the lethal hit once. Returning to a previous selection is ordinary browsing.
   useEffect(() => {

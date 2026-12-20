@@ -21,6 +21,8 @@ export interface EncounterDamage {
   resetDamageDefaults: () => void;
   /** Marks for every id loaded this session; the caller filters to `selectedDmg`. */
   damageTimeline: EncounterDamageTimeline | null;
+  /** Only a timeline from this report generation can confirm a pending link. */
+  timelineCurrent: boolean;
   /** The displayed pulls have a result for every selection, even during a refresh. */
   hasSelectionData: boolean;
   damageLoading: boolean;
@@ -415,6 +417,7 @@ export function useEncounterDamage(
     setSelectedDmg,
     resetDamageDefaults,
     damageTimeline: s.timeline,
+    timelineCurrent: store.reportEnd === reportEnd && s.timelineGen === s.gen,
     hasSelectionData: s.seeded && s.timeline != null && [...s.selected].every((id) => s.loaded.has(id)),
     damageLoading,
     // Even a deselected mechanic's pending request can supply the refreshed pull rows.

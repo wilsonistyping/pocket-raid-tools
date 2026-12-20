@@ -526,8 +526,9 @@ it.each(['mode', 'label'])('keeps the new death’s fight when switching to its 
   expect(window.location.pathname).toBe(raidPath + '/damage/pull/5/abilities/' + fracture);
 });
 
-it('shares the fight selected from the damage rail even when the report still lacks it', async () => {
+it('shares the selected damage pull and restores it on Back while cooldowns and metadata lag', async () => {
   vi.mocked(api.report).mockResolvedValue(previousReport);
+  vi.mocked(api.encounterCooldowns).mockResolvedValue(previousCooldowns);
   const full = damage([fracture]);
   vi.mocked(api.damageTimeline).mockResolvedValueOnce({ ...full, pulls: full.pulls.slice(0, 1) });
   window.history.replaceState(null, '', raidPath + '/damage/pull/4/abilities/' + fracture);
@@ -536,8 +537,27 @@ it('shares the fight selected from the damage rail even when the report still la
   click(/Refresh/);
   await waitFor(() => expect(view.container.querySelectorAll('.pull-row')).toHaveLength(2));
   fireEvent.click(view.container.querySelectorAll('.pull-row')[1]!);
-  expect(view.container.querySelector('.dmg-pullhead')?.getAttribute('data-pull-id')).toBe('5');
   expect(window.location.pathname).toBe(raidPath + '/damage/pull/5/abilities/' + fracture);
+  const hit = await screen.findByRole('button', { name: lethalHit });
+  fireEvent.click(hit.closest('.tl-row')!.querySelector('.tl-label')!);
+  expect(window.location.pathname).toBe(raidPath + '/damage/player/15/abilities/' + fracture);
+  await traverse(-1);
+  expect(window.location.pathname).toBe(raidPath + '/damage/pull/5/abilities/' + fracture);
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(api.damageTimeline).toHaveBeenCalledTimes(2);
+  expect(view.container.querySelector('.dmg-pullhead')?.getAttribute('data-pull-id')).toBe('5');
+});
+
+it('does not validate a removed pull against damage retained from the previous report', async () => {
+  const nav = { section: 'damage' as const, pullId: 5, abilityIds: [fracture], seq: 1 };
+  const opts = { ...props, initialSection: nav.section, routeNav: nav };
+  const view = render(<EncounterView {...opts} />);
+  await screen.findByRole('button', { name: lethalHit });
+
+  view.rerender(<EncounterView {...opts} report={previousReport} routeNav={{ ...nav, seq: 2 }} />);
+  expect(screen.getByRole('alert').textContent).toContain('linked pull');
+  expect(screen.queryByRole('button', { name: lethalHit })).toBeNull();
+  expect(api.damageTimeline).toHaveBeenCalledOnce();
 });
 
 it('keeps old cooldown rows offscreen while waiting for the selected fight', async () => {
