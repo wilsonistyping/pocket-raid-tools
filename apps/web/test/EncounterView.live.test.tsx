@@ -81,6 +81,27 @@ it('keeps Refresh busy and uncached when a live poll replaces a manual cooldown 
   expect(api.encounterCooldowns).toHaveBeenLastCalledWith(code, encounter, expect.objectContaining({ fresh: false }));
 });
 
+it('can retry just the related deaths from a skull without closing the loaded detail', async () => {
+  const list = deaths(group);
+  vi.mocked(api.encounterCooldowns).mockReset().mockResolvedValue(
+    buildEncounterCooldownTimeline(group, actors, new Map(), () => undefined, { deathsByPull }),
+  );
+  vi.mocked(api.encounterDeaths).mockReset().mockRejectedValueOnce(new Error('503')).mockResolvedValue(list);
+  vi.mocked(api.deathDetail).mockImplementation(async (_, __, key) => list.deaths.find((d) => d.key === key)!);
+  const view = render(<EncounterView {...props} report={report} initialActorId={15} initialSection="byPlayer" />);
+  await act(async () => {});
+  const skulls = view.container.querySelectorAll('button.tl-death');
+  fireEvent.click(skulls[skulls.length - 1]!);
+  await screen.findByRole('link', { name: 'Cosmic Fracture' });
+  expect(screen.getByRole('alert').textContent).toContain('related deaths');
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Retry' })));
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.getByRole('link', { name: 'Cosmic Fracture' })).toBeTruthy();
+  expect(api.encounterDeaths).toHaveBeenCalledTimes(2);
+  expect(api.encounterDeaths).toHaveBeenLastCalledWith(code, encounter, expect.objectContaining({ fresh: false }));
+  expect(api.deathDetail).toHaveBeenCalledOnce();
+});
+
 it('uses the refreshed death list’s latest pull before the next report poll', async () => {
   render(<EncounterView {...props} initialSection="deaths" />);
   fireEvent.click(await screen.findByRole('button', { name: /Latest pull/ }));

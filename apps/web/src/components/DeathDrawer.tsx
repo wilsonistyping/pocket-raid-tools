@@ -22,6 +22,7 @@ interface Props {
   onRetry?: () => void;
   onCompare?: (death: DeathReport) => void;
   related?: DeathReport[];
+  relatedFailure?: { error: string; retry: () => void };
   onRelated?: (death: DeathReport) => void;
 }
 
@@ -124,7 +125,9 @@ function Defenses({ death }: { death: DeathReport }) {
   );
 }
 
-export function DeathDrawer({ death, loading, error, onClose, onRetry, onCompare, related = [], onRelated }: Props) {
+export function DeathDrawer({
+  death, loading, error, onClose, onRetry, onCompare, related = [], relatedFailure, onRelated,
+}: Props) {
   const desktop = useBreakpoint() === 'desktop';
   const drawer = useRef<HTMLElement>(null);
   const standalone = desktop && !!(death || error || loading);
@@ -253,6 +256,12 @@ export function DeathDrawer({ death, loading, error, onClose, onRetry, onCompare
       )}
 
       {status}
+      {!status && relatedFailure && (
+        <div role="alert" className="dd-status">
+          {analysisError(relatedFailure.error, 'related deaths')}
+          <button onClick={relatedFailure.retry}>Retry</button>
+        </div>
+      )}
       {death.recentDamage.length
         ? <RecentHits death={death} />
         : death.detailed && <div className="dd-note">No recent damage recorded.</div>}

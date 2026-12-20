@@ -1524,6 +1524,8 @@ export function EncounterView({
                     onRetry={retryDetail}
                     onClose={closeDeath}
                     related={relatedDeaths}
+                    relatedFailure={section !== 'deaths' && deathsError
+                      ? { error: deathsError, retry: retryDeaths } : undefined}
                     onRelated={openDeath}
                   />
                 ),
