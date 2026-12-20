@@ -97,6 +97,16 @@ describe('damage marks from raw WCL hits', () => {
       .toEqual([[HEAVENS_GLAIVES, 63, 56626, 56643], [1251789, 90, 89520, 89589]]);
   });
 
+  it('still links the current overkill when the save trigger belongs to the previous life', () => {
+    const { of } = replay('Midnight Falls pull 5', (d) => {
+      if (d.actorId !== 15) return d;
+      // Put the earlier marker inside the 10s recap so only the life boundary rules out the save.
+      return d.offsetMs === 56643 ? { ...d, offsetMs: 85589 } : { ...d, deathSaveOffsetMs: 85589 };
+    });
+    expect(of(15, 1251789).filter((m) => m.deathOffsetMs != null))
+      .toMatchObject([{ offsetMs: 89520, deathOffsetMs: 89589 }]);
+  });
+
   it('holds a sustained Shattered Sky train in one mark per window', () => {
     const { c, of } = replay('Midnight Falls pull 5');
     const raw = c.events.filter((e) => e.targetID === 15 && e.abilityGameID === SHATTERED_SKY && !isMiss(e));
