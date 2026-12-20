@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildDeathDetail, buildDeathList, deathRecord, normalizeCasts, SEED_ABILITIES } from '@raid/core';
+import { buildDeathDetail, buildDeathList, deathRecord, fatalImpact, normalizeCasts, SEED_ABILITIES } from '@raid/core';
 import type { CooldownUse, WclEvent } from '@raid/core';
 import fatalHits from './fixtures/raid/fatal-hits.json';
 import defenseWindows from './fixtures/raid/defense-windows.json';
@@ -13,11 +13,11 @@ const resolve = (id: number) => SEED_ABILITIES.find((d) => d.id === id || d.alia
 // WCL Deaths table + corresponding death event, with player names replaced and gear omitted.
 // Coiled Altar 37/39, Midnight Falls 5, Ula'tek 8. Keep simultaneous swings and multiple
 // overkills intact. The first damage source in the table is deliberately not always the killer.
-function replay(index: number, casts: CooldownUse[] = [], omitTable = false) {
+function replay(index: number, casts: CooldownUse[] = [], omitTable = false, recap?: WclEvent[]) {
   const { fight, entry, actors, marker } = captures[index]!;
   const result = buildDeathList({
     encounter: { encounterID: fight.encounterID, name: fight.name, pulls: [fight] },
-    actors, entriesByFight: new Map([[fight.id, omitTable ? [] : [entry]]]),
+    actors, entriesByFight: new Map([[fight.id, omitTable ? [] : [{ ...entry, events: recap ?? entry.events }]]]),
     castsByFight: new Map([[fight.id, casts]]), kit: SEED_ABILITIES,
     markersByFight: new Map([[fight.id, [{
       actorId: marker.targetID, offsetMs: marker.timestamp - fight.startTime,
@@ -106,6 +106,29 @@ describe('WCL death attribution', () => {
     expect(replay(1).death.killingBlow).toMatchObject({ amount: 197764, absorbed: 27949, overkill: 2924079 });
     expect(replay(3).death.killingBlow).toMatchObject({ amount: 108013, absorbed: 15521, overkill: 31679 });
     expect(replay(4).death.killingBlow).toMatchObject({ amount: 33287, absorbed: 44000, overkill: 326390 });
+  });
+
+  it('leaves exact overkill ties unresolved in either order and across both streams', () => {
+    const { ability, ...event } = fatalHits[0]!.entry.events[0]!;
+    const first = { ...event, abilityGameID: ability.guid, buffs: '97463.' };
+    const second = { ...first, amount: 7, absorbed: 42, buffs: '22812.' };
+    for (const pair of [[first, second], [second, first]]) {
+      const tied = replay(0, [], false, pair);
+      const single = replay(0, [], false, [pair[0]!]);
+      for (const report of [tied.death, tied.detail([first]), single.detail(pair), single.detail([pair[1]!])]) {
+        expect(report.killingBlow).toMatchObject({ abilityId: 1288635, sourceId: 320 });
+        for (const key of ['offsetMs', 'amount', 'overkill', 'absorbed', 'unmitigated'] as const) {
+          expect(report.killingBlow?.[key]).toBeUndefined();
+        }
+        expect(report.defenses).toEqual([]);
+      }
+      expect(tied.death.recentDamage.map((h) => h.amount)).toEqual([7, 37387]);
+      expect(fatalImpact(tied.death.recentDamage)).toBeUndefined();
+      const larger = { ...first, overkill: 34850 };
+      const later = { ...first, timestamp: event.timestamp + 1, overkill: 1 };
+      expect(replay(0, [], false, [...pair, larger]).death.killingBlow?.overkill).toBe(34850);
+      expect(replay(0, [], false, [later, ...pair]).death.killingBlow?.overkill).toBe(1);
+    }
   });
 
   it('never borrows damage from another spell for a delayed instakill', () => {

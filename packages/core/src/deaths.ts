@@ -80,12 +80,18 @@ type EmbeddedEvent = WclEvent & {
 
 type SpellLookup = (id: number) => { name?: string; icon?: string } | undefined;
 
+type Impact = Pick<DamageTakenEntry, 'offsetMs' | 'amount' | 'overkill'>;
+
+function compareImpacts(a: Impact, b: Impact) {
+  return a.offsetMs - b.offsetMs || (a.overkill ?? 0) - (b.overkill ?? 0);
+}
+
 /**
  * A death save can intercept the original blow without overkill. Only a unique damaging hit at
  * the logged trigger time qualifies: fully absorbed duplicates at the same instant are common.
  * Callers first narrow to the marker's victim, life, spell and source.
  */
-function impactEvidence<T extends { offsetMs: number; amount: number; overkill?: number }>(
+function impactEvidence<T extends Impact>(
   hits: T[], trigger?: number,
 ): T | 'ambiguous' | undefined {
   if (trigger != null) {
@@ -93,15 +99,21 @@ function impactEvidence<T extends { offsetMs: number; amount: number; overkill?:
     return matches.length > 1 ? 'ambiguous' : matches[0];
   }
   let last: T | undefined;
+  let tied = false;
   for (const hit of hits) {
     if ((hit.overkill ?? 0) <= 0) continue;
-    if (!last || hit.offsetMs > last.offsetMs ||
-        (hit.offsetMs === last.offsetMs && hit.overkill! >= last.overkill!)) last = hit;
+    const rank = last ? compareImpacts(hit, last) : 1;
+    if (rank > 0) {
+      last = hit;
+      tied = false;
+    } else if (rank === 0) {
+      tied = true;
+    }
   }
-  return last;
+  return tied ? 'ambiguous' : last;
 }
 
-export function fatalImpact<T extends { offsetMs: number; amount: number; overkill?: number }>(
+export function fatalImpact<T extends Impact>(
   hits: T[], trigger?: number,
 ): T | undefined {
   const hit = impactEvidence(hits, trigger);
@@ -142,8 +154,8 @@ function conflictingHits(a: DamageTakenEntry, b: DamageTakenEntry) {
 }
 
 function withoutHit(kb: KillingBlow): KillingBlow {
-  const { amount, absorbed, unmitigated, overkill, ...blow } = kb;
-  return blow;
+  const { amount, absorbed, unmitigated, overkill, offsetMs, ...blow } = kb;
+  return kb.deathSave ? { ...blow, offsetMs } : blow;
 }
 
 function withHit(kb: KillingBlow, hit: DamageTakenEntry, keepMarkerSource = false): KillingBlow {
@@ -195,8 +207,8 @@ function resolveKillingBlow(
   }, blow);
   if (instant != null) return { ...blow, offsetMs: instant };
   const lethal = fatalHit(hits, blow);
-  // A source inferred from the recap must not filter out other candidates at the trigger in detail.
-  return lethal && lethal !== 'ambiguous' ? withHit(blow, lethal, saved != null) : blow;
+  // Only the marker may narrow the source before detail checks for competing hits.
+  return lethal && lethal !== 'ambiguous' ? withHit(blow, lethal, true) : blow;
 }
 
 /** Both streams can contain non-damage events and damage to other units. */
@@ -232,7 +244,12 @@ function damageHits(
       overkill: e.overkill,
     });
   }
-  return hits.sort((a, b) => a.offsetMs - b.offsetMs || (a.overkill ?? 0) - (b.overkill ?? 0));
+  // A stable display order for tied overkills does not select either one as lethal.
+  return hits.sort((a, b) => compareImpacts(a, b) || (a.overkill ? (
+    a.abilityId - b.abilityId || (a.sourceId ?? 0) - (b.sourceId ?? 0) ||
+    (a.sourceInstance ?? 0) - (b.sourceInstance ?? 0) || a.amount - b.amount ||
+    (a.absorbed ?? -1) - (b.absorbed ?? -1) || (a.unmitigated ?? -1) - (b.unmitigated ?? -1)
+  ) : 0));
 }
 
 function damageBreakdown(entry: WclDeathEntry): DamageSourceEntry[] {
@@ -434,7 +451,8 @@ export function buildDeathDetail(args: {
     const scoped = fatalHit(windowed, kb);
     const embedded = fatalHit(death.recentDamage, kb);
     if (scoped === 'ambiguous' || embedded === 'ambiguous' ||
-        (kb.deathSave && scoped && embedded && conflictingHits(scoped, embedded))) {
+        (scoped && embedded && (kb.deathSave || compareImpacts(scoped, embedded) === 0) &&
+          conflictingHits(scoped, embedded))) {
       killingBlow = withoutHit(kb);
     } else if (scoped) {
       fatal = scoped;
