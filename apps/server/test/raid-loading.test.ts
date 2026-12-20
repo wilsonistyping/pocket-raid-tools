@@ -1,6 +1,8 @@
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Duplex } from 'node:stream';
+import { brotliDecompressSync, createBrotliDecompress, createGunzip, gunzipSync } from 'node:zlib';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EncounterCooldownTimeline } from '@raid/core';
 
@@ -24,7 +26,12 @@ const code = 'RAIDFIXTURE00';
 const path = '/api/reports/' + code;
 const encounter = path + '/encounters/3492/cooldowns?difficulty=5';
 let ip = 0;
-const get = (url: string) => app.request(url, { headers: { 'x-forwarded-for': '10.1.1.' + ++ip } });
+const get = (url: string, encoding?: string) => app.request(url, {
+  headers: {
+    'x-forwarded-for': '10.1.1.' + ++ip,
+    ...(encoding && { 'Accept-Encoding': encoding, Origin: 'http://localhost:5173' }),
+  },
+});
 async function json(url: string) {
   const res = await get(url);
   const body = await res.json();
@@ -220,7 +227,7 @@ describe('progressive raid timeline', () => {
     }
   });
 
-  it('finishes a shared read for another viewer after the preview client disconnects', async () => {
+  it.each(['identity', 'br', 'gzip'])('finishes shared reads after the %s preview client disconnects', async (encoding) => {
     progression();
     let release!: () => void;
     const paused = new Promise<void>((resolve) => { release = resolve; });
@@ -229,7 +236,7 @@ describe('progressive raid timeline', () => {
       return answer(q, v);
     });
     try {
-      const viewer = (await get(url)).body!.getReader();
+      const viewer = (await get(url, encoding)).body!.getReader();
       expect((await viewer.read()).done).toBe(false);
       const other = json(encounter);
       await viewer.cancel();
@@ -291,6 +298,67 @@ describe('progressive raid timeline', () => {
     const full = await json(url + '&fresh=1');
     expect(full.pulls).toHaveLength(10);
     expect(await json(url)).toEqual(full);
+  });
+});
+
+describe('timeline compression', () => {
+  it.each([
+    ['gzip, deflate, br', 'br'],
+    ['BR', 'br'],
+    ['gzip, br;q=0.3', 'gzip'],
+    ['br;q=0, *;q=0.5', 'gzip'],
+    ['gzip;q=0, br;q=0', null],
+    ['identity, gzip;q=0.2', null],
+    ['deflate', null],
+  ])('negotiates %s without changing the timeline', async (accept, encoding) => {
+    const response = await get(encounter, accept!);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-encoding')).toBe(encoding);
+    const vary = response.headers.get('vary')!.toLowerCase().split(/, */);
+    expect(vary).toEqual(expect.arrayContaining(['accept-encoding', 'origin']));
+    const bytes = Buffer.from(await response.arrayBuffer());
+    if (encoding) expect(response.headers.has('content-length')).toBe(false);
+    const data = encoding === 'br' ? brotliDecompressSync(bytes) : encoding === 'gzip' ? gunzipSync(bytes) : bytes;
+    expect(data.toString()).toBe(JSON.stringify(await json(encounter)));
+  });
+
+  it('skips upstream work if no encoding is acceptable and leaves unrelated routes alone', async () => {
+    expect((await get(encounter, '*;q=0')).status).toBe(406);
+    expect(request).not.toHaveBeenCalled();
+    expect((await get(path + '?overview=1', 'br')).headers.has('content-encoding')).toBe(false);
+  });
+
+  it.each(['br', 'gzip'])('can decode the %s preview while all older pulls are paused', async (encoding) => {
+    progression();
+    let release!: () => void;
+    const paused = new Promise<void>((resolve) => { release = resolve; });
+    request.mockImplementation(async (q, v) => {
+      if (q === RAID_EVENTS_QUERY && !v.fightIDs.includes(11)) await paused;
+      return answer(q, v);
+    });
+    try {
+      const response = await get(encounter + '&stream=1&includeReport=1', encoding);
+      expect(response.headers.get('content-encoding')).toBe(encoding);
+      const decoder = encoding === 'br' ? createBrotliDecompress() : createGunzip();
+      const reader = response.body!.pipeThrough(Duplex.toWeb(decoder)).pipeThrough(new TextDecoderStream()).getReader();
+      let data = '';
+      while (!data.includes('\n')) {
+        const { done, value } = await reader.read();
+        if (done) throw new Error('Missing preview');
+        data += value;
+      }
+      expect(JSON.parse(data).timeline.readyPullIds).toEqual([10, 11]);
+      release();
+      let rest = '';
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        rest += value;
+      }
+      expect(JSON.parse(rest)).toEqual({ type: 'complete', timeline: await json(encounter + '&includeReport=1') });
+    } finally {
+      release();
+    }
   });
 });
 

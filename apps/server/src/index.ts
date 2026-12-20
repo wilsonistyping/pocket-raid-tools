@@ -11,6 +11,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { env, hasWclCredentials, repoRoot } from './env.js';
 import { rateLimit } from './rateLimit.js';
+import { compressTimeline } from './timelineCompression.js';
 import { allAbilities, pruneCache } from './cache/db.js';
 import { verifyAuth } from './wcl/auth.js';
 import { runInRequest, RequestAbortedError } from './wcl/requestContext.js';
@@ -431,7 +432,7 @@ app.get('/api/guilds/:id/reports', async (c) => {
 });
 
 // v1: cross-pull cooldown timeline for one encounter.
-app.get('/api/reports/:code/encounters/:encounterID/cooldowns', async (c) => {
+app.get('/api/reports/:code/encounters/:encounterID/cooldowns', compressTimeline, async (c) => {
   const code = c.req.param('code');
   const encounterID = Number(c.req.param('encounterID'));
   if (!Number.isFinite(encounterID)) {

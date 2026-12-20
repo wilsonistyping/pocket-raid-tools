@@ -321,6 +321,8 @@ deferred to deploy time. Full rationale + deploy checklist: `docs/DEPLOYMENT.md`
   The next line carries a complete replacement (`complete`) or an `error`. A truncated stream
   is a failed load. A pull link can supply `pullId` to prioritize that fight. Other reads
   return ordinary JSON, including when another viewer is already loading a different pair.
+  The timeline supports Brotli (quality 5), gzip and uncompressed responses. At equal
+  preference it chooses Brotli first. Compression flushes each line as soon as it is ready.
 - *(planned)* `…/deaths` (M2), `…/damage-taken` (M3), tables/events (M4), `PUT /api/abilities/:id`
 - *(to retire)* `GET /api/demo/cooldowns` — removed once M0 lands
 
