@@ -1,8 +1,8 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import {
-  buildDeathList, buildEncounterCooldownTimeline, deathRecord,
-  type EncounterDeaths, type ReportMeta,
+  buildDamageMechanics, buildDeathList, buildEncounterCooldownTimeline, buildEncounterDamageTimeline,
+  deathRecord, normalizeDamageTaken, type EncounterDamageTimeline, type EncounterDeaths, type ReportMeta,
 } from '@raid/core';
 import capture from '../../server/test/fixtures/raid/damage-cache.json';
 import { api } from '../src/api.js';
@@ -36,6 +36,19 @@ const deaths = (snapshot: typeof group) => buildDeathList({
 const props = { report: earlier, encounter, onSelectEncounter: vi.fn() };
 const latestRow = /Pull 2, death 2.*Cosmic Fracture/;
 const refresh = () => screen.getByRole('button', { name: /Refresh/ });
+const fracture = 1251789;
+const mechanics = buildDamageMechanics({ entries: capture.tables.scoped, resolve })
+  .filter((m) => m.abilityId === fracture);
+function damage(snapshot: typeof group) {
+  const marksByPull = new Map(snapshot.pulls.map((fight) => [
+    fight.id, normalizeDamageTaken(capture.damageEvents.filter((e) =>
+      e.fight === fight.id && e.abilityGameID === fracture), {
+      pullId: fight.id, pullStart: fight.startTime, deaths: deathsByPull.get(fight.id),
+      isPlayer: (id) => fight.friendlyPlayers.includes(id), resolve,
+    }),
+  ]));
+  return buildEncounterDamageTimeline({ encounter: snapshot, actors, mechanics, marksByPull, deathsByPull });
+}
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -44,6 +57,7 @@ beforeEach(() => {
     .mockResolvedValueOnce(buildEncounterCooldownTimeline(firstPull, actors, new Map(), () => undefined))
     .mockResolvedValue(buildEncounterCooldownTimeline(group, actors, new Map(), () => undefined));
   vi.mocked(api.encounterDeaths).mockResolvedValueOnce(deaths(firstPull)).mockResolvedValue(deaths(group));
+  vi.mocked(api.damageMechanics).mockResolvedValue({ encounterID, encounterName: group.name, mechanics });
 });
 afterEach(cleanup);
 
@@ -132,4 +146,48 @@ it('does not unlock Refresh when cooldowns finish ahead of the new list', async 
   expect(refresh().hasAttribute('disabled')).toBe(true);
   await act(async () => resolveList(deaths(group)));
   expect(refresh().hasAttribute('disabled')).toBe(false);
+});
+
+it.each(['poll', 'refresh'])('keeps complete damage counts in place during a %s', async (action) => {
+  let resolveDamage!: (value: EncounterDamageTimeline) => void;
+  vi.mocked(api.damageTimeline).mockResolvedValueOnce(damage(firstPull))
+    .mockReturnValueOnce(new Promise((resolve) => { resolveDamage = resolve; }));
+  const view = render(<EncounterView {...props} initialSection="damage" />);
+  const counts = await screen.findByText(/players hit/);
+  const prior = counts.textContent;
+  await act(async () => {
+    if (action === 'poll') view.rerender(<EncounterView {...props} initialSection="damage" report={report} />);
+    else fireEvent.click(refresh());
+  });
+  expect(api.damageTimeline).toHaveBeenCalledTimes(2);
+  expect(screen.queryByText('Loading damage…')).toBeNull();
+  expect(screen.getByText(/players hit/).textContent).toBe(prior);
+  if (action === 'refresh') expect(refresh().hasAttribute('disabled')).toBe(true);
+  await act(async () => resolveDamage(damage(group)));
+  expect(refresh().hasAttribute('disabled')).toBe(false);
+});
+
+it('keeps a substitute selected when Compare opens over the previous pull’s cached roster', async () => {
+  let resolveDamage!: (value: EncounterDamageTimeline) => void;
+  vi.mocked(api.damageTimeline).mockResolvedValueOnce(damage(firstPull))
+    .mockReturnValueOnce(new Promise((resolve) => { resolveDamage = resolve; }));
+  const victim = deaths(group).deaths.find((d) => d.key === '5:15:89589')!;
+  expect(firstPull.pulls[0]!.friendlyPlayers).not.toContain(victim.actorId);
+  vi.mocked(api.deathDetail).mockResolvedValue({ ...victim, detailed: true });
+  const view = render(<EncounterView {...props} initialSection="damage" />);
+  await screen.findByText(/players hit/);
+  fireEvent.click(screen.getByRole('button', { name: 'Deaths' }));
+  await screen.findByRole('button', { name: /Latest pull/ });
+  view.rerender(<EncounterView {...props} initialSection="damage" report={report} />);
+  fireEvent.click(await screen.findByRole('button', { name: latestRow }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Compare damage' }));
+  const player = () => view.container.querySelector('.dmg-playerhead')?.getAttribute('data-actor-id');
+  expect(player()).toBe('15');
+  await act(async () => resolveDamage(damage(group)));
+  expect(player()).toBe('15');
+  const comparedHit = () => screen.getByRole('button', { name: /Cosmic Fracture, 1:29.520.*lethal/ });
+  expect(comparedHit().getAttribute('aria-current')).toBe('true');
+  fireEvent.click(screen.getByRole('button', { name: 'Deaths' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Damage taken' }));
+  expect(comparedHit().hasAttribute('aria-current')).toBe(false);
 });

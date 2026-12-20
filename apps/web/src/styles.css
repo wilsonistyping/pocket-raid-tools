@@ -729,6 +729,7 @@ button:disabled {
 /* ---- Phase-align bar (comments.md #10) -------------------------------- */
 .align-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--sp-8);
   padding: 0 0 var(--sp-6);
@@ -739,10 +740,24 @@ button:disabled {
   font-size: var(--fs-label);
   font-weight: 700;
 }
-.align-seg button {
-  padding: 3px var(--sp-10);
+.align-bar .align-seg {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+.align-bar .align-seg button {
+  padding: var(--sp-6) var(--sp-10);
   font-size: var(--fs-meta);
   color: var(--muted);
+}
+.align-count {
+  color: var(--muted);
+  font-size: var(--fs-meta);
+}
+@media (hover: none), (pointer: coarse) {
+  .align-bar .align-seg button {
+    min-width: var(--touch-target);
+    min-height: var(--touch-target);
+  }
 }
 
 .ov-panel {
@@ -2269,40 +2284,87 @@ button:disabled {
   outline: 2px solid rgba(255, 255, 255, 0.55);
 }
 
-/* Mechanic picker chips (icon + name), reusing the boss-bar shell + .ph-ability is-off dimming. */
-.dmg-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  line-height: 1;
-  cursor: pointer;
-  padding: 1px var(--sp-2);
-}
-.dmg-chip-name {
-  font-size: var(--fs-meta);
-  color: var(--text);
-  white-space: nowrap;
-}
-.dmg-chip.is-off .dmg-chip-name {
-  color: var(--muted);
-}
-
-/* Damage sub-nav: the By pull / By player toggle + the pull-or-player head, on one row. */
-.dmg-subnav {
+/* The touch rail already identifies the player or pull. Its mechanic summary opens filtering. */
+.dmg-subnav,
+.dmg-playerhead,
+.dmg-mechanic,
+.dmg-overview,
+.dmg-counts {
   display: flex;
   align-items: center;
+  gap: var(--sp-8);
+  min-width: 0;
+}
+.dmg-subnav {
   gap: var(--sp-12);
-  margin-bottom: 8px;
-  flex-wrap: wrap;
+  margin-bottom: var(--sp-8);
+}
+.dmg-modeseg {
+  flex: none;
 }
 .dmg-pullhead {
   margin-bottom: 0;
 }
 .dmg-playerhead {
-  display: flex;
-  align-items: center;
-  gap: 7px;
   font-weight: 600;
+}
+.dmg-overview {
+  flex-wrap: wrap;
+}
+.dmg-mechanic strong {
+  overflow-wrap: anywhere;
+}
+.dmg-counts {
+  font-size: var(--fs-ui);
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.dmg-counts > span {
+  white-space: nowrap;
+}
+.dmg-subnav .filter-open--summary {
+  flex: 1;
+  justify-content: space-between;
+  padding: var(--sp-4) var(--sp-8);
+  gap: var(--sp-6);
+  text-align: left;
+  border: 1px solid var(--border);
+  background: var(--bg-elev);
+  color: var(--text);
+}
+.filter-open--summary svg {
+  flex: none;
+}
+@media (max-width: 1023px) {
+  .dmg-subnav {
+    gap: var(--sp-6);
+  }
+  .dmg-playerhead, .dmg-pullhead {
+    display: none;
+  }
+  .dmg-modeseg button {
+    padding-inline: var(--sp-10);
+  }
+}
+@media (hover: none), (pointer: coarse) {
+  .dmg-modeseg button,
+  .dmg-subnav .filter-open--summary {
+    min-height: var(--touch-target);
+  }
+}
+@media (max-width: 639px) {
+  .dmg-overview {
+    flex-direction: column;
+    gap: var(--sp-2);
+    align-items: flex-start;
+    font-size: var(--fs-ui);
+  }
+  .dmg-counts {
+    font-size: var(--fs-meta);
+  }
+  .dmg-mechanic {
+    gap: var(--sp-4);
+  }
 }
 /* Floating zoom readout / reset — always present on fine pointers (idle variant at full view). */
 .tl-zoom-reset {

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { EncounterGroup, Fight, ReportMeta, WclEvent } from '@raid/core';
-import { getCache, setCacheBatch } from '../cache/db.js';
+import { getCache, setCacheBatch, type CacheVersion } from '../cache/db.js';
 import { cacheKey, wclRequest } from '../wcl/client.js';
 import { RAID_EVENTS_QUERY } from '../wcl/queries.js';
 import { currentRequestGate, RequestAbortedError, runInRequest } from '../wcl/requestContext.js';
@@ -14,10 +14,12 @@ interface Batch {
   /** Only fights WCL marked finished when we read the pages, including fights with zero events. */
   complete: Record<number, string>;
 }
-interface RaidIndex {
+interface Upload {
   revision: number;
   segments: number;
   endTime: number;
+}
+interface RaidIndex extends Upload {
   batches: Batch[];
 }
 
@@ -81,17 +83,45 @@ async function readBatch(
   ]);
 }
 
+/** An append advances both counters together and extends the report. A re-export can
+ * correct earlier events even if fight ids, start and end times haven't moved. */
+function compatibleUpload(current: Upload, prior: Upload): boolean {
+  const revisions = current.revision - prior.revision;
+  const segments = current.segments - prior.segments;
+  return current.endTime >= prior.endTime && revisions >= 0 && segments >= 0 &&
+    (revisions === 0 || (revisions === segments && current.endTime > prior.endTime));
+}
+
+/** Per-pull tables and victim windows stay reusable after an append. An unfinished pull
+ * can change on every upload, even without a new fight or a longer event window. */
+export function analysisVersion(
+  meta: ReportMeta, encounter: EncounterGroup, fight?: Fight,
+): CacheVersion | undefined {
+  if (encounter.kind !== 'raid' || meta.snapshot == null) return undefined;
+  const { revision, segments, endTime } = meta;
+  const pulls = fight ? [fight] : encounter.pulls;
+  if (revision == null || segments == null || pulls.some((p) => p.inProgress !== false)) return meta.snapshot;
+  const upload = { revision, segments, endTime, scope: cacheKey('finished-pulls', pulls) };
+  return {
+    value: JSON.stringify(upload),
+    accepts(previous) {
+      try {
+        const prior = JSON.parse(previous);
+        return prior.scope === upload.scope && compatibleUpload(upload, prior);
+      } catch {
+        return false;
+      }
+    },
+  };
+}
+
 function previousBatches(key: string, meta: ReportMeta): Batch[] {
   const raw = getCache(key);
   if (!raw || meta.revision == null || meta.segments == null) return [];
   try {
     const prior: RaidIndex = JSON.parse(raw);
-    // During append-only uploads the counters can advance together. A revision change
-    // without matching new segments can mean a re-export of earlier events.
-    const revisions = meta.revision - prior.revision;
-    const segments = meta.segments - prior.segments;
-    if (meta.endTime < prior.endTime || segments < 0 || revisions < 0) return [];
-    if (revisions !== 0 && (revisions !== segments || meta.endTime === prior.endTime)) return [];
+    const { revision, segments, endTime } = meta;
+    if (!compatibleUpload({ revision, segments, endTime }, prior)) return [];
     return Array.isArray(prior.batches) ? prior.batches : [];
   } catch {
     return [];
@@ -109,14 +139,23 @@ interface Flight {
 }
 const flights = new Map<string, Flight>();
 
+const indexKey = (code: string, { encounterID, difficulty }: EncounterGroup) =>
+  cacheKey('raid-events-v1', { code, encounterID, difficulty });
+
+/** Analysis opened on its own should only fetch the streams that view needs. */
+export function hasRaidTimeline(code: string, encounter: EncounterGroup) {
+  const key = indexKey(code, encounter);
+  return flights.has(key) || getCache(key) != null;
+}
+
 export async function getRaidEvents(
   meta: ReportMeta, encounter: EncounterGroup, castFilter: string | null, bossFilter: string | null, fresh: boolean,
   priorityPullId?: number,
   onPreview?: (ids: number[], events: RaidStreams) => Promise<void>,
 ): Promise<RaidStreams> {
   const { code } = meta;
-  const { pulls, encounterID, difficulty } = encounter;
-  const key = cacheKey('raid-events-v1', { code, encounterID, difficulty });
+  const { pulls } = encounter;
+  const key = indexKey(code, encounter);
   const tag = cacheKey(RAID_EVENTS_QUERY, [meta.snapshot, pulls, castFilter, bossFilter]);
   const completed = new Map<number, string>();
   for (const fight of pulls) {
