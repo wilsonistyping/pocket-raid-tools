@@ -34,6 +34,8 @@ const calls: Call[] = [];
 let failWhen: (c: Call) => Error | undefined = () => undefined;
 /** Moves every Deaths-table killing blow, so a re-fetch is visible in the payload. */
 let tableAmount = 0;
+/** Fields replaced on one pull's Deaths-table row, keyed by fight id. */
+let rowPatch: Record<number, Record<string, unknown>> = {};
 
 const world = {
   fights: [p37, p39].map(({ fight }) => ({
@@ -68,6 +70,7 @@ function respond(query: string, v: Record<string, any>): unknown {
       return { reportData: { report: { table: { data: { entries: [{
         ...entry, killingBlow: { ...entry.killingBlow }, damage: entry.damage,
         events: entry.events.map((e, i) => (i === 0 ? { ...e, amount: tableAmount || e.amount } : e)),
+        ...rowPatch[v.fightIDs[0]],
       }] } } } } };
     }
     case 'TargetEvents': {
@@ -85,6 +88,7 @@ beforeEach(() => {
   calls.length = 0;
   failWhen = () => undefined;
   tableAmount = 0;
+  rowPatch = {};
   requestMock.mockReset();
   requestMock.mockImplementation(async (query: string, vars: Record<string, unknown>) => {
     const call: Call = {
@@ -249,6 +253,22 @@ describe('partial failures', () => {
     // Pull 37's table, casts, deaths, report and build data were all cached by the failed attempt.
     expect(drain()).toEqual(['DeathsTable']);
     expect(list.deaths).toHaveLength(2);
+  });
+
+  it.each([
+    ['spec icon', { icon: 42 }],
+    ['killing-blow icon', { killingBlow: { ...p39.entry.killingBlow, abilityIcon: 42 } }],
+    ['ability icon', { damage: { ...p39.entry.damage, abilities: [{ guid: 1, name: 'Melee', total: 1, icon: 42 }] } }],
+    ['event icon', { events: p39.entry.events.map((e) => ({ ...e, ability: { ...e.ability, abilityIcon: 42 } })) }],
+  ])('a Deaths table with a malformed %s is not cached, and the retry re-requests only it', async (_, patch) => {
+    rowPatch = { 39: patch };
+    await expect(getEncounterDeaths('CODE', ENCOUNTER)).rejects.toThrow('Invalid death table for fight 39');
+    drain();
+
+    rowPatch = {};
+    const list = await getEncounterDeaths('CODE', ENCOUNTER);
+    expect(drain()).toEqual(['DeathsTable']);
+    expect(list.deaths.find((d) => d.pullId === 39)).toMatchObject({ spec: 'Balance', killingBlow: { icon: 'inv_axe_02' } });
   });
 
   it('a pull whose table is healthy still opens when a sibling pull’s table is down', async () => {

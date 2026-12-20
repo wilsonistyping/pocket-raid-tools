@@ -41,13 +41,18 @@ function optionalRows<T>(rows: T[] | null | undefined, valid: (row: T) => boolea
   return rows == null || (Array.isArray(rows) && rows.every(valid));
 }
 
-/** A live upload can have empty lists. A missing list or broken row cannot be normalized safely. */
+/**
+ * A live upload can have empty lists. A missing list or broken row cannot be normalized safely. A
+ * fight without an encounter id would group as an unknown encounter, so the boss it belongs to
+ * reads as absent; trash carries 0.
+ */
 function reportProblem(data: ReportQueryResult, code: string): string | undefined {
   const report = data?.reportData?.report;
   if (!report) return `Report not found or not accessible: ${code}`;
   const { fights, masterData, phases } = report;
   const complete = Array.isArray(fights) && fights.every((f) =>
-    Number.isSafeInteger(f?.id) && Number.isFinite(f.startTime) && Number.isFinite(f.endTime) &&
+    Number.isSafeInteger(f?.id) && Number.isSafeInteger(f.encounterID) &&
+    Number.isFinite(f.startTime) && Number.isFinite(f.endTime) &&
     optionalRows(f.phaseTransitions)) &&
     Array.isArray(masterData?.actors) && masterData.actors.every((a) => Number.isSafeInteger(a?.id)) &&
     optionalRows(masterData.abilities, (a) => Number.isSafeInteger(a?.gameID)) &&
