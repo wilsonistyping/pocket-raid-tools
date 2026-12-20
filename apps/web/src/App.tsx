@@ -102,14 +102,14 @@ export function App() {
   /** Apply a parsed route to the view state (the report itself is already loaded). */
   function applyRouteState(route: AppRoute, meta?: ReportMeta) {
     if (route.view === 'encounter' && route.encounterID != null) {
-      // A dungeon's primary lens is the run view (SPEC-MPLUS): a bare encounter deep link
-      // lands there; an explicit player link still opens by-player. A link without a difficulty
-      // resolves to the highest one pulled, so the state always names one concrete group.
-      const group = findEncounterGroup(
-        (meta ?? reportRef.current)?.encounters ?? [],
-        route.encounterID,
-        route.difficulty,
-      );
+      // Fight IDs are unique in a report. A legacy raid link with a fight already identifies
+      // its difficulty, even when progression later moved to another one.
+      const groups = (meta ?? reportRef.current)?.encounters ?? [];
+      const fightId = route.pullId ?? (route.deathKey ? Number(route.deathKey.split(':')[0]) : undefined);
+      const byFight = route.difficulty == null && fightId != null
+        ? groups.find((g) => g.kind === 'raid' && g.encounterID === route.encounterID && g.pulls.some((f) => f.id === fightId))
+        : undefined;
+      const group = byFight ?? findEncounterGroup(groups, route.encounterID, route.difficulty);
       if (route.section) {
         // A stale raid link must never activate analysis in another kind of encounter.
         if (group?.kind !== 'raid') {

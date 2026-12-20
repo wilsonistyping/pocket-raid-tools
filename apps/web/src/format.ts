@@ -180,7 +180,7 @@ function difficultySlug(difficulty: number): string {
  *   …/deaths[/player/<id>][/death/<fight>:<actor>:<offset>]
  *   …/damage[/player/<id>|/pull/<fightId>][/abilities/<ids>|none]
  * `<diff>` is `normal|heroic|mythic` or a WCL difficulty id. It is optional on parse (older
- * links), and the app then opens the highest difficulty pulled.
+ * links). A raid fight identifies its own difficulty. Other links default to the highest pulled.
  * Null for "/" and anything else.
  */
 export function parseAppPath(pathname: string, options?: { recoverAnalysis?: boolean }): AppRoute | null {

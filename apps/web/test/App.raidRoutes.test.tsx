@@ -112,3 +112,20 @@ it.each([
   expect(window.history.length).toBe(length);
   expect(api.report).toHaveBeenLastCalledWith(code, { fresh, revalidate: !fresh });
 });
+
+it.each([
+  ['/pull/7', 4],
+  ['/damage/pull/7/abilities/none', 4],
+  ['/deaths/death/7:12:0', 4],
+  ['/mythic/damage/pull/7', 5],
+  ['/damage', 5],
+])('uses the fight to recover the difficulty of a legacy raid link %s', async (suffix, difficulty) => {
+  const encounters = report.encounters.map((g) => g.kind === 'raid'
+    ? { ...g, pulls: [{ id: g.difficulty === 4 ? 7 : 9, startTime: 0, endTime: 100, friendlyPlayers: [12] }] }
+    : g);
+  vi.mocked(api.report).mockResolvedValue({ ...report, encounters });
+  window.history.replaceState(null, '', base.replace('/mythic', '') + suffix);
+  render(<App />);
+  await screen.findByText('Encounter');
+  expect(current().encounter).toEqual({ ...encounter, difficulty });
+});
