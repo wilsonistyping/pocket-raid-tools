@@ -40,6 +40,8 @@ let tableTotal = 0;
 let tableName: string | undefined;
 /** When set, replaces the whole Report response (a keystone report for the dungeon-group tests). */
 let reportOverride: Record<string, unknown> | undefined;
+/** When set, enemy-cast responses wait for it, so a test can hold the boss query open. */
+let holdCasts: Promise<void> | undefined;
 
 const scopedFilter = (f: string) =>
   f.includes("target.type = 'player'") && f.includes("source.disposition = 'enemy'") && f.includes("source.name = 'Environment'");
@@ -111,10 +113,12 @@ beforeEach(() => {
   tableTotal = 0;
   tableName = undefined;
   reportOverride = undefined;
+  holdCasts = undefined;
   requestMock.mockReset();
   requestMock.mockImplementation(async (query: string, vars: Record<string, any>) => {
     const kind = kindOf(query, vars);
     calls.push({ kind, query, vars });
+    if (kind === 'EnemyCasts') await holdCasts;
     return respond(kind, query, vars);
   });
 });
@@ -318,6 +322,19 @@ describe('query reuse', () => {
     // The first selection is still cached: switching back is free.
     await getDamageTimeline(CODE, ENCOUNTER, [HEAVENS_GLAIVES]);
     expect(drain()).toEqual([]);
+  });
+
+  it('starts the hits query on the table response, without waiting for the boss query', async () => {
+    let release!: () => void;
+    holdCasts = new Promise((resolve) => { release = resolve; });
+    const pending = getDamageTimeline(CODE, ENCOUNTER, [HEAVENS_GLAIVES]);
+    for (let i = 0; i < 50 && !callsOf('DamageHits').length; i++) await new Promise((r) => setTimeout(r, 0));
+    const startedWhileBossPending = callsOf('DamageHits').length;
+    release();
+    const timeline = await pending;
+    expect(callsOf('EnemyCasts').length).toBeGreaterThan(0);
+    expect(startedWhileBossPending).toBe(1);
+    expect(marksOf(timeline, 5, 15, HEAVENS_GLAIVES)).toHaveLength(4);
   });
 
   it('opens with no selection at the cost of the table and boss row, never a hits query', async () => {
