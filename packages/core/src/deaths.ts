@@ -85,12 +85,12 @@ type SpellLookup = (id: number) => { name?: string; icon?: string } | undefined;
  * the logged trigger time qualifies: fully absorbed duplicates at the same instant are common.
  * Callers first narrow to the marker's victim, life, spell and source.
  */
-export function fatalImpact<T extends { offsetMs: number; amount: number; overkill?: number }>(
+function impactEvidence<T extends { offsetMs: number; amount: number; overkill?: number }>(
   hits: T[], trigger?: number,
-): T | undefined {
+): T | 'ambiguous' | undefined {
   if (trigger != null) {
     const matches = hits.filter((h) => h.offsetMs === trigger && h.amount > 0);
-    return matches.length === 1 ? matches[0] : undefined;
+    return matches.length > 1 ? 'ambiguous' : matches[0];
   }
   let last: T | undefined;
   for (const hit of hits) {
@@ -101,6 +101,13 @@ export function fatalImpact<T extends { offsetMs: number; amount: number; overki
   return last;
 }
 
+export function fatalImpact<T extends { offsetMs: number; amount: number; overkill?: number }>(
+  hits: T[], trigger?: number,
+): T | undefined {
+  const hit = impactEvidence(hits, trigger);
+  return hit === 'ambiguous' ? undefined : hit;
+}
+
 function blowCandidates(hits: DamageTakenEntry[], kb: KillingBlow) {
   return hits.filter((h) => h.abilityId === kb.abilityId &&
     (kb.sourceId == null || h.sourceId == null || h.sourceId === kb.sourceId) &&
@@ -108,7 +115,7 @@ function blowCandidates(hits: DamageTakenEntry[], kb: KillingBlow) {
 }
 
 function fatalHit(hits: DamageTakenEntry[], kb: KillingBlow) {
-  return fatalImpact(blowCandidates(hits, kb), kb.deathSave ? kb.offsetMs : undefined);
+  return impactEvidence(blowCandidates(hits, kb), kb.deathSave ? kb.offsetMs : undefined);
 }
 
 /** Instant kills have a timestamp but no damage payload. A death save names the original impact. */
@@ -128,10 +135,10 @@ function instantKillTime(
   return matches.length === 1 ? matches[0]!.timestamp - fightStart : undefined;
 }
 
-/** The full stream shows several damaging hits at the trigger, so none of them is the blow. */
-function ambiguousTrigger(hits: DamageTakenEntry[], kb: KillingBlow): boolean {
-  return kb.deathSave != null &&
-    blowCandidates(hits, kb).filter((h) => h.offsetMs === kb.offsetMs && h.amount > 0).length > 1;
+/** Missing fields in a shorter recap are fine. Contradictory values cannot identify one hit. */
+function conflictingHits(a: DamageTakenEntry, b: DamageTakenEntry) {
+  return (['sourceId', 'sourceInstance', 'amount', 'absorbed', 'unmitigated', 'overkill'] as const)
+    .some((key) => a[key] != null && b[key] != null && a[key] !== b[key]);
 }
 
 function withoutHit(kb: KillingBlow): KillingBlow {
@@ -139,12 +146,12 @@ function withoutHit(kb: KillingBlow): KillingBlow {
   return blow;
 }
 
-function withHit(kb: KillingBlow, hit: DamageTakenEntry): KillingBlow {
+function withHit(kb: KillingBlow, hit: DamageTakenEntry, keepMarkerSource = false): KillingBlow {
   return {
     ...kb,
-    sourceId: hit.sourceId ?? kb.sourceId,
-    sourceName: hit.sourceName ?? kb.sourceName,
-    sourceInstance: hit.sourceInstance ?? kb.sourceInstance,
+    sourceId: keepMarkerSource ? kb.sourceId : hit.sourceId ?? kb.sourceId,
+    sourceName: keepMarkerSource ? kb.sourceName : hit.sourceName ?? kb.sourceName,
+    sourceInstance: keepMarkerSource ? kb.sourceInstance : hit.sourceInstance ?? kb.sourceInstance,
     offsetMs: hit.offsetMs,
     amount: hit.amount,
     absorbed: hit.absorbed,
@@ -188,7 +195,8 @@ function resolveKillingBlow(
   }, blow);
   if (instant != null) return { ...blow, offsetMs: instant };
   const lethal = fatalHit(hits, blow);
-  return lethal ? withHit(blow, lethal) : blow;
+  // A source inferred from the recap must not filter out other candidates at the trigger in detail.
+  return lethal && lethal !== 'ambiguous' ? withHit(blow, lethal, saved != null) : blow;
 }
 
 /** Both streams can contain non-damage events and damage to other units. */
@@ -413,20 +421,29 @@ export function buildDeathDetail(args: {
 
   const windowed = damageHits(args.damageEvents, fightStart, death, args.actorName, args.resolveAbility)
     .filter((h) => h.offsetMs > (death.previousDeathMs ?? -1));
-  // A scoped window may be empty or end before the table's lethal hit. The table's short recap
-  // can show one hit at a death save's trigger where the full stream shows several.
+  // Neither stream is guaranteed complete. Missing evidence permits fallback, ambiguity does not.
   const kb = death.killingBlow;
   const instant = kb && !kb.deathSave && kb.amount == null
     ? kb.offsetMs ?? instantKillTime(args.damageEvents, fightStart, death, kb) : undefined;
-  const fatal = kb && instant == null ? fatalHit(windowed, kb) : undefined;
-  const ambiguous = !!kb && !fatal && ambiguousTrigger(windowed, kb);
   const hits = windowed.length ? windowed : [...death.recentDamage];
-  if (windowed.length && kb && instant == null && !fatal && !ambiguous) {
+  let killingBlow = kb;
+  let fatal: DamageTakenEntry | undefined;
+  if (kb && instant != null) {
+    killingBlow = { ...kb, offsetMs: instant };
+  } else if (kb) {
+    const scoped = fatalHit(windowed, kb);
     const embedded = fatalHit(death.recentDamage, kb);
-    if (embedded) hits.push(embedded);
+    if (scoped === 'ambiguous' || embedded === 'ambiguous' ||
+        (kb.deathSave && scoped && embedded && conflictingHits(scoped, embedded))) {
+      killingBlow = withoutHit(kb);
+    } else if (scoped) {
+      fatal = scoped;
+      killingBlow = withHit(kb, scoped);
+    } else if (embedded) {
+      killingBlow = withHit(kb, embedded);
+      if (windowed.length) hits.push(embedded);
+    }
   }
-  const killingBlow = kb && (instant != null ? { ...kb, offsetMs: instant } :
-    fatal ? withHit(kb, fatal) : ambiguous ? withoutHit(kb) : kb);
   const before = killingBlow?.deathSave ? hits.filter((h) => h.offsetMs <= killingBlow.offsetMs!) : hits;
   const recentDamage = before.sort((a, b) => a.offsetMs - b.offsetMs).slice(-RECENT_DAMAGE_COUNT);
   if (fatal && !recentDamage.includes(fatal)) recentDamage[0] = fatal;

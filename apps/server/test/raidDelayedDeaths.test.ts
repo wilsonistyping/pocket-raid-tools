@@ -76,6 +76,30 @@ describe('delayed deaths', () => {
     expect(offsets).toEqual([...offsets].sort((a, b) => a - b));
   });
 
+  it('keeps the trigger time but withholds disputed damage and the hit’s buff snapshot', () => {
+    const { hits, marker } = captures[0]!;
+    const trigger = hits.find((e) => e.timestamp === marker.deathSaveTime && e.amount > 0)!;
+    const other = { ...trigger, amount: 1 };
+    for (const [recap, stream] of [
+      [[trigger, other], [trigger]],
+      [[other, trigger], [other]],
+      [[other], [trigger]],
+      [[trigger], [other]],
+      [[{ ...trigger, absorbed: 1 }], [trigger]],
+      [[{ ...trigger, sourceInstance: 1 }], [{ ...trigger, sourceInstance: 2 }]],
+    ]) {
+      const { detail, impact } = replay(0, [], { recap, stream });
+      expect(detail.killingBlow).toMatchObject({ offsetMs: impact, deathSave: 'Shroud of Purgatory', sourceId: 111 });
+      for (const field of ['amount', 'absorbed', 'unmitigated', 'overkill', 'sourceInstance'] as const) {
+        expect(detail.killingBlow?.[field]).toBeUndefined();
+      }
+      expect(detail.defenses.some((d) => d.abilityId === 97462)).toBe(false);
+    }
+    const { detail } = replay(0, [], { recap: [trigger], stream: [trigger] });
+    expect(detail.killingBlow).toMatchObject({ amount: 126610, absorbed: 259915 });
+    expect(detail.defenses).toContainEqual(expect.objectContaining({ abilityId: 97462, state: 'active' }));
+  });
+
   it('adds the recap’s hit once, in order, when the full stream lacks it', () => {
     const { hits, marker } = captures[0]!;
     const trigger = hits.find((e) => e.timestamp === marker.deathSaveTime && e.amount > 0)!;
