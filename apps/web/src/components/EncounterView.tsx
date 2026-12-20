@@ -18,7 +18,7 @@ import { SHOW_REVIEW } from '../flags.js';
 import { ReviewView, type PlayerInfo, type PullInfo } from './ReviewView.js';
 import type { FetchReviewWindow } from '../reviewStore.js';
 import { api, type EncounterRef } from '../api.js';
-import { analysisError } from '../analysisError.js';
+import { analysisDiagnostic, analysisError } from '../analysisError.js';
 import { RosterSidebar, type RosterMember } from './RosterSidebar.js';
 import { PullSidebar } from './PullSidebar.js';
 import { PlayerHeader, type TrackedAbility } from './PlayerHeader.js';
@@ -266,8 +266,8 @@ export function EncounterView({
     try {
       const next = await api.encounterCooldowns(report.code, encounter, { fresh, signal: request.signal });
       if (!request.signal.aborted) setTimeline(next);
-    } catch {
-      if (!request.signal.aborted) setError('Couldn’t load the cooldown timeline.');
+    } catch (e) {
+      if (!request.signal.aborted) setError(analysisError(analysisDiagnostic(e), 'the cooldown timeline'));
     } finally {
       if (!request.signal.aborted) setLoading(false);
     }
@@ -1493,7 +1493,12 @@ export function EncounterView({
             </div>
           </>
         }
-        banner={error ? <div className="banner error">{error}</div> : undefined}
+        banner={error ? (
+          <div role="alert" className="banner error">
+            {error}
+            <button className="banner-action" onClick={() => void loadTimeline(false)}>Retry</button>
+          </div>
+        ) : undefined}
         rail={{
           node: railNode,
           summary: railSummary,

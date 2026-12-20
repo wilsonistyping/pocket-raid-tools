@@ -47,6 +47,18 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+it('offers a cached cooldown retry with a useful rate-limit message', async () => {
+  vi.mocked(api.encounterCooldowns).mockReset()
+    .mockRejectedValueOnce(new Error('Warcraft Logs rate limit reached'))
+    .mockResolvedValueOnce(buildEncounterCooldownTimeline(firstPull, actors, new Map(), () => undefined));
+  render(<EncounterView {...props} initialSection="byPull" />);
+  const alert = await screen.findByRole('alert');
+  expect(alert.textContent).toContain('Warcraft Logs hit its hourly limit.');
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Retry' })));
+  expect(api.encounterCooldowns).toHaveBeenLastCalledWith(code, encounter, expect.objectContaining({ fresh: false }));
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
 it('uses the refreshed death list’s latest pull before the next report poll', async () => {
   render(<EncounterView {...props} initialSection="deaths" />);
   fireEvent.click(await screen.findByRole('button', { name: /Latest pull/ }));
