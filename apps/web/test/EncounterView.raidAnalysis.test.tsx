@@ -429,3 +429,15 @@ it('keeps one history entry while switching deaths and closes a direct link in p
   expect(window.location.pathname).toBe(listPath);
   expect(screen.queryByRole('dialog')).toBeNull();
 });
+
+it('requires a visible raid group before offering damage comparison on a legacy player link', async () => {
+  // A gated encounter is absent from visible metadata. Its legacy link can still have a timeline.
+  const filtered = { ...report, encounters: [] };
+  render(<EncounterView {...props} report={filtered} initialSection="byPlayer" initialActorId={15} />);
+  const skulls = await screen.findAllByRole('button', { name: /Death details at/ });
+  fireEvent.click(skulls.at(-1)!);
+  await drawer().findByRole('table');
+  expect(drawer().queryByRole('button', { name: 'Compare damage' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Damage taken' })).toBeNull();
+  expect(api.damageMechanics).not.toHaveBeenCalled();
+});

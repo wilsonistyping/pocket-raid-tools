@@ -187,7 +187,7 @@ export function EncounterView({
   // Keystone runs (SPEC-MPLUS): the group's kind branches labels (run vs pull), the result
   // color channel, segment bands, and the by-run default section.
   const isDungeon = group?.kind === 'dungeon';
-  const showAnalysis = group?.kind === 'raid' || import.meta.env.DEV;
+  const showAnalysis = group?.kind === 'raid' || (isDungeon && import.meta.env.DEV);
   const [appliedSeq, setAppliedSeq] = useState<number | null>(null);
   const replay = routeNav && routeNav.seq !== appliedSeq ? routeNav : null;
   const linkError = useMemo(() => replay && group ? missingRaidTarget(replay, group) : undefined, [replay, group]);
@@ -1457,7 +1457,7 @@ export function EncounterView({
                     onClose={dismissDeath}
                     related={relatedDeaths}
                     onRelated={openDeath}
-                    onCompare={!isDungeon ? compareDeath : undefined}
+                    onCompare={group?.kind === 'raid' ? compareDeath : undefined}
                   />
                 ),
                 onClose: dismissDeath,
