@@ -373,15 +373,18 @@ it.each([
   else expect(screen.getByText(/players hit/)).toBeTruthy();
 });
 
-it('keeps an unconfirmed player link intact until recovery, even with an empty attendance list', async () => {
-  const incomplete = { ...group, pulls: [{ ...fights[0]!, friendlyPlayers: [] }, fights[1]!] };
+it.each(['empty', 'missing', 'malformed'])('keeps a player link intact when attendance is %s', async (state) => {
+  const first = { ...fights[0]!, friendlyPlayers: [] };
+  if (state === 'missing') Reflect.deleteProperty(first, 'friendlyPlayers');
+  if (state === 'malformed') Object.assign(first, { friendlyPlayers: '9999' });
+  const incomplete = { ...group, pulls: [first, fights[1]!] };
   vi.mocked(api.report).mockResolvedValue({ ...report, encounters: [incomplete] });
   const path = `/${code}/encounter/${encounterID}/mythic/damage/player/9999/abilities/1254076`;
   window.history.replaceState(null, '', path);
   render(<App />);
   await act(async () => {});
   expect(window.location.pathname).toBe(path);
-  expect(screen.getByRole('alert')).toBeTruthy();
+  expect(screen.getByRole('alert').textContent).toContain('The log hasn’t confirmed this player’s attendance.');
   expect(api.damageTimeline).not.toHaveBeenCalled();
   click('First pull');
   await screen.findByText(/players hit/);

@@ -99,6 +99,11 @@ export interface EncounterRouteSub {
   abilityIds?: number[];
 }
 
+/** A partial live report can omit attendance even when it already lists the pull. */
+function raidAttendees(pull: EncounterGroup['pulls'][number]): number[] {
+  return Array.isArray(pull.friendlyPlayers) ? pull.friendlyPlayers : [];
+}
+
 /** A link can outlive a re-upload. Never attribute its data to the default healer or first pull. */
 function missingRaidTarget(nav: EncounterRouteNav, group: EncounterGroup) {
   if (nav.section !== 'deaths' && nav.section !== 'damage') return;
@@ -108,8 +113,8 @@ function missingRaidTarget(nav: EncounterRouteNav, group: EncounterGroup) {
   const actorId = nav.actorId ?? victim;
   const pulls = pullId == null ? group.pulls : group.pulls.filter((pull) => pull.id === pullId);
   if (!pulls.length) return 'The linked pull isn’t in this encounter.';
-  if (actorId != null && !pulls.some((p) => p.friendlyPlayers.includes(actorId))) {
-    if (pulls.some((p) => !p.friendlyPlayers.length)) return 'The log hasn’t confirmed this player’s attendance.';
+  if (actorId != null && !pulls.some((p) => raidAttendees(p).includes(actorId))) {
+    if (pulls.some((p) => !raidAttendees(p).length)) return 'The log hasn’t confirmed this player’s attendance.';
     return deathPull ? 'The linked player wasn’t on this pull.' : 'The linked player isn’t in this encounter.';
   }
 }
@@ -386,7 +391,7 @@ export function EncounterView({
     // The report and death list can both lead the loaded timeline by a pull.
     // Include substitutes while the new marks are loading.
     if (analyzingRaid) {
-      const attended = new Set(group.pulls.flatMap((pull) => pull.friendlyPlayers));
+      const attended = new Set(group.pulls.flatMap(raidAttendees));
       const roles = new Map(deaths?.deaths.map((d) => [d.actorId, d.role]));
       for (const actor of report.actors) {
         if (actor.type !== 'Player' || !attended.has(actor.id)) continue;
