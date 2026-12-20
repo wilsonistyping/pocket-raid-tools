@@ -1839,6 +1839,23 @@ button:disabled {
   background: var(--bg);
   z-index: var(--z-tl-corner); /* corner cell: above both the axis and the row labels */
 }
+.tl-progress {
+  font-size: var(--fs-meta);
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.tl-pending {
+  position: absolute;
+  top: 50%;
+  height: var(--sp-4);
+  transform: translateY(-50%);
+  background: var(--border-strong);
+}
+.tl-row[aria-busy] .tl-label-main,
+.tl-row[aria-busy] .tl-label-sub {
+  opacity: 0.55;
+}
 .tl-label-main {
   font-weight: 600;
   font-size: var(--fs-ui);

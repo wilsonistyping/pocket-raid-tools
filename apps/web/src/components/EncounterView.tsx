@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import type {
   CooldownUse,
   DeathReport,
+  EncounterCooldownPreview,
   EncounterCooldownTimeline,
   EncounterDeaths,
   EncounterDamageTimeline,
@@ -155,7 +156,8 @@ export function EncounterView({
 }: EncounterViewProps) {
   const { encounterID } = encounter;
   const group = findEncounterGroup(report.encounters, encounterID, encounter.difficulty);
-  const [timeline, setTimeline] = useState<EncounterCooldownTimeline | null>(null);
+  const [timeline, setTimeline] = useState<EncounterCooldownTimeline | EncounterCooldownPreview | null>(null);
+  const readyPullIds = timeline && 'readyPullIds' in timeline ? timeline.readyPullIds : undefined;
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -169,7 +171,9 @@ export function EncounterView({
     const s = initialSection ?? (isDungeon ? 'byPull' : 'byPlayer');
     return !SHOW_WIP_SECTIONS && isWipSection(s) ? 'byPlayer' : s;
   });
-  const [selectedPullIdx, setSelectedPullIdx] = useState(0);
+  const [selectedPullIdx, setSelectedPullIdx] = useState(() =>
+    Math.max(0, group?.pulls.findIndex((pull) => pull.id === initialPullId) ?? -1),
+  );
   // Focused run segment (dungeon by-run view): zooms the timeline to the segment and shows its
   // boss/lieutenant cast row. Null = the full run. Reset when the run or section changes.
   const [focusSegId, setFocusSegId] = useState<number | null>(null);
@@ -263,24 +267,35 @@ export function EncounterView({
     kill ? 'Kill' : pct == null ? '—' : tier === 'phone' ? `${pct2sf(pct)}%` : `${pct}%`;
 
   // ---- Data loading -------------------------------------------------------
-  const timelineRequest = useRef(0);
+  const timelineRequest = useRef<AbortController | null>(null);
   const snapshot = report.snapshot ?? report.endTime;
   const loadedSnapshot = useRef(snapshot);
   /** (Re)load the cooldown timeline for this encounter. `fresh` bypasses the cache (live report). */
-  async function loadTimeline(fresh: boolean): Promise<void> {
-    const request = ++timelineRequest.current;
+  async function loadTimeline(fresh: boolean, initial = false): Promise<void> {
+    timelineRequest.current?.abort();
+    const request = new AbortController();
+    timelineRequest.current = request;
     setError(null);
     try {
       const { report: full, ...tl } = await api.encounterCooldowns(report.code, encounter, {
-        fresh, includeReport: fresh || report.playersDeferred,
+        fresh, includeReport: fresh || report.playersDeferred, signal: request.signal,
+        // Never replace a complete timeline with a partial one on a poll or manual refresh.
+        pullId: pendingPullId.current ?? undefined,
+        onPreview: initial && !isDungeon ? (early) => {
+          if (request.signal.aborted) return;
+          setTimeline(early);
+          setLoading(false);
+        } : undefined,
       });
-      if (request !== timelineRequest.current) return;
+      if (request.signal.aborted) return;
       setTimeline(tl);
       if (full) {
         // Advancing the app's report from this very response must not reload the same timeline.
         loadedSnapshot.current = full.snapshot ?? full.endTime;
         onReport?.(full);
       }
+      // A user may have opened a death from the preview of this same timeline.
+      if (initial) return;
       // Deaths are loaded lazily per encounter; reset so they refetch on demand.
       detailCache.current.clear();
       setDeaths(null);
@@ -288,15 +303,17 @@ export function EncounterView({
       setSelectedDeathKey(null);
       setDeathDetail(null);
     } catch (e) {
-      if (request === timelineRequest.current) setError(errMsg(e));
+      if (!request.signal.aborted) setError(errMsg(e));
+    } finally {
+      if (!request.signal.aborted) setLoading(false);
     }
   }
 
   // Fetch on mount. Keyed by encounterID upstream, so this runs once per encounter.
   useEffect(() => {
     setLoading(true);
-    void loadTimeline(false).finally(() => setLoading(false));
-    return () => { timelineRequest.current++; };
+    void loadTimeline(false, true);
+    return () => { timelineRequest.current?.abort(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -472,14 +489,14 @@ export function EncounterView({
   // Default selected player: the most-active healer (richest timeline), else most-active overall.
   useEffect(() => {
     if (roster.length === 0) return;
-    if (selectedActorId != null && roster.some((m) => m.actorId === selectedActorId)) return;
+    if (selectedActorId != null && (readyPullIds || roster.some((m) => m.actorId === selectedActorId))) return;
     const healers = roster.filter((m) => m.role === 'healer');
     const pool = healers.length ? healers : roster;
     const best = [...pool].sort(
       (a, b) => (useCountByActor.get(b.actorId) ?? 0) - (useCountByActor.get(a.actorId) ?? 0),
     )[0]!;
     setSelectedActorId(best.actorId);
-  }, [roster, selectedActorId, useCountByActor]);
+  }, [roster, selectedActorId, useCountByActor, readyPullIds]);
 
   const selectedMember = useMemo(
     () => roster.find((m) => m.actorId === selectedActorId) ?? null,
@@ -539,7 +556,7 @@ export function EncounterView({
       onRouteSync({ section: 'byPlayer', actorId: selectedActorId }, 'replace');
     } else if (section === 'byPull') {
       const pull = timeline?.pulls[selectedPullIdx];
-      onRouteSync({ section: 'byPull', pullId: pull?.pullId }, 'replace');
+      onRouteSync({ section: 'byPull', pullId: pendingPullId.current ?? pull?.pullId }, 'replace');
     } else {
       onRouteSync({}, 'replace');
     }
@@ -741,6 +758,20 @@ export function EncounterView({
     return () => ro.disconnect();
   }, [section, selectedActorId, playerAbilities, tier, selectedAbilities]);
 
+  // The preview already reserves every row. Bring the newest ready row into view once,
+  // leaving the scroll position alone when history arrives or the player changes.
+  const previewPositioned = useRef(false);
+  useLayoutEffect(() => {
+    if (!readyPullIds || previewPositioned.current || section !== 'byPlayer' || !selectedMember) return;
+    const main = mainRef.current;
+    const row = main?.querySelector(`[data-timeline-row="${readyPullIds.at(-1)}"]`);
+    if (!main || !row) return;
+    const rect = row.getBoundingClientRect();
+    const overflow = rect.bottom - main.getBoundingClientRect().bottom;
+    if (overflow > 0) main.scrollTop += overflow + rect.height;
+    previewPositioned.current = true;
+  }, [readyPullIds, section, selectedMember]);
+
   const maxMs = useMemo(
     () => Math.max(1, ...(timeline?.pulls ?? []).map((p) => p.durationMs)),
     [timeline],
@@ -786,6 +817,7 @@ export function EncounterView({
     if (section === 'byPull') {
       const pull = timeline.pulls[selectedPullIdx] ?? timeline.pulls[0];
       if (!pull) return [];
+      const pending = readyPullIds && !readyPullIds.includes(pull.pullId);
       const bands = isDungeon ? segBands(pull) : undefined;
       const phases = isDungeon ? undefined : pull.phases;
       const playerRows: TimelineRow[] = [...pull.players]
@@ -798,6 +830,7 @@ export function EncounterView({
         )
         .map((p) => ({
           id: p.actorId,
+          pending,
           group: ROLE_LABEL[p.role ?? 'dps'],
           labelMain: (
             <span className="row-player">
@@ -858,9 +891,11 @@ export function EncounterView({
       }
       // Boss mechanics row at the top (Lorrgs layout): the boss's major casts above the raid, so
       // player cooldowns read against the mechanic that prompted them. Only when tracked.
-      if (pull.bossUses.length > 0) {
+      const bossPending = pending || (!!readyPullIds && !timeline.bossRowSource);
+      if (pull.bossUses.length > 0 || bossPending) {
         const bossRow: TimelineRow = {
           id: 'boss',
+          pending: bossPending,
           group: 'Boss',
           labelMain: (
             <span className="row-player">
@@ -890,6 +925,7 @@ export function EncounterView({
       const d = shift(pull);
       return {
         id: pull.pullId,
+        pending: readyPullIds && !readyPullIds.includes(pull.pullId),
         labelMain: (
           <span className="pull-head">
             <span className="pull-num">#{pull.pullNumber}</span>
@@ -921,10 +957,12 @@ export function EncounterView({
     if (pulls.length) {
       const ref = pulls.reduce((a, b) => (b.durationMs + shift(b) > a.durationMs + shift(a) ? b : a));
       const bossUses = ref.bossUses;
-      if (bossUses.length) {
+      const bossPending = readyPullIds && (!readyPullIds.includes(ref.pullId) || !timeline.bossRowSource);
+      if (bossUses.length || bossPending) {
         const d = shift(ref);
         const bossRow: TimelineRow = {
           id: 'boss',
+          pending: bossPending,
           // Pinned below the ruler (no group header, which would scroll away); the boss icon +
           // name in the row label identify it.
           sticky: true,
@@ -943,7 +981,7 @@ export function EncounterView({
       }
     }
     return playerRows;
-  }, [timeline, section, selectedPullIdx, selectedActorId, hiddenAbilities, hiddenPullAbilities, encounterID, tier, alignment, isDungeon, focusSegId]);
+  }, [timeline, readyPullIds, section, selectedPullIdx, selectedActorId, hiddenAbilities, hiddenPullAbilities, encounterID, tier, alignment, isDungeon, focusSegId]);
 
   const selectedPull = timeline?.pulls[selectedPullIdx] ?? null;
   const axisMax =
@@ -1355,6 +1393,11 @@ export function EncounterView({
   /** Route section switches (the nav slot); entering Deaths seeds its player filter. */
   function selectSection(key: string) {
     const next = key as Section;
+    if (next === 'byPull' && section === 'byPlayer' && readyPullIds && timeline &&
+        !readyPullIds.includes(selectedPull?.pullId ?? -1)) {
+      const idx = timeline.pulls.findIndex((pull) => pull.pullId === readyPullIds.at(-1));
+      if (idx >= 0) setSelectedPullIdx(idx);
+    }
     // Default the deaths list to the player being viewed; only on entry, so an explicit
     // "Everyone" pick isn't clobbered by re-selecting the active tab.
     if (next === 'deaths' && section !== 'deaths') setDeathPlayer(selectedActorId);
@@ -1498,6 +1541,7 @@ export function EncounterView({
   };
   const pullHiddenCount = hiddenInTab(activePullTab, visiblePullAbilities, hiddenPullAbilities);
 
+  const progress = readyPullIds && timeline ? { ready: readyPullIds.length, total: timeline.pulls.length } : undefined;
   return (
     <>
       <LayoutShell
@@ -1525,7 +1569,7 @@ export function EncounterView({
             />
             <div className="ctx-meta">
               {difficulty != null && <span className="ctx-diff">{difficultyLabel(difficulty)}</span>}
-              {timeline && (
+              {timeline && !progress && (
                 <span>
                   {timeline.pulls.length} {isDungeon ? (timeline.pulls.length === 1 ? 'run' : 'runs') : 'pulls'}
                 </span>
@@ -1628,6 +1672,7 @@ export function EncounterView({
                 >
                   <Timeline
                     rows={rows}
+                    progress={progress}
                     maxMs={axisMax}
                     axisPhases={axisPhases}
                     anchorMs={alignment?.anchorMs}
@@ -1721,6 +1766,7 @@ export function EncounterView({
               {timeline ? (
                 <Timeline
                   rows={rows}
+                  progress={progress}
                   maxMs={axisMax}
                   axisPhases={axisPhases}
                   axisBands={axisBands}

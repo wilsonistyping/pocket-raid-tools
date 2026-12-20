@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import type { Fight, ReportMeta } from '@raid/core';
+import type { EncounterCooldownPreview, Fight, ReportMeta } from '@raid/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../src/api.js', () => ({
@@ -96,7 +96,9 @@ describe('deferred player data', () => {
       .mockResolvedValueOnce(timeline(full())).mockResolvedValueOnce(timeline(full(2)));
     await act(async () => { render(<App />); });
     await visit('/encounter/3183');
-    expect(api.encounterCooldowns).toHaveBeenCalledWith(CODE, expect.anything(), { fresh: false, includeReport: true });
+    expect(api.encounterCooldowns).toHaveBeenCalledWith(CODE, expect.anything(), expect.objectContaining({
+      fresh: false, includeReport: true, onPreview: expect.any(Function),
+    }));
     await act(async () => { fireEvent.click(screen.getByTitle(/Re-fetch this encounter/)); });
     expect(api.encounterCooldowns).toHaveBeenCalledTimes(2);
     await visit('');
@@ -113,6 +115,23 @@ describe('deferred player data', () => {
     expect(reportMock).toHaveBeenCalledWith(CODE, expect.objectContaining({ overview: false }));
     expect(screen.getByTitle('Switch player').querySelector('img')?.src).toContain('spell_nature_starfall');
     expect(api.encounterCooldowns).not.toHaveBeenCalled();
+  });
+
+  it('opens a player summary from the preview without waiting for the timeline', async () => {
+    const early: EncounterCooldownPreview = { ...timeline(full()), readyPullIds: [1] };
+    early.pulls[0]!.players = [{ actorId: 7, name: 'Seven', class: 'Druid', role: 'healer', uses: [] }];
+    reportMock.mockResolvedValueOnce({ ...report(1, NOW), playersDeferred: true }).mockResolvedValue(full());
+    vi.mocked(api.encounterCooldowns).mockImplementationOnce(async (_code, _enc, opts) => {
+      opts?.onPreview?.(early);
+      return new Promise(() => {});
+    });
+    window.history.replaceState(null, '', '/' + CODE + '/encounter/3183');
+    await act(async () => { render(<App />); });
+    await act(async () => { fireEvent.click(screen.getByTitle(/Seven — player summary/)); });
+    expect(window.location.pathname).toBe('/' + CODE + '/player/7');
+    expect(reportMock).toHaveBeenLastCalledWith(CODE, expect.objectContaining({ overview: false }));
+    expect(screen.getByTitle('Switch player').querySelector('img')?.src).toContain('spell_nature_starfall');
+    expect(vi.mocked(api.encounterCooldowns).mock.calls[0]?.[2]?.signal?.aborted).toBe(true);
   });
 
   it('discards a late Overview poll after the encounter has supplied players', async () => {

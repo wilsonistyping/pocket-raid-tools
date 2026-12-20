@@ -1,4 +1,6 @@
 import type {
+  CooldownFrame,
+  EncounterCooldownPreview,
   EncounterCooldownResponse,
   EncounterDeaths,
   DeathReport,
@@ -84,7 +86,7 @@ const BASE =
 /** Fired when the server rejects our access key (401); App shows the key-entry gate. */
 export const UNAUTHORIZED_EVENT = 'prt:unauthorized';
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+async function request(path: string, init?: RequestInit): Promise<Response> {
   let res: Response;
   const accessKey = getAccessKey();
   const headers = accessKey ? { ...init?.headers, 'x-prt-key': accessKey } : init?.headers;
@@ -123,10 +125,13 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     }
     throw new Error(message);
   }
-  return (await res.json()) as T;
+  return res;
 }
 
-const get = <T>(path: string, signal?: AbortSignal) => request<T>(path, signal ? { signal } : undefined);
+async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
+  const response = await request(path, signal ? { signal } : undefined);
+  return response.json() as Promise<T>;
+}
 
 /**
  * One encounter AT ONE DIFFICULTY. WCL shares the encounterID across difficulties, so the id
@@ -141,7 +146,7 @@ function encounterPath(
   code: string,
   enc: EncounterRef,
   tail: string,
-  opts: { fresh?: boolean; abilityIds?: number[]; n?: number; includeReport?: boolean },
+  opts: { fresh?: boolean; abilityIds?: number[]; n?: number; includeReport?: boolean; stream?: boolean; pullId?: number },
 ): string {
   const params = new URLSearchParams();
   if (enc.difficulty != null) params.set('difficulty', String(enc.difficulty));
@@ -149,8 +154,72 @@ function encounterPath(
   if (opts.n != null) params.set('n', String(opts.n));
   if (opts.fresh) params.set('fresh', '1');
   if (opts.includeReport) params.set('includeReport', '1');
+  if (opts.stream) {
+    params.set('stream', '1');
+    if (opts.pullId != null) params.set('pullId', String(opts.pullId));
+  }
   const qs = params.toString();
   return `/api/reports/${encodeURIComponent(code)}/encounters/${enc.encounterID}/${tail}${qs ? `?${qs}` : ''}`;
+}
+
+interface CooldownOptions {
+  fresh?: boolean;
+  includeReport?: boolean;
+  signal?: AbortSignal;
+  pullId?: number;
+  onPreview?: (preview: EncounterCooldownPreview) => void;
+}
+
+async function encounterCooldowns(code: string, enc: EncounterRef, opts: CooldownOptions = {}): Promise<EncounterCooldownResponse> {
+  const path = encounterPath(code, enc, 'cooldowns', { ...opts, stream: !!opts.onPreview && !opts.fresh });
+  const res = await request(path, { signal: opts.signal });
+  if (!res.headers.get('content-type')?.startsWith('application/x-ndjson')) return res.json();
+
+  // A fetch chunk may split a UTF-8 character or contain both frames. A preview alone,
+  // even a correctly terminated one, must never count as the finished timeline.
+  const interrupted = new Error('Timeline interrupted. Refresh to retry.');
+  if (!res.body) throw interrupted;
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let pending = '';
+  let preview: EncounterCooldownPreview | undefined;
+  let complete: EncounterCooldownResponse | undefined;
+  try {
+    for (;;) {
+      const { value, done } = await reader.read().catch(() => { throw interrupted; });
+      if (done) break;
+      const lines = decoder.decode(value, { stream: true }).split('\n');
+      lines[0] = pending + lines[0];
+      pending = lines.pop()!;
+      for (const line of lines) {
+        let frame: CooldownFrame;
+        try {
+          frame = JSON.parse(line);
+        } catch {
+          throw interrupted;
+        }
+        if (frame?.type === 'error') throw new Error(frame.error);
+        if (complete || frame?.timeline?.encounterID !== enc.encounterID || !Array.isArray(frame.timeline.pulls)) {
+          throw interrupted;
+        }
+        if (frame.type === 'preview' && !preview && Array.isArray(frame.timeline.readyPullIds)) {
+          preview = frame.timeline;
+          opts.onPreview?.(preview);
+        } else if (frame.type === 'complete' && preview) {
+          const pulls = frame.timeline.pulls;
+          if ('readyPullIds' in frame.timeline || pulls.length !== preview.pulls.length ||
+              preview.pulls.some((p, i) => p.pullId !== pulls[i]?.pullId)) throw interrupted;
+          complete = frame.timeline;
+        } else {
+          throw interrupted;
+        }
+      }
+    }
+    if (!complete || pending || decoder.decode()) throw interrupted;
+    return complete;
+  } finally {
+    void reader.cancel().catch(() => {});
+  }
 }
 
 export const api = {
@@ -162,8 +231,7 @@ export const api = {
     const qs = params.toString();
     return get<ReportMeta>(`/api/reports/${encodeURIComponent(code)}${qs ? `?${qs}` : ''}`);
   },
-  encounterCooldowns: (code: string, enc: EncounterRef, opts: { fresh?: boolean; includeReport?: boolean } = {}) =>
-    get<EncounterCooldownResponse>(encounterPath(code, enc, 'cooldowns', opts)),
+  encounterCooldowns,
   // M2 deaths — list tier (all deaths) and detail tier (one death, by key).
   encounterDeaths: (code: string, enc: EncounterRef, opts: { fresh?: boolean } = {}) =>
     get<EncounterDeaths>(encounterPath(code, enc, 'deaths', opts)),

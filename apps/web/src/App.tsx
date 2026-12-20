@@ -281,6 +281,11 @@ export function App() {
 
   /** Open a player's report-wide summary page (M4.0), mirrored into the URL as a deep link. */
   function openPlayer(actorId: number) {
+    // An early timeline already has a clickable roster. Its full report is still in transit.
+    if (report?.playersDeferred) {
+      void loadReport(report.code, { route: { code: report.code, view: 'player', actorId } });
+      return;
+    }
     setSummaryActorId(actorId);
     setView('player');
     pushRoute({ view: 'player', actorId });
