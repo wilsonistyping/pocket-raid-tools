@@ -170,9 +170,11 @@ export function survivalAudit(opts: AuditArgs): Pick<DeathReport, 'defenses' | '
     const recentForbearanceCast = def.id === 642 && externalsOnVictim.some((c) =>
       c.pullId === death.pullId && c.targetId === death.actorId && FORBEARANCE_EXTERNALS.has(c.abilityId) &&
       c.offsetMs > (death.previousDeathMs ?? -1) && c.offsetMs <= impact && impact - c.offsetMs < FORBEARANCE_MS);
+    // An instant kill gives us timing, but no evidence a defensive could have helped.
     // A Healthstone press doesn't establish inventory, even for a Warlock.
     const possible = !recentForbearanceCast && death.preventability !== 'no_fault' &&
       !!spec && death.killingBlow?.offsetMs != null &&
+      (death.killingBlow.amount != null || death.killingBlow.deathSave != null) &&
       def.category !== 'consumable' && def.id !== 452930 && cooldownMs != null &&
       (sinceLastUseMs != null ? sinceLastUseMs >= cooldownMs : observedPull != null);
     // A press in a previous life still informs cooldown math, but isn't a defense used this life.

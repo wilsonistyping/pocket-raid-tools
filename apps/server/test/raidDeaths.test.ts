@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildDeathDetail, buildDeathList, normalizeCasts, SEED_ABILITIES } from '@raid/core';
+import { buildDeathDetail, buildDeathList, deathRecord, normalizeCasts, SEED_ABILITIES } from '@raid/core';
 import type { CooldownUse, WclEvent } from '@raid/core';
 import fatalHits from './fixtures/raid/fatal-hits.json';
 import defenseWindows from './fixtures/raid/defense-windows.json';
@@ -40,6 +40,56 @@ function replay(index: number, casts: CooldownUse[] = [], omitTable = false) {
 }
 
 describe('WCL death attribution', () => {
+  // Midnight Falls, pull 17. WCL recorded The Darkwell 34 ms before the death event.
+  const fight = { id: 17, encounterID: 3183, name: 'Midnight Falls', startTime: 3511097, endTime: 3639504, difficulty: 5, kill: false };
+  const marker = { type: 'death', timestamp: 3639487, targetID: 3, killerID: -1, killingAbilityGameID: 1282028, fight: 17 };
+  const instant = {
+    type: 'instakill', timestamp: 3639453, targetID: 3, source: { name: 'Environment', id: -1 },
+    ability: { name: 'The Darkwell', guid: 1282028 }, fight: 17,
+  };
+  function darkwell(events: WclEvent[], deathSaveTime?: number) {
+    const entry = {
+      id: 3, name: 'Player3', type: 'Paladin', icon: 'Paladin-Retribution', timestamp: marker.timestamp,
+      fight: 17, overkill: 0, killingBlow: instant.ability, events,
+    };
+    return buildDeathList({
+      encounter: { encounterID: 3183, name: fight.name, pulls: [fight] }, actors: [],
+      entriesByFight: new Map([[17, [entry]]]), castsByFight: new Map(), kit: SEED_ABILITIES,
+      markersByFight: new Map([[17, [deathRecord({ ...marker, deathSaveTime }, fight.startTime)!]]]),
+    }).deaths[0]!;
+  }
+
+  it('times an instant kill without treating it as damage or suggesting a defensive', () => {
+    const death = darkwell([instant]);
+    const detail = (base: typeof death, damageEvents: WclEvent[]) => buildDeathDetail({
+      death: base, fightStart: fight.startTime, deathTs: marker.timestamp, encounterName: fight.name,
+      damageEvents, buffEvents: [{ ...instant, type: 'applybuff', abilityGameID: 642, sourceID: 3, timestamp: 3639454 }],
+      victimCasts: [], externalsOnVictim: [], kit: SEED_ABILITIES, observedOn: () => 1,
+      resolveAbility: resolve, actorName: () => undefined,
+    });
+    const flat = { type: 'instakill', targetID: 3, sourceID: -1, timestamp: 3639453, abilityGameID: 1282028, fight: 17 };
+    for (const report of [death, detail(death, []), detail(darkwell([]), [flat])]) {
+      expect(report).toMatchObject({
+        offsetMs: 128390, killingBlow: { offsetMs: 128356, abilityName: 'The Darkwell' },
+        preventability: 'unknown', defenses: [], recentDamage: [],
+      });
+      expect(report.killingBlow?.amount).toBeUndefined();
+      expect(report.killingBlow?.overkill).toBeUndefined();
+    }
+  });
+
+  it('requires one matching instant kill and gives a valid death save priority', () => {
+    const unrelated = [
+      { ...instant, source: { id: 3 } }, { ...instant, targetID: 4 }, { ...instant, fight: 18 },
+      { ...instant, ability: { guid: 123982 } }, { ...instant, timestamp: marker.timestamp + 1 },
+      { ...instant, timestamp: marker.timestamp - 10001 },
+    ];
+    expect(darkwell(unrelated).killingBlow?.offsetMs).toBeUndefined();
+    expect(darkwell([...unrelated, instant]).killingBlow?.offsetMs).toBe(128356);
+    expect(darkwell([instant, { ...instant, timestamp: 3639454 }]).killingBlow?.offsetMs).toBeUndefined();
+    expect(darkwell([instant], 3636453).killingBlow).toMatchObject({ offsetMs: 125356, deathSave: 'Death save' });
+  });
+
   it('uses the lethal source instead of the top contributor and keeps the time of impact', () => {
     const { death, detail } = replay(0);
     expect(death).toMatchObject({

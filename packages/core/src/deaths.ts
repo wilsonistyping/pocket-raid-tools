@@ -111,6 +111,23 @@ function fatalHit(hits: DamageTakenEntry[], kb: KillingBlow) {
   return fatalImpact(blowCandidates(hits, kb), kb.deathSave ? kb.offsetMs : undefined);
 }
 
+/** Instant kills have a timestamp but no damage payload. A death save names the original impact. */
+function instantKillTime(
+  events: EmbeddedEvent[], fightStart: number,
+  death: Pick<DeathReport, 'actorId' | 'pullId' | 'offsetMs' | 'previousDeathMs'>, kb: KillingBlow,
+) {
+  if (kb.deathSave) return undefined;
+  const matches = events.filter((e) => e.type === 'instakill' && e.targetID === death.actorId &&
+    (e.fight == null || e.fight === death.pullId) &&
+    (e.ability?.guid ?? e.abilityGameID) === kb.abilityId &&
+    (kb.sourceId == null || (e.sourceID ?? e.source?.id) === kb.sourceId) &&
+    (kb.sourceInstance == null || e.sourceInstance === kb.sourceInstance) &&
+    e.timestamp > fightStart + (death.previousDeathMs ?? -1) &&
+    e.timestamp <= fightStart + death.offsetMs &&
+    e.timestamp >= fightStart + death.offsetMs - PRE_DEATH_WINDOW_MS);
+  return matches.length === 1 ? matches[0]!.timestamp - fightStart : undefined;
+}
+
 /** The full stream shows several damaging hits at the trigger, so none of them is the blow. */
 function ambiguousTrigger(hits: DamageTakenEntry[], kb: KillingBlow): boolean {
   return kb.deathSave != null &&
@@ -138,6 +155,7 @@ function withHit(kb: KillingBlow, hit: DamageTakenEntry): KillingBlow {
 
 function resolveKillingBlow(
   entry: WclDeathEntry,
+  fightStart: number,
   hits: DamageTakenEntry[],
   marker: DeathRecord | undefined,
   previousDeathMs: number | undefined,
@@ -165,6 +183,10 @@ function resolveKillingBlow(
     sourceId,
     sourceName: sourceId != null ? actorName(sourceId) : soleSource,
   };
+  const instant = instantKillTime(entry.events ?? [], fightStart, {
+    actorId: entry.id, pullId: entry.fight, offsetMs: entry.timestamp - fightStart, previousDeathMs,
+  }, blow);
+  if (instant != null) return { ...blow, offsetMs: instant };
   const lethal = fatalHit(hits, blow);
   return lethal ? withHit(blow, lethal) : blow;
 }
@@ -307,7 +329,7 @@ export function buildDeathList(args: {
         { actorId: e.id, pullId: fight.id, offsetMs }, actorName, args.resolveAbility)
         .filter((h) => h.offsetMs > (previousDeathMs ?? -1));
       const marker = markers.get(key);
-      const kb = resolveKillingBlow(e, recentDamage, marker, previousDeathMs, actorName, args.resolveAbility);
+      const kb = resolveKillingBlow(e, fight.startTime, recentDamage, marker, previousDeathMs, actorName, args.resolveAbility);
       const noFault = noFaultNote(args.encounter.name, kb);
       const cls = actor?.subType ?? e.type;
       const icon = e.icon?.replace(/\s+/g, '');
@@ -394,20 +416,23 @@ export function buildDeathDetail(args: {
   // A scoped window may be empty or end before the table's lethal hit. The table's short recap
   // can show one hit at a death save's trigger where the full stream shows several.
   const kb = death.killingBlow;
-  const fatal = kb && fatalHit(windowed, kb);
+  const instant = kb && !kb.deathSave && kb.amount == null
+    ? kb.offsetMs ?? instantKillTime(args.damageEvents, fightStart, death, kb) : undefined;
+  const fatal = kb && instant == null ? fatalHit(windowed, kb) : undefined;
   const ambiguous = !!kb && !fatal && ambiguousTrigger(windowed, kb);
   const hits = windowed.length ? windowed : [...death.recentDamage];
-  if (windowed.length && kb && !fatal && !ambiguous) {
+  if (windowed.length && kb && instant == null && !fatal && !ambiguous) {
     const embedded = fatalHit(death.recentDamage, kb);
     if (embedded) hits.push(embedded);
   }
-  const killingBlow = kb && (fatal ? withHit(kb, fatal) : ambiguous ? withoutHit(kb) : kb);
+  const killingBlow = kb && (instant != null ? { ...kb, offsetMs: instant } :
+    fatal ? withHit(kb, fatal) : ambiguous ? withoutHit(kb) : kb);
   const before = killingBlow?.deathSave ? hits.filter((h) => h.offsetMs <= killingBlow.offsetMs!) : hits;
   const recentDamage = before.sort((a, b) => a.offsetMs - b.offsetMs).slice(-RECENT_DAMAGE_COUNT);
   if (fatal && !recentDamage.includes(fatal)) recentDamage[0] = fatal;
 
   const impact = killingBlow?.offsetMs;
-  const hit = impact == null ? undefined : args.damageEvents.find((e) =>
+  const hit = impact == null || killingBlow?.amount == null ? undefined : args.damageEvents.find((e) =>
     e.type === 'damage' && e.timestamp === fightStart + impact && e.targetID === death.actorId &&
     (e.fight == null || e.fight === death.pullId) && e.abilityGameID === killingBlow?.abilityId &&
     (killingBlow?.sourceId == null || killingBlow.sourceId === e.sourceID) &&
