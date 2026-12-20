@@ -1,0 +1,1463 @@
+{
+  "_provenance": [
+    "Raw ENEMY_CASTS_QUERY responses read from the app cache (data/raid-qa/qa.sqlite, data/cache.sqlite; both gitignored), joined to the ReportMeta in data/raid-qa/{q,n}-meta.json.",
+    "FIXTURECODE20 is q, a Normal clear; FIXTURECODE21 is n, one Heroic Ula'tek pull ahead of Mythic progression.",
+    "Each case is one encounter group exactly as cached: every event row of the single response page is verbatim (numeric ids only).",
+    "`seed` is the curated seed at capture time, so later seed edits cannot change what the capture answered. The Ula'tek Heroic case is the one unfiltered capture on record: its seed is withheld to exercise derivation.",
+    "Sanitized: report codes and title replaced; actors cut to the event sources (all NPCs, game data); abilities cut to event and seed ids; friendlyPlayers emptied."
+  ],
+  "cases": [
+    {
+      "label": "The Coiled Altar (curated)",
+      "capturedFrom": "data/raid-qa/qa.sqlite",
+      "seed": [
+        {
+          "spellId": 1282487,
+          "name": "Fangs of the Coiled Altar",
+          "icon": "spell_nature_poisoncleansingtotem"
+        },
+        {
+          "spellId": 1283485,
+          "name": "Guillotine",
+          "icon": "warrior_talent_icon_mastercleaver"
+        },
+        {
+          "spellId": 1283489,
+          "name": "Guillotine",
+          "icon": "warrior_talent_icon_mastercleaver"
+        },
+        {
+          "spellId": 1299684,
+          "name": "Sever",
+          "icon": "ability_criticalstrike"
+        },
+        {
+          "spellId": 1282287,
+          "name": "Venomfang",
+          "icon": "ability_rogue_poisonedknife"
+        },
+        {
+          "spellId": 1285643,
+          "name": "Dreadmarch",
+          "icon": "spell_nzinsanity_fearofdeath"
+        },
+        {
+          "spellId": 1288624,
+          "name": "Dreadful Presence",
+          "icon": "ability_warlock_shadowfurytga"
+        },
+        {
+          "spellId": 1286895,
+          "name": "Gloombomb",
+          "icon": "spell_shadow_shadowfury"
+        },
+        {
+          "spellId": 1310882,
+          "name": "Gloombomb",
+          "icon": "spell_shadow_shadowfury"
+        },
+        {
+          "spellId": 1286441,
+          "name": "Spiritcackle",
+          "icon": "spell_shadow_deathsembrace"
+        },
+        {
+          "spellId": 1285911,
+          "name": "Unnerving Fixation",
+          "icon": "ability_fixated_state_purple"
+        },
+        {
+          "spellId": 1286399,
+          "name": "Wail of Terror",
+          "icon": "spell_shadow_coneofsilence"
+        },
+        {
+          "spellId": 1304028,
+          "name": "Deathguard",
+          "icon": "spell_bastion_priest_shadow"
+        },
+        {
+          "spellId": 1304032,
+          "name": "Soulbinding",
+          "icon": "spell_necro_deathall"
+        },
+        {
+          "spellId": 1286620,
+          "name": "Soul Sever",
+          "icon": "ability_demonhunter_soulcleave2"
+        },
+        {
+          "spellId": 1304033,
+          "name": "Ghastly Regeneration",
+          "icon": "spell_warlock_darkregeneration"
+        },
+        {
+          "spellId": 1304498,
+          "name": "Ghastly Regeneration",
+          "icon": "spell_warlock_darkregeneration"
+        },
+        {
+          "spellId": 1298381,
+          "name": "Defilement of the Coiled Altar",
+          "icon": "ability_warlock_shadowflame"
+        },
+        {
+          "spellId": 1283832,
+          "name": "Axegrinder",
+          "icon": "ability_warrior_bladestorm"
+        },
+        {
+          "spellId": 1307292,
+          "name": "Blighted Sever",
+          "icon": "ability_creature_felsunder"
+        },
+        {
+          "spellId": 1299960,
+          "name": "Toxic Deluge",
+          "icon": "spell_shadow_plaguecloud"
+        },
+        {
+          "spellId": 1308011,
+          "name": "Wail of Terror",
+          "icon": "spell_shadow_coneofsilence"
+        },
+        {
+          "spellId": 1299266,
+          "name": "Grim Guillotine",
+          "icon": "inv_polearm_2h_mawnecromancerboss_d_01_darkblue"
+        },
+        {
+          "spellId": 1299267,
+          "name": "Grim Guillotine",
+          "icon": "inv_polearm_2h_mawnecromancerboss_d_01_darkblue"
+        }
+      ],
+      "filter": "ability.id in (1282487, 1283485, 1283489, 1299684, 1282287, 1285643, 1288624, 1286895, 1310882, 1286441, 1285911, 1286399, 1304028, 1304032, 1286620, 1304033, 1304498, 1298381, 1283832, 1307292, 1299960, 1308011, 1299266, 1299267)",
+      "meta": {
+        "code": "FIXTURECODE20",
+        "title": "Fixture report",
+        "startTime": 1787100210625,
+        "endTime": 1787118725285,
+        "actors": [
+          {
+            "id": 316,
+            "name": "Zul'jan",
+            "type": "NPC",
+            "subType": "Boss",
+            "petOwner": null,
+            "gameID": 257911,
+            "iconSlug": "inv_ability_poison_orb"
+          },
+          {
+            "id": 320,
+            "name": "Hex Lord Malacrass",
+            "type": "NPC",
+            "subType": "Boss",
+            "petOwner": null,
+            "gameID": 259854,
+            "iconSlug": "ability_warlock_shadowfurytga"
+          },
+          {
+            "id": 321,
+            "name": "Manifestation of Dread",
+            "type": "NPC",
+            "subType": "NPC",
+            "petOwner": null,
+            "gameID": 261218,
+            "iconSlug": "ability_priest_shadowyapparition"
+          }
+        ],
+        "abilities": [
+          {
+            "gameID": 1282487,
+            "name": "Fangs of the Coiled Altar",
+            "icon": "spell_nature_poisoncleansingtotem"
+          },
+          {
+            "gameID": 1299960,
+            "name": "Toxic Deluge",
+            "icon": "spell_shadow_plaguecloud"
+          },
+          {
+            "gameID": 1283832,
+            "name": "Axegrinder",
+            "icon": "ability_warrior_bladestorm"
+          },
+          {
+            "gameID": 1299684,
+            "name": "Sever",
+            "icon": "ability_criticalstrike"
+          },
+          {
+            "gameID": 1282287,
+            "name": "Venomfang",
+            "icon": "ability_rogue_poisonedknife"
+          },
+          {
+            "gameID": 1283489,
+            "name": "Guillotine",
+            "icon": "warrior_talent_icon_mastercleaver"
+          },
+          {
+            "gameID": 1283485,
+            "name": "Guillotine",
+            "icon": "warrior_talent_icon_mastercleaver"
+          },
+          {
+            "gameID": 1288624,
+            "name": "Dreadful Presence",
+            "icon": "ability_warlock_shadowfurytga"
+          },
+          {
+            "gameID": 1285643,
+            "name": "Dreadmarch",
+            "icon": "spell_nzinsanity_fearofdeath"
+          },
+          {
+            "gameID": 1285911,
+            "name": "Unnerving Fixation",
+            "icon": "ability_fixated_state_purple"
+          },
+          {
+            "gameID": 1310882,
+            "name": "Gloombomb",
+            "icon": "spell_shadow_shadowfury"
+          },
+          {
+            "gameID": 1286620,
+            "name": "Soul Sever",
+            "icon": "ability_demonhunter_soulcleave2"
+          },
+          {
+            "gameID": 1304028,
+            "name": "Deathguard",
+            "icon": "spell_bastion_priest_shadow"
+          },
+          {
+            "gameID": 1304032,
+            "name": "Soulbinding",
+            "icon": "spell_necro_deathall"
+          },
+          {
+            "gameID": 1304033,
+            "name": "Ghastly Regeneration",
+            "icon": "spell_warlock_darkregeneration"
+          },
+          {
+            "gameID": 1304498,
+            "name": "Ghastly Regeneration",
+            "icon": "spell_warlock_darkregeneration"
+          },
+          {
+            "gameID": 1298381,
+            "name": "Defilement of the Coiled Altar",
+            "icon": "ability_warlock_shadowflame"
+          },
+          {
+            "gameID": 1307292,
+            "name": "Blighted Sever",
+            "icon": "ability_creature_felsunder"
+          }
+        ],
+        "encounters": [
+          {
+            "encounterID": 3429,
+            "difficulty": 3,
+            "name": "The Coiled Altar",
+            "kind": "raid",
+            "pulls": [
+              {
+                "id": 37,
+                "encounterID": 3429,
+                "name": "The Coiled Altar",
+                "kill": false,
+                "fightPercentage": 72.18,
+                "bossPercentage": 73.96,
+                "startTime": 6191085,
+                "endTime": 6379641,
+                "difficulty": 3,
+                "phaseTransitions": [
+                  {
+                    "id": 1,
+                    "startTime": 6191085
+                  },
+                  {
+                    "id": 2,
+                    "startTime": 6319559
+                  }
+                ],
+                "friendlyPlayers": []
+              },
+              {
+                "id": 38,
+                "encounterID": 3429,
+                "name": "The Coiled Altar",
+                "kill": false,
+                "fightPercentage": 81.83,
+                "bossPercentage": 9.16,
+                "startTime": 6578516,
+                "endTime": 6663525,
+                "difficulty": 3,
+                "phaseTransitions": [
+                  {
+                    "id": 1,
+                    "startTime": 6578516
+                  }
+                ],
+                "friendlyPlayers": []
+              },
+              {
+                "id": 39,
+                "encounterID": 3429,
+                "name": "The Coiled Altar",
+                "kill": false,
+                "fightPercentage": 8.69,
+                "bossPercentage": 11.08,
+                "startTime": 6956487,
+                "endTime": 7364474,
+                "difficulty": 3,
+                "phaseTransitions": [
+                  {
+                    "id": 1,
+                    "startTime": 6956487
+                  },
+                  {
+                    "id": 2,
+                    "startTime": 7057220
+                  },
+                  {
+                    "id": 3,
+                    "startTime": 7159669
+                  },
+                  {
+                    "id": 4,
+                    "startTime": 7197750
+                  }
+                ],
+                "friendlyPlayers": []
+              },
+              {
+                "id": 40,
+                "encounterID": 3429,
+                "name": "The Coiled Altar",
+                "kill": true,
+                "fightPercentage": 0,
+                "bossPercentage": 0.01,
+                "startTime": 7555374,
+                "endTime": 7961307,
+                "difficulty": 3,
+                "phaseTransitions": [
+                  {
+                    "id": 1,
+                    "startTime": 7555374
+                  },
+                  {
+                    "id": 2,
+                    "startTime": 7654687
+                  },
+                  {
+                    "id": 3,
+                    "startTime": 7755298
+                  },
+                  {
+                    "id": 4,
+                    "startTime": 7794396
+                  }
+                ],
+                "friendlyPlayers": []
+              }
+            ]
+          }
+        ]
+      },
+      "events": [
+        {"timestamp":6191132,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1282487,"fight":37},
+        {"timestamp":6193075,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1299960,"fight":37},
+        {"timestamp":6203090,"type":"begincast","sourceID":316,"targetID":-1,"abilityGameID":1283832,"fight":37},
+        {"timestamp":6205102,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1283832,"fight":37},
+        {"timestamp":6211128,"type":"begincast","sourceID":316,"targetID":-1,"abilityGameID":1299684,"fight":37},
+        {"timestamp":6214129,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1299684,"fight":37},
+        {"timestamp":6219103,"type":"begincast","sourceID":316,"targetID":-1,"abilityGameID":1282287,"fight":37},
+        {"timestamp":6221123,"type":"cast","sourceID":316,"targetID":129,"abilityGameID":1282287,"fight":37},
+        {"timestamp":6228100,"type":"begincast","sourceID":316,"targetID":-1,"abilityGameID":1299684,"fight":37},
+        {"timestamp":6231124,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1299684,"fight":37},
+        {"timestamp":6233094,"type":"begincast","sourceID":316,"targetID":-1,"abilityGameID":1283489,"fight":37},
+        {"timestamp":6233094,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1283485,"fight":37},
+        {"timestamp":6235072,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1299960,"fight":37},
+        {"timestamp":6236606,"type":"cast","sourceID":316,"targetID":8,"abilityGameID":1283489,"fight":37},
+        {"timestamp":6249075,"type":"begincast","sourceID":316,"targetID":-1,"abilityGameID":1299684,"fight":37},
+        {"timestamp":6252090,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1299684,"fight":37},
+        {"timestamp":6254097,"type":"begincast","sourceID":316,"targetID":-1,"abilityGameID":1282287,"fight":37},
+        {"timestamp":6256103,"type":"cast","sourceID":316,"targetID":187,"abilityGameID":1282287,"fight":37},
+        {"timestamp":6265072,"type":"begincast","sourceID":316,"targetID":-1,"abilityGameID":1299684,"fight":37},
+        {"timestamp":6268113,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1299684,"fight":37},
+        {"timestamp":6276140,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1282487,"fight":37},
+        {"timestamp":6278127,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1299960,"fight":37},
+        {"timestamp":6288100,"type":"begincast","sourceID":316,"targetID":-1,"abilityGameID":1283832,"fight":37},
+        {"timestamp":6290116,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1283832,"fight":37},
+        {"timestamp":6296121,"type":"begincast","sourceID":316,"targetID":-1,"abilityGameID":1299684,"fight":37},
+        {"timestamp":6299125,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1299684,"fight":37},
+        {"timestamp":6304128,"type":"begincast","sourceID":316,"targetID":-1,"abilityGameID":1282287,"fight":37},
+        {"timestamp":6306149,"type":"cast","sourceID":316,"targetID":136,"abilityGameID":1282287,"fight":37},
+        {"timestamp":6313114,"type":"begincast","sourceID":316,"targetID":-1,"abilityGameID":1299684,"fight":37},
+        {"timestamp":6316123,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1299684,"fight":37},
+        {"timestamp":6318137,"type":"begincast","sourceID":316,"targetID":-1,"abilityGameID":1283489,"fight":37},
+        {"timestamp":6318137,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1283485,"fight":37},
+        {"timestamp":6327285,"type":"cast","sourceID":320,"targetID":-1,"abilityGameID":1288624,"fight":37},
+        {"timestamp":6332794,"type":"begincast","sourceID":320,"targetID":-1,"abilityGameID":1285643,"fight":37},
+        {"timestamp":6334794,"type":"cast","sourceID":320,"targetID":-1,"abilityGameID":1285643,"fight":37},
+        {"timestamp":6342301,"type":"cast","sourceID":321,"sourceInstance":1,"targetID":-1,"abilityGameID":1285911,"fight":37},
+        {"timestamp":6342301,"type":"cast","sourceID":321,"sourceInstance":2,"targetID":-1,"abilityGameID":1285911,"fight":37},
+        {"timestamp":6342705,"type":"cast","sourceID":321,"sourceInstance":4,"targetID":-1,"abilityGameID":1285911,"fight":37},
+        {"timestamp":6342705,"type":"cast","sourceID":321,"sourceInstance":5,"targetID":-1,"abilityGameID":1285911,"fight":37},
+        {"timestamp":6343524,"type":"cast","sourceID":321,"sourceInstance":3,"targetID":-1,"abilityGameID":1285911,"fight":37},
+        {"timestamp":6343524,"type":"cast","sourceID":321,"sourceInstance":7,"targetID":-1,"abilityGameID":1285911,"fight":37},
+        {"timestamp":6343921,"type":"cast","sourceID":321,"sourceInstance":6,"targetID":-1,"abilityGameID":1285911,"fight":37},
+        {"timestamp":6344348,"type":"cast","sourceID":321,"sourceInstance":8,"targetID":-1,"abilityGameID":1285911,"fight":37},
+        {"timestamp":6347308,"type":"begincast","sourceID":320,"targetID":-1,"abilityGameID":1310882,"fight":37},
+        {"timestamp":6349313,"type":"cast","sourceID":320,"targetID":-1,"abilityGameID":1310882,"fight":37},
+        {"timestamp":6359302,"type":"begincast","sourceID":320,"targetID":-1,"abilityGameID":1286620,"fight":37},
+        {"timestamp":6363331,"type":"cast","sourceID":320,"targetID":-1,"abilityGameID":1286620,"fight":37},
+        {"timestamp":6367823,"type":"begincast","sourceID":320,"targetID":-1,"abilityGameID":1285643,"fight":37},
+        {"timestamp":6369821,"type":"cast","sourceID":320,"targetID":-1,"abilityGameID":1285643,"fight":37},
+        {"timestamp":6375216,"type":"cast","sourceID":321,"sourceInstance":9,"targetID":-1,"abilityGameID":1285911,"fight":37},
+        {"timestamp":6376015,"type":"cast","sourceID":321,"sourceInstance":10,"targetID":-1,"abilityGameID":1285911,"fight":37},
+        {"timestamp":6578533,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1282487,"fight":38},
+        {"timestamp":6580528,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1299960,"fight":38},
+        {"timestamp":6590514,"type":"begincast","sourceID":316,"targetID":-1,"abilityGameID":1283832,"fight":38},
+        {"timestamp":6592545,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1283832,"fight":38},
+        {"timestamp":6598542,"type":"begincast","sourceID":316,"targetID":-1,"abilityGameID":1299684,"fight":38},
+        {"timestamp":6601556,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1299684,"fight":38},
+        {"timestamp":6606529,"type":"begincast","sourceID":316,"targetID":-1,"abilityGameID":1282287,"fight":38},
+        {"timestamp":6608541,"type":"cast","sourceID":316,"targetID":35,"abilityGameID":1282287,"fight":38},
+        {"timestamp":6615511,"type":"begincast","sourceID":316,"targetID":-1,"abilityGameID":1299684,"fight":38},
+        {"timestamp":6618527,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1299684,"fight":38},
+        {"timestamp":6620533,"type":"begincast","sourceID":316,"targetID":-1,"abilityGameID":1283489,"fight":38},
+        {"timestamp":6620533,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1283485,"fight":38},
+        {"timestamp":6622524,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1299960,"fight":38},
+        {"timestamp":6624042,"type":"cast","sourceID":316,"targetID":4,"abilityGameID":1283489,"fight":38,"targetMarker":6},
+        {"timestamp":6636536,"type":"begincast","sourceID":316,"targetID":-1,"abilityGameID":1299684,"fight":38},
+        {"timestamp":6639565,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1299684,"fight":38},
+        {"timestamp":6641517,"type":"begincast","sourceID":316,"targetID":-1,"abilityGameID":1282287,"fight":38},
+        {"timestamp":6643518,"type":"cast","sourceID":316,"targetID":128,"abilityGameID":1282287,"fight":38},
+        {"timestamp":6652506,"type":"begincast","sourceID":316,"targetID":-1,"abilityGameID":1299684,"fight":38},
+        {"timestamp":6655529,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1299684,"fight":38},
+        {"timestamp":6956517,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1282487,"fight":39},
+        {"timestamp":6958493,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1299960,"fight":39},
+        {"timestamp":6968504,"type":"begincast","sourceID":316,"targetID":-1,"abilityGameID":1283832,"fight":39},
+        {"timestamp":6970912,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1283832,"fight":39},
+        {"timestamp":6976514,"type":"begincast","sourceID":316,"targetID":-1,"abilityGameID":1299684,"fight":39},
+        {"timestamp":6979536,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1299684,"fight":39},
+        {"timestamp":6984494,"type":"begincast","sourceID":316,"targetID":-1,"abilityGameID":1282287,"fight":39},
+        {"timestamp":6986521,"type":"cast","sourceID":316,"targetID":130,"abilityGameID":1282287,"fight":39},
+        {"timestamp":6993516,"type":"begincast","sourceID":316,"targetID":-1,"abilityGameID":1299684,"fight":39},
+        {"timestamp":6996526,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1299684,"fight":39},
+        {"timestamp":6998490,"type":"begincast","sourceID":316,"targetID":-1,"abilityGameID":1283489,"fight":39},
+        {"timestamp":6998490,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1283485,"fight":39},
+        {"timestamp":7000520,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1299960,"fight":39},
+        {"timestamp":7002008,"type":"cast","sourceID":316,"targetID":11,"abilityGameID":1283489,"fight":39},
+        {"timestamp":7014487,"type":"begincast","sourceID":316,"targetID":-1,"abilityGameID":1299684,"fight":39},
+        {"timestamp":7017529,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1299684,"fight":39},
+        {"timestamp":7019488,"type":"begincast","sourceID":316,"targetID":-1,"abilityGameID":1282287,"fight":39},
+        {"timestamp":7021494,"type":"cast","sourceID":316,"targetID":129,"abilityGameID":1282287,"fight":39},
+        {"timestamp":7030491,"type":"begincast","sourceID":316,"targetID":-1,"abilityGameID":1299684,"fight":39},
+        {"timestamp":7033509,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1299684,"fight":39},
+        {"timestamp":7041520,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1282487,"fight":39},
+        {"timestamp":7043542,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1299960,"fight":39},
+        {"timestamp":7053519,"type":"begincast","sourceID":316,"targetID":-1,"abilityGameID":1283832,"fight":39},
+        {"timestamp":7055518,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1283832,"fight":39},
+        {"timestamp":7066156,"type":"cast","sourceID":320,"targetID":-1,"abilityGameID":1288624,"fight":39},
+        {"timestamp":7071664,"type":"begincast","sourceID":320,"targetID":-1,"abilityGameID":1285643,"fight":39},
+        {"timestamp":7073682,"type":"cast","sourceID":320,"targetID":-1,"abilityGameID":1285643,"fight":39},
+        {"timestamp":7079692,"type":"cast","sourceID":321,"sourceInstance":1,"targetID":-1,"abilityGameID":1285911,"fight":39},
+        {"timestamp":7079692,"type":"cast","sourceID":321,"sourceInstance":4,"targetID":-1,"abilityGameID":1285911,"fight":39},
+        {"timestamp":7079692,"type":"cast","sourceID":321,"sourceInstance":2,"targetID":-1,"abilityGameID":1285911,"fight":39},
+        {"timestamp":7079692,"type":"cast","sourceID":321,"sourceInstance":7,"targetID":-1,"abilityGameID":1285911,"fight":39},
+        {"timestamp":7079692,"type":"cast","sourceID":321,"sourceInstance":3,"targetID":-1,"abilityGameID":1285911,"fight":39},
+        {"timestamp":7079692,"type":"cast","sourceID":321,"sourceInstance":5,"targetID":-1,"abilityGameID":1285911,"fight":39},
+        {"timestamp":7080047,"type":"cast","sourceID":321,"sourceInstance":6,"targetID":-1,"abilityGameID":1285911,"fight":39},
+        {"timestamp":7080445,"type":"cast","sourceID":321,"sourceInstance":8,"targetID":-1,"abilityGameID":1285911,"fight":39},
+        {"timestamp":7086155,"type":"begincast","sourceID":320,"targetID":-1,"abilityGameID":1310882,"fight":39},
+        {"timestamp":7088170,"type":"cast","sourceID":320,"targetID":-1,"abilityGameID":1310882,"fight":39},
+        {"timestamp":7098186,"type":"begincast","sourceID":320,"targetID":-1,"abilityGameID":1286620,"fight":39},
+        {"timestamp":7102194,"type":"cast","sourceID":320,"targetID":-1,"abilityGameID":1286620,"fight":39},
+        {"timestamp":7106647,"type":"begincast","sourceID":320,"targetID":-1,"abilityGameID":1285643,"fight":39},
+        {"timestamp":7108662,"type":"cast","sourceID":320,"targetID":-1,"abilityGameID":1285643,"fight":39},
+        {"timestamp":7114250,"type":"cast","sourceID":321,"sourceInstance":9,"targetID":-1,"abilityGameID":1285911,"fight":39},
+        {"timestamp":7115035,"type":"cast","sourceID":321,"sourceInstance":10,"targetID":-1,"abilityGameID":1285911,"fight":39},
+        {"timestamp":7115035,"type":"cast","sourceID":321,"sourceInstance":11,"targetID":-1,"abilityGameID":1285911,"fight":39},
+        {"timestamp":7116355,"type":"cast","sourceID":321,"sourceInstance":12,"targetID":-1,"abilityGameID":1285911,"fight":39},
+        {"timestamp":7116669,"type":"cast","sourceID":321,"sourceInstance":13,"targetID":-1,"abilityGameID":1285911,"fight":39},
+        {"timestamp":7117135,"type":"cast","sourceID":321,"sourceInstance":14,"targetID":-1,"abilityGameID":1285911,"fight":39},
+        {"timestamp":7121556,"type":"cast","sourceID":321,"sourceInstance":15,"targetID":-1,"abilityGameID":1285911,"fight":39},
+        {"timestamp":7122377,"type":"cast","sourceID":321,"sourceInstance":16,"targetID":-1,"abilityGameID":1285911,"fight":39},
+        {"timestamp":7126230,"type":"begincast","sourceID":320,"targetID":-1,"abilityGameID":1310882,"fight":39},
+        {"timestamp":7128234,"type":"cast","sourceID":320,"targetID":-1,"abilityGameID":1310882,"fight":39},
+        {"timestamp":7131151,"type":"begincast","sourceID":320,"targetID":-1,"abilityGameID":1286620,"fight":39},
+        {"timestamp":7135153,"type":"cast","sourceID":320,"targetID":-1,"abilityGameID":1286620,"fight":39},
+        {"timestamp":7156705,"type":"begincast","sourceID":320,"targetID":-1,"abilityGameID":1285643,"fight":39},
+        {"timestamp":7158689,"type":"cast","sourceID":320,"targetID":-1,"abilityGameID":1285643,"fight":39},
+        {"timestamp":7159669,"type":"cast","sourceID":320,"targetID":-1,"abilityGameID":1304028,"fight":39},
+        {"timestamp":7162720,"type":"cast","sourceID":320,"targetID":-1,"abilityGameID":1304032,"fight":39},
+        {"timestamp":7163147,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1304033,"fight":39},
+        {"timestamp":7163147,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1304498,"fight":39},
+        {"timestamp":7200754,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1298381,"fight":39},
+        {"timestamp":7202767,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1299960,"fight":39},
+        {"timestamp":7229714,"type":"begincast","sourceID":316,"targetID":-1,"abilityGameID":1307292,"fight":39},
+        {"timestamp":7232737,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1307292,"fight":39},
+        {"timestamp":7243736,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1299960,"fight":39},
+        {"timestamp":7254277,"type":"begincast","sourceID":320,"targetID":-1,"abilityGameID":1285643,"fight":39},
+        {"timestamp":7256304,"type":"cast","sourceID":320,"targetID":-1,"abilityGameID":1285643,"fight":39},
+        {"timestamp":7257715,"type":"begincast","sourceID":316,"targetID":-1,"abilityGameID":1307292,"fight":39},
+        {"timestamp":7260746,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1307292,"fight":39},
+        {"timestamp":7263827,"type":"cast","sourceID":321,"sourceInstance":18,"targetID":-1,"abilityGameID":1285911,"fight":39},
+        {"timestamp":7264235,"type":"cast","sourceID":321,"sourceInstance":17,"targetID":-1,"abilityGameID":1285911,"fight":39},
+        {"timestamp":7264235,"type":"cast","sourceID":321,"sourceInstance":19,"targetID":-1,"abilityGameID":1285911,"fight":39},
+        {"timestamp":7265263,"type":"cast","sourceID":321,"sourceInstance":22,"targetID":-1,"abilityGameID":1285911,"fight":39},
+        {"timestamp":7265578,"type":"cast","sourceID":321,"sourceInstance":20,"targetID":-1,"abilityGameID":1285911,"fight":39},
+        {"timestamp":7265578,"type":"cast","sourceID":321,"sourceInstance":23,"targetID":-1,"abilityGameID":1285911,"fight":39},
+        {"timestamp":7265578,"type":"cast","sourceID":321,"sourceInstance":21,"targetID":-1,"abilityGameID":1285911,"fight":39},
+        {"timestamp":7266349,"type":"cast","sourceID":321,"sourceInstance":24,"targetID":-1,"abilityGameID":1285911,"fight":39},
+        {"timestamp":7267058,"type":"cast","sourceID":321,"sourceInstance":25,"targetID":-1,"abilityGameID":1285911,"fight":39},
+        {"timestamp":7287742,"type":"begincast","sourceID":316,"targetID":-1,"abilityGameID":1307292,"fight":39},
+        {"timestamp":7290846,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1307292,"fight":39},
+        {"timestamp":7292724,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1298381,"fight":39},
+        {"timestamp":7293739,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1299960,"fight":39},
+        {"timestamp":7320736,"type":"begincast","sourceID":316,"targetID":-1,"abilityGameID":1307292,"fight":39},
+        {"timestamp":7323851,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1307292,"fight":39},
+        {"timestamp":7330731,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1299960,"fight":39},
+        {"timestamp":7348745,"type":"begincast","sourceID":316,"targetID":-1,"abilityGameID":1307292,"fight":39},
+        {"timestamp":7351757,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1307292,"fight":39},
+        {"timestamp":7555395,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1282487,"fight":40},
+        {"timestamp":7557407,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1299960,"fight":40},
+        {"timestamp":7567426,"type":"begincast","sourceID":316,"targetID":-1,"abilityGameID":1283832,"fight":40},
+        {"timestamp":7569581,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1283832,"fight":40},
+        {"timestamp":7575428,"type":"begincast","sourceID":316,"targetID":-1,"abilityGameID":1299684,"fight":40},
+        {"timestamp":7578422,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1299684,"fight":40},
+        {"timestamp":7583423,"type":"begincast","sourceID":316,"targetID":-1,"abilityGameID":1282287,"fight":40},
+        {"timestamp":7585424,"type":"cast","sourceID":316,"targetID":135,"abilityGameID":1282287,"fight":40},
+        {"timestamp":7592395,"type":"begincast","sourceID":316,"targetID":-1,"abilityGameID":1299684,"fight":40},
+        {"timestamp":7595411,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1299684,"fight":40},
+        {"timestamp":7597374,"type":"begincast","sourceID":316,"targetID":-1,"abilityGameID":1283489,"fight":40},
+        {"timestamp":7597374,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1283485,"fight":40},
+        {"timestamp":7599406,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1299960,"fight":40},
+        {"timestamp":7600871,"type":"cast","sourceID":316,"targetID":128,"abilityGameID":1283489,"fight":40},
+        {"timestamp":7613382,"type":"begincast","sourceID":316,"targetID":-1,"abilityGameID":1299684,"fight":40},
+        {"timestamp":7616485,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1299684,"fight":40},
+        {"timestamp":7618401,"type":"begincast","sourceID":316,"targetID":-1,"abilityGameID":1282287,"fight":40},
+        {"timestamp":7620492,"type":"cast","sourceID":316,"targetID":35,"abilityGameID":1282287,"fight":40},
+        {"timestamp":7629387,"type":"begincast","sourceID":316,"targetID":-1,"abilityGameID":1299684,"fight":40},
+        {"timestamp":7632426,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1299684,"fight":40},
+        {"timestamp":7640452,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1282487,"fight":40},
+        {"timestamp":7642402,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1299960,"fight":40},
+        {"timestamp":7652380,"type":"begincast","sourceID":316,"targetID":-1,"abilityGameID":1283832,"fight":40},
+        {"timestamp":7654408,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1283832,"fight":40},
+        {"timestamp":7662887,"type":"cast","sourceID":320,"targetID":-1,"abilityGameID":1288624,"fight":40},
+        {"timestamp":7668519,"type":"begincast","sourceID":320,"targetID":-1,"abilityGameID":1285643,"fight":40},
+        {"timestamp":7670526,"type":"cast","sourceID":320,"targetID":-1,"abilityGameID":1285643,"fight":40},
+        {"timestamp":7677379,"type":"cast","sourceID":321,"sourceInstance":1,"targetID":-1,"abilityGameID":1285911,"fight":40},
+        {"timestamp":7681006,"type":"cast","sourceID":321,"sourceInstance":2,"targetID":-1,"abilityGameID":1285911,"fight":40},
+        {"timestamp":7681006,"type":"cast","sourceID":321,"sourceInstance":3,"targetID":-1,"abilityGameID":1285911,"fight":40},
+        {"timestamp":7681007,"type":"cast","sourceID":321,"sourceInstance":4,"targetID":-1,"abilityGameID":1285911,"fight":40},
+        {"timestamp":7681007,"type":"cast","sourceID":321,"sourceInstance":5,"targetID":-1,"abilityGameID":1285911,"fight":40},
+        {"timestamp":7681007,"type":"cast","sourceID":321,"sourceInstance":6,"targetID":-1,"abilityGameID":1285911,"fight":40},
+        {"timestamp":7681007,"type":"cast","sourceID":321,"sourceInstance":7,"targetID":-1,"abilityGameID":1285911,"fight":40},
+        {"timestamp":7681007,"type":"cast","sourceID":321,"sourceInstance":8,"targetID":-1,"abilityGameID":1285911,"fight":40},
+        {"timestamp":7683044,"type":"begincast","sourceID":320,"targetID":-1,"abilityGameID":1310882,"fight":40},
+        {"timestamp":7685378,"type":"cast","sourceID":320,"targetID":-1,"abilityGameID":1310882,"fight":40},
+        {"timestamp":7694974,"type":"begincast","sourceID":320,"targetID":-1,"abilityGameID":1286620,"fight":40},
+        {"timestamp":7699116,"type":"cast","sourceID":320,"targetID":-1,"abilityGameID":1286620,"fight":40},
+        {"timestamp":7703904,"type":"begincast","sourceID":320,"targetID":-1,"abilityGameID":1285643,"fight":40},
+        {"timestamp":7705936,"type":"cast","sourceID":320,"targetID":-1,"abilityGameID":1285643,"fight":40},
+        {"timestamp":7713549,"type":"cast","sourceID":321,"sourceInstance":10,"targetID":-1,"abilityGameID":1285911,"fight":40},
+        {"timestamp":7713550,"type":"cast","sourceID":321,"sourceInstance":11,"targetID":-1,"abilityGameID":1285911,"fight":40},
+        {"timestamp":7713550,"type":"cast","sourceID":321,"sourceInstance":12,"targetID":-1,"abilityGameID":1285911,"fight":40},
+        {"timestamp":7713550,"type":"cast","sourceID":321,"sourceInstance":9,"targetID":-1,"abilityGameID":1285911,"fight":40},
+        {"timestamp":7713879,"type":"cast","sourceID":321,"sourceInstance":13,"targetID":-1,"abilityGameID":1285911,"fight":40},
+        {"timestamp":7713879,"type":"cast","sourceID":321,"sourceInstance":14,"targetID":-1,"abilityGameID":1285911,"fight":40},
+        {"timestamp":7713879,"type":"cast","sourceID":321,"sourceInstance":15,"targetID":-1,"abilityGameID":1285911,"fight":40},
+        {"timestamp":7714695,"type":"cast","sourceID":321,"sourceInstance":16,"targetID":-1,"abilityGameID":1285911,"fight":40},
+        {"timestamp":7722974,"type":"begincast","sourceID":320,"targetID":-1,"abilityGameID":1310882,"fight":40},
+        {"timestamp":7725345,"type":"cast","sourceID":320,"targetID":-1,"abilityGameID":1310882,"fight":40},
+        {"timestamp":7727889,"type":"begincast","sourceID":320,"targetID":-1,"abilityGameID":1286620,"fight":40},
+        {"timestamp":7731952,"type":"cast","sourceID":320,"targetID":-1,"abilityGameID":1286620,"fight":40},
+        {"timestamp":7753445,"type":"begincast","sourceID":320,"targetID":-1,"abilityGameID":1285643,"fight":40},
+        {"timestamp":7755298,"type":"cast","sourceID":320,"targetID":-1,"abilityGameID":1304028,"fight":40},
+        {"timestamp":7759324,"type":"cast","sourceID":320,"targetID":-1,"abilityGameID":1304032,"fight":40},
+        {"timestamp":7759636,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1304033,"fight":40},
+        {"timestamp":7759636,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1304498,"fight":40},
+        {"timestamp":7797111,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1298381,"fight":40},
+        {"timestamp":7799125,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1299960,"fight":40},
+        {"timestamp":7826069,"type":"begincast","sourceID":316,"targetID":-1,"abilityGameID":1307292,"fight":40},
+        {"timestamp":7829094,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1307292,"fight":40},
+        {"timestamp":7840078,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1299960,"fight":40},
+        {"timestamp":7850591,"type":"begincast","sourceID":320,"targetID":-1,"abilityGameID":1285643,"fight":40},
+        {"timestamp":7852602,"type":"cast","sourceID":320,"targetID":-1,"abilityGameID":1285643,"fight":40},
+        {"timestamp":7854090,"type":"begincast","sourceID":316,"targetID":-1,"abilityGameID":1307292,"fight":40},
+        {"timestamp":7857148,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1307292,"fight":40},
+        {"timestamp":7862787,"type":"cast","sourceID":321,"sourceInstance":17,"targetID":-1,"abilityGameID":1285911,"fight":40},
+        {"timestamp":7862787,"type":"cast","sourceID":321,"sourceInstance":18,"targetID":-1,"abilityGameID":1285911,"fight":40},
+        {"timestamp":7863616,"type":"cast","sourceID":321,"sourceInstance":20,"targetID":-1,"abilityGameID":1285911,"fight":40},
+        {"timestamp":7863616,"type":"cast","sourceID":321,"sourceInstance":19,"targetID":-1,"abilityGameID":1285911,"fight":40},
+        {"timestamp":7866009,"type":"cast","sourceID":321,"sourceInstance":21,"targetID":-1,"abilityGameID":1285911,"fight":40},
+        {"timestamp":7866009,"type":"cast","sourceID":321,"sourceInstance":22,"targetID":-1,"abilityGameID":1285911,"fight":40},
+        {"timestamp":7866563,"type":"cast","sourceID":321,"sourceInstance":23,"targetID":-1,"abilityGameID":1285911,"fight":40},
+        {"timestamp":7866563,"type":"cast","sourceID":321,"sourceInstance":24,"targetID":-1,"abilityGameID":1285911,"fight":40},
+        {"timestamp":7866563,"type":"cast","sourceID":321,"sourceInstance":25,"targetID":-1,"abilityGameID":1285911,"fight":40},
+        {"timestamp":7866941,"type":"cast","sourceID":321,"sourceInstance":26,"targetID":-1,"abilityGameID":1285911,"fight":40},
+        {"timestamp":7884081,"type":"begincast","sourceID":316,"targetID":-1,"abilityGameID":1307292,"fight":40},
+        {"timestamp":7887101,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1307292,"fight":40},
+        {"timestamp":7889087,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1298381,"fight":40},
+        {"timestamp":7890097,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1299960,"fight":40},
+        {"timestamp":7917061,"type":"begincast","sourceID":316,"targetID":-1,"abilityGameID":1307292,"fight":40},
+        {"timestamp":7920089,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1307292,"fight":40},
+        {"timestamp":7927084,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1299960,"fight":40},
+        {"timestamp":7938591,"type":"begincast","sourceID":320,"targetID":-1,"abilityGameID":1285643,"fight":40},
+        {"timestamp":7940604,"type":"cast","sourceID":320,"targetID":-1,"abilityGameID":1285643,"fight":40},
+        {"timestamp":7945074,"type":"begincast","sourceID":316,"targetID":-1,"abilityGameID":1307292,"fight":40},
+        {"timestamp":7947663,"type":"cast","sourceID":321,"sourceInstance":27,"targetID":-1,"abilityGameID":1285911,"fight":40},
+        {"timestamp":7948090,"type":"cast","sourceID":316,"targetID":-1,"abilityGameID":1307292,"fight":40},
+        {"timestamp":7949259,"type":"cast","sourceID":321,"sourceInstance":31,"targetID":-1,"abilityGameID":1285911,"fight":40},
+        {"timestamp":7949724,"type":"cast","sourceID":321,"sourceInstance":32,"targetID":-1,"abilityGameID":1285911,"fight":40},
+        {"timestamp":7949757,"type":"cast","sourceID":321,"sourceInstance":33,"targetID":-1,"abilityGameID":1285911,"fight":40},
+        {"timestamp":7951310,"type":"cast","sourceID":321,"sourceInstance":35,"targetID":-1,"abilityGameID":1285911,"fight":40},
+        {"timestamp":7951310,"type":"cast","sourceID":321,"sourceInstance":34,"targetID":-1,"abilityGameID":1285911,"fight":40},
+        {"timestamp":7951744,"type":"cast","sourceID":321,"sourceInstance":37,"targetID":-1,"abilityGameID":1285911,"fight":40},
+        {"timestamp":7952560,"type":"cast","sourceID":321,"sourceInstance":36,"targetID":-1,"abilityGameID":1285911,"fight":40},
+        {"timestamp":7953362,"type":"cast","sourceID":321,"sourceInstance":38,"targetID":-1,"abilityGameID":1285911,"fight":40}
+      ]
+    },
+    {
+      "label": "The Lost Explorers (curated)",
+      "capturedFrom": "data/cache.sqlite",
+      "seed": [
+        {
+          "spellId": 1296021,
+          "name": "Blink Nova",
+          "icon": "spell_arcane_blink"
+        },
+        {
+          "spellId": 1296025,
+          "name": "Blink Nova",
+          "icon": "spell_arcane_blink"
+        },
+        {
+          "spellId": 1295854,
+          "name": "Shredding Shards",
+          "icon": "spell_frost_iceshard"
+        },
+        {
+          "spellId": 1295891,
+          "name": "Frostfire Volley",
+          "icon": "spell_fire_firebolt02"
+        },
+        {
+          "spellId": 1301667,
+          "name": "Dark Whispers",
+          "icon": "inv_hextrollpet_red"
+        },
+        {
+          "spellId": 1296062,
+          "name": "Shell Spin",
+          "icon": "inv_cape_special_turtleshell_c_02"
+        },
+        {
+          "spellId": 1296095,
+          "name": "Mighty Thud",
+          "icon": "spell_sandexplosion"
+        },
+        {
+          "spellId": 1296094,
+          "name": "Mighty Thud",
+          "icon": "spell_sandexplosion"
+        },
+        {
+          "spellId": 1296133,
+          "name": "Mighty Thud",
+          "icon": "spell_sandexplosion"
+        },
+        {
+          "spellId": 1296135,
+          "name": "Mighty Thud",
+          "icon": "spell_sandexplosion"
+        },
+        {
+          "spellId": 1297625,
+          "name": "Explosive Surprise",
+          "icon": "inv_misc_bomb_01"
+        },
+        {
+          "spellId": 1292796,
+          "name": "Creepy Flames",
+          "icon": "trade_engineering"
+        },
+        {
+          "spellId": 1310028,
+          "name": "Relic Rupture",
+          "icon": "spell_necro_chillofdeath"
+        },
+        {
+          "spellId": 1297022,
+          "name": "Mor’zahi’s Command",
+          "icon": "inv_anguish_missile"
+        },
+        {
+          "spellId": 1296975,
+          "name": "Mor’zahi’s Command",
+          "icon": "inv_anguish_missile"
+        },
+        {
+          "spellId": 1297075,
+          "name": "Final Ascension",
+          "icon": "spell_animarevendreth_nova"
+        },
+        {
+          "spellId": 1292779,
+          "name": "Final Ascension",
+          "icon": "spell_animarevendreth_nova"
+        },
+        {
+          "spellId": 1286922,
+          "name": "Icebound Flames",
+          "icon": "ability_mage_frostfirebolt"
+        }
+      ],
+      "filter": "ability.id in (1296021, 1296025, 1295854, 1295891, 1301667, 1296062, 1296095, 1296094, 1296133, 1296135, 1297625, 1292796, 1310028, 1297022, 1296975, 1297075, 1292779, 1286922)",
+      "meta": {
+        "code": "FIXTURECODE20",
+        "title": "Fixture report",
+        "startTime": 1787100210625,
+        "endTime": 1787118725285,
+        "actors": [
+          {
+            "id": 267,
+            "name": "Mor'zahi",
+            "type": "NPC",
+            "subType": "Boss",
+            "petOwner": null,
+            "gameID": 261584,
+            "iconSlug": "ability_revendreth_priest"
+          },
+          {
+            "id": 268,
+            "name": "First Mate Nema",
+            "type": "NPC",
+            "subType": "Boss",
+            "petOwner": null,
+            "gameID": 261835,
+            "iconSlug": "spell_sandexplosion"
+          },
+          {
+            "id": 269,
+            "name": "Scrollsage Epu",
+            "type": "NPC",
+            "subType": "Boss",
+            "petOwner": null,
+            "gameID": 261843,
+            "iconSlug": "spell_arcane_blink"
+          },
+          {
+            "id": 277,
+            "name": "Creepy Statue",
+            "type": "NPC",
+            "subType": "NPC",
+            "petOwner": null,
+            "gameID": 264706,
+            "iconSlug": "spell_necro_inevitableend"
+          },
+          {
+            "id": 280,
+            "name": "Useless Junk",
+            "type": "NPC",
+            "subType": "NPC",
+            "petOwner": null,
+            "gameID": 270001,
+            "iconSlug": "spell_necro_chillofdeath"
+          }
+        ],
+        "abilities": [
+          {
+            "gameID": 1292796,
+            "name": "Creepy Flames",
+            "icon": "trade_engineering"
+          },
+          {
+            "gameID": 1286922,
+            "name": "Icebound Flames",
+            "icon": "ability_mage_frostfirebolt"
+          },
+          {
+            "gameID": 1297075,
+            "name": "Final Ascension",
+            "icon": "spell_animarevendreth_nova"
+          },
+          {
+            "gameID": 1296021,
+            "name": "Blink Nova",
+            "icon": "spell_arcane_blink"
+          },
+          {
+            "gameID": 1296025,
+            "name": "Blink Nova",
+            "icon": "spell_arcane_blink"
+          },
+          {
+            "gameID": 1296062,
+            "name": "Shell Spin",
+            "icon": "inv_cape_special_turtleshell_c_02"
+          },
+          {
+            "gameID": 1295854,
+            "name": "Shredding Shards",
+            "icon": "spell_frost_iceshard"
+          },
+          {
+            "gameID": 1296975,
+            "name": "Mor'zahi's Command",
+            "icon": "inv_anguish_missile"
+          },
+          {
+            "gameID": 1296094,
+            "name": "Mighty Thud",
+            "icon": "spell_sandexplosion"
+          },
+          {
+            "gameID": 1296135,
+            "name": "Mighty Thud",
+            "icon": "spell_sandexplosion"
+          },
+          {
+            "gameID": 1296095,
+            "name": "Mighty Thud",
+            "icon": "spell_sandexplosion"
+          },
+          {
+            "gameID": 1296133,
+            "name": "Mighty Thud",
+            "icon": "spell_sandexplosion"
+          },
+          {
+            "gameID": 1301667,
+            "name": "Dark Whispers",
+            "icon": "inv_hextrollpet_red"
+          },
+          {
+            "gameID": 1292779,
+            "name": "Final Ascension",
+            "icon": "spell_animarevendreth_nova"
+          },
+          {
+            "gameID": 1297022,
+            "name": "Mor'zahi's Command",
+            "icon": "inv_anguish_missile"
+          },
+          {
+            "gameID": 1295891,
+            "name": "Frostfire Volley",
+            "icon": "spell_fire_firebolt02"
+          },
+          {
+            "gameID": 1310028,
+            "name": "Relic Rupture",
+            "icon": "spell_necro_chillofdeath"
+          }
+        ],
+        "encounters": [
+          {
+            "encounterID": 3497,
+            "difficulty": 3,
+            "name": "The Lost Explorers",
+            "kind": "raid",
+            "pulls": [
+              {
+                "id": 25,
+                "encounterID": 3497,
+                "name": "The Lost Explorers",
+                "kill": true,
+                "fightPercentage": 41.51,
+                "bossPercentage": 41.51,
+                "startTime": 3941162,
+                "endTime": 4189472,
+                "difficulty": 3,
+                "phaseTransitions": [
+                  {
+                    "id": 1,
+                    "startTime": 3941162
+                  },
+                  {
+                    "id": 3,
+                    "startTime": 4005448
+                  },
+                  {
+                    "id": 1,
+                    "startTime": 4065763
+                  },
+                  {
+                    "id": 2,
+                    "startTime": 4132955
+                  }
+                ],
+                "friendlyPlayers": []
+              }
+            ]
+          }
+        ]
+      },
+      "events": [
+        {"timestamp":3941190,"type":"cast","sourceID":277,"sourceInstance":1,"targetID":-1,"abilityGameID":1292796,"fight":25},
+        {"timestamp":3941190,"type":"cast","sourceID":277,"sourceInstance":2,"targetID":-1,"abilityGameID":1292796,"fight":25},
+        {"timestamp":3941190,"type":"cast","sourceID":277,"sourceInstance":3,"targetID":-1,"abilityGameID":1292796,"fight":25},
+        {"timestamp":3941190,"type":"cast","sourceID":277,"sourceInstance":4,"targetID":-1,"abilityGameID":1292796,"fight":25},
+        {"timestamp":3941190,"type":"cast","sourceID":277,"sourceInstance":5,"targetID":-1,"abilityGameID":1292796,"fight":25},
+        {"timestamp":3941191,"type":"cast","sourceID":277,"sourceInstance":6,"targetID":-1,"abilityGameID":1292796,"fight":25},
+        {"timestamp":3941191,"type":"cast","sourceID":277,"sourceInstance":7,"targetID":-1,"abilityGameID":1292796,"fight":25},
+        {"timestamp":3941192,"type":"begincast","sourceID":269,"targetID":-1,"abilityGameID":1286922,"fight":25},
+        {"timestamp":3941208,"type":"cast","sourceID":267,"targetID":-1,"abilityGameID":1297075,"fight":25},
+        {"timestamp":3946116,"type":"begincast","sourceID":269,"targetID":-1,"abilityGameID":1286922,"fight":25},
+        {"timestamp":3951198,"type":"begincast","sourceID":269,"targetID":-1,"abilityGameID":1296021,"fight":25},
+        {"timestamp":3951198,"type":"cast","sourceID":269,"targetID":-1,"abilityGameID":1296025,"fight":25},
+        {"timestamp":3958202,"type":"cast","sourceID":269,"targetID":2,"abilityGameID":1296021,"fight":25},
+        {"timestamp":3959116,"type":"begincast","sourceID":268,"targetID":-1,"abilityGameID":1296062,"fight":25},
+        {"timestamp":3963142,"type":"cast","sourceID":268,"targetID":129,"abilityGameID":1296062,"fight":25},
+        {"timestamp":3971120,"type":"cast","sourceID":269,"targetID":-1,"abilityGameID":1295854,"fight":25},
+        {"timestamp":3975103,"type":"begincast","sourceID":268,"targetID":-1,"abilityGameID":1296062,"fight":25},
+        {"timestamp":3977109,"type":"begincast","sourceID":269,"targetID":-1,"abilityGameID":1286922,"fight":25},
+        {"timestamp":3979136,"type":"cast","sourceID":268,"targetID":120,"abilityGameID":1296062,"fight":25},
+        {"timestamp":3982107,"type":"begincast","sourceID":269,"targetID":-1,"abilityGameID":1296021,"fight":25},
+        {"timestamp":3982107,"type":"cast","sourceID":269,"targetID":-1,"abilityGameID":1296025,"fight":25},
+        {"timestamp":3989122,"type":"cast","sourceID":269,"targetID":8,"abilityGameID":1296021,"fight":25},
+        {"timestamp":3990118,"type":"begincast","sourceID":268,"targetID":-1,"abilityGameID":1296062,"fight":25},
+        {"timestamp":3994133,"type":"cast","sourceID":268,"targetID":125,"abilityGameID":1296062,"fight":25},
+        {"timestamp":4001167,"type":"begincast","sourceID":269,"targetID":-1,"abilityGameID":1286922,"fight":25},
+        {"timestamp":4005432,"type":"cast","sourceID":267,"targetID":-1,"abilityGameID":1296975,"fight":25},
+        {"timestamp":4011298,"type":"begincast","sourceID":268,"targetID":-1,"abilityGameID":1296094,"fight":25},
+        {"timestamp":4019289,"type":"begincast","sourceID":269,"targetID":-1,"abilityGameID":1286922,"fight":25},
+        {"timestamp":4021298,"type":"cast","sourceID":268,"targetID":-1,"abilityGameID":1296094,"fight":25},
+        {"timestamp":4021355,"type":"cast","sourceID":268,"targetID":-1,"abilityGameID":1296135,"fight":25},
+        {"timestamp":4021355,"type":"cast","sourceID":268,"targetID":-1,"abilityGameID":1296095,"fight":25},
+        {"timestamp":4021912,"type":"cast","sourceID":268,"targetID":122,"abilityGameID":1296133,"fight":25},
+        {"timestamp":4023284,"type":"cast","sourceID":268,"targetID":-1,"abilityGameID":1296135,"fight":25},
+        {"timestamp":4023284,"type":"cast","sourceID":268,"targetID":-1,"abilityGameID":1296095,"fight":25},
+        {"timestamp":4023801,"type":"cast","sourceID":268,"targetID":5,"abilityGameID":1296133,"fight":25},
+        {"timestamp":4025276,"type":"cast","sourceID":268,"targetID":-1,"abilityGameID":1296135,"fight":25},
+        {"timestamp":4025276,"type":"cast","sourceID":268,"targetID":-1,"abilityGameID":1296095,"fight":25},
+        {"timestamp":4025854,"type":"cast","sourceID":268,"targetID":4,"abilityGameID":1296133,"fight":25},
+        {"timestamp":4029349,"type":"begincast","sourceID":269,"targetID":-1,"abilityGameID":1286922,"fight":25},
+        {"timestamp":4038289,"type":"cast","sourceID":269,"targetID":-1,"abilityGameID":1295854,"fight":25},
+        {"timestamp":4043318,"type":"begincast","sourceID":268,"targetID":-1,"abilityGameID":1296094,"fight":25},
+        {"timestamp":4051340,"type":"begincast","sourceID":269,"targetID":-1,"abilityGameID":1286922,"fight":25},
+        {"timestamp":4053362,"type":"cast","sourceID":268,"targetID":-1,"abilityGameID":1296094,"fight":25},
+        {"timestamp":4053373,"type":"cast","sourceID":268,"targetID":-1,"abilityGameID":1296135,"fight":25},
+        {"timestamp":4053373,"type":"cast","sourceID":268,"targetID":-1,"abilityGameID":1296095,"fight":25},
+        {"timestamp":4053919,"type":"cast","sourceID":268,"targetID":127,"abilityGameID":1296133,"fight":25},
+        {"timestamp":4055308,"type":"cast","sourceID":268,"targetID":-1,"abilityGameID":1296135,"fight":25},
+        {"timestamp":4055308,"type":"cast","sourceID":268,"targetID":-1,"abilityGameID":1296095,"fight":25},
+        {"timestamp":4055923,"type":"cast","sourceID":268,"targetID":120,"abilityGameID":1296133,"fight":25},
+        {"timestamp":4057301,"type":"cast","sourceID":268,"targetID":-1,"abilityGameID":1296135,"fight":25},
+        {"timestamp":4057301,"type":"cast","sourceID":268,"targetID":-1,"abilityGameID":1296095,"fight":25},
+        {"timestamp":4057815,"type":"cast","sourceID":268,"targetID":130,"abilityGameID":1296133,"fight":25},
+        {"timestamp":4061299,"type":"begincast","sourceID":269,"targetID":-1,"abilityGameID":1286922,"fight":25},
+        {"timestamp":4065763,"type":"cast","sourceID":268,"targetID":-1,"abilityGameID":1301667,"fight":25},
+        {"timestamp":4066593,"type":"cast","sourceID":267,"targetID":-1,"abilityGameID":1297075,"fight":25},
+        {"timestamp":4068473,"type":"begincast","sourceID":269,"targetID":-1,"abilityGameID":1286922,"fight":25},
+        {"timestamp":4078399,"type":"begincast","sourceID":269,"targetID":-1,"abilityGameID":1296021,"fight":25},
+        {"timestamp":4078399,"type":"cast","sourceID":269,"targetID":-1,"abilityGameID":1296025,"fight":25},
+        {"timestamp":4085413,"type":"cast","sourceID":269,"targetID":138,"abilityGameID":1296021,"fight":25},
+        {"timestamp":4086419,"type":"begincast","sourceID":268,"targetID":-1,"abilityGameID":1296062,"fight":25},
+        {"timestamp":4090416,"type":"cast","sourceID":268,"targetID":135,"abilityGameID":1296062,"fight":25},
+        {"timestamp":4098400,"type":"cast","sourceID":269,"targetID":-1,"abilityGameID":1295854,"fight":25},
+        {"timestamp":4102443,"type":"begincast","sourceID":268,"targetID":-1,"abilityGameID":1296062,"fight":25},
+        {"timestamp":4104359,"type":"begincast","sourceID":269,"targetID":-1,"abilityGameID":1286922,"fight":25},
+        {"timestamp":4106446,"type":"cast","sourceID":268,"targetID":12,"abilityGameID":1296062,"fight":25},
+        {"timestamp":4109379,"type":"begincast","sourceID":269,"targetID":-1,"abilityGameID":1296021,"fight":25},
+        {"timestamp":4109379,"type":"cast","sourceID":269,"targetID":-1,"abilityGameID":1296025,"fight":25},
+        {"timestamp":4116373,"type":"cast","sourceID":269,"targetID":128,"abilityGameID":1296021,"fight":25},
+        {"timestamp":4117380,"type":"begincast","sourceID":268,"targetID":-1,"abilityGameID":1296062,"fight":25},
+        {"timestamp":4121401,"type":"cast","sourceID":268,"targetID":41,"abilityGameID":1296062,"fight":25},
+        {"timestamp":4125492,"type":"begincast","sourceID":267,"targetID":-1,"abilityGameID":1292779,"fight":25},
+        {"timestamp":4130566,"type":"cast","sourceID":267,"targetID":-1,"abilityGameID":1292779,"fight":25},
+        {"timestamp":4132891,"type":"cast","sourceID":267,"targetID":-1,"abilityGameID":1297022,"fight":25},
+        {"timestamp":4135047,"type":"begincast","sourceID":269,"targetID":-1,"abilityGameID":1286922,"fight":25},
+        {"timestamp":4141127,"type":"begincast","sourceID":269,"targetID":-1,"abilityGameID":1295891,"fight":25},
+        {"timestamp":4146164,"type":"cast","sourceID":269,"targetID":-1,"abilityGameID":1295891,"fight":25},
+        {"timestamp":4147962,"type":"begincast","sourceID":269,"targetID":-1,"abilityGameID":1286922,"fight":25},
+        {"timestamp":4149021,"type":"begincast","sourceID":268,"targetID":-1,"abilityGameID":1296062,"fight":25},
+        {"timestamp":4153025,"type":"cast","sourceID":268,"targetID":125,"abilityGameID":1296062,"fight":25},
+        {"timestamp":4154037,"type":"begincast","sourceID":269,"targetID":-1,"abilityGameID":1296021,"fight":25},
+        {"timestamp":4154037,"type":"cast","sourceID":269,"targetID":-1,"abilityGameID":1296025,"fight":25},
+        {"timestamp":4161050,"type":"cast","sourceID":269,"targetID":5,"abilityGameID":1296021,"fight":25},
+        {"timestamp":4162973,"type":"cast","sourceID":269,"targetID":-1,"abilityGameID":1295854,"fight":25},
+        {"timestamp":4168017,"type":"begincast","sourceID":269,"targetID":-1,"abilityGameID":1295891,"fight":25},
+        {"timestamp":4173028,"type":"cast","sourceID":269,"targetID":-1,"abilityGameID":1295891,"fight":25},
+        {"timestamp":4174968,"type":"begincast","sourceID":269,"targetID":-1,"abilityGameID":1286922,"fight":25},
+        {"timestamp":4188187,"type":"cast","sourceID":280,"sourceInstance":107,"targetID":-1,"abilityGameID":1310028,"fight":25}
+      ]
+    },
+    {
+      "label": "Ula'tek (seed withheld, derived)",
+      "capturedFrom": "data/cache.sqlite",
+      "seed": [],
+      "withheldSeedSize": 29,
+      "filter": null,
+      "meta": {
+        "code": "FIXTURECODE21",
+        "title": "Fixture report",
+        "startTime": 1792024283627,
+        "endTime": 1792039744179,
+        "actors": [
+          {
+            "id": -1,
+            "name": "Environment",
+            "type": "NPC",
+            "subType": "NPC",
+            "petOwner": null,
+            "gameID": 0
+          },
+          {
+            "id": 111,
+            "name": "Ula'tek",
+            "type": "NPC",
+            "subType": "Boss",
+            "petOwner": null,
+            "gameID": 257758,
+            "iconSlug": "ability_creature_poison_06"
+          },
+          {
+            "id": 113,
+            "name": "Gore Rattle",
+            "type": "NPC",
+            "subType": "Boss",
+            "petOwner": null,
+            "gameID": 259555,
+            "iconSlug": "ability_creature_poison_04"
+          },
+          {
+            "id": 114,
+            "name": "Spectral Coil",
+            "type": "NPC",
+            "subType": "NPC",
+            "petOwner": null,
+            "gameID": 267679,
+            "iconSlug": "spell_animamaldraxxus_nova"
+          },
+          {
+            "id": 119,
+            "name": "Gore Rattle",
+            "type": "NPC",
+            "subType": "NPC",
+            "petOwner": null,
+            "gameID": 267418,
+            "iconSlug": "inv_ability_poison_wave"
+          },
+          {
+            "id": 121,
+            "name": "Blightscale Viper",
+            "type": "NPC",
+            "subType": "NPC",
+            "petOwner": null,
+            "gameID": 261915,
+            "iconSlug": "ability_creature_poison_05"
+          },
+          {
+            "id": 125,
+            "name": "Venomous Heart",
+            "type": "NPC",
+            "subType": "Boss",
+            "petOwner": null,
+            "gameID": 267460,
+            "iconSlug": "inv_121_trinket_raid_ulatek_heart"
+          },
+          {
+            "id": 127,
+            "name": "Toxin Cloud Stalker",
+            "type": "NPC",
+            "subType": "NPC",
+            "petOwner": null,
+            "gameID": 265946,
+            "iconSlug": "spell_shadow_plaguecloud"
+          },
+          {
+            "id": 128,
+            "name": "Doomscale Egg",
+            "type": "NPC",
+            "subType": "Unknown",
+            "petOwner": null,
+            "gameID": 268164
+          },
+          {
+            "id": 129,
+            "name": "Doomscale Warden",
+            "type": "NPC",
+            "subType": "NPC",
+            "petOwner": null,
+            "gameID": 264045,
+            "iconSlug": "spell_warlock_demonsoul"
+          },
+          {
+            "id": 130,
+            "name": "Blightscale Clutch",
+            "type": "NPC",
+            "subType": "NPC",
+            "petOwner": null,
+            "gameID": 263535,
+            "iconSlug": "rogue_leeching_poison"
+          },
+          {
+            "id": 134,
+            "name": "Weakened Doomscale",
+            "type": "NPC",
+            "subType": "NPC",
+            "petOwner": null,
+            "gameID": 269200,
+            "iconSlug": "artifactability_feraldruid_ashamanesbite"
+          }
+        ],
+        "abilities": [
+          {
+            "gameID": 145629,
+            "name": "Anti-Magic Zone",
+            "icon": "spell_deathknight_antimagiczone"
+          },
+          {
+            "gameID": 1298367,
+            "name": "Mother's Wrath",
+            "icon": "inv_misc_monsterfang_02"
+          },
+          {
+            "gameID": 1308927,
+            "name": "Spectral Coils",
+            "icon": "spell_animamaldraxxus_nova"
+          },
+          {
+            "gameID": 1299010,
+            "name": "Spectral Coils",
+            "icon": "spell_animamaldraxxus_nova"
+          },
+          {
+            "gameID": 1296301,
+            "name": "Mephitic Thrash",
+            "icon": "ability_creature_poison_04"
+          },
+          {
+            "gameID": 1311807,
+            "name": "Caustic Waves",
+            "icon": "inv_ability_poison_wave"
+          },
+          {
+            "gameID": 1319282,
+            "name": "Caustic Waves",
+            "icon": "inv_ability_poison_wave"
+          },
+          {
+            "gameID": 1298570,
+            "name": "Caustic Waves",
+            "icon": "inv_ability_poison_wave"
+          },
+          {
+            "gameID": 1292566,
+            "name": "Submerge",
+            "icon": "inv_snake_green"
+          },
+          {
+            "gameID": 1304012,
+            "name": "Call of the Serpent",
+            "icon": "8125100"
+          },
+          {
+            "gameID": 1301800,
+            "name": "Acidic Burst",
+            "icon": "ability_creature_poison_05"
+          },
+          {
+            "gameID": 1286860,
+            "name": "Rage of the Shackled",
+            "icon": "inv_121_raid_achievement_ulatek"
+          },
+          {
+            "gameID": 1299526,
+            "name": "Venomous Heart",
+            "icon": "inv_121_trinket_raid_ulatek_heart"
+          },
+          {
+            "gameID": 1295995,
+            "name": "Toxin Cloud",
+            "icon": "spell_shadow_plaguecloud"
+          },
+          {
+            "gameID": 1306862,
+            "name": "Hatching Doom",
+            "icon": "ability_hunter_aspectoftheviper"
+          },
+          {
+            "gameID": 1301213,
+            "name": "Shadow Molt",
+            "icon": "spell_warlock_demonsoul"
+          },
+          {
+            "gameID": 1302950,
+            "name": "Writhing Gestation",
+            "icon": "rogue_leeching_poison"
+          },
+          {
+            "gameID": 1290990,
+            "name": "Writhing Gestation",
+            "icon": "rogue_leeching_poison"
+          },
+          {
+            "gameID": 1290779,
+            "name": "Malice",
+            "icon": "ability_warrior_rampage"
+          },
+          {
+            "gameID": 1301117,
+            "name": "Grasping Fangs",
+            "icon": "inv_121_trinket_raid_ulatek_ulatekclaw"
+          },
+          {
+            "gameID": 1303410,
+            "name": "Defect: Weakened",
+            "icon": "ability_deathknight_heartstopaura"
+          },
+          {
+            "gameID": 1305650,
+            "name": "Anguished Cry",
+            "icon": "spell_arcane_mindmastery"
+          },
+          {
+            "gameID": 1305709,
+            "name": "Desperate Thrash",
+            "icon": "artifactability_feraldruid_ashamanesbite"
+          },
+          {
+            "gameID": 1300751,
+            "name": "Call of the Serpent",
+            "icon": "8125100"
+          },
+          {
+            "gameID": 1295905,
+            "name": "Serpent's Bite",
+            "icon": "inv_121_trinket_raid_ulatek_fang_red"
+          },
+          {
+            "gameID": 1292211,
+            "name": "Caustic Waves",
+            "icon": "inv_ability_poison_wave"
+          },
+          {
+            "gameID": 1315341,
+            "name": "Circling Prey",
+            "icon": "inv_offhand_1h_ulatek_d_01"
+          },
+          {
+            "gameID": 1301512,
+            "name": "Submerge",
+            "icon": "inv_ability_poison_orb"
+          },
+          {
+            "gameID": 1299759,
+            "name": "Toxic Incubation",
+            "icon": "ability_creature_poison_02"
+          },
+          {
+            "gameID": 1310763,
+            "name": "Fester Burst",
+            "icon": "inv_ability_poison_nova"
+          },
+          {
+            "gameID": 1299206,
+            "name": "Rattler Slam",
+            "icon": "spell_shaman_earthquake"
+          },
+          {
+            "gameID": 1301007,
+            "name": "Unchecked Rage",
+            "icon": "ability_evoker_dragonrage2"
+          }
+        ],
+        "encounters": [
+          {
+            "encounterID": 3492,
+            "difficulty": 4,
+            "name": "Ula'tek",
+            "kind": "raid",
+            "pulls": [
+              {
+                "id": 2,
+                "encounterID": 3492,
+                "name": "Ula'tek",
+                "kill": true,
+                "fightPercentage": 0,
+                "bossPercentage": 0.01,
+                "startTime": 662261,
+                "endTime": 1088216,
+                "difficulty": 4,
+                "phaseTransitions": [
+                  {
+                    "id": 1,
+                    "startTime": 662261
+                  },
+                  {
+                    "id": 2,
+                    "startTime": 826387
+                  },
+                  {
+                    "id": 3,
+                    "startTime": 965759
+                  },
+                  {
+                    "id": 4,
+                    "startTime": 1020176
+                  }
+                ],
+                "friendlyPlayers": []
+              }
+            ]
+          }
+        ]
+      },
+      "events": [
+        {"timestamp":672251,"type":"begincast","sourceID":111,"targetID":-1,"abilityGameID":1298367,"fight":2},
+        {"timestamp":677293,"type":"cast","sourceID":111,"targetID":22,"abilityGameID":1298367,"fight":2},
+        {"timestamp":682257,"type":"cast","sourceID":113,"sourceInstance":1,"targetID":-1,"abilityGameID":1308927,"fight":2},
+        {"timestamp":685822,"type":"begincast","sourceID":114,"sourceInstance":1,"targetID":-1,"abilityGameID":1299010,"fight":2},
+        {"timestamp":688670,"type":"begincast","sourceID":114,"sourceInstance":2,"targetID":-1,"abilityGameID":1299010,"fight":2},
+        {"timestamp":689842,"type":"cast","sourceID":114,"sourceInstance":1,"targetID":-1,"abilityGameID":1299010,"fight":2},
+        {"timestamp":692684,"type":"cast","sourceID":114,"sourceInstance":2,"targetID":-1,"abilityGameID":1299010,"fight":2},
+        {"timestamp":697270,"type":"begincast","sourceID":113,"sourceInstance":1,"targetID":-1,"abilityGameID":1296301,"fight":2},
+        {"timestamp":701279,"type":"cast","sourceID":113,"sourceInstance":1,"targetID":-1,"abilityGameID":1296301,"fight":2},
+        {"timestamp":704275,"type":"begincast","sourceID":113,"sourceInstance":1,"targetID":-1,"abilityGameID":1311807,"fight":2},
+        {"timestamp":704275,"type":"begincast","sourceID":111,"targetID":-1,"abilityGameID":1319282,"fight":2},
+        {"timestamp":710288,"type":"cast","sourceID":113,"sourceInstance":1,"targetID":-1,"abilityGameID":1311807,"fight":2},
+        {"timestamp":710289,"type":"cast","sourceID":111,"targetID":-1,"abilityGameID":1319282,"fight":2},
+        {"timestamp":710933,"type":"begincast","sourceID":119,"sourceInstance":1,"targetID":-1,"abilityGameID":1298570,"fight":2},
+        {"timestamp":710933,"type":"begincast","sourceID":119,"sourceInstance":2,"targetID":-1,"abilityGameID":1298570,"fight":2},
+        {"timestamp":713337,"type":"cast","sourceID":119,"sourceInstance":1,"targetID":-1,"abilityGameID":1298570,"fight":2},
+        {"timestamp":713337,"type":"cast","sourceID":119,"sourceInstance":2,"targetID":-1,"abilityGameID":1298570,"fight":2},
+        {"timestamp":724262,"type":"begincast","sourceID":111,"targetID":-1,"abilityGameID":1292566,"fight":2},
+        {"timestamp":726664,"type":"cast","sourceID":111,"targetID":-1,"abilityGameID":1292566,"fight":2},
+        {"timestamp":734242,"type":"begincast","sourceID":111,"targetID":-1,"abilityGameID":1304012,"fight":2},
+        {"timestamp":738265,"type":"cast","sourceID":111,"targetID":-1,"abilityGameID":1304012,"fight":2},
+        {"timestamp":739272,"type":"begincast","sourceID":111,"targetID":-1,"abilityGameID":1298367,"fight":2},
+        {"timestamp":744278,"type":"cast","sourceID":111,"targetID":3,"abilityGameID":1298367,"fight":2},
+        {"timestamp":749248,"type":"begincast","sourceID":113,"sourceInstance":2,"targetID":-1,"abilityGameID":1296301,"fight":2},
+        {"timestamp":753268,"type":"cast","sourceID":113,"sourceInstance":2,"targetID":-1,"abilityGameID":1296301,"fight":2},
+        {"timestamp":756244,"type":"begincast","sourceID":113,"sourceInstance":2,"targetID":-1,"abilityGameID":1311807,"fight":2},
+        {"timestamp":756244,"type":"begincast","sourceID":111,"targetID":-1,"abilityGameID":1319282,"fight":2},
+        {"timestamp":762275,"type":"cast","sourceID":113,"sourceInstance":2,"targetID":-1,"abilityGameID":1311807,"fight":2},
+        {"timestamp":762275,"type":"cast","sourceID":111,"targetID":-1,"abilityGameID":1319282,"fight":2},
+        {"timestamp":762407,"type":"begincast","sourceID":119,"sourceInstance":3,"targetID":-1,"abilityGameID":1298570,"fight":2},
+        {"timestamp":762407,"type":"begincast","sourceID":119,"sourceInstance":4,"targetID":-1,"abilityGameID":1298570,"fight":2},
+        {"timestamp":764820,"type":"cast","sourceID":119,"sourceInstance":3,"targetID":-1,"abilityGameID":1298570,"fight":2},
+        {"timestamp":764821,"type":"cast","sourceID":119,"sourceInstance":4,"targetID":-1,"abilityGameID":1298570,"fight":2},
+        {"timestamp":775350,"type":"begincast","sourceID":121,"sourceInstance":1,"targetID":-1,"abilityGameID":1301800,"fight":2},
+        {"timestamp":776245,"type":"begincast","sourceID":111,"targetID":-1,"abilityGameID":1298367,"fight":2},
+        {"timestamp":777253,"type":"cast","sourceID":113,"sourceInstance":2,"targetID":-1,"abilityGameID":1308927,"fight":2},
+        {"timestamp":777860,"type":"cast","sourceID":121,"sourceInstance":1,"targetID":3,"abilityGameID":1301800,"fight":2},
+        {"timestamp":780600,"type":"begincast","sourceID":114,"sourceInstance":3,"targetID":-1,"abilityGameID":1299010,"fight":2},
+        {"timestamp":781249,"type":"cast","sourceID":111,"targetID":22,"abilityGameID":1298367,"fight":2},
+        {"timestamp":783445,"type":"begincast","sourceID":121,"sourceInstance":1,"targetID":-1,"abilityGameID":1301800,"fight":2},
+        {"timestamp":783850,"type":"begincast","sourceID":114,"sourceInstance":4,"targetID":-1,"abilityGameID":1299010,"fight":2},
+        {"timestamp":784605,"type":"cast","sourceID":114,"sourceInstance":3,"targetID":-1,"abilityGameID":1299010,"fight":2},
+        {"timestamp":785959,"type":"cast","sourceID":121,"sourceInstance":1,"targetID":22,"abilityGameID":1301800,"fight":2},
+        {"timestamp":787869,"type":"cast","sourceID":114,"sourceInstance":4,"targetID":-1,"abilityGameID":1299010,"fight":2},
+        {"timestamp":791262,"type":"begincast","sourceID":111,"targetID":-1,"abilityGameID":1286860,"fight":2},
+        {"timestamp":797761,"type":"cast","sourceID":111,"targetID":-1,"abilityGameID":1286860,"fight":2},
+        {"timestamp":797780,"type":"cast","sourceID":125,"targetID":-1,"abilityGameID":1299526,"fight":2},
+        {"timestamp":820803,"type":"cast","sourceID":127,"sourceInstance":1,"targetID":3,"abilityGameID":1295995,"fight":2},
+        {"timestamp":823626,"type":"cast","sourceID":127,"sourceInstance":1,"targetID":11,"abilityGameID":1295995,"fight":2},
+        {"timestamp":823626,"type":"cast","sourceID":127,"sourceInstance":1,"targetID":20,"abilityGameID":1295995,"fight":2},
+        {"timestamp":823626,"type":"cast","sourceID":127,"sourceInstance":1,"targetID":16,"abilityGameID":1295995,"fight":2},
+        {"timestamp":824034,"type":"cast","sourceID":127,"sourceInstance":1,"targetID":4,"abilityGameID":1295995,"fight":2},
+        {"timestamp":825369,"type":"cast","sourceID":127,"sourceInstance":2,"targetID":21,"abilityGameID":1295995,"fight":2},
+        {"timestamp":825410,"type":"cast","sourceID":127,"sourceInstance":1,"targetID":7,"abilityGameID":1295995,"fight":2},
+        {"timestamp":826060,"type":"cast","sourceID":127,"sourceInstance":1,"targetID":8,"abilityGameID":1295995,"fight":2},
+        {"timestamp":826387,"type":"begincast","sourceID":128,"sourceInstance":1,"targetID":-1,"abilityGameID":1306862,"fight":2},
+        {"timestamp":826388,"type":"begincast","sourceID":128,"sourceInstance":2,"targetID":-1,"abilityGameID":1306862,"fight":2},
+        {"timestamp":831453,"type":"begincast","sourceID":129,"sourceInstance":1,"targetID":-1,"abilityGameID":1301213,"fight":2},
+        {"timestamp":832102,"type":"begincast","sourceID":129,"sourceInstance":2,"targetID":-1,"abilityGameID":1301213,"fight":2},
+        {"timestamp":834461,"type":"cast","sourceID":129,"sourceInstance":1,"targetID":-1,"abilityGameID":1301213,"fight":2},
+        {"timestamp":834970,"type":"begincast","sourceID":129,"sourceInstance":1,"targetID":-1,"abilityGameID":1302950,"fight":2},
+        {"timestamp":835110,"type":"cast","sourceID":129,"sourceInstance":2,"targetID":-1,"abilityGameID":1301213,"fight":2},
+        {"timestamp":835614,"type":"begincast","sourceID":129,"sourceInstance":2,"targetID":-1,"abilityGameID":1302950,"fight":2},
+        {"timestamp":837968,"type":"cast","sourceID":129,"sourceInstance":1,"targetID":-1,"abilityGameID":1302950,"fight":2},
+        {"timestamp":838006,"type":"cast","sourceID":130,"sourceInstance":1,"targetID":-1,"abilityGameID":1290990,"fight":2},
+        {"timestamp":838150,"type":"begincast","sourceID":129,"sourceInstance":1,"targetID":-1,"abilityGameID":1290779,"fight":2},
+        {"timestamp":838288,"type":"cast","sourceID":130,"sourceInstance":2,"targetID":-1,"abilityGameID":1290990,"fight":2},
+        {"timestamp":838611,"type":"cast","sourceID":129,"sourceInstance":2,"targetID":-1,"abilityGameID":1302950,"fight":2},
+        {"timestamp":839760,"type":"begincast","sourceID":129,"sourceInstance":2,"targetID":-1,"abilityGameID":1290779,"fight":2},
+        {"timestamp":849092,"type":"begincast","sourceID":129,"sourceInstance":1,"targetID":-1,"abilityGameID":1301117,"fight":2},
+        {"timestamp":850711,"type":"begincast","sourceID":129,"sourceInstance":2,"targetID":-1,"abilityGameID":1301117,"fight":2},
+        {"timestamp":851111,"type":"cast","sourceID":129,"sourceInstance":1,"targetID":-1,"abilityGameID":1301117,"fight":2},
+        {"timestamp":852704,"type":"cast","sourceID":129,"sourceInstance":2,"targetID":-1,"abilityGameID":1301117,"fight":2},
+        {"timestamp":858315,"type":"cast","sourceID":-1,"targetID":22,"abilityGameID":145629,"fight":2},
+        {"timestamp":858334,"type":"cast","sourceID":-1,"targetID":10,"abilityGameID":145629,"fight":2},
+        {"timestamp":858334,"type":"cast","sourceID":-1,"targetID":18,"abilityGameID":145629,"fight":2},
+        {"timestamp":858334,"type":"cast","sourceID":-1,"targetID":5,"abilityGameID":145629,"fight":2},
+        {"timestamp":858334,"type":"cast","sourceID":-1,"targetID":13,"abilityGameID":145629,"fight":2},
+        {"timestamp":858334,"type":"cast","sourceID":-1,"targetID":21,"abilityGameID":145629,"fight":2},
+        {"timestamp":858955,"type":"cast","sourceID":-1,"targetID":17,"abilityGameID":145629,"fight":2},
+        {"timestamp":859519,"type":"cast","sourceID":-1,"targetID":17,"abilityGameID":145629,"fight":2},
+        {"timestamp":859551,"type":"cast","sourceID":-1,"targetID":10,"abilityGameID":145629,"fight":2},
+        {"timestamp":859764,"type":"cast","sourceID":-1,"targetID":1,"abilityGameID":145629,"fight":2},
+        {"timestamp":859919,"type":"cast","sourceID":-1,"targetID":19,"abilityGameID":145629,"fight":2},
+        {"timestamp":860474,"type":"cast","sourceID":-1,"targetID":14,"abilityGameID":145629,"fight":2},
+        {"timestamp":879196,"type":"cast","sourceID":134,"sourceInstance":1,"targetID":-1,"abilityGameID":1303410,"fight":2},
+        {"timestamp":883063,"type":"cast","sourceID":134,"sourceInstance":2,"targetID":-1,"abilityGameID":1303410,"fight":2},
+        {"timestamp":887183,"type":"begincast","sourceID":134,"sourceInstance":1,"targetID":-1,"abilityGameID":1305650,"fight":2},
+        {"timestamp":891202,"type":"begincast","sourceID":134,"sourceInstance":2,"targetID":-1,"abilityGameID":1305650,"fight":2},
+        {"timestamp":895647,"type":"begincast","sourceID":134,"sourceInstance":1,"targetID":-1,"abilityGameID":1305709,"fight":2},
+        {"timestamp":897268,"type":"begincast","sourceID":134,"sourceInstance":2,"targetID":-1,"abilityGameID":1305709,"fight":2},
+        {"timestamp":898653,"type":"cast","sourceID":134,"sourceInstance":1,"targetID":-1,"abilityGameID":1305709,"fight":2},
+        {"timestamp":900263,"type":"cast","sourceID":134,"sourceInstance":2,"targetID":-1,"abilityGameID":1305709,"fight":2},
+        {"timestamp":902956,"type":"begincast","sourceID":134,"sourceInstance":1,"targetID":-1,"abilityGameID":1305650,"fight":2},
+        {"timestamp":906967,"type":"begincast","sourceID":134,"sourceInstance":2,"targetID":-1,"abilityGameID":1305650,"fight":2},
+        {"timestamp":940275,"type":"begincast","sourceID":111,"targetID":-1,"abilityGameID":1286860,"fight":2},
+        {"timestamp":946776,"type":"cast","sourceID":111,"targetID":-1,"abilityGameID":1286860,"fight":2},
+        {"timestamp":946779,"type":"cast","sourceID":125,"targetID":-1,"abilityGameID":1299526,"fight":2},
+        {"timestamp":965759,"type":"begincast","sourceID":111,"targetID":-1,"abilityGameID":1304012,"fight":2},
+        {"timestamp":969762,"type":"cast","sourceID":111,"targetID":-1,"abilityGameID":1304012,"fight":2},
+        {"timestamp":979058,"type":"begincast","sourceID":114,"sourceInstance":5,"targetID":-1,"abilityGameID":1299010,"fight":2},
+        {"timestamp":982691,"type":"begincast","sourceID":114,"sourceInstance":6,"targetID":-1,"abilityGameID":1299010,"fight":2},
+        {"timestamp":983057,"type":"cast","sourceID":114,"sourceInstance":5,"targetID":-1,"abilityGameID":1299010,"fight":2},
+        {"timestamp":986705,"type":"cast","sourceID":114,"sourceInstance":6,"targetID":-1,"abilityGameID":1299010,"fight":2},
+        {"timestamp":986780,"type":"begincast","sourceID":114,"sourceInstance":7,"targetID":-1,"abilityGameID":1299010,"fight":2},
+        {"timestamp":989590,"type":"begincast","sourceID":114,"sourceInstance":8,"targetID":-1,"abilityGameID":1299010,"fight":2},
+        {"timestamp":990785,"type":"cast","sourceID":114,"sourceInstance":7,"targetID":-1,"abilityGameID":1299010,"fight":2},
+        {"timestamp":993593,"type":"cast","sourceID":114,"sourceInstance":8,"targetID":-1,"abilityGameID":1299010,"fight":2},
+        {"timestamp":994058,"type":"begincast","sourceID":114,"sourceInstance":9,"targetID":-1,"abilityGameID":1299010,"fight":2},
+        {"timestamp":997310,"type":"begincast","sourceID":114,"sourceInstance":10,"targetID":-1,"abilityGameID":1299010,"fight":2},
+        {"timestamp":998057,"type":"cast","sourceID":114,"sourceInstance":9,"targetID":-1,"abilityGameID":1299010,"fight":2},
+        {"timestamp":1001311,"type":"cast","sourceID":114,"sourceInstance":10,"targetID":-1,"abilityGameID":1299010,"fight":2},
+        {"timestamp":1023912,"type":"begincast","sourceID":111,"targetID":-1,"abilityGameID":1300751,"fight":2},
+        {"timestamp":1027906,"type":"cast","sourceID":111,"targetID":-1,"abilityGameID":1300751,"fight":2},
+        {"timestamp":1028909,"type":"cast","sourceID":130,"sourceInstance":6,"targetID":-1,"abilityGameID":1290990,"fight":2},
+        {"timestamp":1028909,"type":"cast","sourceID":130,"sourceInstance":7,"targetID":-1,"abilityGameID":1290990,"fight":2},
+        {"timestamp":1028909,"type":"cast","sourceID":130,"sourceInstance":8,"targetID":-1,"abilityGameID":1290990,"fight":2},
+        {"timestamp":1028909,"type":"cast","sourceID":130,"sourceInstance":9,"targetID":-1,"abilityGameID":1290990,"fight":2},
+        {"timestamp":1028910,"type":"begincast","sourceID":111,"targetID":-1,"abilityGameID":1298367,"fight":2},
+        {"timestamp":1033915,"type":"cast","sourceID":111,"targetID":22,"abilityGameID":1298367,"fight":2},
+        {"timestamp":1043902,"type":"begincast","sourceID":111,"targetID":-1,"abilityGameID":1295905,"fight":2},
+        {"timestamp":1048929,"type":"cast","sourceID":111,"targetID":-1,"abilityGameID":1295905,"fight":2},
+        {"timestamp":1053922,"type":"begincast","sourceID":111,"targetID":-1,"abilityGameID":1300751,"fight":2},
+        {"timestamp":1057925,"type":"cast","sourceID":111,"targetID":-1,"abilityGameID":1300751,"fight":2},
+        {"timestamp":1058945,"type":"cast","sourceID":130,"sourceInstance":10,"targetID":-1,"abilityGameID":1290990,"fight":2},
+        {"timestamp":1058945,"type":"cast","sourceID":130,"sourceInstance":11,"targetID":-1,"abilityGameID":1290990,"fight":2},
+        {"timestamp":1058945,"type":"cast","sourceID":130,"sourceInstance":12,"targetID":-1,"abilityGameID":1290990,"fight":2},
+        {"timestamp":1058945,"type":"cast","sourceID":130,"sourceInstance":13,"targetID":-1,"abilityGameID":1290990,"fight":2},
+        {"timestamp":1068895,"type":"begincast","sourceID":111,"targetID":-1,"abilityGameID":1292211,"fight":2},
+        {"timestamp":1072604,"type":"begincast","sourceID":119,"sourceInstance":5,"targetID":-1,"abilityGameID":1298570,"fight":2},
+        {"timestamp":1072604,"type":"begincast","sourceID":119,"sourceInstance":6,"targetID":-1,"abilityGameID":1298570,"fight":2},
+        {"timestamp":1073430,"type":"cast","sourceID":111,"targetID":-1,"abilityGameID":1292211,"fight":2},
+        {"timestamp":1075005,"type":"cast","sourceID":119,"sourceInstance":5,"targetID":-1,"abilityGameID":1298570,"fight":2},
+        {"timestamp":1075005,"type":"cast","sourceID":119,"sourceInstance":6,"targetID":-1,"abilityGameID":1298570,"fight":2},
+        {"timestamp":1078907,"type":"begincast","sourceID":111,"targetID":-1,"abilityGameID":1315341,"fight":2},
+        {"timestamp":1082739,"type":"begincast","sourceID":121,"sourceInstance":2,"targetID":-1,"abilityGameID":1301800,"fight":2},
+        {"timestamp":1084772,"type":"begincast","sourceID":121,"sourceInstance":3,"targetID":-1,"abilityGameID":1301800,"fight":2},
+        {"timestamp":1085229,"type":"cast","sourceID":121,"sourceInstance":2,"targetID":22,"abilityGameID":1301800,"fight":2},
+        {"timestamp":1086906,"type":"cast","sourceID":111,"targetID":-1,"abilityGameID":1315341,"fight":2},
+        {"timestamp":1086968,"type":"begincast","sourceID":111,"targetID":-1,"abilityGameID":1301512,"fight":2},
+        {"timestamp":1087297,"type":"cast","sourceID":121,"sourceInstance":3,"targetID":24,"abilityGameID":1301800,"fight":2}
+      ]
+    }
+  ]
+}

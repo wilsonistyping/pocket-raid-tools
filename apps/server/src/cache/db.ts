@@ -97,6 +97,9 @@ function warnCacheWrite(err: unknown): void {
   console.warn('[cache] write failed (disk full?):', err instanceof Error ? err.message : err);
 }
 
+/** A newer request may explicitly accept a previous version of an immutable subset. */
+export type CacheVersion = string | { value: string; accepts(previous: string): boolean };
+
 /**
  * Read a cached value.
  *
@@ -109,13 +112,18 @@ function warnCacheWrite(err: unknown): void {
  * resets it), NOT from `last_used_at`. `last_used_at` is recency-of-use for eviction, so using it
  * here would let a frequently-read value stay "fresh" forever and never refetch.
  *
- * A caller that supplies a version only accepts rows written for that exact version.
+ * Plain version strings require an exact match. A versioned read never accepts unversioned data.
  */
-export function getCache(key: string, maxAgeMs?: number, version?: string): string | undefined {
+export function getCache(key: string, maxAgeMs?: number, version?: CacheVersion): string | undefined {
   const row = getCacheStmt.get(key) as
     | { value: string; version: string | null; created_at: number; used_at: number }
     | undefined;
-  if (!row || (version !== undefined && row.version !== version)) return undefined;
+  if (!row) return undefined;
+  if (version != null) {
+    if (row.version == null) return undefined;
+    if (typeof version === 'string' ? version !== row.version
+      : version.value !== row.version && !version.accepts(row.version)) return undefined;
+  }
   const now = Date.now();
   // Expired: report a miss and let the caller refetch. The row is left alone rather than deleted;
   // the refetch's setCache overwrites it (and resets created_at) once the data is actually in hand.

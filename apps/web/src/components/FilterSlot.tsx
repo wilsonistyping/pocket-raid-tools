@@ -15,6 +15,8 @@ export interface FilterBatch {
 interface Props {
   /** Accessible name for the expanded sheet and the opener button. */
   label: string;
+  /** A compact summary in an existing toolbar can itself open the touch sheet. */
+  trigger?: ReactNode;
   /** Primary bar content that must stay reachable without opening the sheet (the by-pull
       category tab strip). When present, the collapsed bar row renders to host it. */
   bar?: ReactNode;
@@ -59,7 +61,7 @@ function SlidersIcon() {
  * with no bar at all (no tabs, no batch) parks the opener in the phone rail-chip strip (via
  * LayoutShell's portal target) to spend zero rows on filter chrome.
  */
-export function FilterSlot({ label, bar, batch, sheet, hiddenCount = 0, barDetail, children }: Props) {
+export function FilterSlot({ label, trigger, bar, batch, sheet, hiddenCount = 0, barDetail, children }: Props) {
   const tier = useBreakpoint();
   const [open, setOpen] = useState(false);
   const strip = useStripActionsTarget();
@@ -68,6 +70,16 @@ export function FilterSlot({ label, bar, batch, sheet, hiddenCount = 0, barDetai
   useEffect(() => setOpen(false), [tier]);
 
   if (tier === 'desktop') return <>{children}</>;
+  if (trigger) return (
+    <>
+      <button type="button" className="filter-open filter-open--summary" onClick={() => setOpen(true)}
+        aria-haspopup="dialog" title={label}>
+        {trigger}
+        <SlidersIcon />
+      </button>
+      {open && <Sheet label={label} onClose={() => setOpen(false)}>{children}</Sheet>}
+    </>
+  );
 
   const opener = barDetail ? null : sheet ? (
     <button

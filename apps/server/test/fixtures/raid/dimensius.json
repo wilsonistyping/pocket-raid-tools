@@ -1,0 +1,221 @@
+{
+  "meta": {
+    "code": "DimensiusCapture",
+    "title": "",
+    "startTime": 0,
+    "endTime": 25504976,
+    "actors": [
+      {
+        "id": -1,
+        "name": "Environment",
+        "type": "NPC",
+        "subType": "Boss",
+        "petOwner": null,
+        "gameID": 0
+      },
+      {
+        "id": 313,
+        "name": "Dimensius",
+        "type": "NPC",
+        "subType": "Boss",
+        "petOwner": null,
+        "gameID": 241517,
+        "iconSlug": "spell_priest_divinestar_shadow"
+      },
+      {
+        "id": 322,
+        "name": "Living Mass",
+        "type": "NPC",
+        "subType": "NPC",
+        "petOwner": null,
+        "gameID": 242587,
+        "iconSlug": "inv_cosmicvoid_orb"
+      }
+    ],
+    "abilities": [
+      {
+        "gameID": 1,
+        "name": "Melee",
+        "icon": "inv_axe_02"
+      },
+      {
+        "gameID": 145629,
+        "name": "Anti-Magic Zone",
+        "icon": "spell_deathknight_antimagiczone"
+      },
+      {
+        "gameID": 1231005,
+        "name": "Fission",
+        "icon": "inv_cosmicvoid_orb"
+      },
+      {
+        "gameID": 1228368,
+        "name": "Cosmic Radiation",
+        "icon": "spell_priest_divinestar_shadow"
+      },
+      {
+        "gameID": 1231194,
+        "name": "Fission",
+        "icon": "inv_cosmicvoid_orb"
+      },
+      {
+        "gameID": 1229038,
+        "name": "Devour",
+        "icon": "inv_112_raiddimensius_devour"
+      },
+      {
+        "gameID": 1249077,
+        "name": "Oblivion",
+        "icon": "spell_shadow_mindflay"
+      },
+      {
+        "gameID": 1243373,
+        "name": "Devour",
+        "icon": "inv_112_raiddimensius_devour"
+      },
+      {
+        "gameID": 1230979,
+        "name": "Dark Matter",
+        "icon": "spell_fire_twilightflamestrike"
+      },
+      {
+        "gameID": 1230087,
+        "name": "Massive Smash",
+        "icon": "inv_cosmicvoid_nova"
+      },
+      {
+        "gameID": 1242095,
+        "name": "Massive Smash",
+        "icon": "inv_cosmicvoid_nova"
+      },
+      {
+        "gameID": 1230999,
+        "name": "Dark Matter",
+        "icon": "spell_fire_twilightflamestrike"
+      },
+      {
+        "gameID": 1243702,
+        "name": "Antimatter",
+        "icon": "inv_enchant_voidsphere"
+      },
+      {
+        "gameID": 1237775,
+        "name": "Cosmic Radiation",
+        "icon": "spell_priest_divinestar_shadow"
+      },
+      {
+        "gameID": 1232895,
+        "name": "Cosmic Radiation",
+        "icon": "spell_priest_divinestar_shadow"
+      }
+    ],
+    "encounters": [
+      {
+        "encounterID": 3135,
+        "difficulty": 5,
+        "name": "Dimensius, the All-Devouring",
+        "kind": "raid",
+        "pulls": [
+          {
+            "id": 73,
+            "encounterID": 3135,
+            "name": "Dimensius, the All-Devouring",
+            "kill": false,
+            "fightPercentage": 99.99,
+            "bossPercentage": 99.98,
+            "startTime": 25197286,
+            "endTime": 25230201,
+            "difficulty": 5,
+            "phaseTransitions": [
+              {
+                "id": 1,
+                "startTime": 25197286
+              }
+            ],
+            "gameZoneName": "Manaforge Omega"
+          },
+          {
+            "id": 74,
+            "encounterID": 3135,
+            "name": "Dimensius, the All-Devouring",
+            "kill": false,
+            "fightPercentage": 70.45,
+            "bossPercentage": 1.5,
+            "startTime": 25405034,
+            "endTime": 25504976,
+            "difficulty": 5,
+            "phaseTransitions": [
+              {
+                "id": 1,
+                "startTime": 25405034
+              }
+            ],
+            "gameZoneName": "Manaforge Omega"
+          }
+        ]
+      }
+    ]
+  },
+  "events": [
+    {"timestamp": 25198977, "type": "cast", "sourceID": 322, "sourceInstance": 1, "abilityGameID": 1231005, "fight": 73},
+    {"timestamp": 25198977, "type": "cast", "sourceID": 322, "sourceInstance": 2, "abilityGameID": 1231005, "fight": 73},
+    {"timestamp": 25198977, "type": "cast", "sourceID": 322, "sourceInstance": 3, "abilityGameID": 1231005, "fight": 73},
+    {"timestamp": 25198978, "type": "cast", "sourceID": 322, "sourceInstance": 4, "abilityGameID": 1231005, "fight": 73},
+    {"timestamp": 25198978, "type": "cast", "sourceID": 322, "sourceInstance": 5, "abilityGameID": 1231005, "fight": 73},
+    {"timestamp": 25198978, "type": "cast", "sourceID": 322, "sourceInstance": 6, "abilityGameID": 1231005, "fight": 73},
+    {"timestamp": 25209749, "type": "cast", "sourceID": 313, "abilityGameID": 1229038, "fight": 73},
+    {"timestamp": 25406982, "type": "cast", "sourceID": 322, "sourceInstance": 6, "abilityGameID": 1231005, "fight": 74},
+    {"timestamp": 25406983, "type": "cast", "sourceID": 322, "sourceInstance": 2, "abilityGameID": 1231005, "fight": 74},
+    {"timestamp": 25406984, "type": "cast", "sourceID": 322, "sourceInstance": 1, "abilityGameID": 1231005, "fight": 74},
+    {"timestamp": 25406985, "type": "cast", "sourceID": 322, "sourceInstance": 5, "abilityGameID": 1231005, "fight": 74},
+    {"timestamp": 25406985, "type": "cast", "sourceID": 322, "sourceInstance": 3, "abilityGameID": 1231005, "fight": 74},
+    {"timestamp": 25406986, "type": "cast", "sourceID": 322, "sourceInstance": 4, "abilityGameID": 1231005, "fight": 74},
+    {"timestamp": 25417591, "type": "cast", "sourceID": 313, "targetInstance": 1, "abilityGameID": 1229038, "fight": 74},
+    {"timestamp": 25417994, "type": "cast", "sourceID": -1, "abilityGameID": 145629, "fight": 74},
+    {"timestamp": 25417995, "type": "cast", "sourceID": -1, "abilityGameID": 145629, "fight": 74},
+    {"timestamp": 25417995, "type": "cast", "sourceID": -1, "abilityGameID": 145629, "fight": 74},
+    {"timestamp": 25417995, "type": "cast", "sourceID": -1, "abilityGameID": 145629, "fight": 74},
+    {"timestamp": 25417995, "type": "cast", "sourceID": -1, "abilityGameID": 145629, "fight": 74},
+    {"timestamp": 25417996, "type": "cast", "sourceID": -1, "abilityGameID": 145629, "fight": 74},
+    {"timestamp": 25417996, "type": "cast", "sourceID": -1, "abilityGameID": 145629, "fight": 74},
+    {"timestamp": 25417996, "type": "cast", "sourceID": -1, "abilityGameID": 145629, "fight": 74},
+    {"timestamp": 25417996, "type": "cast", "sourceID": -1, "abilityGameID": 145629, "fight": 74},
+    {"timestamp": 25417996, "type": "cast", "sourceID": -1, "abilityGameID": 145629, "fight": 74},
+    {"timestamp": 25417996, "type": "cast", "sourceID": -1, "abilityGameID": 145629, "fight": 74},
+    {"timestamp": 25417997, "type": "cast", "sourceID": -1, "abilityGameID": 145629, "fight": 74},
+    {"timestamp": 25417997, "type": "cast", "sourceID": -1, "abilityGameID": 145629, "fight": 74},
+    {"timestamp": 25417997, "type": "cast", "sourceID": -1, "abilityGameID": 145629, "fight": 74},
+    {"timestamp": 25418000, "type": "cast", "sourceID": -1, "abilityGameID": 145629, "fight": 74},
+    {"timestamp": 25418205, "type": "cast", "sourceID": -1, "abilityGameID": 145629, "fight": 74},
+    {"timestamp": 25418347, "type": "cast", "sourceID": -1, "abilityGameID": 145629, "fight": 74},
+    {"timestamp": 25418873, "type": "cast", "sourceID": -1, "abilityGameID": 145629, "fight": 74},
+    {"timestamp": 25419034, "type": "cast", "sourceID": -1, "abilityGameID": 145629, "fight": 74},
+    {"timestamp": 25419460, "type": "cast", "sourceID": -1, "abilityGameID": 145629, "fight": 74},
+    {"timestamp": 25433698, "type": "cast", "sourceID": 322, "sourceInstance": 8, "abilityGameID": 1231005, "fight": 74},
+    {"timestamp": 25433699, "type": "cast", "sourceID": 322, "sourceInstance": 10, "abilityGameID": 1231005, "fight": 74},
+    {"timestamp": 25433700, "type": "cast", "sourceID": 322, "sourceInstance": 7, "abilityGameID": 1231005, "fight": 74},
+    {"timestamp": 25433701, "type": "cast", "sourceID": 322, "sourceInstance": 9, "abilityGameID": 1231005, "fight": 74},
+    {"timestamp": 25438619, "type": "cast", "sourceID": 313, "targetInstance": 2, "abilityGameID": 1230979, "fight": 74},
+    {"timestamp": 25472163, "type": "cast", "sourceID": 313, "abilityGameID": 1230087, "fight": 74},
+    {"timestamp": 25474990, "type": "cast", "sourceID": 322, "sourceInstance": 11, "abilityGameID": 1231005, "fight": 74},
+    {"timestamp": 25474991, "type": "cast", "sourceID": 322, "sourceInstance": 12, "abilityGameID": 1231005, "fight": 74},
+    {"timestamp": 25476199, "type": "cast", "sourceID": 322, "sourceInstance": 14, "abilityGameID": 1231005, "fight": 74},
+    {"timestamp": 25476200, "type": "cast", "sourceID": 322, "sourceInstance": 13, "abilityGameID": 1231005, "fight": 74},
+    {"timestamp": 25477538, "type": "cast", "sourceID": 313, "targetInstance": 3, "abilityGameID": 1230979, "fight": 74},
+    {"timestamp": 25496841, "type": "cast", "sourceID": 322, "sourceInstance": 11, "abilityGameID": 1231005, "fight": 74},
+    {"timestamp": 25496842, "type": "cast", "sourceID": 322, "sourceInstance": 12, "abilityGameID": 1231005, "fight": 74},
+    {"timestamp": 25501746, "type": "cast", "sourceID": 313, "targetInstance": 4, "abilityGameID": 1229038, "fight": 74}
+  ],
+  "entries": [
+    {"guid": 1243373, "name": "Devour", "total": 5338750892},
+    {"guid": 1, "name": "Melee", "total": 4000562797},
+    {"guid": 1237775, "name": "Cosmic Radiation", "total": 10337345326},
+    {"guid": 1231194, "name": "Fission", "total": 2474036276},
+    {"guid": 1243702, "name": "Antimatter", "total": 2668592405},
+    {"guid": 1230999, "name": "Dark Matter", "total": 2653840174},
+    {"guid": 1249077, "name": "Oblivion", "total": 8140160941},
+    {"guid": 1232895, "name": "Cosmic Radiation", "total": 2925546948},
+    {"guid": 1228368, "name": "Cosmic Radiation", "total": 12808739464},
+    {"guid": 1242095, "name": "Massive Smash", "total": 2666581504}
+  ]
+}

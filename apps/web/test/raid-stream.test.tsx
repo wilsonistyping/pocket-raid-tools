@@ -138,9 +138,9 @@ describe('early raid pulls', () => {
     render(<EncounterView encounter={ref} report={report} onSelectEncounter={vi.fn()} />);
     await act(async () => send(line(preview)));
     await screen.findByRole('status', { name: '2 of 4 pulls loaded' });
-    send(line({ type: 'error', error: 'Remaining pulls unavailable. Refresh to retry.' }));
+    send(line({ type: 'error', error: 'Couldn’t load the remaining pulls. Refresh to retry.' }));
     channel.close();
-    await screen.findByText(/Remaining pulls unavailable/);
+    await screen.findByText(/Couldn’t load the remaining pulls/);
     expect(document.querySelectorAll('.tl-cast')).toHaveLength(2);
     fireEvent.click(screen.getByTitle(/Re-fetch this encounter/));
     await waitFor(() => expect(document.querySelector('.tl-progress')).toBeNull());

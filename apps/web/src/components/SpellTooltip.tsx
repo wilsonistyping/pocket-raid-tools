@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import type { SpellTooltip as SpellTooltipData } from '@raid/core';
 import { api } from '../api.js';
 import { usePointerKind } from '../responsive.js';
+import { onEscape } from './escape.js';
 
 /**
  * Dual-layer interactive Wowhead tooltip for the filter lanes (comments.md #14):
@@ -82,17 +83,16 @@ export function SpellCard({
     onDataRef.current?.();
   }, [data]);
 
-  const open = () =>
-    window.open(
-      subject?.kind === 'item'
-        ? `https://www.wowhead.com/item=${id}${subject.bonus?.length ? `?bonus=${subject.bonus.join(':')}` : ''}`
-        : `https://www.wowhead.com/spell=${id}`,
-      '_blank',
-      'noopener,noreferrer',
-    );
+  const href = subject?.kind === 'item'
+    ? `https://www.wowhead.com/item=${id}${subject.bonus?.length ? `?bonus=${subject.bonus.join(':')}` : ''}`
+    : `https://www.wowhead.com/spell=${id}`;
+  const open = (e: React.MouseEvent) => {
+    if (e.target instanceof Element && e.target.closest('a[href]')) return;
+    window.open(href, '_blank', 'noopener,noreferrer');
+  };
 
   return (
-    <div className="spell-card" onClick={open} role="link" aria-label="Open on Wowhead">
+    <div className="spell-card" onClick={open}>
       {header && <div className="spell-tip-head">{header}</div>}
       {data === undefined ? (
         <div className="spell-tip-note">Loading…</div>
@@ -102,15 +102,31 @@ export function SpellCard({
         header ? null : <div className="spell-tip-note">No Wowhead tooltip.</div>
       ) : (
         // Trusted source (our server proxies Wowhead, same as power.js already injects).
-        <div className="spell-tip-body" dangerouslySetInnerHTML={{ __html: data.tooltip }} />
+        <div
+          className="spell-tip-body"
+          // CSS already ignores embedded links for taps. Keep them out of keyboard navigation too.
+          ref={(body) => body?.querySelectorAll('a').forEach((a) => a.removeAttribute('href'))}
+          dangerouslySetInnerHTML={{ __html: data.tooltip }}
+        />
       )}
-      <div className="spell-tip-foot">Open on Wowhead ↗</div>
+      <a
+        className="spell-tip-foot"
+        href={href}
+        target="_blank"
+        rel="noopener noreferrer"
+        data-disable-wowhead-tooltip="true"
+        aria-label="Open on Wowhead"
+        style={{ display: 'block', textDecoration: 'none' }}
+      >
+        Open on Wowhead ↗
+      </a>
     </div>
   );
 }
 
 interface Anchor {
   id: number;
+  el: HTMLElement;
   rect: DOMRect;
   /** Optional styled content shown above the Wowhead body (e.g. M3.1 damage stats). */
   header?: ReactNode;
@@ -187,8 +203,8 @@ export function useSpellTooltip(): SpellTooltipHandle {
         showTimer.current = undefined;
       }
       // Switch instantly while a tooltip is already open; otherwise debounce the first show.
-      if (anchorRef.current) apply({ id, rect, header, subject });
-      else showTimer.current = window.setTimeout(() => apply({ id, rect, header, subject }), SHOW_DELAY);
+      if (anchorRef.current) apply({ id, el, rect, header, subject });
+      else showTimer.current = window.setTimeout(() => apply({ id, el, rect, header, subject }), SHOW_DELAY);
     },
     [apply, cancelHide],
   );
@@ -209,12 +225,12 @@ export function useSpellTooltip(): SpellTooltipHandle {
       }
       pinnedElRef.current = el;
       setPinnedEl(el);
-      apply({ id, rect: el.getBoundingClientRect(), header, subject });
+      apply({ id, el, rect: el.getBoundingClientRect(), header, subject });
     },
     [apply, cancelHide, pointerKind],
   );
 
-  // Pinned: close on a click outside both the tooltip and the anchor, or on Escape. mousedown
+  // Pinned: close on a click outside both the tooltip and the anchor. mousedown
   // (not click) so the box is gone before a drag-select; clicks INSIDE the tooltip must survive
   // to reach the Wowhead click-through.
   useEffect(() => {
@@ -224,16 +240,17 @@ export function useSpellTooltip(): SpellTooltipHandle {
       if (t && (pinnedEl.contains(t) || t.closest('.spell-tip'))) return;
       apply(null);
     };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') apply(null);
-    };
     document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('keydown', onKey);
-    };
+    return () => document.removeEventListener('mousedown', onDown);
   }, [pinnedEl, apply]);
+
+  useEffect(() => {
+    if (!anchor || pointerKind !== 'fine') return;
+    return onEscape(() => {
+      if (document.activeElement?.closest('.spell-tip')) anchor.el.focus({ preventScroll: true });
+      apply(null);
+    });
+  }, [anchor, apply, pointerKind]);
 
   // Clean up timers on unmount.
   useEffect(

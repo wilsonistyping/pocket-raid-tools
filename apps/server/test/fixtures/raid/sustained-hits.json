@@ -1,0 +1,86 @@
+{
+  "venom": {"pullId":40,"pullStart":7555374,"deaths":[],"events":[
+    {"timestamp":7863940,"type":"damage","sourceID":316,"targetID":2,"abilityGameID":1282408,"amount":5468,"unmitigatedAmount":8431,"absorbed":2422,"resourceActor":2,"maxHitPoints":693462},
+    {"timestamp":7865932,"type":"damage","sourceID":316,"targetID":2,"abilityGameID":1282408,"amount":7435,"unmitigatedAmount":8191,"resourceActor":2,"maxHitPoints":693462},
+    {"timestamp":7867604,"type":"damage","sourceID":316,"targetID":2,"abilityGameID":1282408,"amount":7453,"unmitigatedAmount":8211,"resourceActor":2,"maxHitPoints":693462},
+    {"timestamp":7867607,"type":"damage","sourceID":316,"targetID":2,"abilityGameID":1282408,"amount":7576,"unmitigatedAmount":8347,"resourceActor":2,"maxHitPoints":693462},
+    {"timestamp":7867950,"type":"damage","sourceID":316,"targetID":2,"abilityGameID":1282408,"amount":4378,"unmitigatedAmount":8331,"absorbed":3185,"resourceActor":2,"maxHitPoints":693462},
+    {"timestamp":7868342,"type":"damage","sourceID":316,"targetID":2,"abilityGameID":1282408,"amount":7537,"unmitigatedAmount":8304,"resourceActor":2,"maxHitPoints":693462},
+    {"timestamp":7868553,"type":"damage","sourceID":316,"targetID":2,"abilityGameID":1282408,"amount":6865,"unmitigatedAmount":8402,"absorbed":762,"resourceActor":2,"maxHitPoints":693462},
+    {"timestamp":7869598,"type":"damage","sourceID":316,"targetID":2,"abilityGameID":1282408,"amount":6643,"unmitigatedAmount":8558,"absorbed":738,"resourceActor":2,"maxHitPoints":693462},
+    {"timestamp":7869599,"type":"damage","sourceID":316,"targetID":2,"abilityGameID":1282408,"amount":6445,"unmitigatedAmount":8303,"absorbed":716,"resourceActor":2,"maxHitPoints":693462},
+    {"timestamp":7870522,"type":"damage","sourceID":316,"targetID":2,"abilityGameID":1282408,"amount":6356,"unmitigatedAmount":8190,"absorbed":706,"resourceActor":2,"maxHitPoints":693462},
+    {"timestamp":7871403,"type":"damage","sourceID":316,"targetID":2,"abilityGameID":1282408,"amount":0,"unmitigatedAmount":8167,"absorbed":6338},
+    {"timestamp":7871580,"type":"damage","sourceID":316,"targetID":2,"abilityGameID":1282408,"amount":5592,"unmitigatedAmount":8390,"absorbed":1499,"resourceActor":2,"maxHitPoints":693462},
+    {"timestamp":7871581,"type":"damage","sourceID":316,"targetID":2,"abilityGameID":1282408,"amount":6243,"unmitigatedAmount":8208,"absorbed":693,"resourceActor":2,"maxHitPoints":693462},
+    {"timestamp":7871648,"type":"damage","sourceID":316,"targetID":2,"abilityGameID":1282408,"amount":6323,"unmitigatedAmount":8312,"absorbed":702,"resourceActor":2,"maxHitPoints":693462},
+    {"timestamp":7872545,"type":"damage","sourceID":316,"targetID":2,"abilityGameID":1282408,"amount":7713,"unmitigatedAmount":8381,"resourceActor":2,"maxHitPoints":693462},
+    {"timestamp":7872630,"type":"damage","sourceID":316,"targetID":2,"abilityGameID":1282408,"amount":5926,"unmitigatedAmount":8562,"absorbed":1309,"resourceActor":2,"maxHitPoints":693462}
+  ]},
+  "presence": {"pullId":37,"pullStart":6191085,"deaths":[{"actorId":134,"offsetMs":176251,"killerId":320,"abilityId":1288635}],"events":[
+    {"timestamp":6329337,"type":"damage","sourceID":320,"targetID":134,"abilityGameID":1288635,"amount":73708,"unmitigatedAmount":89185,"resourceActor":2,"maxHitPoints":693920},
+    {"timestamp":6331302,"type":"damage","sourceID":320,"targetID":134,"abilityGameID":1288635,"amount":72541,"unmitigatedAmount":87772,"resourceActor":2,"maxHitPoints":693920},
+    {"timestamp":6333306,"type":"damage","sourceID":320,"targetID":134,"abilityGameID":1288635,"amount":72173,"unmitigatedAmount":89110,"resourceActor":2,"maxHitPoints":693920},
+    {"timestamp":6335311,"type":"damage","sourceID":320,"targetID":134,"abilityGameID":1288635,"amount":68469,"unmitigatedAmount":88986,"resourceActor":2,"maxHitPoints":693920},
+    {"timestamp":6341308,"type":"damage","sourceID":320,"targetID":134,"abilityGameID":1288635,"amount":59600,"unmitigatedAmount":89222,"resourceActor":2,"maxHitPoints":693920},
+    {"timestamp":6343301,"type":"damage","sourceID":320,"targetID":134,"abilityGameID":1288635,"amount":55688,"unmitigatedAmount":85944,"resourceActor":2,"maxHitPoints":693920},
+    {"timestamp":6345371,"type":"damage","sourceID":320,"targetID":134,"abilityGameID":1288635,"amount":72388,"unmitigatedAmount":89375,"resourceActor":2,"maxHitPoints":693920},
+    {"timestamp":6347316,"type":"damage","sourceID":320,"targetID":134,"abilityGameID":1288635,"amount":17711,"unmitigatedAmount":89939,"absorbed":55134,"resourceActor":2,"maxHitPoints":693920},
+    {"timestamp":6349305,"type":"damage","sourceID":320,"targetID":134,"abilityGameID":1288635,"amount":70112,"unmitigatedAmount":86565,"resourceActor":2,"maxHitPoints":693920},
+    {"timestamp":6351309,"type":"damage","sourceID":320,"targetID":134,"abilityGameID":1288635,"amount":71332,"unmitigatedAmount":88071,"resourceActor":2,"maxHitPoints":693920},
+    {"timestamp":6353309,"type":"damage","sourceID":320,"targetID":134,"abilityGameID":1288635,"amount":70755,"unmitigatedAmount":87358,"resourceActor":2,"maxHitPoints":693920},
+    {"timestamp":6355306,"type":"damage","sourceID":320,"targetID":134,"abilityGameID":1288635,"amount":72043,"unmitigatedAmount":88948,"resourceActor":2,"maxHitPoints":693920},
+    {"timestamp":6357304,"type":"damage","sourceID":320,"targetID":134,"abilityGameID":1288635,"amount":72682,"unmitigatedAmount":89737,"resourceActor":2,"maxHitPoints":693920},
+    {"timestamp":6359334,"type":"damage","sourceID":320,"targetID":134,"abilityGameID":1288635,"amount":72102,"unmitigatedAmount":89021,"resourceActor":2,"maxHitPoints":693920},
+    {"timestamp":6361329,"type":"damage","sourceID":320,"targetID":134,"abilityGameID":1288635,"amount":71179,"unmitigatedAmount":87881,"resourceActor":2,"maxHitPoints":693920},
+    {"timestamp":6363315,"type":"damage","sourceID":320,"targetID":134,"abilityGameID":1288635,"amount":70421,"unmitigatedAmount":86946,"resourceActor":2,"maxHitPoints":693920},
+    {"timestamp":6365300,"type":"damage","sourceID":320,"targetID":134,"abilityGameID":1288635,"amount":68214,"unmitigatedAmount":88654,"resourceActor":2,"maxHitPoints":693920},
+    {"timestamp":6367327,"type":"damage","sourceID":320,"targetID":134,"abilityGameID":1288635,"amount":46486,"unmitigatedAmount":89408,"overkill":16323,"resourceActor":2,"maxHitPoints":693920}
+  ]},
+  "double": {"pullId":39,"pullStart":6956487,"deaths":[],"events":[
+    {"timestamp":7266350,"type":"damage","sourceID":316,"targetID":41,"abilityGameID":1282408,"amount":0,"unmitigatedAmount":8541,"absorbed":7350},
+    {"timestamp":7268323,"type":"damage","sourceID":316,"targetID":41,"abilityGameID":1282408,"amount":0,"unmitigatedAmount":8508,"absorbed":7471},
+    {"timestamp":7270394,"type":"damage","sourceID":316,"targetID":41,"abilityGameID":1282408,"amount":6498,"unmitigatedAmount":8222,"resourceActor":2,"maxHitPoints":612720},
+    {"timestamp":7272329,"type":"damage","sourceID":316,"targetID":41,"abilityGameID":1282408,"amount":6747,"unmitigatedAmount":8537,"resourceActor":2,"maxHitPoints":612720},
+    {"timestamp":7272551,"type":"damage","sourceID":316,"targetID":41,"abilityGameID":1282408,"amount":6651,"unmitigatedAmount":8415,"resourceActor":2,"maxHitPoints":612720}
+  ]},
+  "thrash": {"pullId":19,"pullStart":4870852,"deaths":[],"events":[
+    {"timestamp":4919865,"type":"damage","sourceID":113,"targetID":17,"abilityGameID":1296301,"amount":344846,"unmitigatedAmount":714480,"absorbed":152766,"resourceActor":2,"maxHitPoints":881800},
+    {"timestamp":4919866,"type":"damage","sourceID":113,"targetID":17,"abilityGameID":1296301,"amount":287203,"unmitigatedAmount":595051,"absorbed":127231,"resourceActor":2,"maxHitPoints":881800},
+    {"timestamp":4921879,"type":"damage","sourceID":113,"targetID":17,"abilityGameID":1296301,"amount":90986,"unmitigatedAmount":190416,"absorbed":41632,"tick":true,"resourceActor":2,"maxHitPoints":925890},
+    {"timestamp":4923877,"type":"damage","sourceID":113,"targetID":17,"abilityGameID":1296301,"amount":97458,"unmitigatedAmount":190416,"absorbed":44593,"tick":true,"resourceActor":2,"maxHitPoints":925890},
+    {"timestamp":4925863,"type":"damage","sourceID":113,"targetID":17,"abilityGameID":1296301,"amount":98209,"unmitigatedAmount":190416,"absorbed":44937,"tick":true,"resourceActor":2,"maxHitPoints":925890},
+    {"timestamp":4927865,"type":"damage","sourceID":113,"targetID":17,"abilityGameID":1296301,"amount":126268,"unmitigatedAmount":190416,"absorbed":16877,"tick":true,"resourceActor":2,"maxHitPoints":925890}
+  ]},
+  "glaives": {"pullId":33,"pullStart":8835282,"deaths":[{"actorId":15,"offsetMs":78518,"killerId":63,"abilityId":1254076}],"events":[
+    {"timestamp":8911008,"type":"damage","sourceID":63,"targetID":15,"abilityGameID":1254076,"amount":0,"unmitigatedAmount":168534,"absorbed":126052},
+    {"timestamp":8911069,"type":"damage","sourceID":63,"targetID":15,"abilityGameID":1254076,"amount":0,"unmitigatedAmount":168534,"absorbed":126051},
+    {"timestamp":8911209,"type":"damage","sourceID":63,"targetID":15,"abilityGameID":1254076,"amount":108428,"unmitigatedAmount":168534,"absorbed":17623,"resourceActor":2,"maxHitPoints":544425},
+    {"timestamp":8911413,"type":"damage","sourceID":63,"targetID":15,"abilityGameID":1254076,"amount":112313,"unmitigatedAmount":168534,"absorbed":13739,"resourceActor":2,"maxHitPoints":544425},
+    {"timestamp":8911720,"type":"damage","sourceID":63,"targetID":15,"abilityGameID":1254076,"amount":111242,"unmitigatedAmount":168534,"absorbed":14810,"resourceActor":2,"maxHitPoints":544425},
+    {"timestamp":8913416,"type":"damage","sourceID":63,"targetID":15,"abilityGameID":1254076,"amount":112312,"unmitigatedAmount":168534,"absorbed":13739,"resourceActor":2,"maxHitPoints":555313},
+    {"timestamp":8913494,"type":"damage","sourceID":63,"targetID":15,"abilityGameID":1254076,"amount":112312,"unmitigatedAmount":168534,"absorbed":13739,"resourceActor":2,"maxHitPoints":555313},
+    {"timestamp":8913604,"type":"damage","sourceID":63,"targetID":15,"abilityGameID":1254076,"amount":110706,"unmitigatedAmount":168534,"absorbed":15346,"resourceActor":2,"maxHitPoints":555313},
+    {"timestamp":8913777,"type":"damage","sourceID":63,"targetID":15,"abilityGameID":1254076,"amount":29169,"unmitigatedAmount":168534,"absorbed":13739,"overkill":83144,"resourceActor":2,"maxHitPoints":555313}
+  ]},
+  "waves": {"pullId":6,"pullStart":2467082,"deaths":[],"events":[
+    {"timestamp":2530189,"type":"damage","sourceID":111,"targetID":10,"abilityGameID":1292403,"amount":735688,"unmitigatedAmount":873161,"absorbed":7431},
+    {"timestamp":2531211,"type":"damage","sourceID":111,"targetID":10,"abilityGameID":1292403,"amount":283469,"unmitigatedAmount":514269,"absorbed":2863,"tick":true},
+    {"timestamp":2531876,"type":"damage","sourceID":111,"targetID":10,"abilityGameID":1292403,"amount":452415,"unmitigatedAmount":873161,"absorbed":4569}
+  ]},
+  "absorbedWaves": {"pullId":9,"pullStart":2946142,"deaths":[],"events":[
+    {"timestamp":3065638,"type":"damage","sourceID":111,"targetID":22,"abilityGameID":1292403,"amount":550029,"unmitigatedAmount":873161,"absorbed":35818},
+    {"timestamp":3066473,"type":"damage","sourceID":111,"targetID":22,"abilityGameID":1292403,"amount":440542,"unmitigatedAmount":1028538,"absorbed":249557,"tick":true},
+    {"timestamp":3067001,"type":"damage","sourceID":111,"targetID":22,"abilityGameID":1292403,"amount":0,"unmitigatedAmount":873161,"absorbed":585848},
+    {"timestamp":3067468,"type":"damage","sourceID":111,"targetID":22,"abilityGameID":1292403,"amount":0,"unmitigatedAmount":1542808,"absorbed":1035148,"tick":true},
+    {"timestamp":3068463,"type":"damage","sourceID":111,"targetID":22,"abilityGameID":1292403,"amount":402026,"unmitigatedAmount":1542808,"absorbed":699195,"tick":true},
+    {"timestamp":3069463,"type":"damage","sourceID":111,"targetID":22,"abilityGameID":1292403,"amount":0,"unmitigatedAmount":1542808,"absorbed":1101221,"tick":true}
+  ]},
+  "mixed": {"pullId":37,"pullStart":6191085,"deaths":[],"events":[
+    {"timestamp":6309472,"type":"damage","sourceID":316,"targetID":136,"abilityGameID":1282288,"amount":31474,"unmitigatedAmount":43088,"resourceActor":2,"maxHitPoints":646642},
+    {"timestamp":6310470,"type":"damage","sourceID":316,"targetID":136,"abilityGameID":1282288,"amount":32798,"unmitigatedAmount":44901,"resourceActor":2,"maxHitPoints":646642},
+    {"timestamp":6312473,"type":"damage","sourceID":316,"targetID":136,"abilityGameID":1282288,"amount":32068,"unmitigatedAmount":43901,"resourceActor":2,"maxHitPoints":646642},
+    {"timestamp":6313483,"type":"damage","sourceID":316,"targetID":136,"abilityGameID":1282288,"amount":32015,"unmitigatedAmount":43828,"resourceActor":2,"maxHitPoints":646642},
+    {"timestamp":6314477,"type":"damage","sourceID":316,"targetID":136,"abilityGameID":1282288,"amount":32761,"unmitigatedAmount":44850,"resourceActor":2,"maxHitPoints":646642}
+  ]}
+}

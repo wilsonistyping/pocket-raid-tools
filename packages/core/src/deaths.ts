@@ -172,6 +172,12 @@ function withHit(kb: KillingBlow, hit: DamageTakenEntry, keepMarkerSource = fals
   };
 }
 
+/** A trigger at or before this player's previous death belongs to an earlier life. */
+export function deathSaveInLife(marker: DeathRecord | undefined, previousDeathMs: number | undefined) {
+  const trigger = marker?.deathSaveOffsetMs;
+  return trigger != null && trigger > (previousDeathMs ?? -1) ? trigger : undefined;
+}
+
 function resolveKillingBlow(
   entry: WclDeathEntry,
   fightStart: number,
@@ -186,9 +192,7 @@ function resolveKillingBlow(
   const kb = entry.killingBlow?.guid === id ? entry.killingBlow : undefined;
   const live = resolve?.(id);
   const sourceId = marker?.killerId;
-  // A trigger at or before this player's previous death belongs to an earlier life.
-  const saved = marker?.deathSaveOffsetMs != null && marker.deathSaveOffsetMs > (previousDeathMs ?? -1)
-    ? marker.deathSaveOffsetMs : undefined;
+  const saved = deathSaveInLife(marker, previousDeathMs);
   const soleSource = entry.damage?.sources?.length === 1 ? entry.damage.sources[0]!.name : undefined;
   const blow: KillingBlow = {
     abilityId: id,
@@ -405,6 +409,7 @@ export function buildDeathList(args: {
   return {
     encounterID: args.encounter.encounterID,
     encounterName: args.encounter.name,
+    latestPullId: args.encounter.pulls.at(-1)?.id,
     deaths,
     totalDeaths: deaths.length,
   };

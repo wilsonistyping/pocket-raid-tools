@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildDeathDetail, buildDeathList, deathRecord, normalizeCasts, SEED_ABILITIES } from '@raid/core';
+import { buildDeathDetail, buildDeathList, deathRecord, normalizeCasts, normalizeDamageTaken, SEED_ABILITIES } from '@raid/core';
 import type { WclEvent } from '@raid/core';
 import captures from './fixtures/raid/delayed-deaths.json';
 import { PRE_DEATH_WINDOW_MS } from '../../../packages/core/src/survival.js';
@@ -27,7 +27,8 @@ function replay(i: number, extra: WclEvent[] = [], { recap, stream }: { recap?: 
     damageEvents: events, buffEvents: [], victimCasts: uses, externalsOnVictim: [],
     resolveAbility: resolve, actorName: () => undefined, kit: SEED_ABILITIES,
   });
-  return { impact: marker.deathSaveTime - fight.startTime, death, detail };
+  const marks = normalizeDamageTaken(events, { ...ctx, isPlayer: (id) => id === entry.id, deaths: [rec] });
+  return { impact: marker.deathSaveTime - fight.startTime, death, detail, marks };
 }
 
 describe('delayed deaths', () => {
@@ -35,8 +36,8 @@ describe('delayed deaths', () => {
     [0, 126610, 259915, 48707, 58448],
     [1, 132152, 137002, 55233, 88171],
     [2, 14860, 282290, 55233, 87876],
-  ])('times defenses at the triggering hit on capture %i', (i, amount, absorbed, abilityId, sinceLastUseMs) => {
-    const { death, detail, impact } = replay(i);
+  ])('times defenses and links the hit on capture %i', (i, amount, absorbed, abilityId, sinceLastUseMs) => {
+    const { death, detail, impact, marks } = replay(i);
     for (const report of [death, detail]) {
       expect(report.killingBlow).toMatchObject({ offsetMs: impact, deathSave: 'Shroud of Purgatory' });
       expect(report.defenses.find((d) => d.abilityId === abilityId)).toMatchObject({ state: 'cast', sinceLastUseMs });
@@ -44,14 +45,18 @@ describe('delayed deaths', () => {
     }
     expect(detail.killingBlow).toMatchObject({ amount, absorbed, overkill: undefined });
     expect(detail.recentDamage).toContainEqual(expect.objectContaining({ offsetMs: impact, amount }));
+    expect(marks.filter((m) => m.deathOffsetMs != null)).toMatchObject([{
+      offsetMs: impact, amount, absorbed, hitCount: 1, deathOffsetMs: death.offsetMs,
+    }]);
     if (i === 2) expect(detail.defenses.find((d) => d.abilityId === 48707)?.sinceLastUseMs).toBe(88361);
   });
 
   it('keeps ambiguous trigger amounts unknown rather than taking a later hit', () => {
     const { hits, marker } = captures[0]!;
     const simultaneous = hits.find((e) => e.timestamp === marker.deathSaveTime)!;
-    const { detail } = replay(0, [{ ...simultaneous, amount: 1 }]);
+    const { detail, marks } = replay(0, [{ ...simultaneous, amount: 1 }]);
     expect(detail.killingBlow?.amount).toBeUndefined();
+    expect(marks.some((m) => m.deathOffsetMs != null)).toBe(false);
   });
 
   it('ignores an impossible trigger outside the victim’s life', () => {

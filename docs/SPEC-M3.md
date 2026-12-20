@@ -1,10 +1,7 @@
 # Pocket Raid Tools (PRT): M3 Damage-Taken Timeline Spec
 
-**Status:** BUILT (2026-06-29) · core + server + web on real data; typecheck/build/live-API verified.
-Pending: a visual/console pass (needed a browser tool) and the `EncounterView.tsx` integration commit
-(left out to avoid bundling a concurrent in-progress feature). · **Owner:** Wilson
-**Parent:** `docs/SPEC.md` (§4 M3, §5 WCL mapping, §6 model, §9 UI). This is the dedicated spec the
-parent requires before M3 code. **Source request:** `comments/comments.md` #45.
+**Status:** Included in local production builds for raids (2026-12-19). **Owner:** Wilson
+**Parent:** `docs/SPEC.md` (§4 M3, §5 WCL mapping, §6 model, §9 UI). **Source request:** `comments/comments.md` #45.
 
 > A by-pull (and across-pull) timeline for **damage taken** instead of player cooldowns: each
 > tracked mechanic shows on the timeline as an icon on a player's row at the moment that player
@@ -14,14 +11,13 @@ parent requires before M3 code. **Source request:** `comments/comments.md` #45.
 `[ASSUMPTION]` marks a default we will run with unless you change it. `[CONFIRM]` marks a decision
 to settle before or during build. `[VERIFY]` marks a WCL schema detail to confirm against the live
 API at build time (never sourced from model memory: CLAUDE.md rule). `[DECIDED]` marks a locked
-owner decision (see §11).
+owner decision (see §11). `[CORRECTED]` marks a first-build statement the current behavior replaced.
 
 ---
 
 ## 0. Where this sits in the roadmap
 
-Parent §4 defines **M3 as "Damage taken & avoidable"** and says it needs its own full spec. That
-milestone has two clearly separable halves, and #45 asks for the first:
+Parent §4 splits **M3** into two parts.
 
 - **M3.1 (this spec): the damage-taken timeline.** Show *what* hit each player and *when*, as an
   icon-on-a-row timeline, per pull and across pulls. No judgement about whether a hit was avoidable.
@@ -29,11 +25,6 @@ milestone has two clearly separable halves, and #45 asks for the first:
   per-encounter rule set that labels a specific hit "avoidable" (parent §4 M3, §12). This is M3's
   hard linchpin and is **out of scope here**, exactly as M2 surfaced what killed a player without
   asserting avoidability (`SPEC-M2.md` §1, §11).
-
-Splitting M3 this way means M3.1 ships real analytical value fast (the #45 ask) on data we already
-know how to fetch, while the harder curation problem gets its own spec. `[DECIDED]` (owner,
-2026-06-29) #45 is built as M3.1, with avoidable classification deferred to a separate M3.2 follow-up;
-this follows the parent's milestone structure and the existing per-milestone spec pattern.
 
 ---
 
@@ -49,7 +40,8 @@ answers questions the stock WCL damage-taken table cannot show at a glance:
 
 The unit of interest is the **damage-taken event**: the moment a mechanic's damage *registers* on a
 player. That includes fully-absorbed hits (amount 0, absorbed > 0): the hit still landed, which is
-analytically meaningful (a soak that a shield ate is different from a soak nobody took).
+analytically meaningful (a soak that a shield ate is different from a soak nobody took). Misses,
+dodges, parries and immunes (no amount, absorb or overkill) are dropped.
 
 **In scope (M3.1):**
 - A **Damage taken** view (new main view) with two sub-modes mirroring the cooldown view:
@@ -59,8 +51,8 @@ analytically meaningful (a soak that a shield ate is different from a soak nobod
   DamageTaken data (§5), defaulting to the encounter's marquee mechanics.
 - Damage marks rendered with the **same icon-at-offset treatment** the cooldown timeline already
   uses, plus a damage-specific tooltip (amount / unmitigated / absorbed / overkill / % of max HP).
-- Reuse of the existing **boss-cast reference row** (#11) and **phase / death markers** so the
-  damage marks read in context.
+- Reuse of the existing **boss-cast reference row** (#11), **phase markers**, **death markers** and
+  the across-pulls **phase alignment** (#10).
 
 **Out of scope (deferred):**
 - `[DECIDED]` **Avoidable-vs-unavoidable classification** (that is M3.2): M3.1 plots *that* a hit
@@ -77,7 +69,7 @@ analytically meaningful (a soak that a shield ate is different from a soak nobod
 1. Analyst has the encounter loaded (M1). Opens the **Damage taken** view.
 2. The view lands on **By pull** for the most relevant pull (the same pull-selection logic the
    cooldown By-pull view uses), with a **mechanic bar** across the top listing the encounter's
-   tracked damage mechanics (icon + name), the marquee ones pre-selected.
+   damage mechanics (icon + name), the marquee ones pre-selected.
 3. The timeline shows one row per player; on each row, an icon sits at every fight-time that player
    registered a selected mechanic. A boss-cast reference row (#11) sits at top, so a glaive cast and
    the glaive hits that follow line up visually.
@@ -86,149 +78,223 @@ analytically meaningful (a soak that a shield ate is different from a soak nobod
 5. Switch to **By player**: pick that player from the roster; their Heaven's Glaives hits show across
    every pull, exposing that they eat it on 6 of 9 pulls (a behavioural pattern, not a one-off).
 6. Hover a mark: tooltip shows the hit amount, what was unmitigated, what got absorbed, overkill,
-   and the fraction of the player's max HP. A lethal hit (overkill > 0) is marked in the death-red
-   data color, tying visually to the M2 death the analyst can open next.
+   and the fraction of the player's max HP. A hit linked to that player's death is marked in the
+   death-red data color, tying visually to the M2 death the analyst can open next.
 
 ---
 
 ## 3. WCL data sources & queries
 
 `[DECIDED-pattern]` **Two-tier fetch**, reusing the M2 shape (`SPEC-M2.md` §3) to respect the 3,600
-pts/hr budget (parent §5): a cheap aggregate query to discover the mechanic list, then a scoped,
+pts/hr budget (parent §5): one cheap aggregate query to discover the mechanic list, then a scoped,
 ability-filtered events query for the marks only of the mechanics the analyst actually plots.
 
-### Tier 1: mechanic discovery (one cheap aggregate query per encounter)
-- **`report.table(dataType: DamageTaken, fightIDs: [...])`** (no `hostilityType`: the default
-  subject is the friendlies, i.e. damage *taken* by the raid). **`[VERIFIED 2026-06-29` on
-  `tHWrbwRdF68JxNLG`]** the table is `{ data: { entries: [...] } }` keyed **by player** (one entry
-  per victim: `id`, `name`, `type` = class, `icon` = spec, `total`), each carrying a nested
-  **`abilities: [{ guid, name, total, totalReduced, type, icon }]`** breakdown of the enemy
-  abilities that hit that player. The encounter-wide mechanic list is built by **aggregating the
-  nested `abilities` across all player entries** (sum `total` per `guid`, count distinct victims).
-  Entries are bounded by player count (~24), not event count, so **a single all-fights query is
-  complete and cheap** (no ~200 cap like the Deaths table). The per-ability `abilities` entries
-  carry no hit count, so `DamageMechanic.hitCount` is left undefined at this tier (ranking is by
-  `total`; `victimCount` comes free from the aggregation).
-- This tier alone powers the **mechanic picker** (the bar of toggleable mechanics). It carries no
-  per-event timing, so it is light.
+### Event scope (both tiers)
+
+Both tiers filter on the literal event direction:
+
+```
+target.type = 'player' and (source.disposition = 'enemy' or source.name = 'Environment')
+```
+
+(`DAMAGE_SCOPE` in `services/damageTaken.ts`.) Enemy-only would drop effects WCL assigns to the
+Environment, such as Radiance and Deadly Venom. No scope would add player self-damage (Fel Armor,
+Blessing of Dawn). Blessing of Dawn (210380) and the Shadow Word: Death backlash (32409) still reach
+the scoped stream tagged Environment, so `buildDamageMechanics` drops both ids
+(`NON_MECHANIC_IDS`).
+
+### Tier 1: mechanic discovery (one aggregate query per encounter)
+- **`report.table(dataType: DamageTaken, viewBy: Ability, filterExpression: <scope>)`**
+  (`DAMAGE_ABILITIES_QUERY`) over every pull of the encounter in one request (`startTime` to
+  `endTime` spanning the pulls, `fightIDs` = all pulls). Entries are
+  **`{ guid, name, abilityIcon, total }`, one per damage effect**.
+- `[CORRECTED]` The first build read the default per-victim table and aggregated the nested
+  `abilities`. WCL caps that nested list at the **top five abilities per victim**, so a mechanic that
+  never ranked in a victim's top five was missing from every victim and from the picker. That is why
+  Heaven's Glaives looked absent on the first test report. `viewBy: Ability` has no per-victim cap.
+  The per-victim table (`DAMAGE_TAKEN_TABLE_QUERY`) now serves only the player summary.
+- **`[VERIFIED 2026-12-19]` Heaven's Glaives is present.** The damage effect is **1254076**; the
+  boss cast is **1253915**. Across the 37 Midnight Falls (L'ura, encounter 3183) pulls of the
+  reference report, 539 hits landed and 13 missed. The earlier statement that it has no damage entry
+  was wrong.
+- The picker ranks mechanics by WCL's encounter-wide `total`, descending, then by ability id.
+  WCL's handling of absorbs in this field is unconfirmed. Skip rows with `total <= 0`, a
+  non-positive guid or an id in `NON_MECHANIC_IDS`.
+- `DamageMechanic` carries **no hit count** at this tier, and **no victim count**: the table's nested
+  targets are capped at five, so only events can say how many players were hit (§4 `victimCount`).
+- A response with no `entries` array fails the request (`Missing damage ability table`) instead of
+  serving an empty picker.
+- This tier alone powers the **mechanic picker**. It carries no per-event timing, so it is light.
 
 ### Tier 2: the marks (scoped, ability-filtered events)
-- **`events(dataType: DamageTaken, hostilityType: Friendlies, fightIDs: [...],
-  filterExpression: "ability.id in (<selected ids>)")`**, paginated via `nextPageTimestamp`. This is
-  the **existing `EVENTS_QUERY`** (already `hostilityType: Friendlies`); the marks tier reuses it by
-  widening the `fetchEvents` `dataType` union to include `'DamageTaken'`. No new query is needed.
-- **`[VERIFIED 2026-06-29]` hostility is `Friendlies`, not `Enemies`.** On L'ura, the mechanics
+- **Query:** `fetchEvents(..., 'DamageTaken', filter)` runs **`REVIEW_EVENTS_QUERY`**:
+  `dataType: All`, `hostilityType: Friendlies`, **`includeResources: true`**, `limit: 10000`, paginated
+  by `nextPageTimestamp` (up to 200 pages). The filter is
+  `type = 'damage' and (<scope> and ability.id in (<ids>))`, with the ids in **ascending order**
+  so an equivalent selection hits one cache key. `dataType: All` is used because this is the only
+  events query that returns per-hit resources; the `type = 'damage'` clause restores the damage-only
+  stream.
+- **Ids are validated against Tier 1.** Requested ids the table does not list are dropped; when none
+  remain the events query is skipped and the payload carries the structure with empty marks.
+- **`[VERIFIED 2026-06-29]` hostility is `Friendlies`, not `Enemies`.** On L'ura the mechanics
   (Shattered Sky, Disintegration, ...) are sourced from **L'ura herself, an `NPC`**, and
   `hostilityType: Enemies` returns **0 events**; `Friendlies` returns them correctly. Each returned
   event is `type: 'damage'` with **`targetID` = the friendly victim**, `sourceID` = the source
   actor, `amount` (post-mitigation), `unmitigatedAmount`, `absorbed`, `overkill`. (The earlier
   "DamageTaken requires Enemies" reading of `SPEC-M2.md` §10 was for the per-victim `sourceID`-bound
-  query, and is the wrong perspective for this raid-wide, ability-filtered case.) The `WclEvent` type
-  already models every field, so no event-shape change is needed.
-- Filtering to a handful of ability ids keeps this cheap on points even across a 30-pull encounter,
-  exactly like the cooldown cast query (`ability.id in (...)`).
-- **`[VERIFIED 2026-06-29]` DoT/tick mechanics must be coalesced.** Shattered Sky fires ~300 ticks on
-  every player over one pull; plotting each as an icon is an unreadable wall. The normalizer
-  **coalesces consecutive hits of the same ability on the same player within `COALESCE_GAP_MS`**
-  (default ~1500ms) into a single windowed marker (`hitCount`, summed `amount`, summed `absorbed`,
-  max `overkill`, `durationMs` = the tick window span, rendered as the existing faint duration bar).
-  Discrete hits (gaps larger than the threshold) stay as separate markers with no bar. This keeps the
-  timeline legible for both burst and DoT mechanics.
+  query, and is the wrong perspective for this raid-wide, ability-filtered case.)
+- **Resources.** With `includeResources`, a row carries hit points for **one** unit:
+  `resourceActor` 2 is the target, 1 is the attacker. Only `resourceActor === 2` with
+  `maxHitPoints > 0` counts as the victim's max HP. This is the source of `hpPctMax` (§4).
+
+### Grouping: sustained trains versus separate impacts
+
+`normalizeDamageTaken` groups hits into **streams** keyed by victim, ability, **source actor,
+source instance** and **life** (a victim's life ends at each of their deaths; a hit at the death
+offset belongs to the life it ends, so a battle-resurrected player starts a fresh stream). Hits from
+different sources or source instances never merge. Each stream is then cut by `splitRuns` into
+marks:
+
+- **Ordinary window.** Hits at most `COALESCE_GAP_MS` (1500 ms) apart join when the next hit
+  carries WCL's `tick` flag or both hits are direct and at least `TRAIN_MIN_GAP_MS` (500 ms)
+  apart. A direct impact after a tick always starts a new mark. On Ula'tek pull 6, Caustic Waves
+  hits at 63.107 s, ticks at 64.129 s and hits again at 64.794 s. The second impact stays
+  visible. Direct hits closer than 500 ms also stay separate in a Heaven's Glaives volley.
+- **Inferred cadence:** WCL does not flag every periodic effect (Coalesced Venom, Dreadful Presence).
+  Within a chain of hits at most 2300 ms apart, a **sustained** sequence (at least 5 hits spanning at
+  least 4000 ms) is treated as one window when at least half its gaps are rapid (< 500 ms) or slow
+  (> 1500 ms). Both cadences require matching tick flags. A slow cadence also requires a gap
+  of at least 500 ms so a close second impact on a slow pulse stays separate.
+- **Breaks:** a hit linked to a death (below) breaks the window on both sides, so a lethal hit is
+  always its own mark even when the death marker arrives seconds later.
+- **Dropped:** misses. **Kept:** fully absorbed hits.
+- **Mark fields:** `offsetMs` = first hit; `amount`, `unmitigatedAmount`, `absorbed` and `overkill`
+  are **summed** over the window; `hitCount` = hits in the window; `durationMs` = last minus first hit
+  when positive (drawn as the faint window bar); `hpPctMax` = the sum over damaging hits of
+  `amount / maxHitPoints`, rounded to four decimals and **omitted when any damaging hit lacks the
+  victim's max HP** (no guessing). A multi-hit window can exceed 1.0.
+- **`[VERIFIED 2026-06-29]` Shattered Sky fires ~300 ticks on every player over one pull;** plotting
+  each is an unreadable wall, and the grouping above holds it to a handful of windows per player.
+  Totals are conserved: summed `amount` and `hitCount` over the marks equal the raw non-miss hits.
+
+### Attribution
+
+Each mark carries `sourceId` and `sourceName` (the report actor that dealt the hit: boss, add or
+`Environment`). Name resolution uses the report's actor list; an unknown source id shows as `#id`.
+
+### Fatal linking
+
+A mark that ends a life carries **`deathOffsetMs`**, the death marker's offset in original pull time.
+The link is exact, never inferred from overkill alone:
+
+1. Take the victim's death markers (`getDeathsByPull`, the same Deaths stream the Deaths view uses).
+2. For the life the death ends, keep the streams with the **death's killing ability id**, the
+   death's **killer** (`killerId`) and **killer instance** (`killerInstance`) where both sides are
+   known, and hits at most `PRE_DEATH_WINDOW_MS` (10 s) before the death.
+3. `fatalImpact` picks the hit: with no death save, the **last hit with overkill > 0** (the larger
+   overkill on a tie); with a death save (`deathSaveOffsetMs`), the **single damaging hit logged at
+   exactly the trigger offset**. Fully absorbed duplicates at that instant never qualify, so a
+   death save with no unique damaging hit at the trigger links nothing rather than guessing.
+
+`fatalImpact` is shared with the death recap (`packages/core/src/deaths.ts`), so the damage timeline
+and the Deaths drawer name the same hit, including delayed deaths. Overkill without a death (a cheat
+death) is **not** lethal.
 
 ### Reuse, not re-fetch
-- **Boss casts** for the reference row are already fetched + cached by the cooldown service
-  (`ENEMY_CASTS_QUERY`, `bossEventsByPull`). The damage view reuses that cached stream for the boss
-  row; it does not re-query casts.
-- **Phases** come from `fight.phaseTransitions` (already on the normalized `Fight`); **deaths** from
-  the Deaths events stream the cooldown service already fetches. No new query for either.
-- Genuinely new queries: the Tier-1 DamageTaken **table** and the Tier-2 ability-filtered
-  DamageTaken **events**. Both cache by `(query, variables)` like everything else; `?fresh=1`
-  bypasses for live reports (parent §5).
+- **Boss casts** for the reference row come from `getRaidBossRow` (`services/cooldowns.ts`), the
+  same function and the same `ENEMY_CASTS_QUERY` request the cooldown timeline uses: the curated seed
+  when the encounter has one, otherwise the derived row (`docs/SPEC-BOSS-ROW-AUTO.md`), with the same
+  rule for merging simultaneous casts. Same-name casts less than 1 s from the first share one
+  marker at its offset. When multiple actors cast it, `casterIds` retains every distinct caster
+  including the first. Both timelines show the distinct names, falling back to actor ids.
+- **Phases** come from `fight.phaseTransitions` (transitions after the fight start, labelled by
+  `phaseLabel`). **Deaths** come from `getDeathsByPull`. **Roles** come from `getEncounterMeta`
+  when the report and encounter cover identical fights in the same order, otherwise from
+  `getRoleMap`. Missing player details leave roles unknown and preserve attendance.
+- **Request set (cache cold).** The picker costs one Report, one PlayerDetails and one DamageAbilities
+  request, plus one unfiltered EnemyCasts request when the encounter has no boss seed. A timeline
+  adds the Deaths stream, seed-filtered EnemyCasts for a curated boss, encounter PlayerDetails if
+  the report scope differs and ReviewEvents for listed selections. A derived row reuses the picker’s
+  EnemyCasts query. Streams can span multiple pages. On versioned raids, Damage taken can join
+  a running cooldown request or read its cached batches for boss casts and deaths.
+  `?fresh=1` re-requests the queries the response uses and updates the cache (parent §5).
 
 ---
 
 ## 4. Domain model (additions to `packages/core/src/types.ts`)
 
 Source-agnostic, mirroring the M1 timeline shapes so the renderer and the Timeline component can be
-reused. Names indicative; finalize during build.
+reused.
 
 ```ts
-/** One damage-taken instance (or a coalesced DoT window) on a player within a pull. kind = 'damage'
- *  discriminates it from CooldownUse on the shared Timeline marker union (§4 rendering). */
+/** One damage-taken instance (or a sustained window) on a player within a pull. kind = 'damage'
+ *  discriminates it from CooldownUse on the shared Timeline marker union. */
 interface DamageTakenMark {
   kind: 'damage';
   pullId: number;
   actorId: number;                 // the friendly victim (WclEvent.targetID)
-  abilityId: number;               // the damage-effect spellID (NOT necessarily the cast id; see §5)
+  abilityId: number;               // the damage-effect spellID (NOT the cast id; see §5)
   abilityName: string;
   icon?: string;                   // WCL masterData icon slug (current per patch)
-  offsetMs: number;                // ms from pull start (first hit, for a coalesced window)
-  amount: number;                  // damage taken (post-mitigation); summed over a coalesced window
-  unmitigatedAmount?: number;      // pre-mitigation, when present
-  absorbed?: number;               // shield-eaten portion (a fully-absorbed hit still registers)
-  overkill?: number;               // > 0 means lethal (ties to the M2 death); max over a window
-  hitCount: number;                // 1 for a discrete hit; N for a coalesced DoT window
-  durationMs?: number;             // tick-window span when coalesced (drawn as the faint bar); absent for a single hit
-  hpPctMax?: number;               // amount as a fraction of the victim's max HP, when resolvable
-  sourceId?: number;               // the source actor (boss/NPC/environment) that dealt it
+  offsetMs: number;                // ms from pull start (first hit, for a window)
+  amount: number;                  // post-mitigation, post-absorb; summed over a window
+  unmitigatedAmount?: number;      // summed over a window
+  absorbed?: number;               // shield-eaten portion; summed
+  overkill?: number;               // summed; a cheat death can log overkill without a death
+  deathOffsetMs?: number;          // the linked death, in original pull time (even when phase-aligned)
+  hitCount: number;                // 1 for a discrete hit; N for a window
+  durationMs?: number;             // window span (faint bar); absent for a single hit
+  hpPctMax?: number;               // fraction of the victim's max HP; omitted when unmeasurable
+  sourceId?: number;
   sourceName?: string;
 }
 
-/** One mechanic in the picker (the Tier-1 ranked list). */
+/** One damage effect in WCL's encounter-wide table viewed by ability. */
 interface DamageMechanic {
   abilityId: number;               // damage-effect spellID
   name: string;
   icon?: string;
-  total: number;                   // total damage to the raid this encounter
-  hitCount: number;                // number of registered hits
-  victimCount: number;             // distinct players hit (a spread/soak read)
-  /** True when this mechanic is in the encounter's marquee set (default-selected). See §5. */
-  marquee?: boolean;
+  total: number;                   // WCL encounter-wide damage total used for ranking
+  victimCount?: number;            // distinct players hit; known only once its marks have loaded
+  marquee?: boolean;               // default-selected in the picker (§5)
 }
 
-/** One player's marks within a single pull (parallels PlayerPullTimeline). */
-interface PlayerPullDamage {
-  actorId: number;
-  name: string;
-  class?: string;
-  spec?: string;
-  role?: Role;
+interface PlayerPullDamage {       // one player's marks within a single pull
+  actorId: number; name: string; class?: string; spec?: string; heroSpec?: string; role?: Role;
   marks: DamageTakenMark[];
-  deaths?: number[];               // reuse the death markers
+  deaths?: number[];               // death offsets, reusing the timeline's death markers
 }
 
-/** One pull's damage timeline (parallels TimelinePull). */
-interface PullDamageTimeline {
-  pullId: number;
-  pullNumber: number;
-  label: string;
-  kill: boolean | null;
-  fightPercentage: number | null;
+interface PullDamageTimeline {     // one pull (parallels TimelinePull)
+  pullId: number; pullNumber: number; label: string;
+  kill: boolean | null; fightPercentage: number | null; bossPercentage?: number | null;
   durationMs: number;
   phases: PhaseMarker[];
-  players: PlayerPullDamage[];
-  bossUses: CooldownUse[];         // the same boss-cast reference row as M1 (#11), reused as-is
+  players: PlayerPullDamage[];     // fight roster + anyone with a mark or a death
+  bossUses: CooldownUse[];         // the cooldown timeline's boss-cast row (#11), reused as-is
 }
 
-/** The encounter payload: the mechanic list + every selected mechanic's marks across every pull. */
 interface EncounterDamageTimeline {
-  encounterID: number;
-  encounterName: string;
-  mechanics: DamageMechanic[];     // Tier-1 list (always present, for the picker)
+  encounterID: number; encounterName: string;
+  mechanics: DamageMechanic[];     // the full ranked list, always present
   pulls: PullDamageTimeline[];     // marks populated only for the requested mechanic ids
 }
 ```
 
+**`victimCount`.** The Tier 1 list leaves it undefined. The timeline response sets it, for each
+mechanic whose marks it loaded, to the distinct players with a mark in any pull. Mechanics not
+requested stay undefined, and the client keeps a count an earlier response supplied.
+
+**Roster.** A pull's rows are the fight's friendly players, anyone with a mark, and anyone who died,
+so a player who avoided every selected mechanic still gets an (empty) row. Pets and NPCs are
+excluded; rows sort by name.
+
 **Rendering reuse.** The cooldown `Timeline` already renders any marker with
-`{ abilityId, abilityName, icon, offsetMs }` (and `normalizeBossCasts` already overloads
-`CooldownUse` for the boss row, so reusing one marker shape across views is an established pattern).
-`DamageTakenMark` is structurally a `CooldownUse` without a duration window plus the damage fields.
-`[DECIDED]` (owner, 2026-06-29) **widen `TimelineRow.uses` to a small union
-(`CooldownUse | DamageTakenMark`) keyed by a `kind` discriminator**, and branch the marker's tooltip
-+ magnitude treatment on `kind === 'damage'`. Cleanest semantics, smallest behavioural change to the
-cooldown path, and keeps the `<100ms` budget (no new render machinery) and the consistent
-icon-at-offset look. (Rejected alternative: piggybacking damage fields on `CooldownUse` the way
-bossUses does, which is zero type change but muddies marker semantics.)
+`{ abilityId, abilityName, icon, offsetMs }`. `[DECIDED]` (owner, 2026-06-29) **`TimelineRow.uses` is a
+small union (`CooldownUse | DamageTakenMark`) keyed by the `kind` discriminator**, and the marker's
+tooltip and magnitude treatment branch on `kind === 'damage'` (`isDamageMark`). Cleanest semantics,
+smallest behavioural change to the cooldown path, and keeps the `<100ms` budget (no new render
+machinery) and the consistent icon-at-offset look.
 
 ---
 
@@ -237,98 +303,114 @@ bossUses does, which is zero type change but muddies marker semantics.)
 This is the M3.1 analogue of the M1 taxonomy section (parent §7), and the single most important
 design constraint. **Damage mechanics are not hand-curated from model memory.**
 
-**Why discovery, not a seed.** The player-cooldown taxonomy is a bounded, slow-moving set (~76
-abilities) worth hand-curating. Damage-taken mechanics are the opposite: encounter-specific, far
-more numerous, and re-tuned per patch. Authoring "Heaven's Glaives deals damage under spellID X"
-from memory would violate the CLAUDE.md currency rule and rot every patch. So:
+**Why discovery, not a seed.** The player-cooldown taxonomy is a bounded, slow-moving set worth
+hand-curating. Damage-taken mechanics are the opposite: encounter-specific, far more numerous, and
+re-tuned per patch. Authoring "Heaven's Glaives deals damage under spellID X" from memory would
+violate the CLAUDE.md currency rule and rot every patch. So:
 
 - **The mechanic list comes from the loaded report's real DamageTaken table (§3 Tier 1).** Names and
-  icons come from WCL `masterData` (current per patch), resolved with the same
-  WCL-overrides-the-seed precedence the cooldown and boss services already use
-  (`makeAbilityResolver`, `makeBossAbilityResolver`). Nothing about which mechanics exist, what they
-  are called, or what they look like is sourced from the assistant.
+  icons come from WCL `masterData` (current per patch), which overrides the table's own name and
+  icon, resolved with the same WCL-overrides-the-seed precedence the cooldown and boss services use.
+  Nothing about which mechanics exist, what they are called, or what they look like is sourced from
+  the assistant.
 
-- **Default selection reuses the existing boss-mechanic curation, carefully.** `bossAbilities.ts`
-  already encodes "the major mechanics worth showing" per encounter (the #11 boss-cast whitelist,
-  sourced from the lorrgs community dataset, names/icons WCL-overridden). The picker pre-selects
-  (`marquee: true`) the DamageTaken-table mechanics that correspond to that whitelist, and lists the
-  rest of the ranked table as opt-in.
+- **Default selection uses the encounter's boss row.** The picker pre-selects (`marquee: true`) the
+  damage mechanics whose **name** matches an ability of the encounter's Boss row (`getRaidBossAbilities`:
+  the curated seed from `bossAbilities.ts`, or the derived row for an encounter with no seed), unioned
+  with the **top four mechanics by total**. Auto-attacks (ability id 1, or names starting `melee`,
+  `swing`, `autoattack`, `autoshot`) are never marquee and do not count toward the top four. Names
+  compare after NFKC normalization, lowercased, with everything but letters and digits removed, so
+  typographic apostrophes match and unrelated non-Latin names do not collide. The client default
+  selection is the marquee set, or the single top mechanic when none is marked (`defaultDamageIds`).
 
-  **Critical subtlety (`[VERIFY]`):** a boss **cast** spellID and the **damage-effect** spellID it
-  produces are frequently *different* ids. The `bossAbilities.ts` entries are *cast* ids (e.g.
-  L'ura's `Heaven's Glaives` cast = `1253915`); the DamageTaken table reports *damage* ids. So the
-  whitelist **cannot** be used directly as damage-mechanic ids. The default-match is therefore by
-  **name** (and, over time, an optional curated cast-id to damage-id map maintained alongside
-  `bossAbilities.ts`, validated against real reports, never from memory). When no match is found, the
-  marquee default falls back to **"top mechanics by total damage, excluding melee/auto-attack by
-  name"** so the view is never empty. `[DECIDED]` (owner, 2026-06-29) this is the marquee-default
-  rule; tune the top-by-damage fallback against a real L'ura report at build.
+  **Critical subtlety:** a boss **cast** spellID and the **damage-effect** spellID it produces are
+  frequently *different* ids. Boss row entries are *cast* ids (L'ura's `Heaven's Glaives` cast =
+  `1253915`); the DamageTaken table reports *damage* ids (`1254076`). The whitelist cannot be used
+  directly as damage-mechanic ids, so the match is by name. A name can resolve to several damage
+  effects (Starsplinter has two); each stays its own row, and every effect carrying a matched name is
+  flagged.
 
-- **Everything is validated against the loaded report.** A mechanic only appears if it actually dealt
-  damage in this report. This is the same "seed is a bootstrap, the report is authoritative"
-  discipline as parent §7.
+- **Everything is validated against the loaded report.** A mechanic only appears if it dealt damage
+  in this report. This is the same "seed is a bootstrap, the report is authoritative" discipline as
+  parent §7.
 
-**Honesty about gaps.** If a name-match fails and the marquee set falls back to top-by-damage, the
-view still works (real data), it just may not pre-pick the analyst's pet mechanic; they add it from
-the ranked list in one click. We never silently hide mechanics: the picker lists the full ranked
-table, and any cap (if §3 Tier 1 reveals one) is surfaced, not truncated quietly (parent
-"no silent truncation" principle, `SPEC-M2.md` §10).
+**Honesty about gaps.** If a name-match fails, the top-four rule still gives a working default, and
+the analyst adds the rest from the ranked list in one click. We never silently hide mechanics: the
+picker lists the full ranked table (including a search by name or spell id and an All / None /
+Defaults control), and a duplicate name shows its spell id.
 
 ---
 
 ## 6. Server & core changes
 
-- **`packages/core`**
-  - Add the §4 types to `types.ts`; export from `index.ts`.
-  - New `damageTaken.ts` normalizer (pure functions, mirroring `normalize.ts`):
-    - `normalizeDamageTaken(events, { pullId, pullStart, resolve, actorIsPlayer })` to build
-      `DamageTakenMark[]` for a pull from DamageTaken events (drop non-player targets and pets, map
-      `targetID` to the victim, compute `offsetMs`, carry amount/absorbed/overkill, resolve name/icon
-      via the shared resolver).
-    - `buildDamageMechanics(tableEntries, resolve, marquee)` to build the ranked `DamageMechanic[]`
-      from the Tier-1 table, flagging marquee defaults per §5.
-    - `buildEncounterDamageTimeline(encounter, actors, marksByPull, mechanics, opts)` to assemble the
-      payload, reusing `buildPlayerTimelines`-style roster logic, phases from `phaseTransitions`,
-      deaths, and the cached `bossUses`.
-  - `hpPctMax`: `[CONFIRM]` whether max-HP per actor is cheaply available (combatantInfo / a field on
-    the damage event); if not, omit `hpPctMax` in v1 rather than guess it.
+- **`packages/core`** (`damageTaken.ts`, types in `types.ts`, exported from `index.ts`)
+  - `buildDamageMechanics({ entries, resolve, marqueeNames })`: ranks the Tier 1 table and flags
+    marquee defaults per §5.
+  - `normalizeDamageTaken(events, { pullId, pullStart, resolve, isPlayer, actorName, deaths })`:
+    streams, grouping, attribution and fatal linking per §3.
+  - `buildEncounterDamageTimeline({ encounter, actors, mechanics, marksByPull, bossUsesByPull,
+    deathsByPull, roleMap })`: assembles the payload from the cooldown service's cached boss row,
+    phases, deaths and roles.
 - **`apps/server`**
-  - `wcl/queries.ts`: add only **`DAMAGE_TAKEN_TABLE_QUERY`** (Tier 1). The Tier-2 marks **reuse the
-    existing `EVENTS_QUERY`** (already `hostilityType: Friendlies`) by widening the `fetchEvents`
-    `dataType` union to `'Casts' | 'Deaths' | 'DamageTaken'`. No `ENEMY_DAMAGE_QUERY` is needed
-    (the verified hostility is Friendlies, not Enemies), which also means the marks share the same
-    cache-key shape as the rest of the Friendlies event streams.
-  - `services/damageTaken.ts`: orchestrate the two tiers; reuse `getReportMeta`, `getRoleMap`,
-    `makeAbilityResolver`, and the cached boss-cast stream from `cooldowns.ts` (factor a shared
-    enemy-events fetch helper if convenient, mirroring `fetchEnemyCasts`). Use the bounded-concurrency
-    `mapLimit` helper from `deaths.ts` if per-fight queries turn out necessary (only if §3 Tier 1
-    reveals a cap).
-  - `index.ts`: new routes (§7).
-- **No DB migration expected.** The mechanic list is derived per request from the report (immutable,
-  cached), not stored. `bossAbilities.ts` may gain an optional curated cast-to-damage id map over
-  time (§5), which is seed data, not schema.
+  - `wcl/queries.ts`: `DAMAGE_ABILITIES_QUERY` (Tier 1). Tier 2 reuses `REVIEW_EVENTS_QUERY` through
+    `fetchEvents(..., 'DamageTaken', ...)` (§3). `DAMAGE_TAKEN_TABLE_QUERY` stays for the player
+    summary only.
+  - `services/damageTaken.ts`: `getDamageMechanics` (Tier 1) and `getDamageTimeline` (Tier 2).
+    Reuses `getEncounterMeta` from `report.ts` and `getRoleMap`, `getRaidBossRow`,
+    `getRaidBossAbilities` and `getDeathsByPull` from `cooldowns.ts`.
+  - `index.ts`: the routes in §7.
+- **No DB migration.** The mechanic list is derived per request from the report (immutable,
+  cached), not stored.
 
 ---
 
 ## 7. Endpoints
 
-Two-tier, parallel to `.../cooldowns` and `.../deaths`:
+Two-tier, parallel to `.../cooldowns` and `.../deaths`. Both accept `?difficulty=` (a WCL difficulty id;
+absent or malformed falls back to the highest difficulty, as for every encounter route).
 
 - **`GET /api/reports/:code/encounters/:encounterID/damage-taken/mechanics`** (Tier 1): the ranked
-  `DamageMechanic[]` for the encounter (the picker), with marquee flags. Cheap; one table query.
+  `DamageMechanic[]` with marquee flags, plus `encounterID` and `encounterName`. One table query.
   `?fresh=1` bypass for live.
 - **`GET /api/reports/:code/encounters/:encounterID/damage-taken?abilities=<id,id,...>`** (Tier 2):
   the `EncounterDamageTimeline` with `pulls[].players[].marks` populated **only** for the requested
-  ability ids. With no `abilities` param, returns the mechanic list + empty marks (so the client can
-  paint the picker before any mechanic is chosen). `?fresh=1` honored.
+  ability ids that the mechanic list contains. Non-numeric and non-positive ids are ignored. With no
+  `abilities`, it returns the mechanic list, the pulls and rosters, the boss row and deaths, and empty
+  marks, with no events query. `?fresh=1` honored.
 
 `[DECIDED]` (owner, 2026-06-29) **ship the two-endpoint split** (not a single merged endpoint): it
 mirrors the deaths list/detail split and keeps the picker query trivially cacheable.
 
-The web client fetches the mechanic list on view open, applies the marquee default selection, then
-fetches Tier 2 for the selected ids; toggling a mechanic on for the first time fetches its marks
-(and caches them client-side for the session, like the deaths detail cache), so re-toggling is
-instant and spends no points.
+**Server cache tiers.** Selections share the damage table, boss casts and deaths. Cache lookups
+use `(query, variables)` and check the upload version when available. Corrected uploads invalidate
+old hits and totals even when pull times stay the same. An unchanged set of finished pulls can
+reuse its pages after an append. Unfinished pulls require an exact report snapshot.
+
+The server sorts the requested effect ids, removes duplicates and drops ids outside the damage
+table. Equivalent selections reuse every page of the resulting `ReviewEvents` query. A selection
+with no matching ids skips this query.
+
+**Client cache tiers** (`hooks/useEncounterDamage.ts`). Opening the section loads the mechanic
+list. A previous selection takes precedence over defaults. The client fetches missing ids as a
+batch. Results for other mechanics are reusable when pull ids and durations match. A change
+in coverage triggers a bounded retry for selected effects with incomplete results. Counts
+stay hidden until the selection has coverage. A persistent mismatch offers Retry.
+
+Toggling a loaded mechanic filters client-side. Refresh or a changed report snapshot invalidates
+old requests. Without a snapshot, the client uses the report end time. Only selected marks
+and headcounts carry over while reloading. Clearing the selection during Refresh keeps the
+button busy while a pending request supplies new pull rows.
+A failed selection waits for Retry or reselection.
+
+**Raid links.** `.../damage[/player/<id>|/pull/<fightId>][/abilities/<ids>|none]` restores the
+player or pull and the selected effects on reload, Back and Forward. IDs are unique and sorted
+numerically. Omitting the abilities segment uses defaults. `/abilities/none` keeps the selection
+empty. Changing filters replaces the current history entry. A row jump adds an entry and keeps
+the selected effects. Jumping to a player keeps the phase alignment if the originating pull
+reached that phase visit, otherwise it returns to pull start. The selected fight id stays the
+same across live updates and mode changes, even when a timeline is still loading that pull.
+History closes an inspector whose hit leaves the comparison. A stale player or pull offers
+First pull. Refresh can resolve a missing pull before the next report update.
 
 ---
 
@@ -338,38 +420,53 @@ Grayscale chrome, **color is data only**, deaths red, sharp/angular (radius 0), 
 tooltips over text+color chips, `<100ms` interactions. The view is built almost entirely from
 existing components.
 
-- **New "Damage taken" view**, a peer of Cooldowns and Deaths (parent §3 IA). It carries a **By pull
-  / By player** sub-toggle defaulting to **By pull** (the #45 ask). `[CONFIRM]` the exact tab
-  arrangement: the current `EncounterView` flattens the cooldown view into two top-level tabs
-  (By player / By pull) plus Deaths; the cleanest reconciliation is to group the damage view's two
-  sub-modes under one "Damage taken" tab with a local segmented control, leaving the cooldown tabs
-  as-is. Roster sidebar (By player) and pull sidebar (By pull) are the existing shared chrome,
-  reused unchanged.
-- **Mechanic bar** above the timeline: reuse the **`BossAbilityBar`** pattern (comments.md #11). Each
-  chip is a mechanic icon + name, toggleable, ranked by impact (total damage / hit count), marquee
-  ones on by default. Right-click isolate / hide reuses the existing `ContextMenu` ability-menu
-  plumbing. This is the damage analogue of the cooldown lane filter, but mechanic-keyed (like the
-  boss bar) rather than lane-keyed, because damage mechanics have no Defensive/Offensive lanes.
-- **Timeline** (reuse `Timeline.tsx`): one row per player (By pull) or per pull (By player). Each
-  damage mark is the mechanic's **spell icon at the hit offset** (the #45 core), with:
-  - **No duration window** behind the icon (a hit is an instant, not a buff).
-  - A **damage-specific tooltip** (amount / unmitigated / absorbed / overkill / % max HP, mono
-    numbers) instead of the Wowhead cooldown tooltip. `[CONFIRM]` whether to also offer the Wowhead
-    spell tooltip on a modifier, reusing `useSpellTooltip`.
-  - **Magnitude as data-color, not decoration:** a **lethal** hit (overkill > 0) uses the death-red
-    data color and ties to the M2 death (clicking it can open the death drawer, reusing
-    `onDeathClick` wiring). A **fully-absorbed** hit (amount 0, absorbed > 0) renders dimmed /
-    outlined to read as "landed but shielded." Optional subtle weighting by `hpPctMax`. No new hues:
-    every treatment is an existing token (`--danger`, elevation/shade), honoring DESIGN.md
-    "color is data only."
-  - **Boss-cast reference row** at top (reuse `bossUses` + the #11 row), so a cast and the hits it
-    produces line up. **Phase markers** and **death skulls** reuse the existing row treatment.
-- **Empty / fallback states:** if the encounter has no enemy DamageTaken (rare), say so plainly. If
-  the marquee match falls back to top-by-damage (§5), the picker still lists everything; nothing is
-  hidden.
-- **Performance:** the marks are pre-filtered server-side to the selected mechanics, so a pull row
-  holds few icons; the same virtualization/memoization the cooldown timeline uses holds the `<100ms`
-  budget on a 30-pull encounter (parent §10).
+- **"Damage taken" section** (short label "Damage"), a peer of Pull, Player and Deaths in the section
+  nav, carrying a local **Pull / Player** toggle that defaults to **Pull**. The cooldown sections are
+  unchanged. The pull rail (Pull mode) and the roster (Player mode) are the existing shared chrome.
+  `[DECIDED]` (§11 #5).
+- **Compare damage** from a raid death opens Player mode for the victim with only the killing-blow
+  effect selected. It clears phase alignment and focuses the linked lethal hit when available.
+  A missing effect shows its id and any known spell name, with a Defaults action. The URL records the victim and
+  effect. The original death stays in browser history when opened from the Deaths list.
+- **Mechanic bar** above the timeline, in the filter slot (`DamageMechanicBar`): one option per
+  mechanic with its spell icon, name, total damage and a check, in ranked order. Controls: Defaults,
+  All, None, a search by name or spell id, a per-option Only button, and a right-click (long-press on
+  touch) menu with Show only and Show/Hide. The icon opens the spell card. A duplicate name shows its
+  spell id. This is the damage analogue of the cooldown lane filter, mechanic-keyed rather than
+  lane-keyed.
+- **Summary.** Count visible players hit in Pull mode or visible pulls hit in Player mode. Several
+  hits on one row count once. Each linked death counts separately. Counts are hidden while loading,
+  on error or when no selected effect matches the table. A link can mix valid and unknown ids.
+  Only matched effects contribute to the selection count, hit summary and marks.
+- **Timeline** (reuse `Timeline.tsx`): one row per player (Pull) or per pull (Player). Each mark is
+  the mechanic’s **spell icon at the hit offset**. Space permitting, the amount appears beside it with
+  a hit count for multi-hit windows. The count drops first when the gap narrows. A fatal amount
+  still appears after a dense volley when it fits. A window draws a faint duration bar.
+  - **Tooltip / inspector.** Hover shows the mark's damage stats over the Wowhead spell card; a click
+    or tap opens an inspector sheet with the same stats and the spell card, stepping through the
+    marks within the icon’s hit area. On touch this includes the padding around the icon.
+    The inspector shows the source, hit count, damage taken (with % max HP when measured), absorbed,
+    unmitigated, overkill, and the time range of a window. A linked death adds a Death details action
+    that opens the Deaths drawer.
+  - **Magnitude as data-color, not decoration:** a mark with a linked death (`deathOffsetMs`) uses the
+    death-red data color. A **fully-absorbed** hit (amount 0, absorbed > 0) renders dimmed so it reads
+    as "landed but shielded." No new hues: every treatment is an existing token (`--danger`,
+    elevation/shade).
+  - **Boss-cast reference row** pinned at top (the cooldown timeline's `bossUses`), so a cast and the
+    hits it produces line up. **Phase markers** and **death skulls** reuse the existing row
+    treatment.
+- **Player mode rows** are the pulls the selected player attended (a pull where they sat out is
+  omitted, which differs from a pull where they took no selected damage). Each row label shows the
+  pull number, boss %, duration and last phase; clicking it jumps to that pull in Pull mode. Pull mode
+  orders players by role, class, spec, then name; clicking a player label jumps to Player mode.
+- **Phase alignment (#10)** is offered in Player mode when the encounter phases and more than one
+  attended pull exists. Choosing a phase visit shifts every row so that visit shares one vertical;
+  the boss row then uses the visible pull with the most time after the anchor that has boss casts
+  (labelled "Boss, pull N"). Marks shift with their row, while `deathOffsetMs` and window lengths stay
+  in pull time, and tooltips report pull time.
+- **Empty states.** An empty mechanic list shows “No incoming damage recorded.” Clearing the
+  selection keeps the timeline context and removes damage marks. A loaded effect with no hits in
+  the visible rows shows zero in the summary.
 
 ---
 
@@ -377,51 +474,58 @@ existing components.
 
 Each step is an **atomic commit** (CLAUDE.md). Steps 1 to 5 are server/core; 6 is web; 7 verifies.
 
-1. **Core types + normalizer skeleton** (`damageTaken.ts`): the §4 types and pure
-   `normalizeDamageTaken` / `buildDamageMechanics` / `buildEncounterDamageTimeline`, exercised
-   against a captured real DamageTaken fixture from the L'ura pulls of `tHWrbwRdF68JxNLG` (parent
-   allows a non-authoritative offline fixture for logic/rendering tests only: real, captured, never
-   fabricated).
-2. **Tier-1 table query + mechanic service + `/damage-taken/mechanics` endpoint.** `[VERIFY]` the
-   DamageTaken **table** shape and any entry cap **first**, on the real report. Confirm ranked
-   mechanics, names, icons resolve.
-3. **Tier-2 ability-filtered events query + marks service + `/damage-taken` endpoint.** `[VERIFY]`
-   `hostilityType: Enemies` + `targetID` returns per-player hits of the selected ids on the real
-   report (Heaven's Glaives specifically).
-4. **Marquee default selection** (§5): name-match the table mechanics against `bossAbilities.ts` for
-   L'ura; tune the top-by-damage fallback against the real report.
-5. **Reuse boss/phase/death context:** wire the cached `bossUses`, phases, and deaths into the
-   payload so the marks render in context with no extra queries.
-6. **Web: Damage-taken view** (By pull primary, By player secondary), mechanic bar (BossAbilityBar
-   pattern), Timeline reuse with damage tooltip + lethal/absorbed treatment, client-side marks cache.
-   DESIGN.md-compliant.
-7. **Verify** via Playwright on `tHWrbwRdF68JxNLG` L'ura: typecheck + web build pass, 0 console
-   errors, 0 broken icons, Heaven's Glaives marks land at sensible fight-times per pull, lethal hits
-   tie to real M2 deaths, p95 interaction `<100ms`.
+1. **Core types + normalizer** (`damageTaken.ts`): the §4 types and pure `normalizeDamageTaken` /
+   `buildDamageMechanics` / `buildEncounterDamageTimeline`, exercised against sanitized captured
+   fixtures (`apps/server/test/fixtures/raid/`; real, captured, never fabricated).
+2. **Tier-1 table query + mechanic service + `/damage-taken/mechanics` endpoint** (`viewBy: Ability`).
+3. **Tier-2 ability-filtered events query + marks service + `/damage-taken` endpoint**, with
+   resources for `hpPctMax`.
+4. **Marquee default selection** (§5): name-match against the boss row plus the top four by total.
+5. **Reuse boss/phase/death context:** the cached boss row, phases and deaths in the payload, with
+   fatal linking in the normalizer.
+6. **Web: Damage taken view** (Pull and Player modes), mechanic bar, Timeline reuse with damage
+   tooltip and lethal/absorbed treatment, client-side per-mechanic cache, phase alignment, shareable
+   path.
+7. **Verify** on the Midnight Falls report: typecheck and web build pass, 0 console errors, 0 broken
+   icons, Heaven's Glaives marks land at sensible fight-times per pull, lethal marks tie to real M2
+   deaths, p95 interaction `<100ms`.
 
 ---
 
 ## 10. Acceptance criteria
 
-- [ ] Opening the **Damage taken** view on a real encounter shows, **By pull**, one row per player
+- [x] Opening the **Damage taken** view on a real encounter shows, **By pull**, one row per player
       with the selected mechanic's icon at each fight-time that player registered the hit (the #45
       core), on real WCL data.
-- [ ] The **mechanic picker** lists the encounter's damage mechanics ranked by impact, with current
+- [x] The **mechanic picker** lists the encounter's damage mechanics ranked by impact, with current
       names/icons from WCL `masterData`; the encounter's marquee mechanics are pre-selected, and the
       full ranked list is available to toggle (nothing silently hidden).
-- [ ] **Heaven's Glaives** on L'ura (`tHWrbwRdF68JxNLG`) resolves to its real damage-effect ability
-      and plots the players who ate it, per pull, at correct fight-relative times.
-- [ ] **By player** shows one selected player's marks across all pulls, exposing recurrence.
-- [ ] Mark tooltips show amount / unmitigated / absorbed / overkill / % max HP (where resolvable);
-      **lethal** hits use the death-red data color and a fully-absorbed hit reads as shielded.
-- [ ] The **boss-cast reference row**, **phase markers**, and **death markers** render in context,
+- [x] **Heaven's Glaives** on L'ura resolves to its real damage-effect ability (1254076, not the
+      1253915 cast) and plots the players who ate it, per pull, at correct fight-relative times.
+- [x] **By player** shows one selected player's marks across all pulls, exposing recurrence.
+- [x] Mark tooltips show amount / unmitigated / absorbed / overkill / % max HP (where resolvable);
+      a mark linked to a death uses the death-red data color and a fully-absorbed hit reads as
+      shielded.
+- [x] The **boss-cast reference row**, **phase markers**, and **death markers** render in context,
       reusing the existing rows with no extra WCL queries.
-- [ ] No mechanic identity is sourced from model memory; the list is discovered from the report and
+- [x] No mechanic identity is sourced from model memory; the list is discovered from the report and
       validated against it (§5). Names/icons are WCL-current.
-- [ ] No fabricated-data path; `?fresh=1` works for live reports; a second load is served from cache
+- [x] No fabricated-data path; `?fresh=1` works for live reports; a second load is served from cache
       (no extra points).
-- [ ] DESIGN.md compliance (grayscale chrome, color = data only, no pills, radius 0); p95 `<100ms`
+- [x] DESIGN.md compliance (grayscale chrome, color = data only, no pills, radius 0); p95 `<100ms`
       on a 30-pull encounter; 0 console errors; 0 broken icons.
+
+The [production benchmark](../apps/web/scripts/bench-raid-analysis.mjs) covers 37 pulls each
+on Ula'tek and Midnight Falls. It measures each direction separately from a click through a
+frame after the expected rows or marks appear. The 100 ms budget covers loaded data, including
+reselecting a loaded mechanic. Initial requests, physical input and opening the phone picker
+are outside that measurement. The 390 px viewport emulates touch on a desktop CPU.
+
+The [offline replay](../apps/server/scripts/verify-raid-analysis.ts) compares selected hit
+counts and the sum of damage and overkill with WCL's `totalReduced`. It checks boss casts,
+phases and death markers against the cooldown timeline. Repeated reads reuse cached pages. The app can
+still revalidate report metadata after 60 seconds to detect new pulls. Explicit refreshes
+bypass the cache.
 
 ---
 
@@ -432,26 +536,26 @@ Each step is an **atomic commit** (CLAUDE.md). Steps 1 to 5 are server/core; 6 i
    separate M3.2 follow-up (§0). Follows the parent's milestone structure.
 2. `[DECIDED]` **Two-tier endpoints** (mechanics list + ability-filtered marks), the split form, not
    a single merged endpoint (§7).
-3. `[DECIDED]` **Marquee default = name-match against `bossAbilities.ts`, fallback to top-by-damage
-   excluding melee** (§5); tune the fallback on a real L'ura report at build.
+3. `[DECIDED]` **Marquee default = name-match against the boss row unioned with the top mechanics by
+   total, excluding melee** (§5). The boss row is the curated seed or, for an encounter with no seed,
+   the derived row. The top-N is four.
 4. `[DECIDED]` **Marker reuse = union-with-`kind` on the Timeline** (`CooldownUse | DamageTakenMark`),
    not piggybacking on `CooldownUse` (§4).
-5. `[DECIDED]` **Tab arrangement = a "Damage taken" tab carrying a local By pull / By player
-   sub-toggle**, leaving the existing cooldown/Deaths tabs as-is (§8). The exact in-code reconciliation
-   stays a build-time UI detail.
+5. `[DECIDED]` **Tab arrangement = a "Damage taken" tab carrying a local Pull / Player sub-toggle**,
+   leaving the existing cooldown/Deaths tabs as-is (§8).
 
-**Verified against the live API (2026-06-29, `tHWrbwRdF68JxNLG` L'ura enc 3183):**
-6. `[VERIFIED]` DamageTaken **table** is per-player with nested `abilities[]`; aggregate across
-   players for the mechanic list. No ~200 cap (entries are players, ~24), so one all-fights query.
-7. `[VERIFIED]` Marks tier hostility is **`Friendlies`, not `Enemies`** (L'ura is an NPC; Enemies
-   returns 0). `targetID` = friendly victim; reuse `EVENTS_QUERY` (§3 Tier 2, §6).
-8. `[VERIFIED]` **DoT coalescing is required** (Shattered Sky ~300 ticks/player/pull); coalesce
-   same-ability/same-player hits within `COALESCE_GAP_MS` into one windowed marker (§3 Tier 2, §4).
-9. `[VERIFIED]` The **cast-vs-damage id gap is real** (Dark Rune cast `1249609` vs damage `1249594`,
-   same name): name-matching catches it where id-matching would not. Marquee = name-match against
-   `bossAbilities.ts` **unioned with top-N by total** (excl melee/auto), so the dominant raid
-   mechanics default on even when unnamed in the cast whitelist. "Heaven's Glaives" has no damage
-   entry at all on this report, confirming discovery-from-data is the right model (§5).
-
-**Still to settle at build (low-risk):**
-10. `hpPctMax` availability (§4, §6): include if cheap (max-HP per actor), omit rather than guess.
+**Verified against the live API:**
+6. `[CORRECTED 2026-12-19]` The DamageTaken **table** is read **`viewBy: Ability`**, one entry per
+   damage effect, over all pulls in one request (§3 Tier 1). The 2026-06-29 reading (per-player table
+   with nested `abilities[]`) capped each victim at five abilities and hid mechanics.
+7. `[VERIFIED 2026-06-29]` Marks tier hostility is **`Friendlies`, not `Enemies`** (L'ura is an NPC;
+   Enemies returns 0). `targetID` = friendly victim. The scope is the literal direction (§3).
+8. `[VERIFIED 2026-06-29]` **Window grouping is required** (Shattered Sky ~300 ticks/player/pull).
+   The first rule (coalesce same-ability hits within 1500 ms) merged Heaven's Glaives volleys, so the
+   current rule keeps close non-tick impacts apart and infers sustained cadences (§3 Grouping).
+9. `[VERIFIED]` The **cast-vs-damage id gap is real** (Heaven's Glaives cast `1253915` vs damage
+   `1254076`; Dark Rune cast `1249609` vs damage `1249594`): name-matching catches it where
+   id-matching would not. `[CORRECTED 2026-12-19]` Heaven's Glaives **does** have a damage entry (the
+   first build's "no damage entry" came from the capped per-victim table, decision 6).
+10. `[DECIDED]` **`hpPctMax`: include when measured, omit rather than guess.** It is the sum of
+    `amount / maxHitPoints` over damaging hits, from the victim's own resources only (§3).
