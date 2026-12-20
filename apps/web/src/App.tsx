@@ -27,7 +27,7 @@ import { PatchNotesView } from './components/PatchNotesView.js';
 import { PATCH_NOTES_PATH } from './components/SiteFooter.js';
 
 type View = 'overview' | 'encounter' | 'player' | 'compare' | 'patchNotes';
-type Section = 'byPlayer' | 'byPull';
+type Section = NonNullable<EncounterRouteSub['section']>;
 
 // A WCL report has no upload-complete flag. Poll only plausible current-session reports; every
 // poll rides the server's shared one-minute revalidation TTL, so multiple viewers remain cheap.
@@ -70,7 +70,7 @@ export function App() {
   // How the encounter was entered — replayed as EncounterView's initial section/pull on mount.
   const [entry, setEntry] = useState<{ section: Section; pullId: number | null }>({ section: 'byPlayer', pullId: null });
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ message: string; code: string; route?: AppRoute } | null>(null);
   // Phone: the "⋯" sheet is the Keystone Compare entry (RESPONSIVE.md #4.1). Loading a report,
   // guilds and recents are the home page's job now, so nothing else lives behind it.
   const tier = useBreakpoint();
@@ -79,9 +79,10 @@ export function App() {
   // Phone: LayoutShell portals the context content (back, switcher, meta) into this topbar slot,
   // folding what was a second chrome row into the brand row (callback-ref state; null off-phone).
   const [topbarSlot, setTopbarSlot] = useState<HTMLElement | null>(null);
-  // Route steering for a mounted EncounterView (popstate within the same encounter — back/forward
-  // between its by-pull/by-player states must not remount it and lose filters/zoom).
+  // Initial deep link and subsequent history replays within a mounted encounter.
   const [routeNav, setRouteNav] = useState<EncounterRouteNav | null>(null);
+  const routeSeq = useRef(0);
+  const returningToDeaths = useRef(false);
   // Keystone Compare (docs/SPEC-MPLUS-COMPARE.md): a report-independent mode. Its selection lives in
   // `/compare?…`; the view is entered directly, not off a loaded report.
   const [compareRoute, setCompareRoute] = useState<CompareRoute | null>(null);
@@ -101,23 +102,27 @@ export function App() {
   /** Apply a parsed route to the view state (the report itself is already loaded). */
   function applyRouteState(route: AppRoute, meta?: ReportMeta) {
     if (route.view === 'encounter' && route.encounterID != null) {
-      // A dungeon's primary lens is the run view (SPEC-MPLUS): a bare encounter deep link
-      // lands there; an explicit player link still opens by-player. A link without a difficulty
-      // resolves to the highest one pulled, so the state always names one concrete group.
-      const group = findEncounterGroup(
-        (meta ?? reportRef.current)?.encounters ?? [],
-        route.encounterID,
-        route.difficulty,
-      );
-      const kind = group?.kind;
-      const section: Section =
-        route.pullId != null
-          ? 'byPull'
-          : route.actorId != null
-            ? 'byPlayer'
-            : kind === 'dungeon'
-              ? 'byPull'
-              : 'byPlayer';
+      // Fight IDs are unique in a report. A legacy raid link with a fight already identifies
+      // its difficulty, even when progression later moved to another one.
+      const groups = (meta ?? reportRef.current)?.encounters ?? [];
+      const fightId = route.pullId ?? (route.deathKey ? Number(route.deathKey.split(':')[0]) : undefined);
+      const byFight = route.difficulty == null && fightId != null
+        ? groups.find((g) => g.kind === 'raid' && g.encounterID === route.encounterID && g.pulls.some((f) => f.id === fightId))
+        : undefined;
+      const group = byFight ?? findEncounterGroup(groups, route.encounterID, route.difficulty);
+      if (route.section) {
+        // A stale raid link must never activate analysis in another kind of encounter.
+        if (group?.kind !== 'raid') {
+          setRouteNav(null);
+          setView('overview');
+          window.history.replaceState(null, '', routePath({ code: route.code, view: 'overview' }));
+          return;
+        }
+        const canonical = routePath({ ...route, difficulty: group.difficulty ?? undefined });
+        if (!route.invalidTarget && window.location.pathname !== canonical) window.history.replaceState(null, '', canonical);
+      }
+      const byPull = route.pullId != null || (route.actorId == null && group?.kind === 'dungeon');
+      const section: Section = route.section ?? (byPull ? 'byPull' : 'byPlayer');
       setEntry({ section, pullId: route.pullId ?? null });
       setEntryActorId(route.actorId ?? null);
       setSelectedEncounter({
@@ -126,12 +131,15 @@ export function App() {
       });
       setView('encounter');
       // Steer an already-mounted EncounterView (same encounter) without a remount.
-      setRouteNav((r) => ({
-        seq: (r?.seq ?? 0) + 1,
+      setRouteNav({
+        seq: ++routeSeq.current,
         section,
         actorId: route.actorId,
         pullId: route.pullId,
-      }));
+        deathKey: route.deathKey,
+        invalidTarget: route.invalidTarget,
+        abilityIds: route.abilityIds,
+      });
     } else if (route.view === 'player' && route.actorId != null) {
       setSummaryActorId(route.actorId);
       setView('player');
@@ -160,6 +168,7 @@ export function App() {
     setView('overview');
     setSummaryActorId(null);
     setSelectedEncounter(null);
+    setRouteNav(null);
     try {
       // Revalidate ordinary opens instead of trusting an unbounded cached snapshot. This heals a
       // report first opened mid-upload even if nobody revisited it during the original raid.
@@ -175,26 +184,30 @@ export function App() {
       // shareable deep link and back/forward walks report opens. Skipped when the path already
       // matches (initial deep-link load, popstate replays) so history gains no duplicate entries.
       const wanted = routePath(opts.route ?? { code: meta.code, view: 'overview' });
-      if (window.location.pathname !== wanted) {
-        window.history.pushState(null, '', wanted);
+      // Raid analysis paths are canonicalized in place by applyRouteState after checking the group.
+      if (!opts.route?.section && window.location.pathname !== wanted) {
+        // Replaying a shared link already owns a history entry, even if its spelling changes.
+        if (opts.route && !opts.keepCompare) window.history.replaceState(null, '', wanted);
+        else window.history.pushState(null, '', wanted);
       }
       // Remember the open in this browser's history (per-user; the server keeps no record).
       recordReport(meta);
       if (meta.encounters.length === 0) {
-        setError(
+        setError({
+          code, route: opts.route,
           // Distinguish "we hid them" from "there are none": a keystone-only log is a complete,
           // healthy report, so telling the user to refresh it would send them in circles.
-          raw.encounters.length > 0
+          message: raw.encounters.length > 0
             ? 'This report only contains Mythic+ runs. Mythic+ analysis is not available yet.'
             : // A live log opened mid-upload caches as an empty snapshot; offer a cache-bypassing reload.
               opts.fresh
               ? 'This report has no boss encounters yet.'
               : 'No boss encounters found. If this is a live log, refresh to re-pull from WCL.',
-        );
+        });
       }
     } catch (e) {
       if (seq !== loadSeqRef.current) return;
-      setError(errMsg(e));
+      setError({ message: errMsg(e), code, route: opts.route });
       setReport(null);
     } finally {
       if (seq === loadSeqRef.current) setLoading(false);
@@ -228,7 +241,12 @@ export function App() {
   }
 
   /** Drill from the overview into an encounter (boss panel → across-pulls; pull card → by-pull). */
-  function openEncounter(enc: EncounterRef, section: Section, pullId?: number, actorId?: number) {
+  function openEncounter(enc: EncounterRef, section: 'byPull' | 'byPlayer', pullId?: number, actorId?: number) {
+    // The current raid already owns its history entry, including any open or pending death.
+    if (view === 'encounter' && selectedEncounter?.encounterID === enc.encounterID &&
+        selectedEncounter.difficulty === enc.difficulty &&
+        findEncounterGroup(report?.encounters ?? [], enc.encounterID, enc.difficulty)?.kind === 'raid') return;
+    setRouteNav(null);
     setEntry({ section, pullId: pullId ?? null });
     setEntryActorId(actorId ?? null);
     setSelectedEncounter(enc);
@@ -283,6 +301,7 @@ export function App() {
   function openPlayer(actorId: number) {
     // An early timeline already has a clickable roster. Its full report is still in transit.
     if (report?.playersDeferred) {
+      pushRoute({ view: 'player', actorId });
       void loadReport(report.code, { route: { code: report.code, view: 'player', actorId } });
       return;
     }
@@ -304,17 +323,37 @@ export function App() {
    */
   function syncEncounterRoute(sub: EncounterRouteSub, mode: 'push' | 'replace') {
     if (!report || selectedEncounter == null) return;
+    const section = sub.section === 'damage' || sub.section === 'deaths' ? sub.section : undefined;
+    if (section) {
+      const { encounterID, difficulty } = selectedEncounter;
+      if (findEncounterGroup(report.encounters, encounterID, difficulty)?.kind !== 'raid') return;
+    }
     const path = routePath({
       code: report.code,
       view: 'encounter',
       encounterID: selectedEncounter.encounterID,
       difficulty: selectedEncounter.difficulty ?? undefined,
-      actorId: sub.section === 'byPlayer' ? sub.actorId : undefined,
-      pullId: sub.section === 'byPull' ? sub.pullId : undefined,
+      section,
+      actorId: section || sub.section === 'byPlayer' ? sub.actorId : undefined,
+      pullId: section === 'damage' || sub.section === 'byPull' ? sub.pullId : undefined,
+      deathKey: sub.deathKey,
+      abilityIds: sub.abilityIds,
     });
     if (window.location.pathname === path) return;
-    if (mode === 'push') window.history.pushState(null, '', path);
-    else window.history.replaceState(null, '', path);
+    // Only a drawer opened from the list owns a Back step. Retain it when
+    // switching victims, but never send a direct link back to another site.
+    const drawer = section === 'deaths' && sub.deathKey != null;
+    if (mode === 'push') window.history.pushState(drawer ? { fromDeathList: true } : null, '', path);
+    else window.history.replaceState(drawer ? window.history.state : null, '', path);
+  }
+
+  function returnToDeathList(): boolean {
+    if (!window.history.state?.fromDeathList) return false;
+    if (!returningToDeaths.current) {
+      returningToDeaths.current = true;
+      window.history.back();
+    }
+    return true;
   }
 
   /**
@@ -358,10 +397,11 @@ export function App() {
     } else if (window.location.pathname === PATCH_NOTES_PATH) {
       setView('patchNotes');
     } else {
-      const initial = parseAppPath(window.location.pathname);
+      const initial = parseAppPath(window.location.pathname, { recoverAnalysis: true });
       if (initial) void loadReport(initial.code, { route: initial });
     }
     const onPop = () => {
+      returningToDeaths.current = false;
       if (SHOW_MPLUS && isComparePath(window.location.pathname)) {
         // Back/forward into or within compare: replay the URL selection, no report involved.
         setReport(null);
@@ -373,7 +413,7 @@ export function App() {
         setView('patchNotes');
         return;
       }
-      const parsed = parseAppPath(window.location.pathname);
+      const parsed = parseAppPath(window.location.pathname, { recoverAnalysis: true });
       if (!parsed) {
         goHome();
       } else if (reportRef.current?.code === parsed.code &&
@@ -475,30 +515,26 @@ export function App() {
 
       {error && (
         <div className="banner error">
-          <span>{error}</span>
-          {reportCode && (
-            <>
-              {/* Plain retry rides the cache (free, and the natural response to a rate-limit
-                  banner); the WCL re-pull costs 5x in the rate limit, so it stays the second,
-                  deliberate choice. */}
-              <button
-                type="button"
-                className="banner-action"
-                onClick={() => void loadReport(reportCode)}
-                disabled={loading}
-              >
-                Try again
-              </button>
-              <button
-                type="button"
-                className="banner-action"
-                onClick={() => void loadReport(reportCode, { fresh: true })}
-                disabled={loading}
-              >
-                <span className={loading ? 'spin' : ''}>⟳</span> Refresh from WCL
-              </button>
-            </>
-          )}
+          <span>{error.message}</span>
+          {/* Plain retry rides the cache (free, and the natural response to a rate-limit
+              banner); the WCL re-pull costs 5x in the rate limit, so it stays the second,
+              deliberate choice. */}
+          <button
+            type="button"
+            className="banner-action"
+            onClick={() => void loadReport(error.code, { route: error.route, fresh: false })}
+            disabled={loading}
+          >
+            Try again
+          </button>
+          <button
+            type="button"
+            className="banner-action"
+            onClick={() => void loadReport(error.code, { route: error.route, fresh: true })}
+            disabled={loading}
+          >
+            <span className={loading ? 'spin' : ''}>⟳</span> Refresh from WCL
+          </button>
         </div>
       )}
 
@@ -514,7 +550,7 @@ export function App() {
         view !== 'patchNotes' &&
         (inEncounter ? (
         <EncounterView
-          key={`${selectedEncounter!.encounterID}:${selectedEncounter!.difficulty ?? ''}`}
+          key={`${report!.code}:${selectedEncounter!.encounterID}:${selectedEncounter!.difficulty ?? ''}`}
           report={report!}
           encounter={selectedEncounter!}
           onReport={(next) => {
@@ -528,6 +564,7 @@ export function App() {
           initialActorId={entryActorId}
           routeNav={routeNav}
           onRouteSync={syncEncounterRoute}
+          onReturnToDeaths={returnToDeathList}
           onOpenPlayer={openPlayer}
           onSelectEncounter={(enc) =>
             openEncounter(

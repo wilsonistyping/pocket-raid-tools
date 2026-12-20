@@ -1,6 +1,6 @@
 # Pocket Raid Tools (PRT) — M2 Death Analysis Spec
 
-**Status:** Available in development builds for raids. **Owner:** Wilson
+**Status:** Included in local production builds for raids (2026-12-19). **Owner:** Wilson
 **Parent:** `docs/SPEC.md` (§4 M2, §5 WCL mapping, §6 model, §9 UI).
 
 The log cannot establish fault from tool availability. Only curated no-fault deaths carry a
@@ -109,23 +109,25 @@ the list is light, detail is paid for only on the deaths an analyst actually ins
   caster. In a captured Obsidian Scales (363916) death, the nearest cast in time was from player 7
   and the aura came from player 10. For personal, immunity and external effects, a different
   caster means **External**. A self-cast external counts as **Personal**. An absent or nonpositive
-  caster id leaves the source unknown. The same rules apply to external casts on the victim.
+  caster id leaves the source unknown. Multiple confirmed casters of the same active defense
+  each get a row. Reapplications by the same caster count once.
 - **Externals cast on the victim** come from the cast stream's `targetID`, which `normalizeCasts`
   now keeps. A press that buffs an ally and also logs a self-targeted event at the same instant
   (Power Infusion) is folded to the ally-targeted marker. An external cast inside the 10 s before
   impact, after the previous death, is listed as a cast unless its aura is already listed as
   active.
 
-### Reuse, not re-fetch
-The M1 cooldown service already caches the Casts + Deaths streams per `(query,variables)`.
-M2's detail tier reuses those cached responses for the victim's own casts and death offsets;
-only DamageTaken + Buffs are genuinely new queries. Caching is immutable-report-safe; `?fresh=1`
-bypasses for live reports, same as M1.
+### Cache reuse
 
-The list tier also reuses the M1 `Casts` stream, the `Deaths` events and a
-`CombatantInfo` stream (raid encounters only; if it fails, only cross-pull evidence is lost).
-`?fresh=1` refreshes the cached responses and writes them back instead of skipping the cache, so
-the next viewer reads the repaired entry.
+On versioned raids, Deaths joins the cooldown timeline's in-flight request or reads its cached
+batches for casts and death markers. A standalone request can fetch those streams directly.
+The list reads a death table for each pull and uses CombatantInfo for cross-pull evidence.
+A missing CombatantInfo stream leaves the current pull's casts intact. Once the list has loaded,
+opening a death adds only the victim's DamageTaken and Buffs windows.
+
+A corrected upload invalidates evidence even if pull ids and times stay the same. When a log
+only appends pulls, unchanged finished pulls keep their tables and victim windows. Unfinished
+pulls require an exact report snapshot. A successful `?fresh=1` replaces the cached responses.
 
 ---
 
@@ -268,17 +270,21 @@ matches by name. A match sets `preventability: 'no_fault'`, replaces the signals
 note, and suppresses `possible` options and `readiness_unknown`. Other encounters are not curated
 (`docs/TODO.md`).
 
-**Fatal hit.** The marker names the victim, ability and killer. Among the victim's hits for that
-ability, source and source instance:
-- with no death save, the fatal hit is the latest one with overkill, the larger overkill winning a
-  tie at the same instant;
-- with a death save, the intercepted hit shows no overkill in the captured logs, so the fatal hit
-  is the single damaging hit at the logged trigger time. Two damaging hits at that instant (a full
-  absorb beside it is common) leave the amount unknown instead of choosing one.
+**Fatal hit.** Match the victim, life, ability, source and source instance against the marker.
+- For a regular death, prefer the latest hit with overkill, then the largest overkill at that
+  instant. An exact tie leaves the hit unresolved. The damage timeline keeps both marks visible
+  and links neither to the death.
+- A death save records the trigger time. Only a single damaging hit at that time qualifies.
+  A fully absorbed event beside it is common and does not count as a second damaging hit.
+- A unique matching `instakill` records when a player died to the effect. Use that instant for
+  cast and aura timing. It supplies no damage amount and cannot support a readiness suggestion.
+  A valid death-save trigger takes precedence over a later instant kill.
 
-The killing blow takes the hit's source, time, amount, absorb, unmitigated amount and overkill.
-Other simultaneous hits stay separate rows. The M3 damage timeline links the same hit by the same
-rule (`fatalImpact`), so the two views agree.
+The detail reconciles the table recap and the victim's damage stream. A missing hit in one
+source permits fallback to the other. Multiple equally ranked hits in either source, or
+conflicting evidence for the same impact, leave damage, absorbs, overkill and the hit's buff
+snapshot unresolved. The drawer identifies a resolved hit by its source instance and damage
+values as well as the spell and timestamp.
 
 **Delayed deaths.** `killingBlow.offsetMs` is the time of impact and `offsetMs` is the death time,
 which can be later by the length of the save. Hits after impact are not shown. Defenses, casts and
@@ -436,11 +442,11 @@ icons + tooltips over text+color chips, <100ms interactions.
   Within the same encounter and player filter, Back also restores the list filters, view, page
   and expanded repeat. These extra settings are local to the encounter.
 - **Loading.** `useEncounterDeaths` loads the list when Deaths is active or a death is open.
-  Detail loads by key even before the list arrives. If that exact death is missing, the drawer
-  hides cached details and offers Close. Transient errors allow Retry. Refresh bypasses the cache
-  for visible data, including a death opened from a skull. The hook ignores late responses and
-  resumes ordinary reads when the visible data is current. A failed detail refresh keeps Retry uncached
-  while it remains open. Closing it after the list refreshes lets the next player use the cache.
+  Detail loads by key even before the list arrives. An exact 404 hides cached details. A later
+  list that confirms the death can supply the summary while the detail is retried. A skull can
+  still open its detail and offer a separate retry when the list fails.
+  Refresh bypasses the cache for visible data. List and detail retries are independent. A failed
+  detail refresh keeps an explicit retry uncached without forcing polls to reread every pull.
 
 ---
 
@@ -468,10 +474,11 @@ Each step is an **atomic commit** (CLAUDE.md). Steps 1–5 are server/core; 6 is
 
 ---
 
-## 10. Acceptance criteria — all met (verified on `tHWrbwRdF68JxNLG`, 722 deaths)
+## 10. Acceptance criteria
 
 - [x] Loads a **real** encounter; every death shows victim, time, phase, and killing blow
-      (ability + source + overkill) from real WCL data. *(722/722 killing blows resolved.)*
+      (ability + source + overkill) from real WCL data. *(All 722 Midnight Falls deaths have
+      a named ability and source. An absent hit amount or unknown killer stays unknown.)*
 - [x] Opening a death shows the pre-death damage sequence (last `W`s) with real amounts.
       *(Falls back to the table's embedded lethal events when the 10s window is empty.)*
 - [x] Active defenses/absorbs at death are detected; available-but-unused personal CDs are
@@ -483,18 +490,32 @@ Each step is an **atomic commit** (CLAUDE.md). Steps 1–5 are server/core; 6 is
 - [x] No fabricated-data path; `?fresh=1` works for live reports; cache reused (no extra points
       on a second load).
 - [x] DESIGN.md compliance (grayscale chrome, color=data, no pills, radius 0); p95 <100ms
-      (filter toggle ~91ms; 0 console errors; 0 broken icons).
+      for loaded filters, paging and Repeats on 30+ pulls. No console errors or broken icons.
+
+**Evidence and limits**
+- Check 3: active defenses come from victim-scoped aura events and the fatal hit's buff snapshot,
+  and the casters come from the aura source (§3). "Available-but-unused" is now "possibly ready"
+  (§5). Absorb shields appear as absorbed damage on the hit, not as a defense kind.
+- Check 4: the only rollup label shown is No-fault, with its note. Every other death shows its
+  evidence rows without a label.
+- Check 5: thin coverage shows "Defensive readiness unknown" (`readiness_unknown`), never a
+  verdict.
+- The [offline replay](../apps/server/scripts/verify-raid-analysis.ts) checks repeated reads of
+  the list and individual deaths on a warmed cache with network access disabled. The [timing and
+  cache limits](SPEC-M3.md#10-acceptance-criteria) apply to both views.
 
 **Build notes (deltas from the plan):**
 - The Deaths *table* already embeds `killingBlow`, `overkill`, a damage breakdown, and a short
   lethal-event sequence — richer than expected, so the list tier needs no separate damage query.
 - The all-fights table **caps at ~200 entries**, so the list tier queries **per-fight** for
   complete coverage (722 vs a capped 200).
-- `DamageTaken` requires `hostilityType: Enemies` (the boss is the source); `Friendlies`/default
-  return 0. Some deaths (DoT/delayed) have an empty 10s window → fall back to the embedded events.
-- Preventability is computed in the **list tier** from casts + taxonomy (no buffs needed: an
-  off-cooldown defensive is necessarily not active). The detail tier's auras only *display*
-  active tools + add `defensive_active_still_died`; they never change the available-unused verdict.
+- **Corrected 2026-06-28 (5b75d49):** victim-scoped `DamageTaken` and `Buffs` use
+  `hostilityType: Friendlies` + `sourceID: <victim>` (§3). The first build's `Enemies` scoping
+  returned the victim's outgoing damage. Some deaths (DoT/delayed) have an empty 10s window → fall
+  back to the embedded events.
+- The **list tier** builds its cast evidence from casts + taxonomy + builds, with no buffs. The
+  detail tier adds auras, which can mark a list-tier `possible` option as `active` (§5). The
+  list-tier verdict computation this note described no longer exists.
 
 ---
 

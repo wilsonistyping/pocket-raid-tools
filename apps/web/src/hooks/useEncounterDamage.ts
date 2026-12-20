@@ -17,8 +17,12 @@ export interface EncounterDamage {
   /** Defaults or an explicit selection (including none) are ready to share. */
   selectionReady: boolean;
   setSelectedDmg: Dispatch<SetStateAction<Set<number>>>;
+  /** An omitted abilities segment restores defaults, waiting for the list if necessary. */
+  resetDamageDefaults: () => void;
   /** Marks for every id loaded this session; the caller filters to `selectedDmg`. */
   damageTimeline: EncounterDamageTimeline | null;
+  /** Only a timeline from this report generation can confirm a pending link. */
+  timelineCurrent: boolean;
   /** The displayed pulls have a result for every selection, even during a refresh. */
   hasSelectionData: boolean;
   damageLoading: boolean;
@@ -311,13 +315,16 @@ function createStore(code: string, encounter: EncounterRef, snapshot: string | n
       else if (s.timelineGen !== s.gen && !s.inflight.size && !s.skeletonBusy && !s.skeletonError && !s.failed.size)
         requestTimeline([]);
     },
-    select(action: SetStateAction<Set<number>>) {
-      const selected = typeof action === 'function' ? action(state.selected) : action;
+    select(action?: SetStateAction<Set<number>>) {
+      const mechanics = state.mechanics ?? state.timeline?.mechanics;
+      const seeded = action != null || mechanics != null;
+      const selected = typeof action === 'function' ? action(state.selected)
+        : action ?? new Set(defaultDamageIds(mechanics ?? NO_MECHANICS));
       // Dropping a failed id clears its error; selecting it again is a fresh attempt.
       const failed = new Map([...state.failed].filter(([id]) => selected.has(id)));
       const catchingUp = new Set([...state.catchingUp].filter((id) => selected.has(id)));
       set(reconcileSelection({
-        ...state, selected, seeded: true, failed, catchingUp, skeletonError: selected.size ? null : state.skeletonError,
+        ...state, selected, seeded, failed, catchingUp, skeletonError: !seeded || selected.size ? null : state.skeletonError,
       }));
     },
     retry() {
@@ -385,6 +392,7 @@ export function useEncounterDamage(
   useEffect(() => store.sync(active), [store, active, s]);
 
   const setSelectedDmg = useCallback<Dispatch<SetStateAction<Set<number>>>>((a) => store.select(a), [store]);
+  const resetDamageDefaults = useCallback(() => store.select(), [store]);
   const retryDamage = useCallback(() => store.retry(), [store]);
   // Only the section on screen reloads uncached; otherwise the next visit reads plainly.
   const refreshDamage = useCallback(() => store.invalidate(active), [store, active]);
@@ -407,8 +415,10 @@ export function useEncounterDamage(
     selectedDmg: s.selected,
     selectionReady: s.seeded,
     setSelectedDmg,
+    resetDamageDefaults,
     damageTimeline: s.timeline,
-    hasSelectionData: s.timeline != null && [...s.selected].every((id) => s.loaded.has(id)),
+    timelineCurrent: store.snapshot === snapshot && s.timelineGen === s.gen,
+    hasSelectionData: s.seeded && s.timeline != null && [...s.selected].every((id) => s.loaded.has(id)),
     damageLoading,
     // Even a deselected mechanic's pending request can supply the refreshed pull rows.
     damageRefreshing: s.fresh && busy(s),

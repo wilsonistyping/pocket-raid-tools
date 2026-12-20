@@ -2,8 +2,10 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import type {
   CooldownUse,
   DeathReport,
+  EncounterGroup,
   EncounterCooldownPreview,
   EncounterCooldownTimeline,
+  EncounterDamageTimeline,
   DamageTakenMark,
   PullDamageTimeline,
   ReportMeta,
@@ -51,6 +53,20 @@ type DamageMode = 'byPull' | 'byPlayer';
 // boundaries trail the actual engage/disengage by a beat, so edge casts stay with their pack.
 const SEG_GRACE_MS = 1500;
 
+function RaidPullTitle({ pull }: { pull: TimelinePull | PullDamageTimeline }) {
+  const hp = healthPct(pull);
+  const color = bossPctColor(progressPct(pull), pull.kill);
+  return (
+    <span className="bypull-title">
+      Pull {pull.pullNumber} — {pull.kill ? (
+        <span className="bypull-pct" style={{ color }}>Kill</span>
+      ) : (
+        <>Wipe{hp != null && <span className="bypull-pct" style={{ color }}> ({hp}%)</span>}</>
+      )}
+    </span>
+  );
+}
+
 const ROLE_ORDER: Record<Role, number> = { tank: 0, healer: 1, dps: 2 };
 const ROLE_LABEL: Record<Role, string> = { tank: 'Tanks', healer: 'Healers', dps: 'DPS' };
 
@@ -85,18 +101,44 @@ const SECTION_GLYPHS: Record<Section, ReactNode> = {
 };
 
 /** Route steering for a mounted EncounterView (popstate replay; `seq` marks each navigation). */
-export interface EncounterRouteNav {
+export interface EncounterRouteNav extends EncounterRouteSub {
   seq: number;
-  section?: 'byPlayer' | 'byPull';
-  actorId?: number;
-  pullId?: number;
+  invalidTarget?: boolean;
 }
 
 /** The canonical sub-route of the current selection, reported back for the URL. */
 export interface EncounterRouteSub {
-  section?: 'byPlayer' | 'byPull';
+  section?: 'byPlayer' | 'byPull' | 'deaths' | 'damage';
   actorId?: number;
   pullId?: number;
+  deathKey?: string;
+  abilityIds?: number[];
+}
+
+/** A partial live report can omit attendance even when it already lists the pull. */
+function raidAttendees(pull: EncounterGroup['pulls'][number]): number[] {
+  return Array.isArray(pull.friendlyPlayers) ? pull.friendlyPlayers : [];
+}
+
+/** A link can outlive a re-upload. Never attribute its data to the default healer or first pull. */
+function missingRaidTarget(
+  nav: Omit<EncounterRouteNav, 'seq'>, group: EncounterGroup,
+  refreshed?: EncounterCooldownTimeline | EncounterDamageTimeline,
+) {
+  if (nav.section !== 'deaths' && nav.section !== 'damage') return;
+  if (nav.invalidTarget) return 'This link is incomplete or invalid.';
+  const [deathPull, victim] = nav.deathKey?.split(':').map(Number) ?? [];
+  const pullId = nav.pullId ?? deathPull;
+  const actorId = nav.actorId ?? victim;
+  // Encounter timelines can confirm a fight and its attendees before the report poll.
+  if (refreshed?.pulls.some((p) => (pullId == null || p.pullId === pullId) &&
+      (actorId == null || p.players.some((player) => player.actorId === actorId)))) return;
+  const pulls = pullId == null ? group.pulls : group.pulls.filter((pull) => pull.id === pullId);
+  if (!pulls.length) return 'The linked pull isn’t in this encounter.';
+  if (actorId != null && !pulls.some((p) => raidAttendees(p).includes(actorId))) {
+    if (pulls.some((p) => !raidAttendees(p).length)) return 'The log hasn’t confirmed this player’s attendance.';
+    return deathPull ? 'The linked player wasn’t on this pull.' : 'The linked player isn’t in this encounter.';
+  }
 }
 
 export interface EncounterViewProps {
@@ -120,6 +162,8 @@ export interface EncounterViewProps {
   /** Report the canonical sub-route as selections change ('replace'), or on a deliberate
       cross-view jump ('push': by-pull player label → by-player). */
   onRouteSync?: (sub: EncounterRouteSub, mode: 'push' | 'replace') => void;
+  /** Consume the list's history entry when closing a drawer opened from it. */
+  onReturnToDeaths?: () => boolean;
   /** Open a player's report-wide summary page (the by-player identity block). */
   onOpenPlayer?: (actorId: number) => void;
   /** Return to the overview (boss panels). */
@@ -163,14 +207,20 @@ export function EncounterView({
   initialActorId,
   routeNav,
   onRouteSync,
+  onReturnToDeaths,
   onOpenPlayer,
   onBack,
 }: EncounterViewProps) {
   const { encounterID } = encounter;
   const group = findEncounterGroup(report.encounters, encounterID, encounter.difficulty);
-  const [timeline, setTimeline] = useState<EncounterCooldownTimeline | EncounterCooldownPreview | null>(null);
   const snapshot = report.snapshot ?? report.endTime;
-  const preview = timeline && 'readyPullIds' in timeline ? timeline : undefined;
+  const [loaded, setLoaded] = useState<
+    | { timeline: EncounterCooldownPreview; partial: true }
+    | { timeline: EncounterCooldownTimeline; partial: false; refreshedAt?: string | number }
+  >();
+  const timeline = loaded?.timeline ?? null;
+  const refreshed = loaded && !loaded.partial && loaded.refreshedAt === snapshot ? loaded.timeline : undefined;
+  const preview = loaded?.partial ? loaded.timeline : undefined;
   const readyPullIds = preview?.readyPullIds;
   const [loading, setLoading] = useState(true);
   const [manualRefresh, setManualRefresh] = useState(false);
@@ -181,21 +231,21 @@ export function EncounterView({
   // Keystone runs (SPEC-MPLUS): the group's kind branches labels (run vs pull), the result
   // color channel, segment bands, and the by-run default section.
   const isDungeon = group?.kind === 'dungeon';
-  const showAnalysis = import.meta.env.DEV;
-  const castSource = useMemo(() => {
-    if (isDungeon) return undefined;
-    const names = new Map(report.actors.map((actor) => [actor.id, actor.name]));
-    return (id: number) => names.get(id);
-  }, [report.actors, isDungeon]);
-
+  const showAnalysis = group?.kind === 'raid' || (isDungeon && import.meta.env.DEV);
+  const [appliedSeq, setAppliedSeq] = useState<number | null>(null);
+  const replay = routeNav && routeNav.seq !== appliedSeq ? routeNav : null;
+  const metadataError = useMemo(() => replay && group ? missingRaidTarget(replay, group, refreshed) : undefined,
+    [replay, group, refreshed]);
   const [section, setSection] = useState<Section>(() => {
     // A dungeon's primary lens is the run itself (rows = the 5 players); across-runs is secondary.
     const s = initialSection ?? (isDungeon ? 'byPull' : 'byPlayer');
     return !showAnalysis && (s === 'deaths' || s === 'damage') ? 'byPlayer' : s;
   });
-  // Both timelines use the report's chronological fight order. Resolve the URL before either lands.
-  const pullIndex = (id?: number | null) => Math.max(0, group?.pulls.findIndex((p) => p.id === id) ?? -1);
-  const [selectedPullIdx, setSelectedPullIdx] = useState(() => pullIndex(initialPullId));
+  // The report, cooldowns and damage can advance independently. Only a fight ID identifies
+  // the same pull across all three snapshots, including a pull first seen in Deaths.
+  const [selectedPullId, setSelectedPullId] = useState(initialPullId);
+  const pullId = selectedPullId ?? group?.pulls[0]?.id ?? timeline?.pulls[0]?.pullId;
+  const selectedPullIdx = timeline?.pulls.findIndex((p) => p.pullId === pullId) ?? -1;
   // Focused run segment (dungeon by-run view): zooms the timeline to the segment and shows its
   // boss/lieutenant cast row. Null = the full run. Reset when the run or section changes.
   const [focusSegId, setFocusSegId] = useState<number | null>(null);
@@ -236,16 +286,37 @@ export function EncounterView({
   const {
     deaths, deathsLoading, deathsRefreshing, deathsError, retryDeaths, refreshDeaths,
     selectedDeathKey, deathDetail, detailLoading, detailError, openDeath, openDeathKey, closeDeath, retryDetail,
-  } = useEncounterDeaths(report.code, encounter, section === 'deaths', snapshot);
+  } = useEncounterDeaths(report.code, encounter, section === 'deaths' && !metadataError, snapshot);
 
+  // Back can return to a death from a newer encounter response than the report poll.
+  // Only an exact key from this encounter can override missing attendance or a missing pull.
+  const confirmedDeath = metadataError && replay?.deathKey && !replay.invalidTarget && !deathsError &&
+    deaths?.deaths.some((death) => death.key === replay.deathKey);
+  // A legacy cooldown link can supply an actor before any roster has loaded. Validate
+  // the inherited filter just as we would if the reader opened its Deaths URL directly.
+  const filterError = useMemo(() => {
+    if (replay || section !== 'deaths' || deathPlayer == null || group?.kind !== 'raid' ||
+        deaths?.deaths.some((death) => death.actorId === deathPlayer)) return;
+    return missingRaidTarget({ section: 'deaths', actorId: deathPlayer }, group, timeline ?? undefined);
+  }, [replay, section, deathPlayer, group, deaths, timeline]);
   const [dmgMode, setDmgMode] = useState<DamageMode>(
     initialSection === 'damage' && initialActorId != null ? 'byPlayer' : 'byPull',
   );
   const [comparedDeath, setComparedDeath] = useState<{ key: string; actorId: number; abilityId: number }>();
   const {
-    mechanics, selectedDmg, setSelectedDmg, damageTimeline, damageLoading,
-    hasSelectionData, damageRefreshing, damageError, retryDamage, refreshDamage, unlistedDmg,
-  } = useEncounterDamage(report.code, encounter, section === 'damage', snapshot);
+    mechanics, selectedDmg, setSelectedDmg, resetDamageDefaults, selectionReady, damageTimeline, damageLoading,
+    timelineCurrent, hasSelectionData, damageRefreshing, damageError, retryDamage, refreshDamage, unlistedDmg,
+  } = useEncounterDamage(report.code, encounter, section === 'damage' && !metadataError, snapshot);
+
+  // Back can target a pull first seen in Damage taken. A timeline retained across a
+  // report change can still be displayed while loading, but cannot validate a new link.
+  const confirmedDamage = metadataError && replay?.section === 'damage' && group && timelineCurrent &&
+    damageTimeline && !missingRaidTarget(replay, group, damageTimeline);
+  const linkError = confirmedDeath || confirmedDamage ? undefined : metadataError ?? filterError;
+  const leaveMissingLink = () => {
+    if (linkError && replay) setAppliedSeq(replay.seq);
+    if (filterError) setDeathPlayer(null);
+  };
 
   // Compare reveals the lethal hit once. Returning to a previous selection is ordinary browsing.
   useEffect(() => {
@@ -305,15 +376,16 @@ export function EncounterView({
         onPreview: initial && !isDungeon ? (early) => {
           if (request.signal.aborted) return;
           hasPreview = true;
-          setTimeline(early);
+          setLoaded({ timeline: early, partial: true });
           setLoading(false);
         } : undefined,
       });
       if (request.signal.aborted) return;
-      setTimeline(tl);
+      const version = full ? full.snapshot ?? full.endTime : snapshot;
+      setLoaded({ timeline: tl, partial: false, refreshedAt: fresh ? version : undefined });
       if (full) {
         // Advancing the app's report from this very response must not reload the same timeline.
-        loadedSnapshot.current = full.snapshot ?? full.endTime;
+        loadedSnapshot.current = version;
         onReport?.(full);
       }
     } catch (e) {
@@ -394,7 +466,7 @@ export function EncounterView({
     // The report and death list can both lead the loaded timeline by a pull.
     // Include substitutes while the new marks are loading.
     if (analyzingRaid) {
-      const attended = new Set(group.pulls.flatMap((pull) => pull.friendlyPlayers));
+      const attended = new Set(group.pulls.flatMap(raidAttendees));
       const roles = new Map(deaths?.deaths.map((d) => [d.actorId, d.role]));
       for (const actor of report.actors) {
         if (actor.type !== 'Player' || !attended.has(actor.id)) continue;
@@ -431,6 +503,14 @@ export function EncounterView({
     return [...map.values()];
   }, [rosterPulls, analyzingRaid, group, deaths, report.actors]);
 
+  const castSource = useMemo(() => {
+    if (isDungeon) return undefined;
+    const names = new Map(report.actors.map((actor) => [actor.id, actor.name]));
+    // The preview has player names before the full report arrives.
+    for (const member of roster) if (!names.has(member.actorId)) names.set(member.actorId, member.name);
+    return (id: number) => names.get(id);
+  }, [report.actors, roster, isDungeon]);
+
   const useCountByActor = useMemo(() => {
     const m = new Map<number, number>();
     for (const pull of timeline?.pulls ?? []) {
@@ -441,7 +521,7 @@ export function EncounterView({
 
   // Default selected player: the most-active healer (richest timeline), else most-active overall.
   useEffect(() => {
-    if (roster.length === 0) return;
+    if (roster.length === 0 || (replay?.actorId != null && !linkError)) return;
     // A partial roster cannot invalidate the explicit victim of a comparison or link.
     if (selectedActorId != null && (analyzingRaid || readyPullIds || roster.some((m) => m.actorId === selectedActorId))) return;
     const healers = roster.filter((m) => m.role === 'healer');
@@ -450,7 +530,7 @@ export function EncounterView({
       (a, b) => (useCountByActor.get(b.actorId) ?? 0) - (useCountByActor.get(a.actorId) ?? 0),
     )[0]!;
     setSelectedActorId(best.actorId);
-  }, [roster, selectedActorId, useCountByActor, analyzingRaid, readyPullIds]);
+  }, [roster, selectedActorId, useCountByActor, analyzingRaid, readyPullIds, replay, linkError]);
 
   const selectedMember = useMemo(
     () => roster.find((m) => m.actorId === selectedActorId) ?? null,
@@ -477,30 +557,58 @@ export function EncounterView({
     [timeline],
   );
 
-  // ---- URL routing (browser back/forward through pull → player → summary) --
+  // A route can arrive on mount or via browser history. Do not replace its URL with the
+  // previous render's selection during replay, or request defaults before an explicit selection.
+  useLayoutEffect(() => {
+    if (!replay) return;
+    // A live upload may still supply a missing player or pull. Until then only an
+    // explicit recovery action can replace that link with the fallback selection.
+    if (!linkError) setAppliedSeq(replay.seq);
+    if (replay.section) setSection(replay.section);
+    if (replay.actorId != null) setSelectedActorId(linkError ? null : replay.actorId);
+    if (replay.pullId != null) setSelectedPullId(replay.pullId);
+    if (replay.section === 'deaths') setDeathPlayer(linkError ? null : replay.actorId ?? null);
+    if (replay.deathKey && !linkError) openDeathKey(replay.deathKey);
+    else if (selectedDeathKey) closeDeath();
+    if (replay.section === 'damage') {
+      setDmgMode(replay.actorId != null && !linkError ? 'byPlayer' : 'byPull');
+      if (linkError) setSelectedPullId(null);
+      if (replay.abilityIds) setSelectedDmg(new Set(replay.abilityIds));
+      else resetDamageDefaults();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- apply a waiting link when its target appears
+  }, [replay, linkError]);
 
-  // Apply a route replay (popstate within this encounter): steer section/player/pull in place, so
-  // Back from "by-player, Mashio" to "by-pull, pull 12" retraces without a remount.
-  const appliedRouteSeq = useRef(routeNav?.seq ?? 0);
+  // Replace ordinary selection changes. Drilling into a death or across timelines pushes a step.
   useEffect(() => {
-    if (!routeNav || routeNav.seq === appliedRouteSeq.current) return;
-    appliedRouteSeq.current = routeNav.seq;
-    if (routeNav.section) setSection(routeNav.section);
-    if (routeNav.actorId != null) setSelectedActorId(routeNav.actorId);
-    if (routeNav.pullId != null) setSelectedPullIdx(pullIndex(routeNav.pullId));
-  }, [routeNav]);
-
-  const pullId = group?.pulls[selectedPullIdx]?.id;
-  useEffect(() => {
-    if (!onRouteSync) return;
-    if (section === 'byPlayer' && selectedActorId != null) {
+    if (!onRouteSync || replay) return;
+    if (section === 'deaths') {
+      onRouteSync({ section, actorId: deathPlayer ?? undefined, deathKey: selectedDeathKey ?? undefined }, 'replace');
+    } else if (section === 'damage') {
+      const lens = dmgMode === 'byPlayer' ? { actorId: selectedActorId ?? undefined } : { pullId };
+      // No selection yet means the defaults are loading. An explicit empty filter means no marks.
+      const abilityIds = selectionReady ? [...selectedDmg] : undefined;
+      onRouteSync({ section, ...lens, abilityIds }, 'replace');
+    } else if (section === 'byPlayer' && selectedActorId != null) {
       onRouteSync({ section, actorId: selectedActorId }, 'replace');
     } else if (section === 'byPull') {
       onRouteSync({ section, pullId }, 'replace');
     } else {
       onRouteSync({}, 'replace');
     }
-  }, [onRouteSync, section, selectedActorId, pullId]);
+  }, [onRouteSync, replay, section, selectedActorId, pullId, deathPlayer, selectedDeathKey,
+      dmgMode, selectedDmg, selectionReady]);
+
+  function selectDeath(d: DeathReport) {
+    openDeath(d);
+    onRouteSync?.({ section: 'deaths', actorId: deathPlayer ?? undefined, deathKey: d.key },
+      selectedDeathKey ? 'replace' : 'push');
+  }
+
+  function dismissDeath() {
+    if (section === 'deaths' && onReturnToDeaths?.()) return;
+    closeDeath();
+  }
 
   /** A player jump must keep its originating pull visible, even after an earlier phase comparison. */
   function openPlayerView(actorId: number, pull: TimelinePull | PullDamageTimeline, target: 'damage' | 'byPlayer') {
@@ -509,6 +617,7 @@ export function EncounterView({
     setSelectedActorId(actorId);
     if (target === 'damage') {
       setDmgMode('byPlayer');
+      onRouteSync?.({ section: 'damage', actorId, abilityIds: [...selectedDmg] }, 'push');
     } else {
       setSection('byPlayer');
       onRouteSync?.({ section: 'byPlayer', actorId }, 'push');
@@ -721,7 +830,7 @@ export function EncounterView({
       }));
 
     if (section === 'byPull') {
-      const pull = timeline.pulls[selectedPullIdx] ?? timeline.pulls[0];
+      const pull = timeline.pulls[selectedPullIdx];
       if (!pull) return [];
       const pending = readyPullIds && !readyPullIds.includes(pull.pullId);
       const bands = isDungeon ? segBands(pull) : undefined;
@@ -870,13 +979,15 @@ export function EncounterView({
     });
   }
 
-  const damageSelectedPull = damageTimeline?.pulls[selectedPullIdx] ?? damageTimeline?.pulls[0] ?? null;
+  // The report can already name a new pull while the damage response still covers the old pulls.
+  const damageSelectedPull = damageTimeline?.pulls.find((pull) => pull.pullId === pullId);
   const damageComparison = useMemo(
     () => comparePulls(damageTimeline?.pulls ?? [], selectedActorId, alignPhase),
     [damageTimeline, selectedActorId, alignPhase],
   );
   const { alignment: dmgAlignment, options: dmgAlignOptions } = damageComparison;
-  const damagePending = damageLoading && !hasSelectionData;
+  const damageReady = hasSelectionData && (dmgMode === 'byPull' ? !!damageSelectedPull : damageComparison.attended > 0);
+  const damagePending = damageLoading && !damageReady;
   const damageAxisMax = dmgMode === 'byPull' ? (damageSelectedPull?.durationMs ?? 1) : damageComparison.maxMs;
   const damageAxisPhases = dmgMode === 'byPull' ? damageSelectedPull?.phases
     : dmgAlignment ? [dmgAlignment.anchor] : undefined;
@@ -889,7 +1000,7 @@ export function EncounterView({
     const markPass = (m: DamageTakenMark) => selectedDmg.has(m.abilityId);
 
     if (dmgMode === 'byPull') {
-      const pull = damageTimeline.pulls[selectedPullIdx] ?? damageTimeline.pulls[0];
+      const pull = damageSelectedPull;
       if (!pull) return [];
       const playerRows: TimelineRow[] = [...pull.players]
         .sort(
@@ -942,14 +1053,15 @@ export function EncounterView({
         labelTitle: `View pull ${pull.pullNumber}`,
         onLabelClick: () => {
           closeDeath();
-          setSelectedPullIdx(damageTimeline.pulls.indexOf(pull));
+          setSelectedPullId(pull.pullId);
           setDmgMode('byPull');
+          onRouteSync?.({ section: 'damage', pullId: pull.pullId, abilityIds: [...selectedDmg] }, 'push');
         },
         accent: pull.kill ? COLOR.green : undefined,
       };
     });
     return withBoss(playerRows, pulls, encounterID, damageTimeline.encounterName, dmgAlignment);
-  }, [damageTimeline, dmgMode, selectedPullIdx, selectedActorId, selectedDmg, encounterID, tier, dmgAlignment, damageComparison, onRouteSync, closeDeath]);
+  }, [damageTimeline, dmgMode, damageSelectedPull, selectedActorId, selectedDmg, encounterID, tier, dmgAlignment, damageComparison, onRouteSync, closeDeath]);
 
   // Distinct abilities cast in the selected pull (the by-pull spell-selection filter).
   const pullAbilities = useMemo<TrackedAbility[]>(() => {
@@ -1173,7 +1285,7 @@ export function EncounterView({
       selected={listedDmg}
       rows={damageRows}
       byPlayer={dmgMode === 'byPlayer'}
-      ready={hasSelectionData}
+      ready={damageReady}
     />
   );
 
@@ -1188,8 +1300,7 @@ export function EncounterView({
       if (selectedActorId == null) return;
       openDeathKey(`${rowId}:${selectedActorId}:${offsetMs}`);
     } else {
-      const pulls = section === 'damage' ? damageTimeline?.pulls : timeline?.pulls;
-      const pull = pulls?.[selectedPullIdx] ?? pulls?.[0];
+      const pull = section === 'damage' ? damageSelectedPull : selectedPull;
       if (pull) openDeathKey(`${pull.pullId}:${rowId}:${offsetMs}`);
     }
   }
@@ -1210,9 +1321,10 @@ export function EncounterView({
     setAlignPhase(null);
     setSelectedActorId(death.actorId);
     setSelectedDmg(new Set([death.killingBlow.abilityId]));
-    setSelectedPullIdx(pullIndex(death.pullId));
+    setSelectedPullId(death.pullId);
     setDmgMode('byPlayer');
     setSection('damage');
+    onRouteSync?.({ section: 'damage', actorId: death.actorId, abilityIds: [death.killingBlow.abilityId] }, 'push');
   }
 
   function changeDamageMode(next: DamageMode) {
@@ -1228,6 +1340,7 @@ export function EncounterView({
   /** Route section switches (the nav slot); entering Deaths seeds its player filter. */
   function selectSection(key: string) {
     const next = key as Section;
+    leaveMissingLink();
     if (next === section) return;
     closeDeath();
     setSelectedUse(null);
@@ -1235,10 +1348,11 @@ export function EncounterView({
       const viewingPlayer = section === 'byPlayer' || (section === 'damage' && dmgMode === 'byPlayer');
       setDeathPlayer(viewingPlayer ? selectedActorId : null);
     }
-    if (next === 'byPull' && section === 'byPlayer' && readyPullIds && timeline &&
-        !readyPullIds.includes(selectedPull?.pullId ?? -1)) {
-      const idx = timeline.pulls.findIndex((pull) => pull.pullId === readyPullIds.at(-1));
-      if (idx >= 0) setSelectedPullIdx(idx);
+    // Only choose a default for someone who has not selected a fight. Another view can
+    // already know a pull that this preview does not contain.
+    if (next === 'byPull' && section === 'byPlayer' && selectedPullId == null &&
+        readyPullIds?.length && !readyPullIds.includes(pullId ?? -1)) {
+      setSelectedPullId(readyPullIds.at(-1));
     }
     setSection(next);
   }
@@ -1260,12 +1374,18 @@ export function EncounterView({
   const isPullRail =
     section === 'byPull' || section === 'review' || (section === 'damage' && dmgMode === 'byPull');
   const railPulls = (section === 'damage' ? damageTimeline?.pulls ?? timeline?.pulls : timeline?.pulls) ?? [];
+  const railIndex = railPulls.findIndex((pull) => pull.pullId === pullId);
+  function setSelectedPullIdx(index: number) {
+    const next = railPulls[index];
+    if (next) setSelectedPullId(next.pullId);
+  }
   const railNode = isPullRail ? (
     <PullSidebar
       pulls={railPulls}
-      selectedPullIdx={selectedPullIdx}
+      selectedPullIdx={railIndex}
       onSelect={(index) => {
-        if (index !== selectedPullIdx) closeDeath();
+        leaveMissingLink();
+        if (index !== railIndex) closeDeath();
         setSelectedPullIdx(index);
       }}
       // Dungeon by-run rail: the selected run's segments, for jump/focus (SPEC-MPLUS §6).
@@ -1282,6 +1402,7 @@ export function EncounterView({
       selectedActorId={section === 'deaths' ? deathPlayer : selectedActorId}
       allOption={section === 'deaths'}
       onSelect={(id) => {
+        leaveMissingLink();
         closeDeath();
         if (section === 'deaths') {
           setDeathPlayer(id);
@@ -1294,7 +1415,7 @@ export function EncounterView({
   );
 
   // What the touch-tier selector chip shows while the rail sheet is closed.
-  const chipPull = railPulls[selectedPullIdx] ?? railPulls[0] ?? null;
+  const chipPull = railPulls[railIndex];
   const chipKeystone = (chipPull as TimelinePull | null)?.keystone;
   const railSummary = isPullRail ? (
     chipPull ? (
@@ -1451,15 +1572,15 @@ export function EncounterView({
                     loading={detailLoading}
                     error={detailError}
                     onRetry={retryDetail}
-                    onClose={closeDeath}
+                    onClose={dismissDeath}
                     related={relatedDeaths}
                     relatedFailure={section !== 'deaths' && deathsError
                       ? { error: deathsError, retry: retryDeaths } : undefined}
                     onRelated={openDeath}
-                    onCompare={showAnalysis && !isDungeon ? compareDeath : undefined}
+                    onCompare={group?.kind === 'raid' ? compareDeath : undefined}
                   />
                 ),
-                onClose: closeDeath,
+                onClose: dismissDeath,
                 label: 'Death detail',
               }
             : null
@@ -1555,24 +1676,15 @@ export function EncounterView({
             <>
               {selectedPull && (
                 <div className="bypull-head">
-                  <span className="bypull-title">{selectedPull.label}</span>
-                  {selectedPull.keystone ? (
+                  {selectedPull.keystone
+                    ? <span className="bypull-title">{selectedPull.label}</span>
+                    : <RaidPullTitle pull={selectedPull} />}
+                  {selectedPull.keystone && (
                     <span
                       className="bypull-pct"
                       style={{ color: keystoneResultColor(selectedPull.keystone.result) }}
                     >
                       {keystoneResultLabel(selectedPull.keystone.result, selectedPull.keystone.bonus)}
-                    </span>
-                  ) : (
-                    <span
-                      className="bypull-pct"
-                      style={{ color: bossPctColor(progressPct(selectedPull), selectedPull.kill) }}
-                    >
-                      {selectedPull.kill
-                        ? 'Kill'
-                        : healthPct(selectedPull) != null
-                          ? `${healthPct(selectedPull)}%`
-                          : '—'}
                     </span>
                   )}
                   <span className="bypull-meta">{mmss(selectedPull.durationMs)}</span>
@@ -1624,7 +1736,7 @@ export function EncounterView({
                   </div>
                 </FilterSlot>
               )}
-              {timeline ? (
+              {selectedPull ? (
                 <Timeline
                   castSource={castSource}
                   rows={rows}
@@ -1643,7 +1755,9 @@ export function EncounterView({
                   onAbilityMenu={openAbilityMenu}
                 />
               ) : (
-                !error && <div className="banner">{loading ? 'Loading…' : 'No data.'}</div>
+                !error && <div className="banner" role="status">
+                  {loading || refreshing || preview ? 'Loading pull…' : 'No data.'}
+                </div>
               )}
             </>
           )}
@@ -1664,7 +1778,15 @@ export function EncounterView({
             />
           )}
 
-          {section === 'deaths' && (
+          {linkError && (
+            <div role="alert" className="banner error">
+              {linkError}
+              <button className="banner-action" onClick={leaveMissingLink}>
+                {section === 'deaths' ? 'All deaths' : 'First pull'}
+              </button>
+            </div>
+          )}
+          {section === 'deaths' && !linkError && (
             <DeathsView
               memory={deathsViewMemory}
               deaths={deaths?.deaths ?? null}
@@ -1675,11 +1797,11 @@ export function EncounterView({
               onRetry={retryDeaths}
               playerFilter={deathPlayer}
               selectedDeathKey={selectedDeathKey}
-              onSelectDeath={openDeath}
+              onSelectDeath={selectDeath}
             />
           )}
 
-          {section === 'damage' && (
+          {section === 'damage' && !linkError && (
             <>
               <div className="dmg-subnav">
                 <div className="seg dmg-modeseg">
@@ -1693,17 +1815,7 @@ export function EncounterView({
                 </div>
                 {dmgMode === 'byPull' && damageSelectedPull && (
                   <div className="bypull-head dmg-pullhead" data-pull-id={damageSelectedPull.pullId}>
-                    <span className="bypull-title">{damageSelectedPull.label}</span>
-                    <span
-                      className="bypull-pct"
-                      style={{ color: bossPctColor(progressPct(damageSelectedPull), damageSelectedPull.kill) }}
-                    >
-                      {damageSelectedPull.kill
-                        ? 'Kill'
-                        : healthPct(damageSelectedPull) != null
-                          ? `${healthPct(damageSelectedPull)}%`
-                          : '—'}
-                    </span>
+                    <RaidPullTitle pull={damageSelectedPull} />
                     <span className="bypull-meta">{mmss(damageSelectedPull.durationMs)}</span>
                   </div>
                 )}
@@ -1724,7 +1836,7 @@ export function EncounterView({
               </div>
               {damageError && (
                 <div role="alert" className="banner error">
-                  {analysisError(damageError, 'damage taken')}{hasSelectionData && ' Showing earlier results.'}
+                  {analysisError(damageError, 'damage taken')}{damageReady && ' Showing earlier results.'}
                   <button className="banner-action" onClick={retryDamage}>Retry</button>
                 </div>
               )}

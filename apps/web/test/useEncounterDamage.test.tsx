@@ -189,6 +189,43 @@ describe('useEncounterDamage', () => {
     expect(result.current.hasSelectionData).toBe(false);
   });
 
+  it('restores omitted defaults before the list arrives without requesting an empty selection', async () => {
+    const { result } = setup({ active: true });
+    act(() => result.current.setSelectedDmg(new Set([GLAIVES])));
+    act(() => result.current.resetDamageDefaults());
+    expect(result.current.selectionReady).toBe(false);
+    expect(result.current.selectedDmg.size).toBe(0);
+    await settle(() => tlCalls[0]!.resolve(serve([GLAIVES])));
+    expect(result.current.hasSelectionData).toBe(false);
+    expect(tlCalls.map((c) => c.ids)).toEqual([[GLAIVES]]);
+    await settle(() => mechCalls[0]!.resolve(listed()));
+    expect(result.current.selectionReady).toBe(true);
+    expect([...result.current.selectedDmg]).toEqual([SKY]);
+    expect(tlCalls.map((c) => c.ids)).toEqual([[GLAIVES], [SKY]]);
+    await settle(() => tlCalls[1]!.resolve(serve([SKY])));
+    expect(result.current.hasSelectionData).toBe(true);
+  });
+
+  it('applies loaded defaults immediately and reuses their marks after an explicit clear', async () => {
+    const { result } = await loaded();
+    act(() => result.current.setSelectedDmg(new Set()));
+    act(() => result.current.resetDamageDefaults());
+    expect(result.current.selectionReady).toBe(true);
+    expect([...result.current.selectedDmg]).toEqual([SKY]);
+    expect(result.current.hasSelectionData).toBe(true);
+    expect(tlCalls).toHaveLength(1);
+  });
+
+  it('can restore defaults from the timeline while the picker list is unavailable', async () => {
+    const { result } = setup({ active: true });
+    act(() => result.current.setSelectedDmg(new Set()));
+    await settle(() => tlCalls[0]!.resolve(serve([])));
+    act(() => result.current.resetDamageDefaults());
+    expect(result.current.selectionReady).toBe(true);
+    expect([...result.current.selectedDmg]).toEqual([SKY]);
+    expect(tlCalls[1]!.ids).toEqual([SKY]);
+  });
+
   it('retains complete results through a poll, failed refresh and retry even for zero hits', async () => {
     const { result, rerender } = setup({ active: true });
     act(() => result.current.setSelectedDmg(new Set([SKY, GLAIVES])));
