@@ -27,6 +27,18 @@ describe('damage mechanic discovery', () => {
     expect(result.every((m) => m.victimCount == null)).toBe(true);
   });
 
+  it.each(['Melee Attack', 'Swing (Off Hand)'])('keeps %s out of both marquee selection paths', (name) => {
+    // Without Shattered Sky the melee row ranks fourth, ahead of Starsplinter.
+    const result = buildDamageMechanics({
+      entries: entries.filter((row) => row.guid !== 1249797),
+      resolve: (id) => id === 1253873 ? { name } : undefined,
+      marqueeNames: [name],
+    });
+    expect(result[3]).toMatchObject({ abilityId: 1253873, name, marquee: false });
+    expect(result.filter((m) => m.marquee).map((m) => m.abilityId))
+      .toEqual([1251649, 1254398, 1253879, 1281473]);
+  });
+
   it('prefers report names and icons and avoids matching unrelated non-Latin names', () => {
     const result = buildDamageMechanics({
       entries, marqueeNames: ['Другое'],

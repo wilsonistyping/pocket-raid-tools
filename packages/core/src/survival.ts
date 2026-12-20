@@ -106,9 +106,16 @@ function activeDefenses({ death, kit, auras, actorName }: AuditArgs): DefenseUse
     const buff = BUFF_FOR_CAST.get(def.id);
     if (buff != null) byId.set(buff, def);
   }
+  const snapshot = new Set<number>();
+  for (const token of auras.snapshot?.split('.') ?? []) {
+    const def = byId.get(Number(token));
+    if (def) snapshot.add(def.id);
+  }
   const live = new Map<string, WclEvent>();
-  const removedAtImpact = new Map<number, WclEvent>();
-  for (const e of [...auras.events].sort((a, b) => a.timestamp - b.timestamp)) {
+  // A removal and reapplication at the same timestamp leave the new aura up.
+  const ordered = [...auras.events].sort((a, b) => a.timestamp - b.timestamp ||
+    Number(b.type === 'removebuff') - Number(a.type === 'removebuff'));
+  for (const e of ordered) {
     if (e.timestamp > ts) break;
     if (e.timestamp <= since || e.targetID !== death.actorId ||
         (e.fight != null && e.fight !== death.pullId) || e.abilityGameID == null) continue;
@@ -118,26 +125,29 @@ function activeDefenses({ death, kit, auras, actorName }: AuditArgs): DefenseUse
     if (['applybuff', 'refreshbuff', 'applybuffstack'].includes(e.type)) {
       live.set(key, e);
     } else if (e.type === 'removebuff') {
-      if (ts - e.timestamp <= 1) removedAtImpact.set(def.id, e);
-      live.delete(key);
+      // WCL may clear auras 1 ms before impact. Only the hit snapshot confirms cleanup.
+      if (ts - e.timestamp <= 1 && snapshot.has(def.id)) live.set(key, e);
+      else live.delete(key);
     }
   }
-  // WCL clears auras during death cleanup, sometimes a millisecond BEFORE the fatal hit.
-  // The damage event's own buff snapshot is positive evidence even after a removal.
-  const active = new Map<number, number | undefined>();
-  for (const e of live.values()) active.set(byId.get(e.abilityGameID!)!.id, e.sourceID);
-  for (const token of auras.snapshot?.split('.') ?? []) {
-    const def = byId.get(Number(token));
-    if (!def) continue;
-    if (!active.has(def.id)) active.set(def.id, removedAtImpact.get(def.id)?.sourceID);
+  // Aliases and refreshes describe the same defense, but different casters are distinct.
+  const active = new Map<number, Set<number>>();
+  for (const id of snapshot) active.set(id, new Set());
+  for (const e of live.values()) {
+    const id = byId.get(e.abilityGameID!)!.id;
+    let sources = active.get(id);
+    if (!sources) active.set(id, sources = new Set());
+    if (e.sourceID != null && e.sourceID > 0) sources.add(e.sourceID);
   }
   const defenses: DefenseUse[] = [];
-  for (const [id, rawSource] of active) {
+  for (const [id, sources] of [...active].sort(([a], [b]) => a - b)) {
     const def = byId.get(id)!;
-    defenses.push({
-      abilityId: id, name: def.name, icon: def.icon, state: 'active',
-      ...defenseOrigin(DEFENSE_KIND[def.category]!, rawSource, death.actorId, actorName),
-    });
+    for (const source of sources.size ? [...sources].sort((a, b) => a - b) : [undefined]) {
+      defenses.push({
+        abilityId: id, name: def.name, icon: def.icon, state: 'active',
+        ...defenseOrigin(DEFENSE_KIND[def.category]!, source, death.actorId, actorName),
+      });
+    }
   }
   return defenses;
 }
@@ -170,9 +180,11 @@ export function survivalAudit(opts: AuditArgs): Pick<DeathReport, 'defenses' | '
     const recentForbearanceCast = def.id === 642 && externalsOnVictim.some((c) =>
       c.pullId === death.pullId && c.targetId === death.actorId && FORBEARANCE_EXTERNALS.has(c.abilityId) &&
       c.offsetMs > (death.previousDeathMs ?? -1) && c.offsetMs <= impact && impact - c.offsetMs < FORBEARANCE_MS);
+    // An instant kill gives us timing, but no evidence a defensive could have helped.
     // A Healthstone press doesn't establish inventory, even for a Warlock.
     const possible = !recentForbearanceCast && death.preventability !== 'no_fault' &&
       !!spec && death.killingBlow?.offsetMs != null &&
+      (death.killingBlow.amount != null || death.killingBlow.deathSave != null) &&
       def.category !== 'consumable' && def.id !== 452930 && cooldownMs != null &&
       (sinceLastUseMs != null ? sinceLastUseMs >= cooldownMs : observedPull != null);
     // A press in a previous life still informs cooldown math, but isn't a defense used this life.

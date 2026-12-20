@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { onEscape } from './escape.js';
 
 interface Props {
   /** Bottom sheet (phone rail/inspector/filter) or left sheet (tablet rail). */
@@ -39,14 +40,19 @@ function tabStops(panel: HTMLElement) {
 export function Sheet({ side = 'bottom', label, variant, onClose, children }: Props) {
   const panelRef = useRef<HTMLDivElement>(null);
   const dragFrom = useRef<number | null>(null);
+  // A parent render can replace onClose without changing the order of open surfaces.
+  const closeRef = useRef(onClose);
+  useEffect(() => { closeRef.current = onClose; }, [onClose]);
 
   useEffect(() => {
     const panel = panelRef.current!;
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const sheet = { panel, opener };
     sheets.push(sheet);
+    const removeEscape = onEscape(() => closeRef.current());
     panel.focus();
     return () => {
+      removeEscape();
       const index = sheets.indexOf(sheet);
       sheets.splice(index, 1);
       const above = sheets[index];
@@ -65,10 +71,7 @@ export function Sheet({ side = 'bottom', label, variant, onClose, children }: Pr
     const onKey = (e: KeyboardEvent) => {
       const panel = panelRef.current;
       if (!panel || sheets.at(-1)?.panel !== panel || e.defaultPrevented) return;
-      if (e.key === 'Escape') {
-        e.stopImmediatePropagation();
-        onClose();
-      } else if (e.key === 'Tab') {
+      if (e.key === 'Tab') {
         e.preventDefault();
         // Content can change between keystrokes as a different hit loads.
         const stops = tabStops(panel);
@@ -79,7 +82,7 @@ export function Sheet({ side = 'bottom', label, variant, onClose, children }: Pr
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [onClose]);
+  }, []);
 
   function onHandleDown(e: React.PointerEvent) {
     dragFrom.current = e.clientY;
