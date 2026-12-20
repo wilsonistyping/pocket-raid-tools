@@ -42,6 +42,10 @@ const cacheCols = db.prepare('PRAGMA table_info(cache)').all() as Array<{ name: 
 if (!cacheCols.some((c) => c.name === 'last_used_at')) {
   db.exec('ALTER TABLE cache ADD COLUMN last_used_at INTEGER');
 }
+// A verified page belongs to one complete read. A normal overwrite clears that association.
+if (!cacheCols.some((c) => c.name === 'version')) {
+  db.exec('ALTER TABLE cache ADD COLUMN version TEXT');
+}
 
 // Migration: DBs created before icons / per-spec scoping / per-spec category overrides lack these
 // columns. `exclude_specs` and `spec_category` store JSON (a string[] and a category map).
@@ -70,10 +74,10 @@ if (!abilityCols.some((c) => c.name === 'aliases')) {
 
 // ---- Generic response cache (immutable by default, optional TTL) ---------
 const getCacheStmt = db.prepare(
-  'SELECT value, created_at, COALESCE(last_used_at, created_at) AS used_at FROM cache WHERE key = ?',
+  'SELECT value, version, created_at, COALESCE(last_used_at, created_at) AS used_at FROM cache WHERE key = ?',
 );
 const setCacheStmt = db.prepare(
-  'INSERT OR REPLACE INTO cache (key, value, created_at, last_used_at) VALUES (?, ?, ?, ?)',
+  'INSERT OR REPLACE INTO cache (key, value, created_at, last_used_at, version) VALUES (?, ?, ?, ?, ?)',
 );
 const touchCacheStmt = db.prepare('UPDATE cache SET last_used_at = ? WHERE key = ?');
 const deleteCacheStmt = db.prepare('DELETE FROM cache WHERE key = ?');
@@ -104,12 +108,14 @@ function warnCacheWrite(err: unknown): void {
  * Age is measured from `created_at`, i.e. when the value was last WRITTEN (`INSERT OR REPLACE`
  * resets it), NOT from `last_used_at`. `last_used_at` is recency-of-use for eviction, so using it
  * here would let a frequently-read value stay "fresh" forever and never refetch.
+ *
+ * A caller that supplies a version only accepts rows written for that exact version.
  */
-export function getCache(key: string, maxAgeMs?: number): string | undefined {
+export function getCache(key: string, maxAgeMs?: number, version?: string): string | undefined {
   const row = getCacheStmt.get(key) as
-    | { value: string; created_at: number; used_at: number }
+    | { value: string; version: string | null; created_at: number; used_at: number }
     | undefined;
-  if (!row) return undefined;
+  if (!row || (version !== undefined && row.version !== version)) return undefined;
   const now = Date.now();
   // Expired: report a miss and let the caller refetch. The row is left alone rather than deleted;
   // the refetch's setCache overwrites it (and resets created_at) once the data is actually in hand.
@@ -129,10 +135,24 @@ export function clearCache(): void {
   db.prepare('DELETE FROM cache').run();
 }
 
-export function setCache(key: string, value: string): void {
+export function setCache(key: string, value: string, version?: string): void {
   const now = Date.now();
   try {
-    setCacheStmt.run(key, value, now, now);
+    setCacheStmt.run(key, value, now, now, version ?? null);
+  } catch (err) {
+    warnCacheWrite(err);
+  }
+}
+
+const writeBatch = db.transaction((entries: ReadonlyMap<string, string>, version: string) => {
+  const now = Date.now();
+  for (const [key, value] of entries) setCacheStmt.run(key, value, now, now, version);
+});
+
+/** Publish a verified index and its new pages together. A failed write rolls back the entire batch. */
+export function setCacheBatch(entries: ReadonlyMap<string, string>, version: string): void {
+  try {
+    writeBatch(entries, version);
   } catch (err) {
     warnCacheWrite(err);
   }
