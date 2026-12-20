@@ -61,7 +61,7 @@ const page = (data: unknown[]) => ({ reportData: { report: { events: { data, nex
 function respond(kind: string, query: string, v: Record<string, any>): unknown {
   switch (kind) {
     case 'Report':
-      return { reportData: { report: { code: v.code, ...(reportOverride ?? fixture.report) } } };
+      return { reportData: { report: { ...(reportOverride ?? fixture.report), code: v.code } } };
     case 'PlayerDetails':
       return { reportData: { report: { playerDetails: { data: { playerDetails: fixture.playerDetails } } } } };
     case 'DamageTable': {
