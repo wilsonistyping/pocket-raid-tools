@@ -158,6 +158,23 @@ describe('WCL death attribution', () => {
 });
 
 describe('Survival evidence', () => {
+  it('preserves each confirmed Ironbark caster through refreshes and simultaneous cleanup in either order', () => {
+    const { hits, buffs } = defenseWindows[0]!;
+    const { detail } = replay(fatalHits.length);
+    const ironbark = buffs.filter((e) => e.abilityGameID === 102342);
+    const applications = [ironbark[0]!, { ...ironbark[0]!, sourceID: 13 }, { ...ironbark[0]!, type: 'refreshbuff' }];
+    const removals = [ironbark[1]!, { ...ironbark[1]!, sourceID: 13 }];
+    const providers = (events: WclEvent[]) => detail(hits, events).defenses
+      .filter((d) => d.abilityId === 102342).map((d) => [d.state, d.kind, d.fromActorId]);
+    for (const events of [applications, [...applications, ...removals], [...applications, removals[0]!]]) {
+      const expected = [['active', 'external', 9], ['active', 'personal', 13]];
+      expect(providers(events)).toEqual(expected);
+      expect(providers([...events].reverse())).toEqual(expected);
+    }
+    const early = { ...removals[0]!, timestamp: removals[0]!.timestamp - 2 };
+    expect(providers([...applications, early])).toEqual([['active', 'personal', 13]]);
+  });
+
   // Real aura applications, cleanup, fatal damage snapshots and nearest matching casts. The
   // Obsidian Scales cast nearest in time is from player 7, but the aura came from player 10.
   it.each([
