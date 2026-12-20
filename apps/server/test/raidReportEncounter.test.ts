@@ -1,0 +1,114 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import fatalHits from './fixtures/raid/fatal-hits.json';
+import keystoneReport from './fixtures/wcl/report-query.json';
+
+// A report whose fights come back without `encounterID` groups every pull under an unknown
+// encounter, so the boss reads as absent. Cached, that answer would stick. db.ts opens
+// CACHE_DB_PATH at import, so it is set first.
+process.env.CACHE_DB_PATH = join(mkdtempSync(join(tmpdir(), 'prt-raid-encounter-')), 'test.sqlite');
+
+const { requestMock } = vi.hoisted(() => ({ requestMock: vi.fn() }));
+vi.mock('graphql-request', () => ({ GraphQLClient: class { request = requestMock; } }));
+vi.mock('../src/wcl/auth.js', () => ({ getAccessToken: vi.fn(async () => 'test-token'), verifyAuth: vi.fn() }));
+
+const { clearCache } = await import('../src/cache/db.js');
+const { isCached } = await import('../src/wcl/client.js');
+const { REPORT_QUERY } = await import('../src/wcl/queries.js');
+const { getReportMeta } = await import('../src/services/report.js');
+const { getEncounterCooldowns } = await import('../src/services/cooldowns.js');
+
+// Coiled Altar pulls 37 and 39.
+const CODE = 'ENCOUNTERCODE001';
+const ENCOUNTER = fatalHits[0]!.fight.encounterID;
+const pulls = [fatalHits[0]!, fatalHits[1]!].map(({ fight }) => ({
+  ...fight, bossPercentage: fight.fightPercentage, friendlyPlayers: fight.id === 37 ? [138] : [9],
+}));
+const trash = { id: 38, name: 'Trash', encounterID: 0, startTime: pulls[0]!.endTime + 1, endTime: pulls[0]!.endTime + 9000, difficulty: null };
+const raidReport = (fights: unknown[]) => ({ reportData: { report: {
+  code: CODE, title: 'Sanitized', startTime: 0, endTime: 8_000_000, zone: null, guild: null,
+  masterData: { actors: [...fatalHits[0]!.actors, ...fatalHits[1]!.actors], abilities: [] }, phases: [], fights,
+} } });
+const NO_ENCOUNTER = raidReport(pulls.map(({ encounterID: _, ...f }) => f));
+const page = (data: unknown[]) => ({ reportData: { report: { events: { data, nextPageTimestamp: null } } } });
+
+const calls: string[] = [];
+let report: unknown = raidReport(pulls);
+let hold: Promise<unknown> | undefined;
+
+beforeEach(() => {
+  clearCache();
+  calls.length = 0;
+  report = raidReport(pulls);
+  hold = undefined;
+  requestMock.mockReset();
+  requestMock.mockImplementation(async (query: string) => {
+    const op = /query\s+(\w+)/.exec(query)![1]!;
+    calls.push(op);
+    if (op === 'Report') return hold ?? report;
+    if (op === 'PlayerDetails') return { reportData: { report: { playerDetails: { data: { playerDetails: {} } } } } };
+    if (op === 'Affixes') return { gameData: { affixes: [] } };
+    return page([]);
+  });
+});
+
+function drain(): string[] {
+  const out = calls.slice().sort();
+  calls.length = 0;
+  return out;
+}
+
+const cooldowns = (fresh = false) => getEncounterCooldowns(CODE, ENCOUNTER, { fresh });
+
+describe('report fights without an encounter id', () => {
+  it('fail the read without caching it, and a plain retry recovers', async () => {
+    const good = await cooldowns();
+    clearCache();
+    drain();
+
+    report = NO_ENCOUNTER;
+    await expect(cooldowns()).rejects.toThrow('Warcraft Logs returned an incomplete report');
+    expect(drain()).toEqual(['Report']);
+    expect(isCached(REPORT_QUERY, { code: CODE })).toBe(false);
+
+    report = raidReport(pulls);
+    expect(await cooldowns()).toEqual(good);
+    expect(drain().filter((op) => op === 'Report')).toEqual(['Report']);
+    await cooldowns();
+    expect(drain()).toEqual([]);
+  });
+
+  it('cached by a lenient reader on a shared flight, fail the raid reader, whose retry refetches only the report', async () => {
+    const good = await cooldowns();
+    drain();
+
+    let release!: (value: unknown) => void;
+    hold = new Promise((resolve) => { release = resolve; });
+    // A Compare-style read takes no validator; the raid read joins its flight.
+    const lenient = getReportMeta(CODE, { fresh: true, hydratePlayerScope: false });
+    const strict = cooldowns(true);
+    release(NO_ENCOUNTER);
+    await expect(lenient).resolves.toBeDefined();
+    await expect(strict).rejects.toThrow('Warcraft Logs returned an incomplete report');
+    expect(drain()).toEqual(['Report']);
+
+    hold = undefined;
+    expect(await cooldowns()).toEqual(good);
+    expect(drain()).toEqual(['Report']);
+    await cooldowns();
+    expect(drain()).toEqual([]);
+  });
+
+  it.each([
+    ['a raid night with trash between pulls', () => raidReport([pulls[0], trash, pulls[1]])],
+    ['a keystone report', () => ({ reportData: { report: { ...keystoneReport, code: CODE } } })],
+  ])('still accepts %s', async (_, build) => {
+    report = build();
+    await getReportMeta(CODE);
+    drain();
+    await getReportMeta(CODE);
+    expect(drain()).toEqual([]);
+  });
+});
