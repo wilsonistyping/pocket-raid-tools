@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useReducer, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import type { CooldownUse, DamageTakenMark, PhaseMarker, SegmentEnemy } from '@raid/core';
+import { deathKey, type CooldownUse, type DamageTakenMark, type PhaseMarker, type SegmentEnemy } from '@raid/core';
 import { pullTime } from '../align.js';
 import { mmss, relMmss, fmtAmount } from '../format.js';
 import { useSpellTooltip, SpellCard } from './SpellTooltip.js';
@@ -114,8 +114,10 @@ interface Props {
   castSource?: (actorId: number) => string | undefined;
   selectedUseKey?: string | null;
   onSelectUse?: (use: CooldownUse) => void;
-  /** A skull or linked hit opens M2 detail using the original pull-relative death time. */
+  /** A skull (or a linked hit without onDamageDeath) uses the row and pull-relative death time. */
   onDeathClick?: (rowId: string | number, offsetMs: number) => void;
+  /** A lethal hit identifies its own pull and victim independently of the current row layout. */
+  onDamageDeath?: (key: string) => void;
   /** Reveal the killing blow once when arriving from a death (pullId:actorId:offsetMs). */
   revealDeathKey?: string;
   /** For two-way row jumps, focus the current pull (byPull) or actor (byPlayer) in the next view. */
@@ -205,10 +207,11 @@ interface DamageSelection {
   index: number;
 }
 
-function DamageInspector({ selection, onClose, onDeathClick }: {
+function DamageInspector({ selection, onClose, onDeathClick, onDamageDeath }: {
   selection: DamageSelection;
   onClose: () => void;
   onDeathClick: Props['onDeathClick'];
+  onDamageDeath: Props['onDamageDeath'];
 }) {
   const { row, marks } = selection;
   const [index, setIndex] = useState(selection.index);
@@ -230,10 +233,11 @@ function DamageInspector({ selection, onClose, onDeathClick }: {
       <div className="spell-sheet spell-sheet--named">
         <div aria-live="polite" aria-atomic="true">
           <DamageStats mark={mark} startMs={row.startMs} />
-          {death != null && onDeathClick && (
+          {death != null && (onDamageDeath || onDeathClick) && (
             <button type="button" className="damage-death" onClick={() => {
               onClose();
-              onDeathClick(row.id, death);
+              if (onDamageDeath) onDamageDeath(deathKey(mark.pullId, mark.actorId, death));
+              else onDeathClick?.(row.id, death);
             }}>Death details</button>
           )}
         </div>
@@ -274,6 +278,7 @@ export function Timeline({
   selectedUseKey,
   onSelectUse,
   onDeathClick,
+  onDamageDeath,
   revealDeathKey,
   rowJump,
   selectedAbilities,
@@ -651,6 +656,10 @@ export function Timeline({
 
   // ---- Touch: tap-to-inspect + long-press filter ops (RESPONSIVE.md #5.2, #4.6) ----------------
   const [damage, setDamage] = useState<DamageSelection | null>(null);
+  // History can change the player or pull underneath an open sheet, even when row IDs coincide.
+  useLayoutEffect(() => {
+    setDamage(null);
+  }, [rowJump?.mode, rowJump?.originId]);
   const [inspect, setInspect] = useState<{
     id: number;
     title: string;
@@ -781,8 +790,9 @@ export function Timeline({
 
   const renderDamage = (row: TimelineRow, m: DamageTakenMark, idx: number, hideTime: boolean) => {
     const label = damageLabel(row, m, idx, hideTime);
-    const lethal = m.deathOffsetMs != null;
-    const linked = lethal && revealDeathKey === `${m.pullId}:${m.actorId}:${m.deathOffsetMs}`;
+    const death = m.deathOffsetMs;
+    const lethal = death != null;
+    const linked = lethal && revealDeathKey === deathKey(m.pullId, m.actorId, death);
     const absorbedOnly = m.amount === 0 && (m.absorbed ?? 0) > 0;
     const time = m.offsetMs - (row.startMs ?? 0);
     return (
@@ -1102,7 +1112,8 @@ export function Timeline({
       </div>
       {!damage && tooltip}
       {damage && (
-        <DamageInspector selection={damage} onClose={() => setDamage(null)} onDeathClick={onDeathClick} />
+        <DamageInspector selection={damage} onClose={() => setDamage(null)}
+          onDeathClick={onDeathClick} onDamageDeath={onDamageDeath} />
       )}
       {/* Segment mob-roster card: every creature in the hovered pull, with head-counts. */}
       {bandTip &&

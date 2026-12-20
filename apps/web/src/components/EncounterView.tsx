@@ -1685,6 +1685,10 @@ export function EncounterView({
                   axisPhases={damageAxisPhases}
                   anchorMs={dmgMode === 'byPlayer' ? dmgAlignment?.anchorMs : undefined}
                   onDeathClick={onTimelineDeathClick}
+                  onDamageDeath={(key) => {
+                    setComparedDeathKey(undefined);
+                    openDeathKey(key);
+                  }}
                   revealDeathKey={comparedDeathKey}
                   rowJump={{ mode: dmgMode, originId: dmgMode === 'byPull' ? damageSelectedPull?.pullId : selectedActorId }}
                   emptyLabel=""

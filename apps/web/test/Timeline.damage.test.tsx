@@ -70,11 +70,12 @@ describe('Damage taken timeline', () => {
   });
 
   it('inspects both overlapping hits and opens only the linked death in original time', async () => {
-    const open = vi.fn();
-    render(<Timeline rows={[row]} maxMs={90_000} anchorMs={35_000} onDeathClick={open} />);
+    const skull = vi.fn();
+    const lethal = vi.fn();
+    render(<Timeline rows={[row]} maxMs={90_000} anchorMs={35_000} onDeathClick={skull} onDamageDeath={lethal} />);
     const wave = screen.getByRole('button', { name: /Wave.*fully absorbed/ });
     wave.focus();
-    wave.click();
+    fireEvent.click(wave);
     const panel = within(await screen.findByRole('dialog'));
     expect(panel.getByText('Wave')).toBeTruthy();
     expect(panel.getByText('2 / 2')).toBeTruthy();
@@ -84,16 +85,43 @@ describe('Damage taken timeline', () => {
     fireEvent.click(panel.getByRole('button', { name: 'Previous damage event' }));
     expect(panel.getByText('Storm')).toBeTruthy();
     fireEvent.click(panel.getByRole('button', { name: 'Death details' }));
-    expect(open).toHaveBeenCalledWith(19, 13_312);
+    expect(lethal).toHaveBeenCalledWith('19:7:13312');
+    expect(skull).not.toHaveBeenCalled();
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.activeElement).toBe(wave);
     fireEvent.click(screen.getByRole('button', { name: 'Death details at 0:13' }));
-    expect(open).toHaveBeenNthCalledWith(2, 19, 13_312);
+    expect(skull).toHaveBeenCalledWith(19, 13_312);
+  });
+
+  it('keeps the row callback for consumers without a keyed death handler', () => {
+    const open = vi.fn();
+    render(<Timeline rows={[row]} maxMs={90_000} anchorMs={35_000} onDeathClick={open} />);
+    fireEvent.click(screen.getByRole('button', { name: /Storm/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Death details' }));
+    expect(open).toHaveBeenCalledWith(19, 13_312);
+  });
+
+  it.each([
+    ['byPlayer', 7, 'byPull', 7],
+    ['byPlayer', 7, 'byPlayer', 8],
+    ['byPull', 19, 'byPull', 20],
+  ] as const)('dismisses the inspector on a change from %s %i to %s %i', (mode, id, nextMode, nextId) => {
+    const view = (mode: 'byPlayer' | 'byPull', originId: number) => (
+      <Timeline rows={[{ ...row }]} maxMs={90_000} rowJump={{ mode, originId }} onDamageDeath={vi.fn()} />
+    );
+    const { rerender } = render(view(mode, id));
+    fireEvent.click(screen.getByRole('button', { name: /Storm/ }));
+    rerender(view(mode, id));
+    expect(screen.getByRole('button', { name: 'Death details' })).toBeTruthy();
+    rerender(view(nextMode, nextId));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    rerender(view(mode, id));
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('shows overkill without lethal styling or a death link when the player survived', async () => {
     pointer.kind = 'coarse';
-    render(<Timeline rows={[row]} maxMs={90_000} onDeathClick={vi.fn()} />);
+    render(<Timeline rows={[row]} maxMs={90_000} onDamageDeath={vi.fn()} />);
     const rain = screen.getByRole('button', { name: /Rain/ });
     expect(rain.getAttribute('aria-label')).not.toContain('lethal');
     expect(rain.classList.contains('tl-dmg-lethal')).toBe(false);
