@@ -20,6 +20,7 @@ afterEach(cleanup);
 it.each([
   ['/privacy', 'Privacy'],
   ['/patch-notes', 'Patch notes'],
+  ['/legal', 'Legal'],
 ])('opens %s from a shared link instead of reading it as a report code', (path, title) => {
   window.history.replaceState(null, '', path);
   render(<App />);

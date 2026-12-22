@@ -2,6 +2,7 @@
 export const SITE_PAGES = {
   patchNotes: { path: '/patch-notes', label: 'Patch notes' },
   privacy: { path: '/privacy', label: 'Privacy' },
+  legal: { path: '/legal', label: 'Legal' },
 } as const;
 
 export type SitePage = keyof typeof SITE_PAGES;

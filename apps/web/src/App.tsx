@@ -24,6 +24,7 @@ import {
 } from './format.js';
 import { useBreakpoint } from './responsive.js';
 import { PatchNotesView } from './components/PatchNotesView.js';
+import { LegalView } from './components/LegalView.js';
 import { PrivacyView } from './components/PrivacyView.js';
 import { SITE_PAGES, sitePageAt, type SitePage } from './sitePages.js';
 
@@ -549,6 +550,7 @@ export function App() {
       )}
       {view === 'patchNotes' && <PatchNotesView onBack={closeSitePage} onSitePage={openSitePage} />}
       {view === 'privacy' && <PrivacyView onBack={closeSitePage} onSitePage={openSitePage} />}
+      {view === 'legal' && <LegalView onBack={closeSitePage} onSitePage={openSitePage} />}
       {!inCompare &&
         !(view in SITE_PAGES) &&
         (inEncounter ? (
