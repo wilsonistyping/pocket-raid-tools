@@ -62,12 +62,12 @@ Rules:
   encounter, and nothing in the lookup path consults `tiers.ts`. The cast query already sends every
   seed id, so an id from another tier simply never fires on a report that predates it.
 - **Evidence before entry.** An entry needs a sampled live log showing the spell id pressed as a
-  decision (several casters, below the ~1/min cliff) and a Wowhead lookup confirming name and icon
-  (`apps/server/src/services/spelldb.ts`, `lookupSpell`). Rotational procs that happen to use a
+  decision (several casters, below the ~1/min cliff), with the name and icon from the report's WCL
+  `masterData`. Rotational procs that happen to use a
   trinket icon are not trinkets: Reaver's Glaive (444686, 2.5/min) and Voltaic Blaze (470057,
   4.4/min) showed up in the same audit and were excluded on rate.
-- **Cooldown and duration seconds** are read from the Wowhead tooltip at entry time and recorded
-  next to the entry with the date. They are a bootstrap, not authoritative (CLAUDE.md).
+- **Cooldown and duration seconds** are read off the in-game or Wowhead tooltip by a person at entry
+  time and recorded next to the entry with the date. They are a bootstrap, not authoritative.
 - **Names and icons** are overridden by WCL `masterData` at request time, like every other player
   ability. The seed values are the fallback.
 

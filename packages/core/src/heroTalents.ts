@@ -7,8 +7,8 @@
  * to a stable hero-spec token, so an ability can be scoped to its tree (AbilityDef.heroSpec) and a
  * player tagged with theirs (Actor.heroSpec).
  *
- * SOURCING (CLAUDE.md §7): the signature ids/names come from the trusted spell DB (Wowhead),
- * never model memory. `talentIds` is matched first; `talentNames` is a localization-tolerant
+ * SOURCING (CLAUDE.md §7): the signature ids/names come from WCL talent entries, never
+ * model memory. `talentIds` is matched first; `talentNames` is a localization-tolerant
  * fallback (WCL talent entries carry the live name). Older logs omit combatantInfo.talents, so
  * detection returns undefined and callers fall back to class/spec scoping.
  */
@@ -28,7 +28,7 @@ export interface HeroSpecDef {
 
 /**
  * Curated hero trees we scope abilities to. Extend per tree as needed; the keystone is the safest
- * signature because every build of the tree has it. Verified vs Wowhead (not memory):
+ * signature because every build of the tree has it. Verified, not from memory:
  *  - Conduit of the Celestials (Monk) — keystone Celestial Conduit (spell 443028).
  */
 export const HERO_SPECS: HeroSpecDef[] = [

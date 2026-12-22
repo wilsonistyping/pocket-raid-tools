@@ -8,10 +8,9 @@
  * kit when uncast: owning one is not derivable from class or spec. Only presses render.
  *
  * Entry rule (spec §3): a sampled live log must show the spell id pressed as a decision (several
- * casters, below the ~1/min cliff), and Wowhead (`lookupSpell`) must confirm the name and icon.
- * Names/icons are overridden by WCL `masterData` at request time; the values here are the fallback.
- * Cooldown/duration seconds come from the Wowhead tooltip on the recorded date and are a
- * bootstrap, not authoritative. Never source any of this from model memory (CLAUDE.md).
+ * casters, below the ~1/min cliff). Name and icon come from that log's WCL `masterData`, which also
+ * overrides them at request time; the values here are the fallback. Cooldown/duration seconds are
+ * read off the tooltip by a person on the recorded date and are a bootstrap, not authoritative. Never source any of this from model memory (CLAUDE.md).
  */
 import type { AbilityDef } from './types.js';
 

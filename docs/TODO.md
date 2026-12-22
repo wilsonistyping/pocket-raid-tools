@@ -31,7 +31,7 @@ Open work, in suggested order. `comments.md` stays the feedback queue.
    untracked (no class, so they need the class-less treatment potions and trinkets get; see
    `docs/SPEC-TRINKETS.md` §6). Liquid Luster
    (1295132, 54 casters, alchemy potion icon) and Freightrunner's Flask (1250533, 71 casters) are
-   12.1 consumables of unknown role; classify from Wowhead before adding, not from memory.
+   12.1 consumables of unknown role; Wilson reads the role off Wowhead before they are added.
 9. **No-fault death notes for The Venomous Abyss.** `deaths.ts` only curates L'ura. Ranked kill
     logs carry almost no deaths (31 kills, 29 deaths in total), so the audit could not ground
     unsurvivable mechanics; a progression log with wipes is the right input.
@@ -39,6 +39,11 @@ Open work, in suggested order. `comments.md` stays the feedback queue.
     placeholder grey (`#757575`) because `styles.css` sets no `::placeholder` color, so it sits
     outside the token system (`DESIGN.md` §2). Pick an existing text tier (likely `--muted-dim`)
     and style `::placeholder` for every input. Found while mirroring the landing page in Figma.
+12. **Icons, portraits and talent art from Blizzard.** They still hotlink Wowhead's image server,
+    outside its tooltip script. `render.worldofwarcraft.com/us/icons/56/<slug>.jpg` had 1,035 of 1,061
+    of our spell icons (2026-12-21). The rest, plus creature portraits and talent backgrounds, needs a
+    free Battle.net API key (credit Blizzard, store at most 30 days). It also restores the icons of
+    about five talents that now show a letter badge.
 
 ## Not started
 

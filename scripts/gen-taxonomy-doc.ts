@@ -116,7 +116,7 @@ lines.push(
 lines.push('');
 lines.push(
   '**Sourcing rule (CLAUDE.md):** ability *names/icons* come from WCL `masterData` at request time; ' +
-    '*category* is curated from versioned community datasets (LibPlayerSpells-1.0 / WeakAuras / Wowhead), ' +
+    '*category* is curated from versioned community datasets (LibPlayerSpells-1.0 / WeakAuras), ' +
     'never from model memory. Cooldown/duration seconds drift per patch — treat them as a bootstrap, not gospel.',
 );
 lines.push('');

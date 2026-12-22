@@ -2,7 +2,7 @@
 
 The source-of-truth list of which spells the analyzer tracks and **what category each belongs to**. This is a developer reference (not surfaced in the app). It is generated from the seed in `packages/core/src/taxonomy.ts` by `scripts/gen-taxonomy-doc.ts` (run `pnpm gen:taxonomy`); the seed stays the machine source, this file is the readable map to review categories against.
 
-**Sourcing rule (CLAUDE.md):** ability *names/icons* come from WCL `masterData` at request time; *category* is curated from versioned community datasets (LibPlayerSpells-1.0 / WeakAuras / Wowhead), never from model memory. Cooldown/duration seconds drift per patch — treat them as a bootstrap, not gospel.
+**Sourcing rule (CLAUDE.md):** ability *names/icons* come from WCL `masterData` at request time; *category* is curated from versioned community datasets (LibPlayerSpells-1.0 / WeakAuras), never from model memory. Cooldown/duration seconds drift per patch — treat them as a bootstrap, not gospel.
 
 _295 spells tracked across 18 categories._
 

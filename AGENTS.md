@@ -74,11 +74,15 @@ for live, in-progress reports (rate limit is 3,600 pts/hr — lean on the cache)
 - **Never source live-patch specifics from model memory.** Ability **names/icons** come from WCL
   `masterData` at request time (current per-patch); the seed in `taxonomy.ts` is fallback only.
   **Category** classification (defensive/raid_cd/major_dps/…) comes from versioned community datasets
-  (LibPlayerSpells-1.0 / WeakAuras / Wowhead), validated against the loaded report — not from memory.
+  (LibPlayerSpells-1.0 / WeakAuras), validated against the loaded report — not from memory.
   Cooldown/duration seconds drift per patch; treat the seed as a bootstrap, not authoritative.
   **`docs/TAXONOMY.md` is the human-readable category reference** (every tracked spell grouped by
   category/lane) — consult it when reviewing/reclassifying. It is generated from the seed by
   `pnpm gen:taxonomy`; edit categories in `taxonomy.ts`, then regenerate so the doc stays in sync.
+- **Wowhead only through its tooltip script.** `apps/web/src/wowhead.ts` writes the links and the script
+  in `index.html` draws the tooltips in the visitor's browser. The server, scripts and agents never
+  fetch wowhead.com or store its content (their terms; its robots.txt blocks AI agents). When a value
+  exists only there, ask Wilson to read it. `noWowhead.lint.test.ts` guards the server.
 - **Tiers are archived, never deleted.** `packages/core/src/tiers.ts` is the registry: which WCL
   zones/encounters belong to which tier, and which tier is `active`. Current tier is **The Venomous
   Abyss** (patch 12.1 "Curse of Ula'tek", zone 53): encounters 3420, 3421, 3429, 3445, 3455, 3470,

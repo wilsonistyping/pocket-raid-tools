@@ -399,9 +399,9 @@ Implementation notes (code-verified):
 - **Tap replaces hover.** The hover Wowhead tooltip cannot survive on touch, and today it actively
   misbehaves: `useSpellTooltip` binds `onMouseEnter`/`onMouseLeave`, and mobile browsers synthesize
   `mouseenter` on tap, so a tap both selects a cast *and* opens a tooltip that only closes on scroll.
-  On coarse pointers the hover binding is disabled entirely and a tap opens the same content (damage
-  header + Wowhead card + "Open on Wowhead" link) in the inspector `Sheet`. The fetch/cache layer
-  (`api.spellTooltip`, module cache) is shared; only the surface differs.
+  On coarse pointers the hover binding is disabled entirely and a tap opens the same box (damage
+  header + Wowhead link) in the inspector `Sheet`. On phones Wowhead's script ignores hover and opens
+  a full-screen tooltip from a tapped link, so the sheet's link opens that.
 
 ### 5.3 Label column
 
@@ -496,8 +496,7 @@ app, but keep an SSR-safe `desktop` default.
 - `App.tsx` / `EncounterView.tsx`: assemble via `LayoutShell`; Overview goes through the same shell.
 - `Timeline.tsx`: label width from `TL_LABEL_W[tier]`; `usePinchPan`; pointer-kind-gated tooltips;
   tap-to-inspect; long-press; zoom button cluster.
-- `SpellTooltip.tsx`: split the fetch/cache + card rendering out of the hover layer so the inspector
-  sheet reuses them.
+- `SpellTooltip.tsx`: split the card out of the hover layer so the inspector sheet reuses it.
 - `DeathDrawer.tsx`, `RosterSidebar.tsx`, `PullSidebar.tsx`, `ContextMenu.tsx`, `FaqFooter.tsx`:
   render through `Sheet` on touch tiers (thin wrappers, same content).
 - `PlayerHeader.tsx` / `SpellFilter.tsx`: collapsed summary bar + sheet expansion + batch action bar.
@@ -596,9 +595,8 @@ floor **320**.
   cluster on coarse pointers (§5.4). Validate on real Chrome-Android and iOS Safari in M3.
 - **Long-press vs. iOS text-selection callout.** Needs `user-select: none` + `-webkit-touch-callout:
   none` on markers/icons; verify desktop text selection elsewhere is unaffected.
-- **Wowhead `power.js`** is loaded globally in `index.html` and may attach its own hover handlers on
-  touch; if it interferes with tap-to-inspect, scope or drop it on coarse pointers (our tooltips are
-  server-proxied and do not need it).
+- **Wowhead's `tooltips.js`** (`index.html`) picks its touch behavior from the user agent, not the
+  pointer. An iPad that reports itself as a Mac gets hover tooltips. `tapOpensTooltip()` mirrors it.
 - **On-screen keyboard vs. sheets.** The report form inside the `⋯` sheet relies on `dvh` tracking
   the visual viewport; older engines may cover the input. Acceptable; revisit with `visualViewport`
   only if it bites.

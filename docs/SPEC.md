@@ -267,8 +267,8 @@ The classification WCL doesn't provide is the linchpin of M1 — and it must sta
   from **WCL itself** (`masterData`/`gameData`), which is always current. Exact cooldowns/durations and
   brand-new spells change per patch and must come from live/versioned sources, not the assistant.
 - **Category classification** (defensive/major/utility) is more stable than numbers but still seeded
-  from **versioned community datasets** (LibPlayerSpells-1.0 flags, WeakAuras defensive packs, Wowhead
-  categorized lists) tracking the live patch — then validated against the loaded report.
+  from **versioned community datasets** (LibPlayerSpells-1.0 flags, WeakAuras defensive
+  packs) tracking the live patch — then validated against the loaded report.
 - **Storage:** SQLite, **seeded read-only** from `packages/core/src/taxonomy.ts` (the seed is
   authoritative for categories/lanes; the DB is reseeded from it on startup). `GET /api/abilities`
   serves it read-only. The earlier runtime editor (M1.5) was built and then removed: tuning happens by
@@ -451,8 +451,10 @@ fixing hero-spec detection and writing the M4 spec.
   `core/heroTalents.ts` but is **dead in production** (see open items).
 - **Player Summary** (`docs/SPEC-PLAYER-SUMMARY.md`). `GET .../players/:actorId/summary`,
   `PlayerSummaryView`, `TalentTrees` (WCL talent ids joined to Raidbots `talents.json`,
-  `server/services/talents.ts`), gear enchants from Raidbots (`services/enchants.ts`), and
-  `GET /api/spells/:id`, `/api/spells/:id/tooltip`, `/api/items/:id/tooltip` behind `SpellTooltip`.
+  `server/services/talents.ts`), gear enchants from Raidbots (`services/enchants.ts`).
+- **Tooltips.** Wowhead's own script draws them in the browser (`web/wowhead.ts`, `SpellTooltip`).
+  Hover puts our stats box and Wowhead's tooltip side by side. On phones the script only opens a
+  full-screen tooltip from a tapped link, so the inspect sheet carries that link.
 - **Responsive and adaptive layout** (`docs/RESPONSIVE.md` rev 3): `LayoutShell`, `SectionNav`,
   `FilterSlot`, `Sheet`, `responsive.ts`. Visual system is `DESIGN.md`; tokens in `styles.css` and
   `tokens.ts`; the one approved rounding exception is `.tt-hero-toggle`.

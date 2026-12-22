@@ -71,8 +71,7 @@ venom green and stone tan of the art).
   `--pct-amber` 1-10% · `--pct-pink` 0-1%. Deeper progress climbs the spectrum. A kill is `--green`.
   `keystoneResultColor()` reuses the same buckets for M+ (timed / over timer / depleted).
 - **Item quality** — `--q0`…`--q7`, the game's canonical rarity colors. Defined once in `:root`;
-  `qualityColor()` in `wow.ts` returns the token, and the Wowhead tooltip's `.q0`-`.q6` classes
-  consume the same tokens. Never re-declare the hex.
+  `qualityColor()` in `wow.ts` returns the token. Never re-declare the hex.
 - `CATEGORY_META` colors (`categories.ts`) — **only** as the fallback badge tint when a spell icon
   404s. Never as chrome.
 

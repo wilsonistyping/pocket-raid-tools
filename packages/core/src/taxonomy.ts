@@ -11,7 +11,7 @@ import { TRINKET_ABILITIES } from './trinkets.js';
  * first run and exposes edit endpoints, so per-patch tuning does not require a code change.
  *
  * Seeding sources to expand from: LibPlayerSpells-1.0 (SURVIVAL/COOLDOWN/BURST/INTERRUPT/
- * DISPEL flags), WeakAuras defensive packs, and Wowhead's categorized ability lists.
+ * DISPEL flags) and WeakAuras defensive packs.
  * Icons render from https://wow.zamimg.com/images/wow/icons/large/<slug>.jpg; the UI falls
  * back to a colored badge when a slug is missing or 404s, so wrong/blank icons degrade cleanly.
  */
@@ -366,7 +366,7 @@ export const SEED_ABILITIES: AbilityDef[] = [
   { id: 355, name: 'Taunt', category: 'taunt', class: 'Warrior', icon: 'spell_nature_reincarnation' },
   // ===========================================================================
   // Curation pass (2026-06-28): per-spec additions. Ids/icons from the trusted
-  // spell DB (Wowhead via /api/spells), never model memory.
+  // spell DB, never model memory.
   // ===========================================================================
   { id: 274156, name: 'Consumption', category: 'defensive_personal', class: 'DeathKnight', icon: 'inv_axe_2h_artifactmaw_d_01' },
   { id: 63560, name: 'Dark Transformation', category: 'major_dps', class: 'DeathKnight', spec: 'Unholy', aliases: [1233448], icon: 'achievement_boss_festergutrotface' },
