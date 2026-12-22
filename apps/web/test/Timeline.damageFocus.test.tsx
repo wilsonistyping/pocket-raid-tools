@@ -8,7 +8,6 @@ vi.mock('../src/responsive.js', async (importOriginal) => ({
   useBreakpoint: () => 'phone',
   usePointerKind: () => 'coarse',
 }));
-vi.mock('../src/api.js', () => ({ api: { spellTooltip: async () => null } }));
 
 // The Coiled Altar. The fatal impact and its death event are 10ms apart.
 const hit: DamageTakenMark = {

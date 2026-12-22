@@ -6,7 +6,7 @@ import { api, type DamageMechanicsResponse, type EncounterRef } from '../src/api
 import { useEncounterDamage } from '../src/hooks/useEncounterDamage.js';
 
 vi.mock('../src/api.js', () => ({
-  api: { damageMechanics: vi.fn(), damageTimeline: vi.fn(), spellTooltip: vi.fn(async () => null) },
+  api: { damageMechanics: vi.fn(), damageTimeline: vi.fn() },
 }));
 
 // Ranked subset of the L'ura DamageTaken table (Midnight Falls); Shattered Sky is the marquee default.

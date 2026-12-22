@@ -1,7 +1,6 @@
 import { buildPlayerTalents } from '@raid/core';
-import type { PlayerTalents, RaidbotsSpec, TalentTreeView, WclTalentSelection } from '@raid/core';
+import type { PlayerTalents, RaidbotsSpec, ReportAbility, WclTalentSelection } from '@raid/core';
 import { getCache, setCache } from '../cache/db.js';
-import { lookupSpell } from './spelldb.js';
 
 /**
  * Trait-tree dataset for the M4.0 talent render: Raidbots' public talents.json (a versioned
@@ -65,40 +64,27 @@ async function loadDataset(): Promise<RaidbotsSpec[] | null> {
 }
 
 /**
- * Some Raidbots icon slugs miss the Wowhead CDN: the dataset normalizes game icon names to
- * underscores while the CDN keeps hyphens (e.g. dataset "spell_priest_power_word" vs the CDN's
- * "spell_priest_power-word"), which renders as the letter-fallback badge. Icons are identity
- * data, so re-resolve every node's icon by spell id through the trusted spell DB (Wowhead,
- * SQLite-cached — one lookup per spell per patch, shared with the tooltip path) and keep the
- * dataset slug only where the lookup comes up empty.
+ * Take each talent's icon from the report where it has one. Some of the dataset's icon names miss
+ * the icon CDN: it writes "void_blast" for "void-blast", and it trails renames on patch day. WCL's
+ * names are the CDN's, so match by spell id, then by file name with the separators ignored.
  */
-async function resolveIcons(talents: PlayerTalents): Promise<void> {
-  const trees = [talents.classTree, talents.specTree, talents.heroTree].filter(
-    (t): t is TalentTreeView => !!t,
-  );
-  const ids = new Set<number>();
-  for (const tree of trees) {
-    for (const n of tree.nodes) {
-      if (n.spellId != null) ids.add(n.spellId);
-      for (const c of n.choices ?? []) if (c.spellId != null) ids.add(c.spellId);
-    }
+function useReportIcons(talents: PlayerTalents, abilities: ReportAbility[]): void {
+  const byId = new Map<number, string>();
+  const byName = new Map<string, string>();
+  const plain = (icon: string) => icon.toLowerCase().replace(/[-_]+/g, '_');
+  for (const { gameID, icon } of abilities) {
+    if (!icon) continue;
+    byId.set(gameID, icon);
+    byName.set(plain(icon), icon);
   }
-  const iconById = new Map<number, string>();
-  const queue = [...ids];
-  await Promise.all(
-    Array.from({ length: 8 }, async () => {
-      for (let id = queue.pop(); id != null; id = queue.pop()) {
-        const spell = await lookupSpell(id);
-        if (spell?.icon) iconById.set(id, spell.icon);
-      }
-    }),
-  );
-  for (const tree of trees) {
-    for (const n of tree.nodes) {
-      if (n.spellId != null) n.icon = iconById.get(n.spellId) ?? n.icon;
-      for (const c of n.choices ?? []) {
-        if (c.spellId != null) c.icon = iconById.get(c.spellId) ?? c.icon;
-      }
+  const resolve = (entry: { spellId?: number; icon?: string }) => {
+    entry.icon =
+      byId.get(entry.spellId ?? 0) ?? (entry.icon && byName.get(plain(entry.icon))) ?? entry.icon;
+  };
+  for (const tree of [talents.classTree, talents.specTree, talents.heroTree]) {
+    for (const node of tree?.nodes ?? []) {
+      resolve(node);
+      node.choices?.forEach(resolve);
     }
   }
 }
@@ -111,12 +97,13 @@ async function resolveIcons(talents: PlayerTalents): Promise<void> {
 export async function getPlayerTalents(
   specID: number | undefined,
   selections: WclTalentSelection[] | undefined,
+  abilities: ReportAbility[],
 ): Promise<PlayerTalents | undefined> {
   if (!specID || !selections?.length) return undefined;
   const specs = await loadDataset();
   const spec = specs?.find((s) => s.specId === specID);
   if (!spec) return undefined;
   const talents = buildPlayerTalents(spec, selections);
-  if (talents) await resolveIcons(talents);
+  if (talents) useReportIcons(talents, abilities);
   return talents;
 }

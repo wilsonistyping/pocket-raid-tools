@@ -6,6 +6,7 @@ import type {
   PlayerLoadout,
   PlayerStatBlock,
   PlayerSummary,
+  ReportAbility,
   ReportMeta,
   WclDamageTakenEntry,
   WclEvent,
@@ -132,6 +133,7 @@ async function getLoadout(
   code: string,
   actorId: number,
   attended: EncounterGroup[],
+  abilities: ReportAbility[],
   fresh: boolean,
 ): Promise<PlayerLoadout | undefined> {
   for (let i = attended.length - 1; i >= 0; i--) {
@@ -154,7 +156,7 @@ async function getLoadout(
     const pullIndex = encounter.pulls.findIndex((f) => f.id === latest.fight);
     const loadout = toLoadout(latest, pullIndex >= 0 ? pullIndex + 1 : 1, encounter.encounterID, encounter.name);
     // Talent trees: WCL node ids joined against the community dataset (best-effort; see talents.ts).
-    loadout.talents = await getPlayerTalents(latest.specID, latest.talentTree);
+    loadout.talents = await getPlayerTalents(latest.specID, latest.talentTree, abilities);
     // Enchant display names, joined from the community enchantments dataset (best-effort).
     const enchantNames = await getEnchantNames(
       loadout.gear.map((g) => g.enchantId).filter((id): id is number => id != null),
@@ -205,7 +207,7 @@ export async function getPlayerSummary(code: string, actorId: number): Promise<P
   const [roleMap, loadout, encounterInputs] = await Promise.all([
     // Same variables as the report-meta scope fetch, so this is a cache hit.
     getRoleMap(code, allFightIDs, fresh),
-    getLoadout(code, actorId, attended, fresh),
+    getLoadout(code, actorId, attended, meta.abilities, fresh),
     Promise.all(
       attended.map(async (enc): Promise<PlayerEncounterInput> => {
         const [timeline, deaths, damageEntry] = await Promise.all([

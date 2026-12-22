@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { Actor, ItemTooltip, PlayerSummary, ReportMeta } from '@raid/core';
+import type { Actor, PlayerSummary, ReportMeta } from '@raid/core';
 import { api } from '../api.js';
 import { classColor, classLabel, playerIconSlug, qualityColor, specLabel } from '../wow.js';
 import { SpellIcon } from './SpellIcon.js';
 import { useSpellTooltip } from './SpellTooltip.js';
 import { TalentTrees } from './TalentTrees.js';
 import { ICON } from '../tokens.js';
+import { itemLink, refreshWowheadLinks } from '../wowhead.js';
 
 export interface PlayerSummaryViewProps {
   report: ReportMeta;
@@ -21,63 +22,6 @@ const SLOT_LABELS = [
   'Head', 'Neck', 'Shoulder', 'Shirt', 'Chest', 'Waist', 'Legs', 'Feet', 'Wrist', 'Hands',
   'Finger', 'Finger', 'Trinket', 'Trinket', 'Back', 'Main Hand', 'Off Hand', 'Tabard',
 ];
-
-/** name/quality per item id+bonus, module-cached: item identity is immutable within a patch. */
-const itemInfoCache = new Map<string, Promise<ItemTooltip | null>>();
-function fetchItemInfo(id: number, bonusIds?: number[]): Promise<ItemTooltip | null> {
-  const key = `${id}:${bonusIds?.join(':') ?? ''}`;
-  let p = itemInfoCache.get(key);
-  if (!p) {
-    p = api.itemTooltip(id, bonusIds).catch(() => null);
-    itemInfoCache.set(key, p);
-  }
-  return p;
-}
-
-/** An item's Wowhead name, fetched + cached ("…" until it lands), colored by rarity (data). */
-function ItemName({ id, quality, bonusIds }: { id: number; quality?: number; bonusIds?: number[] }) {
-  const [info, setInfo] = useState<{ name: string; quality?: number } | null>(null);
-  useEffect(() => {
-    let alive = true;
-    void fetchItemInfo(id, bonusIds).then((d) => {
-      if (alive) setInfo({ name: d?.name ?? `Item ${id}`, quality: d?.quality });
-    });
-    return () => {
-      alive = false;
-    };
-  }, [id, bonusIds]);
-  return (
-    <span
-      className={`ps-item-name${info ? '' : ' is-loading'}`}
-      style={{ color: qualityColor(quality ?? info?.quality) }}
-    >
-      {info?.name ?? '…'}
-    </span>
-  );
-}
-
-/** A socketed gem: its item icon with the shared item tooltip on hover ("…" fallback badge). */
-function GemIcon({
-  id,
-  anchorProps,
-}: {
-  id: number;
-  anchorProps: ReturnType<typeof useSpellTooltip>['anchorProps'];
-}) {
-  const [info, setInfo] = useState<ItemTooltip | null>(null);
-  useEffect(() => {
-    let alive = true;
-    void fetchItemInfo(id).then((d) => alive && setInfo(d));
-    return () => {
-      alive = false;
-    };
-  }, [id]);
-  return (
-    <span className="ps-gear-gem" {...anchorProps(id, undefined, { kind: 'item' })}>
-      <SpellIcon slug={info?.icon} size={ICON.xs} title={info?.name ?? `Item ${id}`} />
-    </span>
-  );
-}
 
 export function PlayerSummaryView({ report, actorId, onSelectPlayer, onBack }: PlayerSummaryViewProps) {
   const [summary, setSummary] = useState<PlayerSummary | null>(null);
@@ -140,7 +84,7 @@ export function PlayerSummaryView({ report, actorId, onSelectPlayer, onBack }: P
             )}
 
             {summary.loadout && (
-              <LoadoutBand loadout={summary.loadout} anchorProps={anchorProps} />
+              <LoadoutBand loadout={summary.loadout} />
             )}
           </>
         )}
@@ -226,13 +170,10 @@ function PlayerSwitcher({
 }
 
 /** §1a: the stats strip + gear table from the latest attended pull's combatantinfo snapshot. */
-function LoadoutBand({
-  loadout,
-  anchorProps,
-}: {
-  loadout: NonNullable<PlayerSummary['loadout']>;
-  anchorProps: ReturnType<typeof useSpellTooltip>['anchorProps'];
-}) {
+function LoadoutBand({ loadout }: { loadout: NonNullable<PlayerSummary['loadout']> }) {
+  // WCL sends item ids without names. Wowhead's script writes the name into each link and draws
+  // the gem icons, so the links are keyed by item: React must not reuse one it has rewritten.
+  useEffect(refreshWowheadLinks, [loadout]);
   const s = loadout.stats;
   const stats: Array<[string, number]> = [
     [s.primaryLabel, s.primary],
@@ -269,16 +210,32 @@ function LoadoutBand({
               <tr key={g.slot}>
                 <td className="ps-gear-ilvl">{g.itemLevel > 1 ? g.itemLevel : ''}</td>
                 <td className="ps-gear-slot">{SLOT_LABELS[g.slot] ?? `Slot ${g.slot}`}</td>
-                <td
-                  className="ps-gear-item"
-                  {...anchorProps(g.id, undefined, { kind: 'item', bonus: g.bonusIds })}
-                >
+                <td className="ps-gear-item">
                   <SpellIcon slug={g.icon} size={ICON.sm} />
-                  <ItemName id={g.id} quality={g.quality} bonusIds={g.bonusIds} />
+                  <a
+                    key={g.id}
+                    {...itemLink(g.id, { bonus: g.bonusIds, ilvl: g.itemLevel, gems: g.gemIds, ench: g.enchantId })}
+                    data-wh-rename-link="true"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{ color: qualityColor(g.quality) }}
+                  >
+                    {`Item ${g.id}`}
+                  </a>
                 </td>
                 <td className="ps-gear-extra">
                   {g.gemIds?.map((gemId, i) => (
-                    <GemIcon key={`${gemId}-${i}`} id={gemId} anchorProps={anchorProps} />
+                    <a
+                      key={`${gemId}-${i}`}
+                      className="ps-gear-gem"
+                      {...itemLink(gemId)}
+                      data-wh-icon-size="tiny"
+                      data-wh-rename-link="true"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      {`Gem ${gemId}`}
+                    </a>
                   ))}
                   {g.enchantId != null && (
                     <span className="ps-gear-ench">{g.enchantName ?? `Enchant ${g.enchantId}`}</span>

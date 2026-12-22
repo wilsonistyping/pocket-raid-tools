@@ -47,6 +47,10 @@ if (!cacheCols.some((c) => c.name === 'version')) {
   db.exec('ALTER TABLE cache ADD COLUMN version TEXT');
 }
 
+// Migration: the server used to copy Wowhead tooltips into the cache (`wh:` keys), which their terms
+// bar. The web app shows them through Wowhead's own script, so the copies go.
+db.exec("DELETE FROM cache WHERE key GLOB 'wh:*'");
+
 // Migration: DBs created before icons / per-spec scoping / per-spec category overrides lack these
 // columns. `exclude_specs` and `spec_category` store JSON (a string[] and a category map).
 const abilityCols = db.prepare('PRAGMA table_info(abilities)').all() as Array<{ name: string }>;

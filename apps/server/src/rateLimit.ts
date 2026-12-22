@@ -4,7 +4,7 @@ import { getConnInfo } from '@hono/node-server/conninfo';
 /**
  * Per-IP rate limiting for the open (no-login) deployment. The budgets are set so no human
  * browsing pattern comes near them — the target is scrapers/bots, which would otherwise drain
- * the shared WCL quota (3,600 pts/hr) and hammer Wowhead through us. In-memory on purpose:
+ * the shared WCL quota (3,600 pts/hr). In-memory on purpose:
  * one Railway instance, and a restart forgiving all counters is fine.
  */
 

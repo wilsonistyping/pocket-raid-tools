@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import type { PlayerTalents, TalentNodeView, TalentTreeView } from '@raid/core';
 import { usePointerKind } from '../responsive.js';
 import { atlasUrl } from '../wow.js';
+import { spellLink, tapOpensTooltip } from '../wowhead.js';
 import { Sheet } from './Sheet.js';
 import { SpellIcon } from './SpellIcon.js';
 import { SpellCard } from './SpellTooltip.js';
@@ -49,19 +50,22 @@ function nodeShape(n: TalentNodeView): 'octagon' | 'square' | 'circle' {
   return n.entryType === 'active' ? 'square' : 'circle';
 }
 
+function isChoice(n: TalentNodeView): boolean {
+  return n.type === 'choice' && (n.choices?.length ?? 0) > 1;
+}
+
 /**
  * Choice-node context for the tooltip/inspect card: every selectable option with the picked one
  * marked, so a picked octagon still tells you what the alternative was (mobile + desktop).
- * `shownId` is the option whose tooltip body is currently displayed; the OTHER option becomes a
- * button that swaps the card to that ability via `onPick` (instead of falling through to the
- * card's Wowhead click-through).
+ * `shownId` is the option whose Wowhead tooltip is open; the OTHER option becomes a button that
+ * swaps to that ability via `onPick`. On phones both are links, each opening its own tooltip.
  */
 function choiceHeader(
   n: TalentNodeView,
   onPick?: (spellId: number) => void,
   shownId?: number,
 ): React.ReactNode {
-  if (n.type !== 'choice' || (n.choices?.length ?? 0) < 2) return undefined;
+  if (!isChoice(n)) return undefined;
   return (
     <div className="tt-choice-head">
       {n.choices!.map((c, i) => {
@@ -75,15 +79,19 @@ function choiceHeader(
             {picked && <span className="tt-choice-opt-mark">✓ Picked</span>}
           </>
         );
+        if (c.spellId != null && tapOpensTooltip()) {
+          return (
+            <a key={i} className={cls} {...spellLink(c.spellId)} target="_blank" rel="noopener noreferrer">
+              {body}
+            </a>
+          );
+        }
         return onPick && !shown && c.spellId != null ? (
           <button
             key={i}
             type="button"
             className={cls}
-            onClick={(e) => {
-              e.stopPropagation(); // don't fall through to the card's Wowhead click-through
-              onPick(c.spellId!);
-            }}
+            onClick={() => onPick(c.spellId!)}
           >
             {body}
           </button>
@@ -116,9 +124,11 @@ function NodeIcon({
 }) {
   const elRef = useRef<HTMLDivElement>(null);
   // An unpicked choice node shows both options split; a picked one shows the chosen entry.
-  const both = n.type === 'choice' && n.rank === 0 && (n.choices?.length ?? 0) > 1;
+  const both = isChoice(n) && n.rank === 0;
+  // On phones a tap on a lone talent goes straight to its tooltip: a sheet would have nothing in it.
+  const link = onInspect && n.spellId != null && !isChoice(n) && tapOpensTooltip();
   const onClick =
-    n.spellId == null
+    n.spellId == null || link
       ? undefined
       : onInspect
         ? () => onInspect(n)
@@ -169,6 +179,15 @@ function NodeIcon({
         </>
       )}
       {n.rank > 0 && n.maxRanks > 1 && <span className="tt-rank">{n.rank}</span>}
+      {link && (
+        <a
+          className="tt-node-link"
+          {...spellLink(n.spellId!)}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={n.name}
+        />
+      )}
     </div>
   );
 }
@@ -345,14 +364,16 @@ export function TalentTrees({
       {inspect && (
         <Sheet label={inspect.n.name} variant="spell" onClose={() => setInspect(null)}>
           <div className="spell-sheet">
-            <SpellCard
-              id={inspect.spellId}
-              header={choiceHeader(
-                inspect.n,
-                (sid) => setInspect({ n: inspect.n, spellId: sid }),
-                inspect.spellId,
-              )}
-            />
+            {tapOpensTooltip() ? choiceHeader(inspect.n) : (
+              <SpellCard
+                id={inspect.spellId}
+                header={choiceHeader(
+                  inspect.n,
+                  (sid) => setInspect({ n: inspect.n, spellId: sid }),
+                  inspect.spellId,
+                )}
+              />
+            )}
           </div>
         </Sheet>
       )}

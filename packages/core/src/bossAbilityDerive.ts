@@ -60,7 +60,7 @@ export interface DeriveOptions {
  */
 export const DEFAULT_MAX_CAST_RATE = 4;
 
-/** Unshipped developer placeholders. `services/spelldb.ts` filters the same markers. */
+/** Unshipped developer placeholders. */
 const PLACEHOLDER = /\[(DNT|PH)\]/i;
 
 /**

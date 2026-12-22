@@ -5,13 +5,6 @@ import { SpellCard, useSpellTooltip } from '../src/components/SpellTooltip.js';
 import { AbilitySelect } from '../src/components/AbilitySelect.js';
 import { DeathDrawer } from '../src/components/DeathDrawer.js';
 
-vi.mock('../src/api.js', () => ({
-  api: {
-    spellTooltip: async () => ({ tooltip: '<a href="/related">Related</a>' }),
-    itemTooltip: async () => null,
-  },
-}));
-
 afterEach(() => vi.restoreAllMocks());
 
 function tab(shiftKey = false) {
@@ -79,15 +72,13 @@ describe.each(['sheet', 'desktop drawer'])('Escape with a %s', (parent) => {
   });
 });
 
-it('cycles through the damage controls and one canonical link after tooltip HTML arrives', async () => {
-  const open = vi.spyOn(window, 'open').mockReturnValue(null);
+it('cycles through the damage controls and the Wowhead link', () => {
   render(
     <Sheet label="Damage taken" onClose={vi.fn()}>
       <button>Close</button>
       <SpellCard id={42} />
     </Sheet>,
   );
-  const related = await screen.findByText('Related');
   const link = screen.getByRole('link');
   expect(link.getAttribute('href')).toBe('https://www.wowhead.com/spell=42');
   expect(link.getAttribute('target')).toBe('_blank');
@@ -102,19 +93,6 @@ it('cycles through the damage controls and one canonical link after tooltip HTML
   expect(document.activeElement).toBe(screen.getByRole('button'));
   tab(true);
   expect(document.activeElement).toBe(link);
-  fireEvent.click(related);
-  expect(open).toHaveBeenCalledWith(link.getAttribute('href'), '_blank', 'noopener,noreferrer');
-  fireEvent.click(link);
-  expect(open).toHaveBeenCalledTimes(1);
-});
-
-it('keeps item variants on the footer and card tap target', async () => {
-  const open = vi.spyOn(window, 'open').mockReturnValue(null);
-  render(<SpellCard id={12} subject={{ kind: 'item', bonus: [3, 4] }} />);
-  fireEvent.click(await screen.findByText('No Wowhead tooltip.'));
-  const href = 'https://www.wowhead.com/item=12?bonus=3:4';
-  expect(screen.getByRole('link').getAttribute('href')).toBe(href);
-  expect(open).toHaveBeenCalledWith(href, '_blank', 'noopener,noreferrer');
 });
 
 it('uses the current controls and returns focus through nested sheets', () => {

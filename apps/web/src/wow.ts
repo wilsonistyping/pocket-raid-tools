@@ -34,8 +34,8 @@ export function classColor(cls?: string): string {
  * whole playerbase reads at a glance). Index order per the game API: poor, common, uncommon,
  * rare, epic, legendary, artifact, heirloom.
  *
- * Returns tokens, not hex — the palette is defined once in styles.css `:root` (--q0…--q7) and is
- * shared with the Wowhead tooltip's own .q0-.q6 classes. Same pattern as `bossPctColor()`.
+ * Returns tokens, not hex: the palette is defined once in styles.css `:root` (--q0…--q7). Same
+ * pattern as `bossPctColor()`.
  */
 const QUALITY_COLORS = [
   'var(--q0)', 'var(--q1)', 'var(--q2)', 'var(--q3)',

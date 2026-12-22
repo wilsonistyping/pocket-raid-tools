@@ -257,7 +257,7 @@ function DamageInspector({ selection, row, onClose, onDeathClick, onDamageDeath 
         )}
         <button type="button" aria-label="Close" onClick={onClose}>×</button>
       </div>
-      <div className="spell-sheet spell-sheet--named">
+      <div className="spell-sheet">
         <div aria-live="polite" aria-atomic="true">
           <DamageStats mark={mark} startMs={row.startMs} />
           {death != null && (onDamageDeath || onDeathClick) && (
@@ -676,8 +676,8 @@ export function Timeline({
     };
   }, [bandTip]);
 
-  // Interactive Wowhead tooltip shared across every cast marker (comments.md #14 pattern): hover a
-  // cast → its live Wowhead tooltip, move into it and click through to the spell page. Portaled to
+  // Interactive spell tooltip shared across every cast marker (comments.md #14 pattern): hover a
+  // cast → our box with Wowhead's tooltip, move into the box and click through. Portaled to
   // <body>, so it's never clipped by the scrolling timeline (the old CSS `.tl-tip` was — #11).
   // Inert on coarse pointers; there, a tap opens the same card in the inspect sheet below.
   const { anchorProps, tooltip } = useSpellTooltip();
@@ -1191,7 +1191,7 @@ export function Timeline({
           bottom sheet (RESPONSIVE.md #5.2). */}
       {inspect && (
         <Sheet label={inspect.title} variant="spell" onClose={() => setInspect(null)}>
-          <div className="spell-sheet spell-sheet--named">
+          <div className="spell-sheet">
             <SpellCard id={inspect.id} header={inspect.header} />
           </div>
         </Sheet>

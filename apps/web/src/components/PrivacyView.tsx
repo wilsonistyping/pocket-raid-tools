@@ -38,7 +38,10 @@ export function PrivacyView(props: Omit<TextPageProps, 'page' | 'children'>) {
             without your IP address. Boss images load directly from them, so they also see your IP address and browser
             type.
           </li>
-          <li>Wowhead sees your IP address and browser type, because icons and tooltips load directly from it.</li>
+          <li>
+            Wowhead sees your IP address, your browser type and the spells and items you look at, because icons and
+            tooltips load directly from it.
+          </li>
           <li>
             Railway hosts this site. It logs your IP address and browser type with each request and deletes those logs
             within 30 days.

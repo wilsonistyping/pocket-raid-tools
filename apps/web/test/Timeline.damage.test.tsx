@@ -8,7 +8,6 @@ vi.mock('../src/responsive.js', async (importOriginal) => ({
   ...await importOriginal<typeof import('../src/responsive.js')>(),
   usePointerKind: () => pointer.kind,
 }));
-vi.mock('../src/api.js', () => ({ api: { spellTooltip: async () => null } }));
 
 // Synthetic test row. Its first two icons overlap at 10px/s. Both time and the
 // death skull have already shifted 20s to align the row, but the linked death has not.

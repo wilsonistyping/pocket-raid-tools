@@ -8,14 +8,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>Pocket Raid Tools</title>
-    <!-- Wowhead in-place tooltips for spell icons (comments.md #12). Config must precede power.js.
+    <!-- Wowhead's tooltip script, as www.wowhead.com/tooltips documents it. Config must precede it.
          `defer` keeps a slow/blocked zamimg CDN from holding the whole page white: nothing needs
-         the widget at boot, and its one consumer is optional-chained. The config must live on
-         window (a top-level const never gets there). -->
+         the script at boot, and its callers are optional-chained. -->
     <script>
-      window.whTooltips = { colorLinks: true, iconizeLinks: true, renameLinks: false };
+      window.whTooltips = { colorLinks: false, iconizeLinks: false, iconSize: true, renameLinks: false };
     </script>
-    <script src="https://wow.zamimg.com/widgets/power.js" defer></script>
+    <script src="https://wow.zamimg.com/js/tooltips.js" defer></script>
   </head>
   <body>
     <div id="root"></div>

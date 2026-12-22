@@ -6,6 +6,7 @@ import { mmssTenths } from '../format.js';
 import { analysisError, isMissingDeath } from '../analysisError.js';
 import { useBreakpoint } from '../responsive.js';
 import { ICON } from '../tokens.js';
+import { spellLink } from '../wowhead.js';
 import './DeathDrawer.css';
 
 export const PREVENTABILITY_META = {
@@ -111,7 +112,7 @@ function Defenses({ death }: { death: DeathReport }) {
                   <span aria-hidden>
                     <SpellIcon slug={d.icon} size={ICON.md} title={d.name} />
                   </span>
-                  <span data-wowhead={`spell=${d.abilityId}`}>{d.name}</span>
+                  <a {...spellLink(d.abilityId)} target="_blank" rel="noopener noreferrer">{d.name}</a>
                   <span className="dd-evidence"><DefenseEvidence defense={d} /></span>
                 </li>
               ))}
@@ -131,9 +132,6 @@ export function DeathDrawer({
   const desktop = useBreakpoint() === 'desktop';
   const drawer = useRef<HTMLElement>(null);
   const standalone = desktop && !!(death || error || loading);
-  useEffect(() => {
-    window.$WowheadPower?.refreshLinks?.();
-  }, [death]);
 
   // On narrow screens Sheet owns the dialog, focus and Escape.
   useEffect(() => {
@@ -218,9 +216,7 @@ export function DeathDrawer({
               <div>
                 {kb.abilityId > 0 ? (
                   <a
-                    href={`https://www.wowhead.com/spell=${kb.abilityId}`}
-                    data-wowhead={`spell=${kb.abilityId}`}
-                    data-wh-icon-added="true"
+                    {...spellLink(kb.abilityId)}
                     target="_blank"
                     rel="noopener noreferrer"
                   >

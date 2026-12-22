@@ -113,12 +113,14 @@
   font-size: var(--fs-title);
 }
 
-.dd-killer a {
+.dd-killer a,
+.dd-defenses a {
   color: var(--text);
   text-decoration: none;
 }
 
-.dd-killer a:hover {
+.dd-killer a:hover,
+.dd-defenses a:hover {
   text-decoration: underline;
 }
 

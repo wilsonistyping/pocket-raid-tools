@@ -10,7 +10,6 @@ vi.mock('../src/responsive.js', () => ({
   useBreakpoint: vi.fn(() => 'desktop'),
   usePointerKind: vi.fn(() => 'fine'),
 }));
-vi.mock('../src/api.js', () => ({ api: { spellTooltip: vi.fn(async () => null) } }));
 
 // Ranked subset of the Midnight Falls DamageTaken table. The two Starsplinter effects
 // have identical names and icons but distinct report IDs and damage totals.

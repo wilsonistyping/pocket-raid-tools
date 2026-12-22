@@ -37,7 +37,7 @@ export function SiteFooter({ onSitePage, current }: SiteFooterProps) {
         <a href="https://www.warcraftlogs.com" target="_blank" rel="noopener noreferrer">
           Warcraft Logs
         </a>
-        , icons from{' '}
+        , icons and tooltips from{' '}
         <a href="https://www.wowhead.com" target="_blank" rel="noopener noreferrer">
           Wowhead
         </a>

@@ -11,7 +11,7 @@ import { EncounterView } from '../src/components/EncounterView.js';
 vi.mock('../src/api.js', () => ({
   api: {
     abilities: vi.fn(), encounterCooldowns: vi.fn(), encounterDeaths: vi.fn(), deathDetail: vi.fn(),
-    damageMechanics: vi.fn(), damageTimeline: vi.fn(), spellTooltip: vi.fn(async () => null),
+    damageMechanics: vi.fn(), damageTimeline: vi.fn(),
   },
 }));
 

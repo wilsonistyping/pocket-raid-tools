@@ -36,6 +36,21 @@ const ULATEK = '12.1 Curse of Ula’tek';
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: '2026-12-21',
+    title: 'Tooltips',
+    sections: [
+      {
+        heading: 'User Interface',
+        items: [
+          'Spell and item tooltips now come directly from Wowhead.',
+          'Item tooltips now include gems and enchants.',
+          'Spell tooltips now open full screen on phones.',
+          'Gear and gems now have tooltips on phones.',
+        ],
+      },
+    ],
+  },
+  {
+    date: '2026-12-21',
     title: 'Privacy',
     sections: [
       {

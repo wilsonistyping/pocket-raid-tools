@@ -158,39 +158,6 @@ export interface AbilityDef {
   icon?: string;
 }
 
-/**
- * A spell looked up from a trusted external database (Wowhead) by id or name — the result
- * the M1.5 "add ability" search shows you to pick from. Identity (name/icon) comes from
- * Wowhead, never the assistant's training memory (spec §7).
- */
-export interface SpellCandidate {
-  id: number; // in-game spellID
-  name: string;
-  icon?: string;
-  /** Short flavor/description text from Wowhead, to help disambiguate same-named spells. */
-  description?: string;
-}
-
-/** An item's rich Wowhead tooltip — the M4.0 gear table's name + hover card. */
-export interface ItemTooltip {
-  id: number; // in-game itemID
-  name: string;
-  /** Wowhead quality index (used for the tooltip only; chrome stays grayscale). */
-  quality?: number;
-  icon?: string;
-  /** Wowhead's tooltip HTML (a self-contained `<table>` block). */
-  tooltip: string;
-}
-
-/** A spell's rich Wowhead tooltip, rendered in the interactive filter-lane tooltip (comments.md #14). */
-export interface SpellTooltip {
-  id: number; // in-game spellID
-  name: string;
-  icon?: string;
-  /** Wowhead's tooltip HTML (a self-contained `<table>` block) — injected into the floating tooltip. */
-  tooltip: string;
-}
-
 /** A combat role, used to group the roster (tanks / healers / dps). */
 export type Role = 'tank' | 'healer' | 'dps';
 

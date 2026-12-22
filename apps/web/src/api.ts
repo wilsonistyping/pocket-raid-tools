@@ -10,8 +10,6 @@ import type {
   Guild,
   GuildReportsPage,
   AbilityDef,
-  SpellTooltip,
-  ItemTooltip,
   PlayerSummary,
   MplusSeasonInfo,
   CompareBoard,
@@ -305,11 +303,4 @@ export const api = {
     return get<CompareEntry>(`/api/mplus/pinned-run?${params.toString()}`, signal);
   },
   abilities: () => get<AbilityDef[]>('/api/abilities'),
-  // Rich Wowhead tooltip HTML for the interactive filter-lane tooltip (comments.md #14).
-  spellTooltip: (id: number) => get<SpellTooltip>(`/api/spells/${id}/tooltip`),
-  // Item identity + Wowhead tooltip for the M4.0 gear table; bonus ids pick the exact variant.
-  itemTooltip: (id: number, bonusIds: number[] = []) =>
-    get<ItemTooltip>(
-      `/api/items/${id}/tooltip${bonusIds.length ? `?bonus=${bonusIds.join(':')}` : ''}`,
-    ),
 };

@@ -32,7 +32,6 @@ import {
   getRankings,
   MAX_N,
 } from './services/mplusCompare.js';
-import { lookupSpell, lookupSpellTooltip, lookupItemTooltip } from './services/spelldb.js';
 import {
   getReviewIndex,
   getReviewWindow,
@@ -94,13 +93,6 @@ app.use(REVIEW_WINDOW_PATH, reviewGate);
 
 app.use('/api/reports/*', wclLimit);
 app.use('/api/guilds/*', wclLimit);
-// Wowhead-proxied lookups: every previously-unseen id costs an outbound Wowhead fetch through
-// our shared Railway egress IP. A tighter bucket keeps an id-enumeration loop from turning the
-// open site into a Wowhead-hammering proxy (and getting that IP blocked); real hover bursts are
-// far below this and mostly cache hits anyway.
-const wowheadLimit = rateLimit({ limit: 120 });
-app.use('/api/spells/*', wowheadLimit);
-app.use('/api/items/*', wowheadLimit);
 
 // Shared-key gate: with PRT_ACCESS_KEY set (production), every /api route requires the key in
 // the x-prt-key header. Unset (local dev) leaves the API open. This is a door lock for a small
@@ -657,54 +649,6 @@ app.get(REVIEW_WINDOW_PATH, async (c) => {
     );
   } catch (err) {
     return reviewFail(c, err);
-  }
-});
-
-// Resolve one spell by id against the trusted spell DB (Wowhead). Identity never comes from
-// model memory (spec §7); used to back the interactive tooltip + any id lookups.
-app.get('/api/spells/:id', async (c) => {
-  const id = Number(c.req.param('id'));
-  if (!Number.isFinite(id) || id <= 0) return c.json({ error: 'id must be a positive number' }, 400);
-  try {
-    const spell = await lookupSpell(id);
-    if (!spell) return c.json({ error: `No spell found for id ${id}` }, 404);
-    return c.json(spell);
-  } catch (err) {
-    return fail(c, err);
-  }
-});
-
-// The rich Wowhead tooltip HTML for a spell, for the interactive filter-lane tooltip (comments.md #14).
-app.get('/api/spells/:id/tooltip', async (c) => {
-  const id = Number(c.req.param('id'));
-  if (!Number.isFinite(id) || id <= 0) return c.json({ error: 'id must be a positive number' }, 400);
-  try {
-    const tip = await lookupSpellTooltip(id);
-    if (!tip) return c.json({ error: `No tooltip found for spell ${id}` }, 404);
-    return c.json(tip);
-  } catch (err) {
-    return fail(c, err);
-  }
-});
-
-// An item's identity + rich Wowhead tooltip HTML, for the M4.0 gear table (name + hover card).
-// `?bonus=1:2:3` selects the exact variant (colon- or comma-separated bonus ids).
-app.get('/api/items/:id/tooltip', async (c) => {
-  const id = Number(c.req.param('id'));
-  if (!Number.isFinite(id) || id <= 0) return c.json({ error: 'id must be a positive number' }, 400);
-  const bonusIds = (c.req.query('bonus') ?? '')
-    .split(/[,:]/)
-    .map(Number)
-    .filter((n) => Number.isFinite(n) && n > 0);
-  // Real items carry a handful of bonus ids; an uncapped list is an unbounded cache-key space
-  // (every crafted combination = a distinct SQLite row + Wowhead fetch).
-  if (bonusIds.length > 16) return c.json({ error: 'too many bonus ids' }, 400);
-  try {
-    const tip = await lookupItemTooltip(id, bonusIds);
-    if (!tip) return c.json({ error: `No tooltip found for item ${id}` }, 404);
-    return c.json(tip);
-  } catch (err) {
-    return fail(c, err);
   }
 });
 

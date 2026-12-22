@@ -41,8 +41,7 @@
   --tl-deadzone-wash: rgba(0, 0, 0, 0.26);
 
   /* Item quality (data: the game's canonical rarity colors, read at a glance by every player).
-     THE single source — wow.ts `qualityColor()` returns these vars, and the Wowhead tooltip's
-     .q0-.q6 classes consume them, so the palette is never defined twice. */
+     THE single source: wow.ts `qualityColor()` returns these vars. */
   --q0: #9d9d9d; /* poor */
   --q1: #ffffff; /* common */
   --q2: #1eff00; /* uncommon */
@@ -2243,7 +2242,7 @@ button:disabled {
   outline: 2px dashed var(--accent);
 }
 
-/* Cast markers use the shared interactive Wowhead tooltip (.spell-tip, portaled to <body> so it's
+/* Cast markers use the shared interactive spell tooltip (.spell-tip, portaled to <body> so it's
    never clipped by the scrolling timeline) — see useSpellTooltip / comments.md #11, #14. */
 .tl-empty {
   position: absolute;
@@ -2956,32 +2955,21 @@ button:disabled {
   padding: var(--sp-6) var(--sp-16) var(--sp-6) var(--sp-12); /* keep the touch-height row; art inset on the padded sheet */
 }
 
-/* ---- Interactive Wowhead spell tooltip (filter lanes, comments.md #14) ---- */
+/* ---- Interactive spell tooltip (filter lanes, comments.md #14) ---- */
+/* Our box: the stats and the Wowhead link. Wowhead's own tooltip opens against its left edge, so
+   the box takes that tooltip's full width: the two line up, and both fit at the right margin. */
 .spell-tip {
   position: fixed;
   z-index: var(--z-popover); /* above page chrome, below sheets (70/71) and the right-click menu (80) */
-  max-width: 360px;
-  /* Bounded to the room beside the icon (maxHeight set inline) so it never overlaps the anchor; the
-     body scrolls past that while head/foot stay pinned. */
-  display: flex;
-  flex-direction: column;
+  width: 320px;
   background: var(--bg-elev2);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius);
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6);
-  padding: var(--sp-8) var(--sp-10);
-  cursor: pointer;
+  padding: var(--sp-6) var(--sp-10);
   font-size: var(--fs-ui);
   line-height: 1.45;
   color: var(--text);
-}
-.spell-tip-head,
-.spell-tip-foot {
-  flex: 0 0 auto;
-}
-.spell-tip-body {
-  overflow-y: auto;
-  min-height: 0; /* let the flex child actually shrink so overflow engages */
 }
 /* Invisible hover bridge spanning the icon→tooltip gap, so the cursor can cross into the box
    without the hover dropping (the "slippery tooltip" fix). Height must match GAP in SpellTooltip.tsx. */
@@ -2998,79 +2986,24 @@ button:disabled {
 .spell-tip--above::before {
   bottom: -8px;
 }
-.spell-tip-note {
-  color: var(--muted);
-}
-/* Wowhead's tooltip markup is a self-contained table; lay it out and inherit our typography. */
-.spell-tip-body table {
-  border-collapse: collapse;
-  width: 100%;
-}
-.spell-tip-body td,
-.spell-tip-body th {
-  padding: 0;
-  vertical-align: top;
-  text-align: left;
-  font-weight: inherit;
-}
-.spell-tip-body th {
-  text-align: right;
-  color: var(--muted);
-  padding-left: var(--sp-12);
-  white-space: nowrap;
-}
-.spell-tip-body img {
-  vertical-align: middle;
-}
-/* Inner links are inert — a click anywhere opens the canonical page via the box handler. */
-.spell-tip-body a {
-  pointer-events: none;
-  color: inherit;
-  text-decoration: none;
-}
-.spell-tip-body .whtt-name,
-.spell-tip-body b.whtt-name {
-  color: var(--accent);
-  font-size: var(--fs-base);
-}
-.spell-tip-body .wowhead-tooltip-requirements {
-  color: var(--muted-dim);
-  font-size: var(--fs-meta);
-}
-/* WoW quality colors that may appear inside the description (data) — chrome stays grayscale.
-   The palette itself lives in :root (--q0…--q7), shared with wow.ts `qualityColor()`. */
-.spell-tip-body .q,
-.spell-tip-body .q1 {
-  color: var(--q1);
-}
-.spell-tip-body .q0 {
-  color: var(--q0);
-}
-.spell-tip-body .q2 {
-  color: var(--q2);
-}
-.spell-tip-body .q3 {
-  color: var(--q3);
-}
-.spell-tip-body .q4 {
-  color: var(--q4);
-}
-.spell-tip-body .q5 {
-  color: var(--q5);
-}
-.spell-tip-body .q6 {
-  color: var(--q6);
-}
 .spell-tip-foot {
-  margin-top: 6px;
-  padding-top: var(--sp-6);
-  border-top: 1px solid var(--border-soft);
+  display: block;
   color: var(--muted-dim);
   font-size: var(--fs-label);
   font-weight: 600;
+  text-decoration: none;
+}
+.spell-tip-foot:hover {
+  color: var(--text);
+}
+/* The link Wowhead's script hangs its tooltip on (wowhead.ts). */
+.wowhead-edge {
+  position: fixed;
+  width: 0;
+  pointer-events: none;
 }
 
-/* M3.1 damage-mark tooltip header: the stats block above the spell's Wowhead card. */
+/* M3.1 damage-mark tooltip header: the stats block above the Wowhead link. */
 .spell-tip-head {
   margin-bottom: 6px;
   padding-bottom: var(--sp-6);
@@ -3599,10 +3532,10 @@ button:disabled {
   }
 }
 
-/* Tap-to-inspect sheet body (the shared Wowhead card, RESPONSIVE.md #5.2). Compact (#49): a
-   tapped cast is a glance, not a page — cap the sheet well under half a phone screen (anything
-   past the cap scrolls in .sheet-body) and keep the scrim light so the timeline behind stays
-   readable while it's open. */
+/* Tap-to-inspect sheet body (the stats and Wowhead link, RESPONSIVE.md #5.2). Compact (#49): a
+   tapped cast is a glance, not a page. Cap the sheet well under half a phone screen (anything
+   past the cap scrolls in .sheet-body) so Wowhead's tooltip has room to stand on it, and keep the
+   scrim light so the timeline behind stays readable while it's open. */
 .sheet--spell {
   max-height: min(40dvh, 360px);
 }
@@ -3614,24 +3547,16 @@ button:disabled {
   font-size: var(--fs-meta);
   line-height: 1.4;
 }
-/* When the sheet header already names the spell (cast inspects), drop the Wowhead body's
-   duplicate bold name and its line break — one less row in the height-capped sheet (#49). */
-.spell-sheet--named .spell-tip-body .whtt-name,
-.spell-sheet--named .spell-tip-body .whtt-name + br {
-  display: none;
+.spell-sheet .spell-tip-head {
+  margin-bottom: 0;
 }
-.spell-sheet .spell-card {
-  cursor: pointer;
-}
-/* .spell-card sits between the positioned .spell-tip box and the scrolling .spell-tip-body;
-   keep the flex chain so the body's internal scroll still engages when the box is clamped. */
-.spell-tip .spell-card {
+.spell-sheet .spell-tip-foot {
   display: flex;
-  flex-direction: column;
-  min-height: 0;
-  cursor: pointer;
+  align-items: center;
+  min-height: var(--touch-target);
+  color: var(--text);
+  font-size: var(--fs-meta);
 }
-
 /* Context-menu items inside a sheet (long-press path): touch-sized rows. */
 .ctxmenu-sheet {
   padding: var(--sp-2) 0 var(--sp-6);
@@ -4043,15 +3968,6 @@ button:disabled {
     font-size: var(--fs-label);
     margin-top: 2px;
   }
-  .spell-sheet .spell-tip-body .whtt-name,
-  .spell-sheet .spell-tip-body b.whtt-name {
-    font-size: var(--fs-meta);
-  }
-  .spell-sheet .spell-tip-foot {
-    font-size: var(--fs-micro);
-    margin-top: 5px;
-    padding-top: 5px;
-  }
   .ctxmenu-sheet .ctxmenu-item {
     padding: var(--sp-10) var(--sp-16);
     font-size: var(--fs-ui);
@@ -4250,8 +4166,11 @@ button:disabled {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.ps-item-name.is-loading {
-  color: var(--muted-dim);
+.ps-gear a {
+  text-decoration: none;
+}
+.ps-gear-item a:hover {
+  text-decoration: underline;
 }
 .ps-gear-extra {
   text-align: right;
@@ -4260,9 +4179,15 @@ button:disabled {
 }
 /* Sockets + enchant (WCL reference): gem item icons inline, enchant name in the data green. */
 .ps-gear-gem {
-  display: inline-flex;
+  display: inline-block;
+  height: 15px; /* the script paints Wowhead's 15px "tiny" icon as this link's background */
   vertical-align: middle;
   margin-right: 6px;
+}
+/* Once the script has drawn the icon, its name is for screen readers only. */
+.ps-gear-gem.icontinyl {
+  width: 15px;
+  font-size: 0;
 }
 .ps-gear-ench {
   color: var(--green);
@@ -4437,6 +4362,10 @@ button:disabled {
   line-height: 0;
   cursor: pointer; /* click pins the tooltip (fine) / opens the inspect sheet (coarse) */
 }
+.tt-node-link {
+  position: absolute;
+  inset: 0;
+}
 .tt-node:not(.is-picked) .spell-icon {
   filter: grayscale(1);
   opacity: 0.28;
@@ -4520,6 +4449,12 @@ button:disabled {
 /* Highlight follows the option whose card is displayed; "✓ picked" marks the player's choice. */
 .tt-choice-opt.is-shown {
   color: var(--text);
+}
+/* Phones: each option opens its own Wowhead tooltip. */
+a.tt-choice-opt {
+  min-height: var(--touch-target);
+  color: var(--text);
+  text-decoration: none;
 }
 /* The other option is a button: clicking it swaps the card to that ability (no Wowhead nav). */
 button.tt-choice-opt {

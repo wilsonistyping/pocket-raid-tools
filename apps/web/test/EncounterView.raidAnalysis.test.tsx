@@ -16,7 +16,7 @@ vi.mock('../src/api.js', () => ({
   UNAUTHORIZED_EVENT: 'prt:unauthorized',
   api: {
     report: vi.fn(), abilities: vi.fn(), encounterCooldowns: vi.fn(), encounterDeaths: vi.fn(), deathDetail: vi.fn(),
-    damageMechanics: vi.fn(), damageTimeline: vi.fn(), spellTooltip: vi.fn(async () => null),
+    damageMechanics: vi.fn(), damageTimeline: vi.fn(),
   },
 }));
 
