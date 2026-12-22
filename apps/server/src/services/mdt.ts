@@ -12,8 +12,7 @@ import { getCache, setCache } from '../cache/db.js';
  * later (new season) heals on its own.
  */
 
-const UA =
-  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) prt/0.1';
+const UA = 'prt/0.1';
 const REPO = 'Nnoggie/MythicDungeonTools';
 const TREE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const MISS_TTL_MS = 24 * 60 * 60 * 1000;
