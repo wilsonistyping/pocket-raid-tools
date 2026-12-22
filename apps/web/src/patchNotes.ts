@@ -35,6 +35,19 @@ const ULATEK = '12.1 Curse of Ula’tek';
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    date: '2026-12-21',
+    title: 'Privacy',
+    sections: [
+      {
+        heading: 'User Interface',
+        items: [
+          'Added a privacy page, linked from the footer.',
+          'Reports made private or deleted on Warcraft Logs now stop loading here within about 10 minutes.',
+        ],
+      },
+    ],
+  },
+  {
     date: '2026-12-19',
     title: 'Raid deaths and damage taken',
     sections: [

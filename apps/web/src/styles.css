@@ -2543,30 +2543,35 @@ button:disabled {
 }
 
 .site-footer-links {
+  display: flex;
+  justify-content: center;
+  gap: var(--sp-16);
+}
+.site-footer p.site-footer-links {
   margin-bottom: var(--sp-8);
 }
 
-/* ---- Patch notes page (footer link): a text page in the landing's chrome ---- */
-.patch-notes {
+/* ---- Text pages (footer links: patch notes, privacy), in the landing's chrome ---- */
+.text-page {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   padding: var(--sp-24) var(--sp-16) var(--sp-28);
   background: var(--bg);
 }
-.patch-notes-inner {
+.text-page-inner {
   max-width: 640px;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
   gap: var(--sp-16);
 }
-.patch-notes-head {
+.text-page-head {
   display: flex;
   flex-direction: column;
   gap: var(--sp-8);
 }
-.patch-notes-back {
+.text-page-back {
   align-self: flex-start;
   padding: 0;
   border: 0;
@@ -2576,10 +2581,10 @@ button:disabled {
   font-weight: 600;
   cursor: pointer;
 }
-.patch-notes-back:hover {
+.text-page-back:hover {
   color: var(--text);
 }
-.patch-notes-title {
+.text-page-title {
   margin: 0;
   font-size: var(--fs-hero);
   font-weight: 700;
@@ -2588,7 +2593,7 @@ button:disabled {
 .patch-section {
   margin-top: var(--sp-12);
 }
-.patch-section-title {
+.text-page-heading {
   margin: 0 0 var(--sp-6);
   font-size: var(--fs-head);
   font-weight: 700;
@@ -2634,7 +2639,7 @@ button:disabled {
   font-weight: 700;
   color: var(--text);
 }
-.patch-note-list {
+.text-page-list {
   margin: 0;
   padding-left: var(--sp-16);
   display: flex;
@@ -2643,6 +2648,22 @@ button:disabled {
   font-size: var(--fs-base);
   line-height: 1.5;
   color: var(--muted);
+}
+.text-page-text {
+  margin: 0;
+  font-size: var(--fs-base);
+  line-height: 1.5;
+  color: var(--muted);
+}
+.text-page-text a {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.privacy-updated {
+  margin: calc(-1 * var(--sp-12)) 0 0; /* sits with the title, not with the first section */
+  font-size: var(--fs-meta);
+  color: var(--muted-dim);
 }
 
 .landing-box {

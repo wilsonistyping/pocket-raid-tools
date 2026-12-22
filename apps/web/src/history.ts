@@ -10,7 +10,7 @@ import type { Guild, GuildRef, RecentReport, ReportMeta } from '@raid/core';
 
 const RECENTS_KEY = 'prt.recents.v1';
 const GUILDS_KEY = 'prt.guilds.v1';
-const MAX_RECENTS = 30;
+export const MAX_RECENTS = 30;
 
 function read<T>(key: string): T[] {
   try {

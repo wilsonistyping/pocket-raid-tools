@@ -24,9 +24,10 @@ import {
 } from './format.js';
 import { useBreakpoint } from './responsive.js';
 import { PatchNotesView } from './components/PatchNotesView.js';
-import { PATCH_NOTES_PATH } from './components/SiteFooter.js';
+import { PrivacyView } from './components/PrivacyView.js';
+import { SITE_PAGES, sitePageAt, type SitePage } from './sitePages.js';
 
-type View = 'overview' | 'encounter' | 'player' | 'compare' | 'patchNotes';
+type View = 'overview' | 'encounter' | 'player' | 'compare' | SitePage;
 type Section = NonNullable<EncounterRouteSub['section']>;
 
 // A WCL report has no upload-complete flag. Poll only plausible current-session reports; every
@@ -355,16 +356,17 @@ export function App() {
   }
 
   /**
-   * Patch history page (footer link). Report-independent and read-only: an open report stays
-   * loaded underneath so Back returns to its overview without a refetch.
+   * A site page (footer link). Report-independent and read-only: an open report stays loaded
+   * underneath so Back returns to its overview without a refetch.
    */
-  function openPatchNotes() {
-    setView('patchNotes');
-    if (window.location.pathname !== PATCH_NOTES_PATH) window.history.pushState(null, '', PATCH_NOTES_PATH);
+  function openSitePage(page: SitePage) {
+    const { path } = SITE_PAGES[page];
+    setView(page);
+    if (window.location.pathname !== path) window.history.pushState(null, '', path);
   }
 
-  /** Patch notes → wherever the reader came from in the app: the open report's overview, or home. */
-  function closePatchNotes() {
+  /** Site page → wherever the reader came from in the app: the open report's overview, or home. */
+  function closeSitePage() {
     if (report) {
       setView('overview');
       pushRoute({ view: 'overview' });
@@ -389,11 +391,12 @@ export function App() {
   // Deep link + history (comments.md #52): "/<code>" straight after the domain loads that report.
   // Mount reads the initial path; popstate replays back/forward between "/" and report paths.
   useEffect(() => {
+    const initialPage = sitePageAt(window.location.pathname);
     if (SHOW_MPLUS && isComparePath(window.location.pathname)) {
       setCompareRoute(parseCompareRoute(window.location.search));
       setView('compare');
-    } else if (window.location.pathname === PATCH_NOTES_PATH) {
-      setView('patchNotes');
+    } else if (initialPage) {
+      setView(initialPage);
     } else {
       const initial = parseAppPath(window.location.pathname, { recoverAnalysis: true });
       if (initial) void loadReport(initial.code, { route: initial });
@@ -407,8 +410,9 @@ export function App() {
         setView('compare');
         return;
       }
-      if (window.location.pathname === PATCH_NOTES_PATH) {
-        setView('patchNotes');
+      const page = sitePageAt(window.location.pathname);
+      if (page) {
+        setView(page);
         return;
       }
       const parsed = parseAppPath(window.location.pathname, { recoverAnalysis: true });
@@ -543,9 +547,10 @@ export function App() {
           <CompareView route={compareRoute} onRoute={syncCompareRoute} onDrillIn={drillIntoRun} />
         </div>
       )}
-      {view === 'patchNotes' && <PatchNotesView onBack={closePatchNotes} />}
+      {view === 'patchNotes' && <PatchNotesView onBack={closeSitePage} onSitePage={openSitePage} />}
+      {view === 'privacy' && <PrivacyView onBack={closeSitePage} onSitePage={openSitePage} />}
       {!inCompare &&
-        view !== 'patchNotes' &&
+        !(view in SITE_PAGES) &&
         (inEncounter ? (
         <EncounterView
           key={`${report!.code}:${selectedEncounter!.encounterID}:${selectedEncounter!.difficulty ?? ''}`}
@@ -591,7 +596,7 @@ export function App() {
           onOpenEncounter={openEncounter}
           onRefresh={() => void loadReport(report.code, { fresh: true })}
           refreshing={loading}
-          onPatchNotes={openPatchNotes}
+          onSitePage={openSitePage}
         />
       ) : (
         <Landing
@@ -600,7 +605,7 @@ export function App() {
           onSubmit={onSubmitReport}
           loading={loading}
           onPick={(code) => void loadReport(code)}
-          onPatchNotes={openPatchNotes}
+          onSitePage={openSitePage}
         />
       ))}
     </div>

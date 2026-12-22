@@ -102,6 +102,9 @@ for live, in-progress reports (rate limit is 3,600 pts/hr — lean on the cache)
   checked", no spell ids or file names. A `devNote` is the one place for context and is rare: use it
   only when the reader would otherwise misread the change, at most one per entry plus one per bullet
   that truly needs it. This is the user-facing record; commit messages are the developer record.
+- **The privacy page describes what the code does.** The Warcraft Logs API terms (section 3d) require
+  it. A change to browser storage, a host the browser loads from, IP handling, the hosting provider,
+  or how long reports are kept or rechecked updates `PrivacyView.tsx` and its date in the same commit.
 - **Commit proactively and atomically.** One logical change per commit, committed as soon as it
   is done, without waiting to be asked. Each commit must be safe to revert on its own, so any
   change can be backed out with a single `git revert`. Never bundle unrelated edits, and never

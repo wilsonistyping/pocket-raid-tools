@@ -3,6 +3,7 @@ import type { EncounterGroup, Fight, KeystoneResult, ReportMeta } from '@raid/co
 import { keystoneResult, reachedPhaseId, phaseLabel } from '@raid/core';
 import { BossIcon } from './BossIcon.js';
 import { SiteFooter } from './SiteFooter.js';
+import type { SitePage } from '../sitePages.js';
 import type { EncounterRef } from '../api.js';
 import { healthPct, mmss, pct2sf, progressPct, wallClock } from '../format.js';
 import {
@@ -21,8 +22,8 @@ export interface OverviewProps {
   onRefresh: () => void;
   /** Whether a refresh is currently in flight (spins the icon, disables the button). */
   refreshing: boolean;
-  /** Footer link to the patch history page. */
-  onPatchNotes: () => void;
+  /** Footer links to the site's own pages. */
+  onSitePage: (page: SitePage) => void;
 }
 
 /** A pull, decorated with the display facts the overview cards need (computed from the report alone). */
@@ -79,7 +80,7 @@ function toCards(enc: EncounterGroup, report: ReportMeta): PullCard[] {
  * across-pulls cooldown view) or an individual pull (→ that pull in the by-pull view). Renders
  * entirely from the already-loaded report metadata — no extra network on landing.
  */
-export function Overview({ report, onOpenEncounter, onRefresh, refreshing, onPatchNotes }: OverviewProps) {
+export function Overview({ report, onOpenEncounter, onRefresh, refreshing, onSitePage }: OverviewProps) {
   // Keyed per group (`encounterID:difficulty`): Heroic and Mythic panels of one boss collapse apart.
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   // Phase grouping is the default lens — wipe depth reads best bucketed by the phase reached.
@@ -195,7 +196,7 @@ export function Overview({ report, onOpenEncounter, onRefresh, refreshing, onPat
             />
           );
         })}
-        <SiteFooter onPatchNotes={onPatchNotes} />
+        <SiteFooter onSitePage={onSitePage} />
       </div>
     </div>
   );

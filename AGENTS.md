@@ -93,6 +93,9 @@ for live, in-progress reports (rate limit is 3,600 pts/hr — lean on the cache)
   New files must match.
 - TS strict in every package. The WCL client secret stays server-side and must never reach the browser.
 - WCL class tokens have **no spaces**: `DeathKnight`, `DemonHunter` — key color/icon maps on these.
+- **The privacy page describes what the code does.** The Warcraft Logs API terms (section 3d) require
+  it. A change to browser storage, a host the browser loads from, IP handling, the hosting provider,
+  or how long reports are kept or rechecked updates `PrivacyView.tsx` and its date in the same commit.
 - **Commit proactively and atomically.** One logical change per commit, committed as soon as it
   is done, without waiting to be asked. Each commit must be safe to revert on its own, so any
   change can be backed out with a single `git revert`. Never bundle unrelated edits, and never

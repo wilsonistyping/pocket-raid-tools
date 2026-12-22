@@ -59,7 +59,7 @@ it('splits a boss pulled on two difficulties into separate panels', () => {
     ],
   };
   const onOpenEncounter = vi.fn();
-  render(<Overview report={report} onOpenEncounter={onOpenEncounter} onRefresh={vi.fn()} refreshing={false} onPatchNotes={vi.fn()} />);
+  render(<Overview report={report} onOpenEncounter={onOpenEncounter} onRefresh={vi.fn()} refreshing={false} onSitePage={vi.fn()} />);
 
   const panels = document.querySelectorAll('.ov-panel');
   expect(panels).toHaveLength(2);

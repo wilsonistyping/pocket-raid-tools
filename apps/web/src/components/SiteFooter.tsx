@@ -1,36 +1,36 @@
+import { SITE_PAGE_IDS, SITE_PAGES, type SitePage } from '../sitePages.js';
+
 /**
  * Attribution / legal footer (WCL API terms require crediting Warcraft Logs; Wowhead credit for
  * their icon CDN; Blizzard boilerplate per the Fan Content Policy). Rendered at the bottom of the
  * scrollable "site" pages (landing, report overview), not the dense working views.
  */
 export interface SiteFooterProps {
-  /**
-   * Opens the in-app patch history. Omitted on the patch-notes page itself (no link to where you
-   * already are). The anchor keeps a real href so the page is a shareable, right-clickable URL.
-   */
-  onPatchNotes?: () => void;
+  /** Opens a site page. The anchors keep a real href, so each page is a shareable URL. */
+  onSitePage: (page: SitePage) => void;
+  /** The page this footer sits on, left out of the links. */
+  current?: SitePage;
 }
 
-export const PATCH_NOTES_PATH = '/patch-notes';
-
-export function SiteFooter({ onPatchNotes }: SiteFooterProps) {
+export function SiteFooter({ onSitePage, current }: SiteFooterProps) {
   return (
     <footer className="site-footer">
-      {onPatchNotes && (
-        <p className="site-footer-links">
+      <p className="site-footer-links">
+        {SITE_PAGE_IDS.filter((page) => page !== current).map((page) => (
           <a
-            href={PATCH_NOTES_PATH}
+            key={page}
+            href={SITE_PAGES[page].path}
             onClick={(e) => {
               // Plain left click stays in the app; modified clicks keep their native new-tab meaning.
               if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
               e.preventDefault();
-              onPatchNotes();
+              onSitePage(page);
             }}
           >
-            Patch notes
+            {SITE_PAGES[page].label}
           </a>
-        </p>
-      )}
+        ))}
+      </p>
       <p>
         Data from{' '}
         <a href="https://www.warcraftlogs.com" target="_blank" rel="noopener noreferrer">
