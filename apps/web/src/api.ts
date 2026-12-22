@@ -229,10 +229,9 @@ async function encounterCooldowns(code: string, enc: EncounterRef, opts: Cooldow
 }
 
 export const api = {
-  report: (code: string, opts: { fresh?: boolean; revalidate?: boolean; overview?: boolean } = {}) => {
+  report: (code: string, opts: { fresh?: boolean; overview?: boolean } = {}) => {
     const params = new URLSearchParams();
     if (opts.fresh) params.set('fresh', '1');
-    else if (opts.revalidate) params.set('revalidate', '1');
     if (opts.overview) params.set('overview', '1');
     const qs = params.toString();
     return get<ReportMeta>(`/api/reports/${encodeURIComponent(code)}${qs ? `?${qs}` : ''}`);

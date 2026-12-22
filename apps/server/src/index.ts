@@ -16,6 +16,7 @@ import { allAbilities, pruneCache } from './cache/db.js';
 import { verifyAuth } from './wcl/auth.js';
 import { runInRequest, RequestAbortedError } from './wcl/requestContext.js';
 import { getReportMeta, getReportSnapshot } from './services/report.js';
+import { assertReportReadable, reportRefusal } from './services/reportAccess.js';
 import { getEncounterCooldowns } from './services/cooldowns.js';
 import { getEncounterDeaths, getDeathDetail, DeathKeyError, DeathNotFoundError } from './services/deaths.js';
 import { getDamageMechanics, getDamageTimeline } from './services/damageTaken.js';
@@ -113,6 +114,20 @@ app.use('/api/*', async (c, next) => {
   return c.json({ error: 'access key required' }, 401);
 });
 
+// Every route that reads a stored report first confirms its owner has not made it private since.
+// The bare report route is not listed because it re-reads the report itself.
+const readableReport = (codeOf: (c: Context) => string | undefined) =>
+  async (c: Context, next: () => Promise<void>) => {
+    const code = codeOf(c);
+    try {
+      if (code) await runInRequest(c.req.raw.signal, () => assertReportReadable(code));
+    } catch (err) {
+      return abortOr(c, err);
+    }
+    await next();
+  };
+app.use('/api/reports/:code/:rest{.+}', readableReport((c) => c.req.param('code')));
+
 /**
  * `?difficulty=N` picks one difficulty of an encounter: WCL shares the encounterID across
  * difficulties, so a report with Heroic and Mythic pulls of one boss holds two groups. Absent or
@@ -140,13 +155,14 @@ function fail(c: Context, err: unknown) {
         429,
       );
     }
-    if (/permission|private/i.test(wclMessage)) {
+    const refusal = reportRefusal(err);
+    if (refusal === 'private') {
       return c.json(
         { error: 'This report is private on Warcraft Logs. PRT uses public API access, so only public or unlisted reports can be loaded.' },
         403,
       );
     }
-    if (/does not exist|no report/i.test(wclMessage)) {
+    if (refusal === 'missing') {
       return c.json({ error: 'No Warcraft Logs report with that code.' }, 404);
     }
     console.error('[prt] WCL request failed:', status, wclMessage || err.message);
@@ -248,6 +264,7 @@ app.use('/api/mplus/rankings', wclLimit);
 app.use('/api/mplus/own-run', wclLimit);
 app.use('/api/mplus/own-run/players', wclLimit);
 app.use('/api/mplus/pinned-run', wclLimit);
+app.use('/api/mplus/*', readableReport((c) => c.req.query('code')?.trim()));
 
 // Parsed, deduped leaderboard rows for a dungeon+spec, WITHOUT resolving any report. Lightweight;
 // the board endpoint is what does the expensive fan-out.
@@ -379,15 +396,13 @@ app.get('/api/reports/:code', async (c) => {
     // cached as an empty/partial snapshot while it was still uploading.
     const freshParam = c.req.query('fresh');
     const fresh = freshParam === '1' || freshParam === 'true';
-    // Normal UI loads/polls use `revalidate=1`: share a one-minute cache across viewers, then
-    // replace it. Unlike `fresh=1`, concurrent tabs do not each force their own WCL request.
-    const revalidateParam = c.req.query('revalidate');
-    const revalidate = revalidateParam === '1' || revalidateParam === 'true';
+    // Every other load shares a one-minute cache across viewers, then replaces it. Unlike
+    // `fresh=1`, concurrent tabs do not each force their own WCL request.
     const overview = c.req.query('overview') === '1';
     const code = c.req.param('code');
     const meta = overview
-      ? (await getReportSnapshot(code, { fresh, revalidate })).meta
-      : await getReportMeta(code, { fresh, revalidate });
+      ? (await getReportSnapshot(code, { fresh, revalidate: true })).meta
+      : await getReportMeta(code, { fresh, revalidate: true });
     // Deliberately NOT recorded server-side: report/guild history is per-user, kept in the
     // browser (apps/web/src/history.ts), so users of a shared deployment don't see each other's.
     // The full master data remains in the shared WCL cache for the first encounter.

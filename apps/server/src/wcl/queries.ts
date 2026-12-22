@@ -1,3 +1,14 @@
+/** The smallest read of a report: answers only whether it can still be opened. */
+export const REPORT_ACCESS_QUERY = /* GraphQL */ `
+  query ReportAccess($code: String!) {
+    reportData {
+      report(code: $code) {
+        code
+      }
+    }
+  }
+`;
+
 /** Report metadata: title, time bounds, actors (id->name/class), and all fights (pulls). */
 export const REPORT_QUERY = /* GraphQL */ `
   query Report($code: String!) {

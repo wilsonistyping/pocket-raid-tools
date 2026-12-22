@@ -201,7 +201,6 @@ describe('live report polling', () => {
 
     expect(reportMock).toHaveBeenNthCalledWith(1, CODE, {
       fresh: undefined,
-      revalidate: true,
       overview: true,
     });
     expect(screen.getByTestId('pull-count').textContent).toBe('1');
@@ -210,7 +209,7 @@ describe('live report polling', () => {
       await vi.advanceTimersByTimeAsync(60_000);
     });
 
-    expect(reportMock).toHaveBeenNthCalledWith(2, CODE, { revalidate: true, overview: true });
+    expect(reportMock).toHaveBeenNthCalledWith(2, CODE, { overview: true });
     expect(screen.getByTestId('pull-count').textContent).toBe('2');
   });
 

@@ -759,7 +759,7 @@ describe('complete event pages', () => {
 
 describe('deferred players', () => {
   it('skips scope on Overview and its polls, then delivers the full report with the first timeline', async () => {
-    const url = path + '?revalidate=1&overview=1';
+    const url = path + '?overview=1';
     const overview = await json(url);
     expect(calls(PLAYER_DETAILS_QUERY)).toEqual([]);
     expect(overview).toMatchObject({ playersDeferred: true, actors: [], abilities: [] });

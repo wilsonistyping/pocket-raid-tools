@@ -170,11 +170,9 @@ export function App() {
     setSelectedEncounter(null);
     setRouteNav(null);
     try {
-      // Revalidate ordinary opens instead of trusting an unbounded cached snapshot. This heals a
-      // report first opened mid-upload even if nobody revisited it during the original raid.
       // The first timeline brings back the roster. A direct player link needs it immediately.
       const raw = await api.report(code, {
-        fresh: opts.fresh, revalidate: !opts.fresh, overview: opts.route?.view !== 'player',
+        fresh: opts.fresh, overview: opts.route?.view !== 'player',
       });
       if (seq !== loadSeqRef.current) return;
       const meta = visibleMeta(raw);
@@ -220,7 +218,7 @@ export function App() {
     const current = reportRef.current;
     if (current?.code !== code) return;
     try {
-      const meta = visibleMeta(await api.report(code, { revalidate: true, overview: current.playersDeferred }));
+      const meta = visibleMeta(await api.report(code, { overview: current.playersDeferred }));
       // A timeline may have supplied the full report while this lightweight poll was in flight.
       if (seq !== loadSeqRef.current || reportRef.current !== current) return;
       // A fight can finish or be re-exported without moving the last event timestamp.

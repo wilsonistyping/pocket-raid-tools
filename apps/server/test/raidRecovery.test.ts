@@ -154,7 +154,7 @@ describe('raid report metadata', () => {
     await wclRequest(REPORT_QUERY, { code: CODE });
     drain();
     fault = none;
-    const result = await app.request(`http://localhost/api/reports/${CODE}?revalidate=1`);
+    const result = await app.request(`http://localhost/api/reports/${CODE}`);
     expect(result.status).toBe(200);
     expect(drain()).toEqual(['PlayerDetails', 'Report']);
     expect((await getEncounterDeaths(CODE, ENCOUNTER)).deaths).toHaveLength(2);
