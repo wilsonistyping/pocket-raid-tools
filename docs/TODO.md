@@ -7,6 +7,13 @@ Open work, in suggested order. `comments.md` stays the feedback queue.
 2. **Re-ship Mythic+ or leave it shelved.** Off in dev and prod since 2026-08-16 by owner call.
    To re-ship, flip `SHOW_MPLUS` in `apps/web/src/flags.ts` and `mplusEnabled()` in
    `apps/server/src/index.ts` together. Specs: `docs/SPEC-MPLUS.md`, `docs/SPEC-MPLUS-COMPARE.md`.
+   Wait for the rankings answer in item 13.
+13. **Data-use questions for Warcraft Logs** (Wilson, support@rpglogs.com). Ask whether API terms
+    §5(d) allows a phone-first timeline tool, anonymized responses as public test fixtures, a
+    Mythic+ view built on rankings, and donations. No ads, subscriptions or donations before a reply.
+14. **Warcraft Logs API account** (Wilson). Give the API client a descriptive name (terms §2d) and
+    read its hourly point limit. The server assumes 3,600 (`apps/server/src/wcl/upstream.ts`); a
+    third party reports 1,000 for accounts without a subscription, unconfirmed.
 
 - **Mythic Ula’tek review.** Built, dev only ([SPEC-ULATEK-REVIEW.md](SPEC-ULATEK-REVIEW.md)).
   Before ungating: run it on a progression night that reaches Stage Two, check on a phone, and
@@ -44,6 +51,12 @@ Open work, in suggested order. `comments.md` stays the feedback queue.
     of our spell icons (2026-12-21). The rest, plus creature portraits and talent backgrounds, needs a
     free Battle.net API key (credit Blizzard, store at most 30 days). It also restores the icons of
     about five talents that now show a letter badge.
+
+15. **Checks only Wilson can run on the live site.** Set one of his own reports to private, wait 10
+    minutes, reload: it should refuse to load. Open the Wowhead tooltips on a real phone and iPad;
+    only an emulated iPhone was tested.
+16. **`AGENTS.md` lags `CLAUDE.md`.** It misses the patch-notes rule and encounter 3513. Make one file
+    the source (a symlink, or a test that compares them) so they can't drift again.
 
 ## Not started
 
