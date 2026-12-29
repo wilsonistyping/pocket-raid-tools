@@ -1,0 +1,61 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { diagnostics } from '../check-output.mjs';
+import { fileURLToPath } from 'node:url';
+
+function scan(input) {
+  const script = fileURLToPath(new URL('../check-output.mjs', import.meta.url));
+  return spawnSync(process.execPath, [script], { input, encoding: 'utf8' });
+}
+
+test('reports the masked failure without printing paths, source text or command arguments', () => {
+  const msg = 'rg: private: The filename, directory name, or volume label syntax is incorrect. (os error 123)\nDone';
+  const result = scan(msg);
+  assert.equal(result.status, 1);
+  assert.equal(result.stdout.trim(), '1  rg-invalid-path');
+  assert.equal(result.stderr, '');
+});
+
+test('recognizes wrapped PowerShell and UTF-16 output', () => {
+  const msg = '\uFEFFpnpm : File C:\\private\\pnpm.ps1 cannot be\r\nloaded because running scripts is disabled\r\n11.9.0';
+  const result = scan(Buffer.from(msg, 'utf16le'));
+  assert.equal(result.status, 1);
+  assert.equal(result.stdout.trim(), '1  pnpm-policy');
+});
+
+test('handles compiler errors and colored test output', () => {
+  assert.deepEqual(diagnostics('src/api.ts(10,3): error TS2339: unknown\n\u001b[31m Test Files  1 failed | 2 passed\u001b[0m'), [
+    { line: 1, code: 'typescript' }, { line: 2, code: 'vitest' },
+  ]);
+});
+
+test('ignores a mention of an error code, a passing test title and a zero-match search', () => {
+  const result = scan('See MissingArgument and PathNotFound in the docs\n✓ handles missing file (os error 123)\n0 matches\nTests  3 passed\n+ FullyQualifiedErrorId : NativeCommandError');
+  assert.equal(result.status, 0);
+  assert.equal(result.stdout, '');
+  assert.equal(scan('').status, 2);
+});
+
+test('distinguishes failed expansion from failed quoting', () => {
+  const code = id => '\n    + FullyQualifiedErrorId : ' + id;
+  assert.deepEqual(diagnostics(code('MissingArgument') + code('TerminatorExpectedAtEndOfString')), [
+    { line: 2, code: 'MissingArgument' }, { line: 3, code: 'TerminatorExpectedAtEndOfString' },
+  ]);
+});
+
+test('does not certify missing runners, broken text output or an empty suite', () => {
+  const log = [
+    "ModuleNotFoundError: No module named 'playwright'",
+    "UnicodeEncodeError: 'charmap' codec can't encode character",
+    "Error: Cannot find module 'playwright'",
+    'No test files found, exiting with code 1',
+    '    + FullyQualifiedErrorId : CannotConvertArgument',
+    '    + FullyQualifiedErrorId : NamedParameterNotFound,Microsoft.PowerShell.Commands.GetContentCommand',
+    'No test files found, exiting with code 0',
+    'All done',
+  ];
+  assert.deepEqual(diagnostics(log.join('\n')).map(d => d.code), [
+    'python-import', 'python-encoding', 'MODULE_NOT_FOUND', 'vitest-empty', 'CannotConvertArgument', 'NamedParameterNotFound',
+  ]);
+});
