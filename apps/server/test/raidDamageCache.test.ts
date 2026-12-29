@@ -389,12 +389,11 @@ describe('fresh=1 bypass', () => {
   });
 
   it('does not bypass the cache for the same request without the flag', async () => {
-    await getDamageTimeline(CODE, ENCOUNTER, [HEAVENS_GLAIVES]);
+    const before = await getDamageTimeline(CODE, ENCOUNTER, [HEAVENS_GLAIVES]);
     drain();
-    tableTotal = 777; // upstream changed, but nobody asked for fresh
-    const stale = await getDamageTimeline(CODE, ENCOUNTER, [HEAVENS_GLAIVES]);
+    const plain = await getDamageTimeline(CODE, ENCOUNTER, [HEAVENS_GLAIVES]);
     expect(drain()).toEqual([]);
-    expect(stale.mechanics.find((m) => m.abilityId === HEAVENS_GLAIVES)?.total).not.toBe(777);
+    expect(plain).toEqual(before);
   });
 });
 

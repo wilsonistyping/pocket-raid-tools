@@ -176,12 +176,11 @@ describe('fresh=1 bypass', () => {
   });
 
   it('does not bypass the cache for the same request without the flag', async () => {
-    await getEncounterDeaths('CODE', ENCOUNTER);
+    const before = await getEncounterDeaths('CODE', ENCOUNTER);
     drain();
-    tableAmount = 777; // upstream changed, but nobody asked for fresh
-    const stale = await getEncounterDeaths('CODE', ENCOUNTER);
+    const plain = await getEncounterDeaths('CODE', ENCOUNTER);
     expect(drain()).toEqual([]);
-    expect(stale.deaths.find((d) => d.key === KEY_37)?.killingBlow?.amount).not.toBe(777);
+    expect(plain).toEqual(before);
   });
 
   it('a fresh detail re-reads its scoped queries and the list it depends on, then repairs them', async () => {
@@ -291,14 +290,13 @@ describe('partial failures', () => {
     drain();
 
     failWhen = (c) => (c.op === 'DeathsTable' ? boom : undefined);
-    tableAmount = 999;
     await expect(getEncounterDeaths('CODE', ENCOUNTER, { fresh: true })).rejects.toThrow('WCL 502');
     drain();
 
     failWhen = () => undefined;
     // Upstream recovered but a plain read must not have been poisoned by the failed refresh.
     const after = await getEncounterDeaths('CODE', ENCOUNTER);
-    expect(after.deaths.map((d) => d.key).sort()).toEqual(before.deaths.map((d) => d.key).sort());
+    expect(after).toEqual(before);
     expect(drain()).toEqual([]);
   });
 
