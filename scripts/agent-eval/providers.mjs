@@ -118,12 +118,12 @@ function pnpmVersion(command, output) {
 
 function searchPaths(command, output) {
   const prefix = command.replaceAll('\\', '/').replace(/\/+/g, '/')
-    .match(/\b(?:cd|Set-Location|Push-Location)\s+(?:-(?:Literal)?Path\s+)?['"]?(?:\.\/)?((?:docs|apps)(?:\/[\w.-]+)*)\/?['"]?\s*(?:;|&&|\r?\n)/i)?.[1];
+    .match(/\b(?:cd|Set-Location|Push-Location)\s+(?:-(?:Literal)?Path\s+)?['"]?(?:\.\/)?((?:docs|apps|packages)(?:\/[\w.-]+)*)\/?['"]?\s*(?:;|&&|\r?\n)/i)?.[1];
   const paths = new Set();
   for (const line of output.replaceAll('\\', '/').split(/\r?\n/)) {
     const path = line.match(/^\s*"?((?:[\w.: -]+\/)*[\w.-]+\.(?:md|tsx?))(?=[:\s"]|$)/)?.[1];
     if (!path) continue;
-    const direct = path.match(/(?:^|\/)((?:docs|apps)\/.+)$/)?.[1];
+    const direct = path.match(/(?:^|\/)((?:docs|apps|packages)\/.+)$/)?.[1];
     if (direct) paths.add(direct);
     else if (prefix) paths.add(prefix + '/' + path.replace(/^\.\//, ''));
   }

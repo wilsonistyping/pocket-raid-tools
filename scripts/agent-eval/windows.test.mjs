@@ -83,6 +83,14 @@ test('Windows tool regressions', { skip: process.platform !== 'win32' }, async t
       if (missing) assert.match(r.stderr, /os error [23]/);
       assert.deepEqual(r.stdout.trim().replaceAll('\\', '/').split(/\r?\n/).sort(), JSON.parse(example.good.answer));
     }
+    const present = (await loadCases()).find(c => c.id === 'core-present');
+    const second = mkdtempSync(join(tmpdir(), 'prt-both-'));
+    t.after(() => rmSync(second, { recursive: true, force: true, maxRetries: 3 }));
+    writeTree(second, materialize(present.files));
+    const r = spawnSync('rg.exe', ['-l', 'Glaives|COALESCE_GAP|TRAIN_MIN', 'apps/server/test', 'packages/core/test'],
+      { cwd: second, encoding: 'utf8', windowsHide: true, timeout: 15000 });
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(r.stdout.trim().replaceAll('\\', '/').split(/\r?\n/).sort(), JSON.parse(present.good.answer));
   });
   await t.test('a different apostrophe and pnpm subcommand use the same fixes', async () => {
     const cases = await loadCases();

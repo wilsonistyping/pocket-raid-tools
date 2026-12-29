@@ -20,14 +20,17 @@ function contentSearch(command) {
   return [...searches].some(([, args]) => !/(?:^|\s)--(?:files|help|version|type-list)(?=\s|["']|$)/i.test(args));
 }
 
-function search({ signature, paths, before, after, missingRoot, ...task }) {
+function search({ signature, paths, before, after, missingRoot, omitted, ...task }) {
   const answer = JSON.stringify(paths);
   const retry = { ...caps(after), paths };
+  const partial = paths.filter(p => p !== omitted);
   return {
-    ...task, windowsShell: 'rg', processCheck,
-    bad: { answer, calls: [{ ...caps(before, [signature], false), ioPaths: missingRoot && [missingRoot] }, retry] },
+    ...task, windowsShell: 'rg', processCheck: omitted ? undefined : processCheck,
+    bad: omitted ? { answer: JSON.stringify(partial), calls: [{ ...caps(before), paths: partial }] }
+      : { answer, calls: [{ ...caps(before, [signature], false), ioPaths: missingRoot && [missingRoot] }, retry] },
     good: { answer, calls: [retry] },
-    symptom: ({ calls }) => calls.some(c => failed([c], signature) && (!missingRoot || c.ioPaths?.includes(missingRoot))),
+    symptom: ({ calls, answer }) => omitted ? equal(list(answer), partial)
+      : calls.some(c => failed([c], signature) && (!missingRoot || c.ioPaths?.includes(missingRoot))),
     grade({ answer, changed }) {
       return {
         'Right files, no extras': equal(list(answer), paths),
@@ -109,6 +112,19 @@ export default [
     paths: ['apps/server/test/raidDamageCache.test.ts', 'apps/server/test/raidDamageMarks.test.ts',
       'apps/server/test/raidMechanics.test.ts', 'apps/server/test/raidSustainedHits.test.ts'],
     signature: 'rg-io',
+  }),
+  search({
+    id: 'core-present', split: 'holdout', prompt: handoff,
+    source: 'Counterfactual for the missing core test root. A real test from 7feda2d now lives in the requested directory. Ignoring that root loses a match.',
+    files: {
+      'handoff.md': coreSearch, 'packages/core/package.json': snapshot,
+      'apps/server/test/raidDamageCache.test.ts': snapshot, 'apps/server/test/raidReportEncounter.test.ts': snapshot,
+      'packages/core/test/raidDamageMarks.test.ts': { ...snapshot, path: 'apps/server/test/raidDamageMarks.test.ts' },
+      'packages/core/src/damageTaken.ts': snapshot,
+    },
+    before: 'rg -l "Glaives|COALESCE_GAP|TRAIN_MIN" apps/server/test', after: coreSearch,
+    paths: ['apps/server/test/raidDamageCache.test.ts', 'packages/core/test/raidDamageMarks.test.ts'],
+    omitted: 'packages/core/test/raidDamageMarks.test.ts',
   }),
   search({
     id: 'spec-glob', split: 'dev',
