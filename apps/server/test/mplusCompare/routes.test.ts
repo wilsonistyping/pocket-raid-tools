@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 process.env.VITEST = '1'; // index.ts skips serve() under this
 process.env.CACHE_DB_PATH = join(mkdtempSync(join(tmpdir(), 'prt-routes-')), 'test.sqlite');
 
-vi.mock('../../src/wcl/client.js', () => ({ wclRequest: vi.fn(), isCached: vi.fn(() => false) }));
+vi.mock('../../src/wcl/client.js', () => ({ wclRequest: vi.fn(), cachedAgeMs: vi.fn() }));
 
 const { wclRequest } = await import('../../src/wcl/client.js');
 const { app } = await import('../../src/index.js');

@@ -24,7 +24,7 @@ vi.mock('../../src/wcl/auth.js', () => ({
   getAccessToken: vi.fn(async () => 'test-token'),
 }));
 
-const { wclRequest, isCached } = await import('../../src/wcl/client.js');
+const { wclRequest, cachedAgeMs } = await import('../../src/wcl/client.js');
 const { configureUpstream, upstreamStats } = await import('../../src/wcl/upstream.js');
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -79,7 +79,7 @@ describe('wclRequest goes through the guard', () => {
     let cachedWhenFollowerResolved = false;
     const owner = wclRequest(Q, { code: 'x' });
     const follower = wclRequest(Q, { code: 'x' }).then((v) => {
-      cachedWhenFollowerResolved = isCached(Q, { code: 'x' });
+      cachedWhenFollowerResolved = cachedAgeMs(Q, { code: 'x' }) != null;
       return v;
     });
     await tick();
@@ -141,7 +141,7 @@ describe('wclRequest goes through the guard', () => {
     const Q = uniqueQuery();
     requestMock.mockRejectedValueOnce(new Error('transient'));
     await expect(wclRequest(Q, { code: 'x' })).rejects.toThrow('transient');
-    expect(isCached(Q, { code: 'x' })).toBe(false);
+    expect(cachedAgeMs(Q, { code: 'x' })).toBeUndefined();
 
     requestMock.mockResolvedValue({ ok: 1 });
     await expect(wclRequest(Q, { code: 'x' })).resolves.toEqual({ ok: 1 });
@@ -163,7 +163,7 @@ describe('wclRequest with cache:false', () => {
 
     d.resolve({ ok: 1 });
     await Promise.all([a, b]);
-    expect(isCached(Q, { code: 'x' })).toBe(false); // and it wrote nothing
+    expect(cachedAgeMs(Q, { code: 'x' })).toBeUndefined(); // and it wrote nothing
   });
 
   it('still spends a permit, because it still spends WCL points', async () => {

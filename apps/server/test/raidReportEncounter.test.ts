@@ -16,7 +16,7 @@ vi.mock('graphql-request', () => ({ GraphQLClient: class { request = requestMock
 vi.mock('../src/wcl/auth.js', () => ({ getAccessToken: vi.fn(async () => 'test-token'), verifyAuth: vi.fn() }));
 
 const { clearCache } = await import('../src/cache/db.js');
-const { isCached, wclRequest } = await import('../src/wcl/client.js');
+const { cachedAgeMs, wclRequest } = await import('../src/wcl/client.js');
 const { REPORT_QUERY, PLAYER_DETAILS_QUERY } = await import('../src/wcl/queries.js');
 const { getReportMeta, getEncounterMeta } = await import('../src/services/report.js');
 const { getEncounterCooldowns } = await import('../src/services/cooldowns.js');
@@ -104,7 +104,7 @@ describe('raid player enrichment', () => {
   it('uses roles on a cold read with a bad icon, then retries just the player query', async () => {
     playerDetails = { ...players, tanks: [{ ...tank, icon: 43 }] };
     expect((await read()).roles?.size).toBe(5);
-    expect(isCached(PLAYER_DETAILS_QUERY, vars)).toBe(false);
+    expect(cachedAgeMs(PLAYER_DETAILS_QUERY, vars)).toBeUndefined();
     drain();
     playerDetails = players;
     expect((await read()).roles?.size).toBe(5);
@@ -179,7 +179,7 @@ describe('report fights without an encounter id', () => {
     report = NO_ENCOUNTER;
     await expect(cooldowns()).rejects.toThrow('Warcraft Logs returned an incomplete report');
     expect(drain()).toEqual(['Report']);
-    expect(isCached(REPORT_QUERY, { code: CODE })).toBe(false);
+    expect(cachedAgeMs(REPORT_QUERY, { code: CODE })).toBeUndefined();
 
     report = raidReport(pulls);
     expect(await cooldowns()).toEqual(good);

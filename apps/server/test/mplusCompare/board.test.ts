@@ -15,10 +15,9 @@ process.env.CACHE_DB_PATH = join(mkdtempSync(join(tmpdir(), 'prt-board-')), 'tes
 
 vi.mock('../../src/wcl/client.js', () => ({
   wclRequest: vi.fn(),
-  isCached: vi.fn(() => false),
 }));
 
-const { wclRequest, isCached } = await import('../../src/wcl/client.js');
+const { wclRequest } = await import('../../src/wcl/client.js');
 const { buildCompareBoard, candidateCap, resolveActorFast, MAX_N } = await import(
   '../../src/services/mplusCompare.js'
 );
@@ -36,7 +35,6 @@ const casts = load<Array<{ sourceID: number; fight: number }>>('casts-fight-scop
 const DUNGEON = 10658;
 const FIGHT = 4;
 const mock = vi.mocked(wclRequest);
-const cachedMock = vi.mocked(isCached);
 
 /** A ranking row for a character the report-query fixture actually contains. */
 const rankRow = (o: Partial<{ name: string; code: string; fightID: number; bracket: number; amount: number; server: unknown }> = {}) => ({
@@ -125,7 +123,6 @@ const request = {
 
 beforeEach(() => {
   mock.mockReset();
-  cachedMock.mockReturnValue(false);
   stub();
 });
 

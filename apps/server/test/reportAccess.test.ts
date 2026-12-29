@@ -83,6 +83,17 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe('a stored report that can no longer be read on Warcraft Logs', () => {
+  it('rechecks access immediately after ten minutes, even when the cached report was just read', async () => {
+    await store(ROUTES[0]!);
+    upstream = PRIVATE;
+    wait(10 * MINUTE);
+    expect((await get(ROUTES[0]!)).status).toBe(200);
+    expect(requestMock).not.toHaveBeenCalled();
+    wait(1);
+    expect((await get(ROUTES[0]!)).status).toBe(403);
+    expect(requestMock).toHaveBeenCalledTimes(1);
+  });
+
   it.each(ROUTES)('stops serving %s once it is private', async (path) => {
     await store(path);
     upstream = PRIVATE;

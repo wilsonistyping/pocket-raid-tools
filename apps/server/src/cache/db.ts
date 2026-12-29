@@ -80,6 +80,9 @@ if (!abilityCols.some((c) => c.name === 'aliases')) {
 const getCacheStmt = db.prepare(
   'SELECT value, version, created_at, COALESCE(last_used_at, created_at) AS used_at FROM cache WHERE key = ?',
 );
+const getCacheTimesStmt = db.prepare(
+  'SELECT created_at, COALESCE(last_used_at, created_at) AS used_at FROM cache WHERE key = ?',
+);
 const setCacheStmt = db.prepare(
   'INSERT OR REPLACE INTO cache (key, value, created_at, last_used_at, version) VALUES (?, ?, ?, ?, ?)',
 );
@@ -132,14 +135,27 @@ export function getCache(key: string, maxAgeMs?: number, version?: CacheVersion)
   // Expired: report a miss and let the caller refetch. The row is left alone rather than deleted;
   // the refetch's setCache overwrites it (and resets created_at) once the data is actually in hand.
   if (maxAgeMs != null && now - row.created_at > maxAgeMs) return undefined;
-  if (now - row.used_at > TOUCH_INTERVAL_MS) {
+  touchIfDue(key, row.used_at, now);
+  return row.value;
+}
+
+/** Time since the last write, without copying the response body into JavaScript. */
+export function getCacheAgeMs(key: string): number | undefined {
+  const row = getCacheTimesStmt.get(key) as { created_at: number; used_at: number } | undefined;
+  if (!row) return undefined;
+  const now = Date.now();
+  touchIfDue(key, row.used_at, now);
+  return now - row.created_at;
+}
+
+function touchIfDue(key: string, usedAt: number, now: number): void {
+  if (now - usedAt > TOUCH_INTERVAL_MS) {
     try {
       touchCacheStmt.run(now, key);
     } catch (err) {
       warnCacheWrite(err);
     }
   }
-  return row.value;
 }
 
 /** Empty the response cache. Test-only: lets a suite start each case genuinely cold. */

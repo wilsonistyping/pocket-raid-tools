@@ -14,7 +14,7 @@ process.env.CACHE_DB_PATH = join(mkdtempSync(join(tmpdir(), 'prt-review-routes-'
 
 vi.mock('../../src/wcl/client.js', () => ({
   wclRequest: vi.fn(),
-  isCached: vi.fn(() => false),
+  cachedAgeMs: vi.fn(),
 }));
 
 const { wclRequest } = await import('../../src/wcl/client.js');
