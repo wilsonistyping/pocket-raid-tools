@@ -9,6 +9,7 @@
     "gen:taxonomy": "tsx ../../scripts/gen-taxonomy-doc.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:vm": "vitest run --pool=vmForks --maxWorkers=2 --vmMemoryLimit=48MB",
     "test:watch": "vitest"
   },
   "dependencies": {
