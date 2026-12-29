@@ -50,17 +50,25 @@ page.on('pageerror', (e) => errors.push(String(e)));
 page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
 
 await page.goto(`${BASE}/${REPORT}/encounter/${ENCOUNTER}`, { waitUntil: 'domcontentloaded' });
-await page.waitForFunction(() => document.querySelectorAll('.tl-cast').length > 10, null, { timeout: 180_000 });
+// A streamed preview can already have casts. Wait for the complete roster before selecting a pull.
+await page.waitForFunction(() => {
+  const error = document.querySelector('.banner.error');
+  if (error) throw new Error(error.firstChild?.textContent ?? 'Timeline failed to load');
+  return !document.querySelector('.tl-progress') && document.querySelectorAll('.tl-cast').length > 10;
+}, null, { timeout: 180_000 });
 
 // byPull puts every player on one board: the most rows and the most markers a raid page ever shows.
 if (SECTION === 'byPull') {
-  const tab = page.getByRole('button', { name: 'Pull', exact: true }).first();
-  if (await tab.count()) {
-    await tab.click();
-    await page.waitForTimeout(2500);
-  }
+  await page.locator('.ctx-tabs').getByRole('button', { name: 'Pull', exact: true }).click();
+  await page.locator('.bypull-head').waitFor();
 }
-await page.waitForTimeout(1500);
+// Keep image loading and the initial paint outside the timed samples.
+await page.waitForFunction(() => document.querySelector('.tl-cast')
+  && [...document.querySelectorAll('.tl-cast-art')].every((img) => img.complete));
+await page.evaluate(async () => {
+  await document.fonts.ready;
+  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+});
 
 const counts = await page.evaluate(() => ({
   dom: document.getElementsByTagName('*').length,
