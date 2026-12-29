@@ -5,7 +5,13 @@
 node_modules
 **/node_modules
 data
+.cache
 apps/web/dist
+
+# Tests and documentation.
+apps/server/test
+apps/web/test
+docs
 
 # Repo noise.
 .git
