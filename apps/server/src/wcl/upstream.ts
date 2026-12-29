@@ -30,19 +30,21 @@ class Semaphore {
   private readonly waiters: Array<() => void> = [];
   constructor(private max: number) {}
 
-  async acquire(): Promise<void> {
-    if (this.active < this.max) {
-      this.active++;
-      return;
-    }
-    await new Promise<void>((resolve) => this.waiters.push(resolve));
-    this.active++;
+  acquire(): Promise<void> {
+    return new Promise<void>((resolve) => {
+      // Reserve the slot before waking the waiter so a new arrival can't take it first.
+      const grant = () => {
+        this.active++;
+        resolve();
+      };
+      if (this.active < this.max) grant();
+      else this.waiters.push(grant);
+    });
   }
 
   release(): void {
     this.active--;
-    const next = this.waiters.shift();
-    if (next) next();
+    if (this.active < this.max) this.waiters.shift()?.();
   }
 
   setMax(max: number): void {

@@ -221,6 +221,37 @@ describe('cache:false opts out of coalescing', () => {
 });
 
 describe('global concurrency semaphore', () => {
+  it.each([4, 1])('keeps the next slot for the oldest waiter at a cap of %i', async (maxConcurrent) => {
+    setup({ maxConcurrent });
+    const full = deferred<void>();
+    const first = deferred<void>();
+    const rest = deferred<void>();
+    const starts: number[] = [];
+    let active = 0;
+    let peak = 0;
+    const run = (id: number) =>
+      coalesce(String(id), 1, () => {
+        starts.push(id);
+        peak = Math.max(peak, ++active);
+        if (starts.length === maxConcurrent) full.resolve();
+        const done = id === 1 ? first.promise : rest.promise;
+        void done.then(() => { active--; });
+        return done;
+      });
+
+    const runs = Array.from({ length: maxConcurrent + 1 }, (_, i) => run(i + 1));
+    await full.promise;
+    // Queue the new arrival behind the release, before the waiting caller can resume.
+    first.resolve();
+    runs.push(run(maxConcurrent + 2));
+    await runs[0];
+    rest.resolve();
+    await Promise.all(runs);
+
+    expect({ peak, starts }).toEqual({ peak: maxConcurrent, starts: runs.map((_, i) => i + 1) });
+    expect(upstreamStats()).toEqual({ inFlight: 0, flights: 0, points: 100 - runs.length });
+  });
+
   it('caps concurrent upstream work across ALL callers, not per caller', async () => {
     // A per-request cap multiplies under concurrent callers; a global one does not.
     setup({ maxConcurrent: 2 });
