@@ -73,8 +73,9 @@ automated is draining the 3,600 pts/hr quota — check Railway logs, then consid
   so edits trigger a deploy.
 - **Cache/DB**: the volume persists raw WCL responses plus the recent-reports/guilds history.
   It is safe to wipe (everything refetches on demand) at the cost of re-spending WCL points.
-  Entries unused for 45 days are evicted automatically (prune at boot + every 12h), so the
-  volume no longer grows without bound.
+  Entries unused for 45 days are evicted automatically (prune at boot + every 12h). The least
+  recently used go sooner once the cache reaches the volume's size minus 48 MB, read at boot
+  (`apps/server/src/cache/volume.ts`). A volume that is already full gets an empty cache at boot.
 - **Logs**: Railway service -> Deployments -> View logs.
 - **Cost**: Hobby plan, $5/month including $5 of usage; this app idles well inside that.
 

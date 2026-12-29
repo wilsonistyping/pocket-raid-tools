@@ -1,6 +1,7 @@
-import Database from 'better-sqlite3';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { setImmediate as nextTurn } from 'node:timers/promises';
+import { cacheCapBytes, MAX_WRITE_BYTES, openCacheFile } from './volume.js';
 import { SEED_ABILITIES } from '@raid/core';
 import type { AbilityDef, AbilityCategory } from '@raid/core';
 import { env } from '../env.js';
@@ -8,8 +9,7 @@ import { decodeCacheValue, encodeCacheValue } from './codec.js';
 
 mkdirSync(dirname(env.CACHE_DB_PATH), { recursive: true });
 
-const db = new Database(env.CACHE_DB_PATH);
-db.pragma('journal_mode = WAL');
+const db = openCacheFile(env.CACHE_DB_PATH);
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS cache (
@@ -47,6 +47,10 @@ if (!cacheCols.some((c) => c.name === 'last_used_at')) {
 if (!cacheCols.some((c) => c.name === 'version')) {
   db.exec('ALTER TABLE cache ADD COLUMN version TEXT');
 }
+
+// Eviction order. Without it, finding the oldest row reads every stored value. The first boot after
+// this ships builds it before the server takes requests; later boots find it in place.
+db.exec('CREATE INDEX IF NOT EXISTS cache_used_at ON cache (COALESCE(last_used_at, created_at))');
 
 // Migration: the server used to copy Wowhead tooltips into the cache (`wh:` keys), which their terms
 // bar. The web app shows them through Wowhead's own script, so the copies go.
@@ -89,6 +93,17 @@ const setCacheStmt = db.prepare(
 );
 const touchCacheStmt = db.prepare('UPDATE cache SET last_used_at = ? WHERE key = ?');
 const deleteCacheStmt = db.prepare('DELETE FROM cache WHERE key = ?');
+const deleteOldestStmt = db.prepare(`
+  DELETE FROM cache WHERE rowid = (
+    SELECT rowid FROM cache WHERE COALESCE(last_used_at, created_at) < ?
+    ORDER BY COALESCE(last_used_at, created_at) LIMIT 1
+  )`);
+const countCacheStmt = db.prepare('SELECT COUNT(*) FROM cache').pluck();
+/** Delete the entry with this many older ones. */
+const deleteAtAgeRankStmt = db.prepare(`
+  DELETE FROM cache WHERE rowid = (
+    SELECT rowid FROM cache ORDER BY COALESCE(last_used_at, created_at) LIMIT 1 OFFSET ?
+  )`);
 
 // Recency is only needed at day granularity for eviction, so a hit refreshes last_used_at at
 // most once a day — reads stay read-only instead of writing on every cache hit.
@@ -102,7 +117,7 @@ function warnCacheWrite(err: unknown): void {
   const now = Date.now();
   if (now - lastWriteWarn < 60_000) return;
   lastWriteWarn = now;
-  console.warn('[cache] write failed (disk full?):', err instanceof Error ? err.message : err);
+  console.warn('[cache] write failed:', err instanceof Error ? err.message : err);
 }
 
 /** A newer request may explicitly accept a previous version of an immutable subset. */
@@ -172,23 +187,46 @@ export function clearCache(): void {
 }
 
 export function setCache(key: string, value: string, version?: string): void {
-  const now = Date.now();
-  try {
-    setCacheStmt.run(key, encodeCacheValue(value), now, now, version ?? null);
-  } catch (err) {
-    warnCacheWrite(err);
-  }
+  setCacheBatch(new Map([[key, value]]), version);
 }
 
-const writeBatch = db.transaction((entries: ReadonlyMap<string, string>, version: string) => {
+const pageSize = db.pragma('page_size', { simple: true }) as number;
+const capBytes = cacheCapBytes(env.CACHE_DB_PATH);
+
+/** Database size without the free pages, which SQLite reuses before the file grows. */
+function usedBytes(): number {
+  const pages = db.pragma('page_count', { simple: true }) as number;
+  return (pages - (db.pragma('freelist_count', { simple: true }) as number)) * pageSize;
+}
+
+/**
+ * Free one entry. Recency is only known to the day, so once every entry was used within it, drop
+ * the oldest of five random ones. Strict order would miss on every read when people cycle through
+ * slightly more than fits; one random pick would often hit the pages just written.
+ */
+function evictOne(now: number): boolean {
+  if (deleteOldestStmt.run(now - TOUCH_INTERVAL_MS).changes > 0) return true;
+  const lowestOfFive = 1 - Math.random() ** (1 / 5);
+  return deleteAtAgeRankStmt.run(Math.floor(lowestOfFive * (countCacheStmt.get() as number))).changes > 0;
+}
+
+const writeBatch = db.transaction((entries: ReadonlyMap<string, string>, version: string | null) => {
   const now = Date.now();
-  for (const [key, value] of entries) setCacheStmt.run(key, encodeCacheValue(value), now, now, version);
+  let written = 0;
+  for (const [key, value] of entries) {
+    const before = usedBytes();
+    setCacheStmt.run(key, encodeCacheValue(value), now, now, version);
+    written += usedBytes() - before;
+    // Rolls back with its evictions, so an oversized write leaves the cache as it was.
+    if (written > MAX_WRITE_BYTES) throw new Error(`skipped a write over ${MAX_WRITE_BYTES} bytes`);
+    while (usedBytes() > capBytes && evictOne(now));
+  }
 });
 
 /** Publish a verified index and its new pages together. A failed write rolls back the entire batch. */
-export function setCacheBatch(entries: ReadonlyMap<string, string>, version: string): void {
+export function setCacheBatch(entries: ReadonlyMap<string, string>, version?: string): void {
   try {
-    writeBatch(entries, version);
+    writeBatch(entries, version ?? null);
   } catch (err) {
     warnCacheWrite(err);
   }
@@ -204,32 +242,22 @@ export function deleteCache(key: string): void {
 }
 
 // ---- Cache eviction --------------------------------------------------------
-// Raw WCL responses are refetchable (a few rate-limit points each), so eviction is safe: entries
-// unused for MAX_UNUSED_DAYS get dropped. Without this the cache grows forever and eventually
-// fills the Railway volume — writes then fail and every uncached report errors.
+// Raw WCL responses are refetchable (a few rate-limit points each), so eviction is safe. Writes drop
+// the least recently used entries at the size cap; entries unused for MAX_UNUSED_DAYS go regardless.
 const MAX_UNUSED_DAYS = 45;
 
 /**
- * Drop cache entries unused for MAX_UNUSED_DAYS, then VACUUM if that freed real space (SQLite
- * never shrinks the file on DELETE alone). Called at startup and on a timer (index.ts).
+ * Drop cache entries unused for MAX_UNUSED_DAYS, one at a time so requests run in between. The file
+ * keeps its size and later writes reuse the space. Called at startup and on a timer (index.ts).
  */
-export function pruneCache(): { removed: number; reclaimedMb: number } {
+export async function pruneCache(): Promise<number> {
   const cutoff = Date.now() - MAX_UNUSED_DAYS * 24 * 60 * 60 * 1000;
-  const res = db
-    .prepare('DELETE FROM cache WHERE COALESCE(last_used_at, created_at) < ?')
-    .run(cutoff);
-  let reclaimedMb = 0;
-  if (res.changes > 0) {
-    const freePages = (db.pragma('freelist_count', { simple: true }) as number) ?? 0;
-    const pageSize = (db.pragma('page_size', { simple: true }) as number) ?? 4096;
-    const freeBytes = freePages * pageSize;
-    // VACUUM rewrites the whole file — only worth it once a meaningful amount is reclaimable.
-    if (freeBytes > 64 * 1024 * 1024) {
-      db.exec('VACUUM');
-      reclaimedMb = Math.round(freeBytes / (1024 * 1024));
-    }
+  let removed = 0;
+  while (deleteOldestStmt.run(cutoff).changes > 0) {
+    removed++;
+    await nextTurn();
   }
-  return { removed: res.changes, reclaimedMb };
+  return removed;
 }
 
 // ---- Ability taxonomy store ----------------------------------------------

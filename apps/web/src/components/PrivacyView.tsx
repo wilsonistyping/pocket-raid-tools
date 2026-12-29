@@ -7,14 +7,14 @@ const ISSUES_URL = 'https://github.com/wilsonistyping/pocket-raid-tools/issues';
  * The privacy policy the Warcraft Logs API terms require (section 3d). Every line describes what
  * the code does today, so a change to any of these must change this page and its date:
  * browser storage (history.ts), hosts the browser loads from (index.html, wow.ts), IP retention
- * (server rateLimit.ts), the hosting provider, stored-report lifetime (MAX_UNUSED_DAYS in server
- * cache/db.ts) and the recheck window (REPORT_ACCESS_MS in server reportAccess.ts).
+ * (server rateLimit.ts), the hosting provider, stored-report lifetime (MAX_UNUSED_DAYS and the
+ * size cap in server cache/db.ts) and the recheck window (REPORT_ACCESS_MS in server reportAccess.ts).
  */
 export function PrivacyView(props: Omit<TextPageProps, 'page' | 'children'>) {
   return (
     <TextPage page="privacy" {...props}>
       <p className="privacy-updated">
-        Updated <time dateTime="2026-12-21">2026-12-21</time>
+        Updated <time dateTime="2026-12-29">2026-12-29</time>
       </p>
       <section>
         <h2 className="text-page-heading">Your information</h2>
@@ -53,7 +53,7 @@ export function PrivacyView(props: Omit<TextPageProps, 'page' | 'children'>) {
         <h2 className="text-page-heading">Raid reports</h2>
         <ul className="text-page-list">
           <li>Reports come from the Warcraft Logs public API and include character, realm and guild names.</li>
-          <li>We delete our copy of a report after 45 days without anyone opening it.</li>
+          <li>We delete our copy of a report after 45 days without anyone opening it, or sooner if we run out of space.</li>
           <li>
             To take a report down, make it private or delete it on Warcraft Logs. It stops loading here within about 10
             minutes.

@@ -717,17 +717,12 @@ serve({ fetch: app.fetch, port: env.PORT }, (info) => {
       '[prt] WCL credentials not set — add WCL_CLIENT_ID / WCL_CLIENT_SECRET to .env to hit the API.',
     );
   }
-  // Evict long-unused cache entries: once shortly after boot (off the healthcheck path — VACUUM
-  // can take seconds on a big DB), then every 12h for long-lived deployments.
-  const runPrune = () => {
+  // Evict long-unused cache entries: once shortly after boot, then every 12h for long-lived
+  // deployments.
+  const runPrune = async () => {
     try {
-      const { removed, reclaimedMb } = pruneCache();
-      if (removed > 0) {
-        console.log(
-          `[prt] cache prune: removed ${removed} entries` +
-            (reclaimedMb > 0 ? `, reclaimed ~${reclaimedMb} MB` : ''),
-        );
-      }
+      const removed = await pruneCache();
+      if (removed > 0) console.log(`[prt] cache prune: removed ${removed} entries`);
     } catch (err) {
       console.error('[prt] cache prune failed:', err);
     }
