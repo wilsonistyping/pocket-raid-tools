@@ -102,7 +102,7 @@ for live, in-progress reports (rate limit is 3,600 pts/hr — lean on the cache)
 - **Tiers are archived, never deleted.** `packages/core/src/tiers.ts` is the registry: which WCL
   zones/encounters belong to which tier, and which tier is `active`. Current tier is **The Venomous
   Abyss** (patch 12.1 "Curse of Ula'tek", zone 53): encounters 3420, 3421, 3429, 3445, 3455, 3470,
-  3492, 3497, plus 3379 Nymrissa Wavecaller, a Lair (one-boss instance) treated as a full tier member.
+  3492, 3497, 3513, plus 3379 Nymrissa Wavecaller, a Lair (one-boss instance) treated as a full tier member.
   **Midnight S1 is `archived`** (zones 46/50): feature work stopped 2026-08-16, but its curated data
   stays in place permanently so old reports keep every feature they had. `status` marks where new work
   goes; it never gates a lookup. Only four things are encounter-keyed at all (`bossAbilities.ts`,
@@ -113,6 +113,15 @@ for live, in-progress reports (rate limit is 3,600 pts/hr — lean on the cache)
   New files must match.
 - TS strict in every package. The WCL client secret stays server-side and must never reach the browser.
 - WCL class tokens have **no spaces**: `DeathKnight`, `DemonHunter` — key color/icon maps on these.
+- **Patch notes for every shipped grouping, in WoW patch-notes form.** `apps/web/src/patchNotes.ts`
+  is the in-app patch history (footer link, `/patch-notes`). When a game patch update or a grouping
+  of related changes ships, add one entry at the top. Structure it like Blizzard's notes: area
+  sections (`Classes`, `Items`, `Dungeons and Raids`, `User Interface`, `Mythic+`), sub-sections for
+  a class, raid or boss, and terse info-first bullets that state only the change ("Lichborne is now
+  tracked as a defensive." "Eye Beam moved to Rotational."). No preamble, no method, no "we
+  checked", no spell ids or file names. A `devNote` is the one place for context and is rare: use it
+  only when the reader would otherwise misread the change, at most one per entry plus one per bullet
+  that truly needs it. This is the user-facing record; commit messages are the developer record.
 - **The privacy page describes what the code does.** The Warcraft Logs API terms (section 3d) require
   it. A change to browser storage, a host the browser loads from, IP handling, the hosting provider,
   or how long reports are kept or rechecked updates `PrivacyView.tsx` and its date in the same commit.
