@@ -353,14 +353,15 @@ export const api = {
     opts: { fresh?: boolean; n?: number } = {},
   ) => get<ReviewWindow>(encounterPath(code, enc, `pulls/${pullId}/review/${tool}`, opts)),
   // A guild's public reports (paginated). Report/guild HISTORY is browser-local: see history.ts.
-  guildReports: (id: number, page = 1) =>
-    get<GuildReportsPage>(`/api/guilds/${id}/reports?page=${page}`),
+  guildReports: (id: number, page = 1, signal?: AbortSignal) =>
+    get<GuildReportsPage>(`/api/guilds/${id}/reports?page=${page}`, signal),
   // Look up any guild by name + realm + region; throws "No guild …" on a miss.
-  lookupGuild: (name: string, server: string, region: string) =>
+  lookupGuild: (name: string, server: string, region: string, signal?: AbortSignal) =>
     get<Guild>(
       `/api/guilds/lookup?name=${encodeURIComponent(name)}&server=${encodeURIComponent(
         server,
       )}&region=${encodeURIComponent(region)}`,
+      signal,
     ),
   // The player page only needs identity, stats, gear and talents.
   playerSummary: (code: string, actorId: number) =>
