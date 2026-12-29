@@ -24,6 +24,7 @@ interface StoredDataset {
 }
 
 let memo: { fetchedAt: number; byId: Map<number, string> } | null = null;
+let inFlight: Promise<Map<number, string> | null> | null = null;
 
 function index(stored: StoredDataset): Map<number, string> {
   return new Map(
@@ -36,7 +37,13 @@ function index(stored: StoredDataset): Map<number, string> {
 async function loadDataset(): Promise<Map<number, string> | null> {
   const now = Date.now();
   if (memo && now - memo.fetchedAt < TTL_MS) return memo.byId;
+  inFlight ??= readDataset(now).finally(() => {
+    inFlight = null;
+  });
+  return inFlight;
+}
 
+async function readDataset(now: number): Promise<Map<number, string> | null> {
   const cached = getCache(CACHE_KEY);
   if (cached) {
     try {

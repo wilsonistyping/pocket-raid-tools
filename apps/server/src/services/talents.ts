@@ -19,11 +19,18 @@ interface StoredDataset {
 }
 
 let memo: StoredDataset | null = null;
+let inFlight: Promise<RaidbotsSpec[] | null> | null = null;
 
 async function loadDataset(): Promise<RaidbotsSpec[] | null> {
   const now = Date.now();
   if (memo && now - memo.fetchedAt < TTL_MS) return memo.specs;
+  inFlight ??= readDataset(now).finally(() => {
+    inFlight = null;
+  });
+  return inFlight;
+}
 
+async function readDataset(now: number): Promise<RaidbotsSpec[] | null> {
   const cached = getCache(CACHE_KEY);
   if (cached) {
     try {
