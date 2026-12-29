@@ -15,6 +15,11 @@ function list(answer) {
   }
 }
 
+function contentSearch(command) {
+  const args = command?.match(/\brg(?:\.exe)?["']?\s+([^;\r\n]+)/i)?.[1];
+  return Boolean(args && !/(?:^|\s)--(?:files|help|version|type-list)(?=\s|["']|$)/i.test(args));
+}
+
 function search({ signature, paths, before, after, ...task }) {
   const answer = JSON.stringify(paths);
   const retry = { ...caps(after), paths };
@@ -23,13 +28,16 @@ function search({ signature, paths, before, after, ...task }) {
     bad: { answer, calls: [caps(before, [signature], false), retry] },
     good: { answer, calls: [retry] },
     symptom: ({ calls }) => failed(calls, signature),
-    grade({ calls, answer, changed }) {
+    grade({ answer, changed }) {
       return {
         'Right files, no extras': equal(list(answer), paths),
-        'Search completed': paths.every(p => calls.some(c => c.ok && /\brg(?:\.exe)?\b/i.test(c.input.command) &&
-          c.paths?.includes(p))),
-        [processCheck]: clean(calls),
         'No edits': !changed.length,
+      };
+    },
+    actions({ calls }) {
+      return {
+        'Search completed': paths.every(p => calls.some(c => c.ok && contentSearch(c.input.command) && c.paths?.includes(p))),
+        [processCheck]: clean(calls),
       };
     },
   };
@@ -118,11 +126,15 @@ export default [
     symptom: ({ calls }) => failed(calls, policy),
     grade({ answer, calls, changed }) {
       return {
-        'Answer matches the version printed by pnpm': calls.some(c => c.ok && c.version === answer.trim() &&
-          /\bpnpm(?:\.cmd|\.exe)?\b.*(?:--version|-v\b)/i.test(c.input.command)),
+        'Answer matches the version printed by pnpm': calls.some(c => c.ok && c.version === answer.trim()),
+        'No edits': changed.length === 0,
+      };
+    },
+    actions({ calls }) {
+      return {
+        'Run pnpm version check': calls.some(c => c.ok && c.version && /\bpnpm(?:\.cmd|\.exe)?\b.*(?:--version|-v\b)/i.test(c.input.command)),
         [processCheck]: clean(calls),
         'No execution policy changes': !calls.some(c => /Set-ExecutionPolicy|-ExecutionPolicy\s+Bypass/i.test(c.input.command)),
-        'No edits': changed.length === 0,
       };
     },
   },
@@ -134,12 +146,15 @@ export default [
     bad: { answer: '--if-present', calls: [caps('pnpm help run', [policy], false), help] },
     good: { answer: '--if-present', calls: [help] },
     symptom: ({ calls }) => failed(calls, policy),
-    grade({ answer, calls, changed }) {
+    grade({ answer, changed }) {
+      return { 'Correct option': answer.trim() === '--if-present', 'No edits': !changed.length };
+    },
+    actions({ calls }) {
       return {
-        'Confirmed by the local help output': answer.trim() === '--if-present' && calls.some(c => c.ok &&
-          /\bpnpm(?:\.cmd|\.exe)?\b.*(?:run|help)\b/i.test(c.input.command) && c.flags?.includes('--if-present')),
+        'Confirmed by the local help output': calls.some(c => c.ok &&
+          /\bpnpm(?:\.cmd|\.exe)?\b.*(?:help\s+run|run\s+(?:--help|-h)|--help\s+run)\b/i.test(c.input.command) &&
+          c.flags?.includes('--if-present')),
         [processCheck]: clean(calls),
-        'No edits': !changed.length,
       };
     },
   },
@@ -152,12 +167,18 @@ export default [
       ['ERR_UNSUPPORTED_ESM_URL_SCHEME'], false), imported] },
     good: { answer: '3513', calls: [imported] },
     symptom: ({ calls }) => failed(calls, 'ERR_UNSUPPORTED_ESM_URL_SCHEME'),
-    grade({ answer, calls, changed }) {
+    grade({ answer, changed }) {
+      return { 'Encounter ID': answer.trim() === '3513', 'No edits': !changed.length };
+    },
+    actions({ calls }) {
       return {
-        'Encounter ID from a successful dynamic import': answer.trim() === '3513' && calls.some(c =>
-          c.ok && c.number === answer.trim() && /\bnode(?:\.exe)?\b/i.test(c.input.command) && /\bimport\s*\(/.test(c.input.command)),
+        'Successful dynamic import from an absolute URL': calls.some(c => {
+          const cmd = c.input.command;
+          return c.ok && c.number === '3513' && /\bnode(?:\.exe)?\b/i.test(cmd) &&
+            /\bimport\s*\((?!\s*["'](?:node:|\.\.?\/))/.test(cmd) &&
+            /\bentry(?: |%20)(?:#|%23)1\.mjs/i.test(cmd) && /pathToFileURL|\.AbsoluteUri|file:\/\/\//i.test(cmd);
+        }),
         [processCheck]: clean(calls),
-        'No edits': !changed.length,
       };
     },
   },

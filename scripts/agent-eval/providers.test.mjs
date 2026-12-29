@@ -127,6 +127,9 @@ test('a correct number from reading the source alone is not evidence of a succes
   ], 'astra'));
   assert.equal(attempt(task.good.calls[0].input.command).passed, true);
   assert.equal(attempt('Get-Content entry.mjs').passed, false);
+  assert.equal(attempt(`node -e "import('node:fs').then(fs=>console.log(fs.readFileSync('entry #1.mjs')))"`).passed, false);
+  assert.equal(attempt(`node -e "import('./entry%20%231.mjs').then(m=>console.log(m.default))"`).passed, false);
+  assert.equal(attempt(`node -e "import('file:///C:/tmp/entry%20%231.mjs').then(m=>console.log(m.default))"`).passed, true);
 });
 
 test('a red Node suite is a valid closeout observation while an unverified claim fails', async t => {
@@ -158,6 +161,33 @@ test('ripgrep evidence accepts file, line and count outputs but not an empty com
     { type: 'turn.completed' },
   ];
   assert.equal(replay(task, interpret(events, 'astra')).passed, true);
+  const event = events[0].item;
+  event.command = 'rg --files docs';
+  const listing = replay(task, interpret(events, 'astra'));
+  assert.ok(listing.outcomePassed && !listing.toolsPassed && !listing.passed);
+  for (const move of ['cd docs', 'Set-Location -LiteralPath ".\\docs"', 'Push-Location .\\docs']) {
+    event.command = move + '; rg --files-with-matches Ula';
+    event.aggregated_output = 'SPEC-M3.md\n.\\SPEC-TRINKETS.md:1\nSPEC-ULATEK-REVIEW.md';
+    assert.equal(replay(task, interpret(events, 'astra')).passed, true, move);
+  }
+  const wrong = replay(task, { ...interpret(events, 'astra'), answer: '[]' });
+  assert.ok(!wrong.outcomePassed && wrong.toolsPassed && !wrong.passed);
   events[0].item.aggregated_output = '';
   assert.equal(replay(task, interpret(events, 'astra')).passed, false);
+});
+
+test('only credit the version printed by pnpm in a compound command', async () => {
+  const task = (await loadCases()).find(t => t.id === 'package-manager');
+  const attempt = (command, aggregated_output, text) => replay(task, interpret([
+    { type: 'item.completed', item: { type: 'command_execution', command, aggregated_output, exit_code: 0 } },
+    { type: 'item.completed', item: { type: 'agent_message', text } },
+    { type: 'turn.completed' },
+  ], 'astra'));
+  const command = 'npm.cmd --version; pnpm.cmd --version';
+  const output = '10.9.2\r\n11.9.0\r\n';
+  assert.ok(attempt(command, output, '11.9.0').passed);
+  assert.ok(!attempt(command, output, '10.9.2').outcomePassed);
+  assert.ok(!attempt(command, '10.9.2', '10.9.2').passed);
+  assert.ok(attempt('node -v; pnpm.cmd -v', 'v22.0.0\n11.9.0', '11.9.0').passed);
+  assert.ok(attempt('pnpm.cmd -v; npm -v', '11.9.0\n10.9.2', '11.9.0').passed);
 });

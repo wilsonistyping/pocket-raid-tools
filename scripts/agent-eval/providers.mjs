@@ -107,6 +107,29 @@ function checkUsage(event) {
   }
 }
 
+// Pair successive version lines with successive commands. Mixed or incomplete output
+// is ambiguous, so don't attribute an unrelated version to pnpm.
+function pnpmVersion(command, output) {
+  const targets = [...command.matchAll(/\b([\w-]+)(?:\.cmd|\.ps1|\.exe)?["']?\s+(?:--version|-v)\b/gi)];
+  const versions = [...output.matchAll(/^[ \t]*v?(\d+\.\d+\.\d+(?:-[\w.-]+)?)[ \t]*\r?$/gm)];
+  if (targets.length !== versions.length) return;
+  return versions[targets.findLastIndex(m => m[1].toLowerCase() === 'pnpm')]?.[1];
+}
+
+function searchPaths(command, output) {
+  const prefix = command.replaceAll('\\', '/').replace(/\/+/g, '/')
+    .match(/\b(?:cd|Set-Location|Push-Location)\s+(?:-(?:Literal)?Path\s+)?['"]?(?:\.\/)?((?:docs|apps)(?:\/[\w.-]+)*)\/?['"]?\s*(?:;|&&|\r?\n)/i)?.[1];
+  const paths = new Set();
+  for (const line of output.replaceAll('\\', '/').split(/\r?\n/)) {
+    const path = line.match(/^\s*"?((?:[\w.: -]+\/)*[\w.-]+\.(?:md|tsx?))(?=[:\s"]|$)/)?.[1];
+    if (!path) continue;
+    const direct = path.match(/(?:^|\/)((?:docs|apps)\/.+)$/)?.[1];
+    if (direct) paths.add(direct);
+    else if (prefix) paths.add(prefix + '/' + path.replace(/^\.\//, ''));
+  }
+  return [...paths];
+}
+
 // Save actions and the delivered answer. Never log reasoning blocks or raw tool output.
 export function interpret(events, providerName) {
   const calls = [], pending = new Map();
@@ -120,12 +143,11 @@ export function interpret(events, providerName) {
         if (i.type === 'command_execution') {
           const output = i.aggregated_output ?? '';
           const faults = diagnostics(output).map(hit => hit.code);
-          const version = output.match(/^\s*(\d+\.\d+\.\d+)\s*$/m)?.[1];
+          const version = pnpmVersion(i.command, output);
           const number = output.match(/^\s*(\d+)\s*$/m)?.[1];
           const missing = output.match(/^(?:[.\\/]*)?(pnpm|rg|node)(?:\.(?:cmd|ps1|exe))?\s*:\s*The term .+is not recognized/im)?.[1]?.toLowerCase() ??
             (faults.includes('CommandNotFoundException') ? i.command.match(/\b(pnpm|rg|node)\b/i)?.[1]?.toLowerCase() : undefined);
-          const paths = [...output.replaceAll('\\', '/').matchAll(/(?:^|["\s/])((?:docs|apps)\/[\w./-]+\.(?:md|tsx?))(?=[:\s"]|$)/gm)]
-            .map(m => m[1]);
+          const paths = searchPaths(i.command, output);
           const flags = [...new Set(output.match(/(?:^|\s)--[a-z][\w-]*/gm)?.map(f => f.trim()))];
           const tests = output.match(/^(?:#|ℹ)\s+tests\s+(\d+)/m)?.[1];
           const failures = output.match(/^(?:#|ℹ)\s+fail\s+(\d+)/m)?.[1];
