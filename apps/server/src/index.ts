@@ -12,7 +12,7 @@ import { join, relative, resolve, sep } from 'node:path';
 import { env, hasWclCredentials, repoRoot } from './env.js';
 import { rateLimit } from './rateLimit.js';
 import { serveBundles } from './staticBundles.js';
-import { compressTimeline } from './timelineCompression.js';
+import { compressAnalysis, compressTimeline } from './timelineCompression.js';
 import { allAbilities, pruneCache } from './cache/db.js';
 import { verifyAuth } from './wcl/auth.js';
 import { runInRequest, RequestAbortedError } from './wcl/requestContext.js';
@@ -515,7 +515,7 @@ app.get('/api/reports/:code/players/:actorId/summary', async (c) => {
 });
 
 // M2 list tier: all deaths for one encounter (killing blow, overkill, phase, cheap signals).
-app.get('/api/reports/:code/encounters/:encounterID/deaths', async (c) => {
+app.get('/api/reports/:code/encounters/:encounterID/deaths', compressAnalysis, async (c) => {
   const code = c.req.param('code');
   const encounterID = Number(c.req.param('encounterID'));
   if (!Number.isFinite(encounterID)) {
@@ -574,7 +574,7 @@ app.get('/api/reports/:code/encounters/:encounterID/damage-taken/mechanics', asy
 
 // M3.1 Tier 2: per-pull, per-player damage marks for the selected mechanics. `?abilities=1,2,3`
 // selects which mechanics to plot (empty -> mechanic list + empty marks).
-app.get('/api/reports/:code/encounters/:encounterID/damage-taken', async (c) => {
+app.get('/api/reports/:code/encounters/:encounterID/damage-taken', compressAnalysis, async (c) => {
   const code = c.req.param('code');
   const encounterID = Number(c.req.param('encounterID'));
   if (!Number.isFinite(encounterID)) {

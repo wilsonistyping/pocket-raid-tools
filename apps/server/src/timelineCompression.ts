@@ -17,7 +17,7 @@ function negotiate(header: string) {
   return identity === 0 ? null : 'identity';
 }
 
-export const compressTimeline: MiddlewareHandler = async (c, next) => {
+const compress = ({ br, gzip }: { br: number; gzip?: number }): MiddlewareHandler => async (c, next) => {
   c.header('Vary', 'Accept-Encoding', { append: true });
   const encoding = negotiate(c.req.header('Accept-Encoding') ?? '');
   if (!encoding) return c.body(null, 406);
@@ -32,11 +32,15 @@ export const compressTimeline: MiddlewareHandler = async (c, next) => {
   const streaming = response.headers.get('Content-Type')?.startsWith('application/x-ndjson');
   const compressor = encoding === 'br'
     ? createBrotliCompress({
-        params: { [constants.BROTLI_PARAM_QUALITY]: 5 },
+        params: { [constants.BROTLI_PARAM_QUALITY]: br },
         flush: streaming ? constants.BROTLI_OPERATION_FLUSH : undefined,
       })
-    : createGzip({ flush: streaming ? constants.Z_SYNC_FLUSH : undefined });
+    : createGzip({ level: gzip, flush: streaming ? constants.Z_SYNC_FLUSH : undefined });
   c.res = new Response(response.body.pipeThrough(Duplex.toWeb(compressor)), response);
   c.res.headers.delete('Content-Length');
   c.res.headers.set('Content-Encoding', encoding);
 };
+
+export const compressTimeline = compress({ br: 5 });
+// Large death lists and damage timelines repeat enough fields to compress well at low CPU cost.
+export const compressAnalysis = compress({ br: 1, gzip: 2 });
