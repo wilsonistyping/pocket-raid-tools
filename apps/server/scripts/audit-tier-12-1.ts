@@ -40,7 +40,6 @@ import {
 } from '@raid/core';
 
 const OUT_DIR = fileURLToPath(new URL('../../../data/audit-12-1/', import.meta.url));
-const ZONE = VENOMOUS_ABYSS.zoneIds[0];
 const ENCOUNTERS = Object.keys(VENOMOUS_ABYSS.encounters).map(Number);
 const HEROIC = 4;
 const MYTHIC = 5;
@@ -88,10 +87,8 @@ const FIGHT_RANKINGS = /* GraphQL */ `
 `;
 
 interface Ranking {
-  duration: number;
   report: { code: string; fightID: number };
   guild?: { name: string } | null;
-  deaths?: number;
 }
 
 /**
