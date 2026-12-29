@@ -124,11 +124,25 @@ function toLoadout(
   };
 }
 
-/**
- * The player's latest combatantinfo event, searched from their last attended encounter backwards.
- * One CombatantInfo events query per encounter (all pulls), same variables for every player — so
- * every summary of the same report shares the cache entries.
- */
+/** Read the whole encounter so every player and the death analysis share the same cache key. */
+async function gearByPull(code: string, actorId: number, encounter: EncounterGroup, fresh: boolean) {
+  const fightIDs = encounter.pulls.map((f) => f.id);
+  const start = encounter.pulls[0]!.startTime;
+  const end = Math.max(...encounter.pulls.map((f) => f.endTime));
+  const events = await fetchEvents(code, fightIDs, start, end, 'CombatantInfo', null, fresh) as CombatantInfoEvent[];
+  const snapshots = new Map<number, CombatantInfoEvent>();
+  for (const event of events) {
+    if (event.sourceID !== actorId || !event.gear?.some((item) => item.id > 0)) continue;
+    const id = event.fight ?? encounter.pulls.find((p) =>
+      p.startTime <= event.timestamp && event.timestamp <= p.endTime)?.id;
+    if (id == null) continue;
+    const previous = snapshots.get(id);
+    if (!previous || event.timestamp >= previous.timestamp) snapshots.set(id, event);
+  }
+  return snapshots;
+}
+
+/** A raid can return to a boss, so search attended pulls in report order, newest first. */
 async function getLoadout(
   code: string,
   actorId: number,
@@ -136,25 +150,21 @@ async function getLoadout(
   abilities: ReportAbility[],
   fresh: boolean,
 ): Promise<PlayerLoadout | undefined> {
-  for (let i = attended.length - 1; i >= 0; i--) {
-    const encounter = attended[i]!;
-    const fightIDs = encounter.pulls.map((f) => f.id);
-    const start = Math.min(...encounter.pulls.map((f) => f.startTime));
-    const end = Math.max(...encounter.pulls.map((f) => f.endTime));
-    const events = (await fetchEvents(
-      code,
-      fightIDs,
-      start,
-      end,
-      'CombatantInfo',
-      null,
-      fresh,
-    )) as CombatantInfoEvent[];
-    const mine = events.filter((e) => e.sourceID === actorId);
-    if (!mine.length) continue;
-    const latest = mine.reduce((a, b) => (b.timestamp >= a.timestamp ? b : a));
-    const pullIndex = encounter.pulls.findIndex((f) => f.id === latest.fight);
-    const loadout = toLoadout(latest, pullIndex >= 0 ? pullIndex + 1 : 1, encounter.encounterID, encounter.name);
+  const pulls = attended.flatMap((encounter) =>
+    encounter.pulls.map((pull, index) => ({ encounter, pull, pullNumber: index + 1 })),
+  ).filter(({ pull }) => pull.friendlyPlayers?.includes(actorId))
+    .sort((a, b) => b.pull.startTime - a.pull.startTime);
+
+  const snapshots = new Map<EncounterGroup, Map<number, CombatantInfoEvent>>();
+  for (const { encounter, pull, pullNumber } of pulls) {
+    let byPull = snapshots.get(encounter);
+    if (!byPull) {
+      byPull = await gearByPull(code, actorId, encounter, fresh);
+      snapshots.set(encounter, byPull);
+    }
+    const latest = byPull.get(pull.id);
+    if (!latest) continue;
+    const loadout = toLoadout(latest, pullNumber, encounter.encounterID, encounter.name);
     const enchantIds = loadout.gear.map((g) => g.enchantId).filter((id): id is number => id != null);
     const [talents, enchantNames] = await Promise.all([
       getPlayerTalents(latest.specID, latest.talentTree, abilities),
