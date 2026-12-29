@@ -16,3 +16,7 @@ export * from './kit.js';
 export * from './playerDetails.js';
 export * from './reviewTools.js';
 export * from './positions.js';
+
+/** Public path shared by the landing page and its conditional GET handler. */
+export const LANDING_SPLASH_URL =
+  '/WoW_Midnight_12.1_CurseOfUlatek_TheVenomousAbyss_008.jpg';
