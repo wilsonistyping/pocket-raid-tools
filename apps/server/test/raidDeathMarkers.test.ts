@@ -14,7 +14,7 @@ vi.mock('graphql-request', () => ({ GraphQLClient: class { request = requestMock
 vi.mock('../src/wcl/auth.js', () => ({ getAccessToken: vi.fn(async () => 'test-token'), verifyAuth: vi.fn() }));
 
 const { clearCache } = await import('../src/cache/db.js');
-const { isCached } = await import('../src/wcl/client.js');
+const { cachedAgeMs } = await import('../src/wcl/client.js');
 const { EVENTS_QUERY } = await import('../src/wcl/queries.js');
 const { getEncounterCooldowns, fetchEvents } = await import('../src/services/cooldowns.js');
 
@@ -33,9 +33,9 @@ const report = { reportData: { report: {
   })),
 } } };
 const page = (data: unknown[]) => ({ reportData: { report: { events: { data, nextPageTimestamp: null } } } });
-const deathsCached = () => isCached(EVENTS_QUERY, {
+const deathsCached = () => cachedAgeMs(EVENTS_QUERY, {
   code: CODE, start: START, end: END, fightIDs: FIGHT_IDS, dataType: 'Deaths', filter: null,
-});
+}) != null;
 const { fight: _fight, ...noPull } = p37.marker;
 const { targetID: _target, ...noVictim } = p37.marker;
 

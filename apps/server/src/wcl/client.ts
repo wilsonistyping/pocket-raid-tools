@@ -2,7 +2,7 @@ import { GraphQLClient } from 'graphql-request';
 import { createHash } from 'node:crypto';
 import { env } from '../env.js';
 import { getAccessToken } from './auth.js';
-import { deleteCache, getCache, setCache, type CacheVersion } from '../cache/db.js';
+import { deleteCache, getCache, getCacheAgeMs, setCache, type CacheVersion } from '../cache/db.js';
 import { coalesce, weightOf } from './upstream.js';
 import { currentGate, throwIfCandidateTimedOut } from './boardContext.js';
 import { currentRequestGate } from './requestContext.js';
@@ -58,13 +58,12 @@ export interface WclRequestOptions<T = unknown> {
   validate?: (data: T) => string | undefined;
 }
 
-/** Whether a response for (query, variables) is already cached (and, with `ttlMs`, still fresh). */
-export function isCached(
+/** Milliseconds since this response was cached, or undefined if it is absent. */
+export function cachedAgeMs(
   query: string,
   variables: Record<string, unknown> = {},
-  ttlMs?: number,
-): boolean {
-  return getCache(cacheKey(query, variables), ttlMs) !== undefined;
+): number | undefined {
+  return getCacheAgeMs(cacheKey(query, variables));
 }
 
 /**

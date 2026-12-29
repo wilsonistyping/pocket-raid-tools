@@ -1,6 +1,6 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { ClientError } from 'graphql-request';
-import { isCached, wclRequest } from '../wcl/client.js';
+import { cachedAgeMs, wclRequest } from '../wcl/client.js';
 import { REPORT_ACCESS_QUERY, REPORT_QUERY } from '../wcl/queries.js';
 
 /** How long one successful read of a report counts as proof that anyone may still read it. */
@@ -24,7 +24,8 @@ export function reportRefusal(err: unknown): 'private' | 'missing' | undefined {
  * that follows is its own check. If Warcraft Logs cannot answer, the stored copy is still served.
  */
 export async function assertReportReadable(code: string): Promise<void> {
-  if (!isCached(REPORT_QUERY, { code }) || isCached(REPORT_QUERY, { code }, REPORT_ACCESS_MS)) return;
+  const age = cachedAgeMs(REPORT_QUERY, { code });
+  if (age == null || age <= REPORT_ACCESS_MS) return;
   const answer = await Promise.race([
     wclRequest<{ reportData: { report: { code: string } | null } }>(
       REPORT_ACCESS_QUERY, { code }, { ttlMs: REPORT_ACCESS_MS },
