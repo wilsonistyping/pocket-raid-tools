@@ -1,0 +1,107 @@
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import raid from './fixtures/raid/damage-cache.json';
+
+process.env.CACHE_DB_PATH = join(mkdtempSync(join(tmpdir(), 'prt-player-summary-')), 'test.sqlite');
+const request = vi.hoisted(() => vi.fn());
+vi.mock('graphql-request', () => ({
+  GraphQLClient: class { request = request; },
+  ClientError: class extends Error {},
+}));
+vi.mock('../src/wcl/auth.js', () => ({ getAccessToken: async () => 'test-token', verifyAuth: vi.fn() }));
+
+const db = await import('../src/cache/db.js');
+const { app } = await import('../src/index.js');
+const { cacheKey } = await import('../src/wcl/client.js');
+const { PLAYER_DETAILS_QUERY, REPORT_QUERY } = await import('../src/wcl/queries.js');
+
+// Same Midnight Falls capture as damage-cache.json, trimmed to one player's helm and stats.
+const combatant = {
+  type: 'combatantinfo', timestamp: 1018919, fight: 4, sourceID: 4, specID: 257,
+  intellect: 2642, stamina: 25928,
+  gear: [{ id: 250051, itemLevel: 289, icon: 'inv_helm_cloth_raidpriestmidnight_d_01.jpg', quality: 4 }],
+};
+const path = (id: number) => `/api/reports/${raid.code}/players/${id}/summary`;
+const report = (data: unknown) => ({ reportData: { report: data } });
+const events = (data: unknown[]) => report({ events: { data, nextPageTimestamp: null } });
+const calls: string[] = [];
+
+beforeEach(() => {
+  db.clearCache();
+  calls.length = 0;
+  request.mockImplementation(async (query: string, v: { dataType?: string; fightIDs?: number[] }) => {
+    const op = /query\s+(\w+)/.exec(query)![1]!;
+    calls.push([v.dataType ?? op, v.fightIDs].filter(Boolean).join(' '));
+    switch (op) {
+      case 'Report':
+        return report({ ...raid.report, code: raid.code });
+      case 'PlayerDetails':
+        return report({ playerDetails: { data: { playerDetails: raid.playerDetails } } });
+      case 'Events':
+        if (v.dataType === 'CombatantInfo') return events(v.fightIDs?.includes(combatant.fight) ? [combatant] : []);
+        return events(v.dataType === 'Deaths' ? raid.deaths : []);
+      case 'EnemyCasts':
+        return events(raid.casts);
+      case 'DeathsTable':
+      case 'DamageTakenTable':
+        return report({ table: { data: { entries: [] } } });
+      default:
+        throw new Error(`Unexpected query ${op}`);
+    }
+  });
+});
+afterEach(() => vi.restoreAllMocks());
+
+it.each([
+  { id: 4, query: '' },
+  { id: 25, query: '?loadout=0' },
+])('returns the same player fields without encounter analysis for player $id', async ({ id, query }) => {
+  const abilities = vi.spyOn(db, 'loadAbilityMap');
+  const projected = await app.request(path(id) + '?loadout=1');
+  expect(projected.status).toBe(200);
+  expect(calls).toEqual(['Report', 'PlayerDetails 4,5', 'CombatantInfo 4,5']);
+  expect(abilities).not.toHaveBeenCalled();
+
+  const full = await app.request(path(id) + query);
+  expect(full.status).toBe(200);
+  const { totals, encounters, ...player } = await full.json();
+  expect(totals.pullsAttended).toBe(1);
+  expect(encounters).toHaveLength(1);
+  expect(await projected.json()).toEqual(player);
+  if (id === 4) {
+    expect(player).toMatchObject({
+      role: 'healer', spec: 'Holy', class: 'Priest',
+      loadout: { pullNumber: 1, stats: { primary: 2642 }, gear: [{ id: 250051, itemLevel: 289 }] },
+    });
+  } else {
+    expect(player).not.toHaveProperty('loadout');
+  }
+});
+
+it('keeps report spec and boss-only role separate and searches attended difficulties newest first', async () => {
+  const { code } = raid;
+  const [early, late] = raid.report.fights;
+  const trash = { id: 1, encounterID: 0, name: 'Trash', startTime: 142695, endTime: 281813 };
+  const fights = [trash, early, { ...late, difficulty: 4, friendlyPlayers: [4] }];
+  db.setCache(cacheKey(REPORT_QUERY, { code }), JSON.stringify(report({ ...raid.report, code, revision: 1, fights })));
+  // Only the unversioned boss role lookup may use its cached empty result.
+  const empty = JSON.stringify(report({ playerDetails: { data: { playerDetails: {} } } }));
+  for (const fightIDs of [[1, 4, 5], [4, 5]]) db.setCache(cacheKey(PLAYER_DETAILS_QUERY, { code, fightIDs }), empty);
+
+  const response = await app.request(path(4) + '?loadout=1');
+  expect(response.status).toBe(200);
+  const player = await response.json();
+  expect(player).toMatchObject({ spec: 'Holy', loadout: { pullNumber: 1, stats: { primary: 2642 } } });
+  expect(player).not.toHaveProperty('role');
+  expect(calls).toEqual(['PlayerDetails 1,4,5', 'CombatantInfo 5', 'CombatantInfo 4']);
+});
+
+it.each([-1, 999])('keeps the same response for a non-player or missing id %i', async (id) => {
+  const projected = await app.request(path(id) + '?loadout=1');
+  const full = await app.request(path(id));
+  expect([projected.status, full.status]).toEqual([404, 404]);
+  expect(await projected.json()).toEqual(await full.json());
+  expect(calls).toEqual(['Report', 'PlayerDetails 4,5']);
+});

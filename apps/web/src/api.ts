@@ -10,7 +10,7 @@ import type {
   Guild,
   GuildReportsPage,
   AbilityDef,
-  PlayerSummary,
+  PlayerLoadoutSummary,
   MplusSeasonInfo,
   CompareBoard,
   CompareEntry,
@@ -271,9 +271,9 @@ export const api = {
         server,
       )}&region=${encodeURIComponent(region)}`,
     ),
-  // M4.0: the report-wide Player Summary (no fresh param by design — finished-report rollup).
+  // The player page only needs identity, stats, gear and talents.
   playerSummary: (code: string, actorId: number) =>
-    get<PlayerSummary>(`/api/reports/${encodeURIComponent(code)}/players/${actorId}/summary`),
+    get<PlayerLoadoutSummary>(`/api/reports/${encodeURIComponent(code)}/players/${actorId}/summary?loadout=1`),
   // M+ Keystone Compare (docs/SPEC-MPLUS-COMPARE.md). The board fan-out can take seconds, so its
   // loads pass a caller `signal` and the client's stale-response guard aborts a superseded one.
   mplusSeason: (signal?: AbortSignal) => get<MplusSeasonInfo>('/api/mplus/season', signal),

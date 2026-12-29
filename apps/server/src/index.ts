@@ -498,7 +498,7 @@ app.get('/api/reports/:code/players/:actorId/summary', async (c) => {
     return c.json({ error: 'actorId must be a number' }, 400);
   }
   try {
-    return c.json(await getPlayerSummary(code, actorId));
+    return c.json(await getPlayerSummary(code, actorId, { loadoutOnly: c.req.query('loadout') === '1' }));
   } catch (err) {
     if (err instanceof Error && /not found/i.test(err.message)) {
       return c.json({ error: err.message }, 404);

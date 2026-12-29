@@ -830,8 +830,8 @@ export interface EncounterDamageTimeline {
 // M4.0 — player summary page (see docs/SPEC-PLAYER-SUMMARY.md)
 // ---------------------------------------------------------------------------
 
-/** Report-wide summary for one actor (the M4.0 Player Summary page payload). */
-export interface PlayerSummary {
+/** Identity and latest loadout shown on the player page. */
+export interface PlayerLoadoutSummary {
   actorId: number;
   name: string;
   /** WCL class token, no spaces. */
@@ -839,9 +839,13 @@ export interface PlayerSummary {
   spec?: string;
   heroSpec?: string;
   role?: Role;
-  totals: PlayerSummaryTotals;
   /** Gear + stats snapshot (§1a); absent when the log carries no combatantinfo events. */
   loadout?: PlayerLoadout;
+}
+
+/** Full report-wide summary, including analysis of each attended encounter. */
+export interface PlayerSummary extends PlayerLoadoutSummary {
+  totals: PlayerSummaryTotals;
   /** One per encounter attended, in report order. */
   encounters: PlayerEncounterSummary[];
 }

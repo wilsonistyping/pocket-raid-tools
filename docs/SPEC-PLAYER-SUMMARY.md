@@ -314,6 +314,8 @@ pull are ignored for v1 `[ASSUMPTION]` (WCL resurrect events exist but we do not
 
 - `GET /api/reports/:code/players/:actorId/summary` → `PlayerSummary` (§4). 404 when the actor id
   is not in the report roster. No `fresh` param (§3).
+- The player page requests `?loadout=1` for `PlayerLoadoutSummary`. It keeps the same identity,
+  role and optional loadout, and skips encounter analysis and totals.
 
 ---
 
