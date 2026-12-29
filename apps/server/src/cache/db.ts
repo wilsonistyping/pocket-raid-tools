@@ -273,6 +273,9 @@ const upsertAbilityStmt = db.prepare(
      aliases = excluded.aliases`,
 );
 
+// Cache the SQLite rows, keeping JSON serialized so callers get independent mutable definitions.
+let abilityRows: readonly AbilityRow[] | undefined;
+
 export function upsertAbility(d: AbilityDef): void {
   upsertAbilityStmt.run({
     id: d.id,
@@ -291,6 +294,7 @@ export function upsertAbility(d: AbilityDef): void {
       d.classCategory && Object.keys(d.classCategory).length ? JSON.stringify(d.classCategory) : null,
     aliases: d.aliases?.length ? JSON.stringify(d.aliases) : null,
   });
+  abilityRows = undefined;
 }
 
 // The seed in packages/core is the authoritative source for the curated taxonomy (and is mirrored,
@@ -310,8 +314,8 @@ const seedTaxonomy = db.transaction((defs: AbilityDef[]) => {
 seedTaxonomy(SEED_ABILITIES);
 
 export function loadAbilityMap(): Map<number, AbilityDef> {
-  const rows = db.prepare('SELECT * FROM abilities').all() as AbilityRow[];
-  return new Map(rows.map((r) => [r.id, rowToDef(r)]));
+  abilityRows ??= db.prepare('SELECT * FROM abilities').all() as AbilityRow[];
+  return new Map(abilityRows.map((r) => [r.id, rowToDef(r)]));
 }
 
 export function allAbilities(): AbilityDef[] {
