@@ -8,7 +8,7 @@
  * Verification tooling, not feature code.
  */
 import { wclRequest } from '../src/wcl/client.js';
-import { getReportMeta } from '../src/services/report.js';
+import { getReportSnapshot } from '../src/services/report.js';
 
 const zoneId = Number(process.argv[2] ?? 53);
 const reportCode = process.argv[3];
@@ -38,7 +38,7 @@ if (!zone) {
 }
 
 if (reportCode) {
-  const meta = await getReportMeta(reportCode);
+  const { meta } = await getReportSnapshot(reportCode);
   console.log(`\nreport ${reportCode} encounters:`);
   for (const enc of meta.encounters) {
     const kills = enc.pulls.filter((p) => p.kill).length;
