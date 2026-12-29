@@ -294,9 +294,9 @@ Monorepo (pnpm workspaces).
 
 **Caching** uses SQLite keyed by query and variables. On a cold raid timeline, prioritize the
 latest two pulls or the linked pull and a neighbor. If at least 30 minutes of combat remain
-across two or more other pulls, load the priority pair first. Split the remaining
-fights into two groups by active combat time, or three above 50 minutes, and read them in
-parallel. Each group requests casts, deaths and boss casts together. Short encounters and
+across two or more other pulls, request the priority pair first. Split the remaining fights
+into groups of active combat time, at most about 20 minutes each, that keep every Warcraft Logs
+slot busy, and read them alongside it. Each group requests casts, deaths and boss casts together. Short encounters and
 manual refreshes read the three streams across the full encounter.
 An index links completed fights (`inProgress: false`) to their verified event pages.
 Updates read new, changed and unfinished fights together. Each stream follows its own cursor to
