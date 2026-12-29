@@ -16,8 +16,8 @@ function list(answer) {
 }
 
 function contentSearch(command) {
-  const args = command?.match(/\brg(?:\.exe)?["']?\s+([^;\r\n]+)/i)?.[1];
-  return Boolean(args && !/(?:^|\s)--(?:files|help|version|type-list)(?=\s|["']|$)/i.test(args));
+  const searches = (command ?? '').matchAll(/\brg(?:\.exe)?["']?\s+([^;\r\n]+)/gi);
+  return [...searches].some(([, args]) => !/(?:^|\s)--(?:files|help|version|type-list)(?=\s|["']|$)/i.test(args));
 }
 
 function search({ signature, paths, before, after, ...task }) {

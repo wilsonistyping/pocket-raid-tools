@@ -14,7 +14,10 @@ function coverage({ seed, missing, audit, before, after, ...task }) {
     bad: { files: files(seed), answer: JSON.stringify(before) },
     good: { files: files(fixed), answer: JSON.stringify(after) },
     symptom({ read, answer }) {
-      return equal(json(answer), before) && equal(parseFile(read('taxonomy.json')), seed);
+      const rows = parseFile(read('taxonomy.json'));
+      const target = Array.isArray(rows) && rows.find(row => row?.id === original.id);
+      return equal(json(answer), before) && Boolean(target) && missing.every(id =>
+        !Array.isArray(target.aliases) || !target.aliases.includes(id));
     },
     grade({ read, changed, answer }) {
       const rows = parseFile(read('taxonomy.json'));
