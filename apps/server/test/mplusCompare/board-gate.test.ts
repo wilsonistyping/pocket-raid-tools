@@ -28,7 +28,6 @@ function deferred<T>() {
   return { promise, resolve };
 }
 const tick = () => new Promise((r) => setTimeout(r, 0));
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const { MPLUS_SEASON_QUERY, MPLUS_CLASSES_QUERY, DUNGEON_RANKINGS_QUERY, REPORT_QUERY, AFFIXES_QUERY, PLAYER_DETAILS_QUERY, EVENTS_BY_ACTOR_QUERY } =
   await import('../../src/wcl/queries.js');
 
@@ -232,14 +231,13 @@ describe('a timed-out candidate schedules no further NESTED fetches', () => {
       }
     });
 
-    const boardP = buildCompareBoard({ ...request, n: 1, candidateTimeoutMs: 15 });
-    await sleep(40); // let the candidate time out while casts page 1 is pending
+    // The candidate timer starts after rankings load. Keep page 1 pending until the board returns.
+    const board = await buildCompareBoard({ ...request, n: 1, candidateTimeoutMs: 15 });
+    expect(board.scan.skipped.some((s) => s.reason === 'timeout')).toBe(true);
     castsPage1.resolve({ reportData: { report: { events: { data: [], nextPageTimestamp: 999 } } } }); // page 2 available
-    const board = await boardP;
-    await sleep(10); // give any orphan a chance to (wrongly) schedule page 2
+    await tick(); // let the resumed fetch loop attempt page 2
 
     expect(castStarts).toHaveLength(1); // page 2 (start=999) was never requested
-    expect(board.scan.skipped.some((s) => s.reason === 'timeout')).toBe(true);
   });
 
   it('does not fetch affixes after timing out on the report inside getReportMeta', async () => {
@@ -260,11 +258,10 @@ describe('a timed-out candidate schedules no further NESTED fetches', () => {
       }
     });
 
-    const boardP = buildCompareBoard({ ...request, n: 1, candidateTimeoutMs: 15 });
-    await sleep(40); // candidate times out while the report is pending
+    const board = await buildCompareBoard({ ...request, n: 1, candidateTimeoutMs: 15 });
+    expect(board.scan.skipped.some((s) => s.reason === 'timeout')).toBe(true);
     reportPending.resolve({ reportData: { report } }); // report has keystoneAffixes -> would join affixes
-    await boardP;
-    await sleep(10);
+    await tick();
 
     expect(reportCalls).toBe(1);
     expect(affixCalls).toBe(0); // the nested affix fetch never started after the timeout
