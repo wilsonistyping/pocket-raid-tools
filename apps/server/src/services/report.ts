@@ -251,6 +251,9 @@ async function getPlayerScopeMap(
 // poll without freezing its fight list. Bulk consumers such as M+ Compare do not opt in, preserving
 // immutable-cache economics for the many historical reports they scan.
 export const REPORT_REVALIDATE_MS = 60_000;
+// A phone that was locked or offline missed its polls, so its first check may not get a copy that
+// predates them. Ordinary polls keep the longer age: each new snapshot costs every open section a read.
+export const REPORT_CATCH_UP_MS = 20_000;
 
 interface SnapshotOptions {
   fresh?: boolean;
@@ -261,6 +264,8 @@ interface SnapshotOptions {
 export interface ReportMetaOptions extends SnapshotOptions {
   /** Reuse metadata written within the last minute; otherwise re-fetch and replace it. */
   revalidate?: boolean;
+  /** Tighten `revalidate` to REPORT_CATCH_UP_MS. */
+  catchUp?: boolean;
   /**
    * Resolve each player's spec/heroSpec via `playerDetails` (default true).
    *
@@ -288,13 +293,13 @@ type EncounterOptions = SnapshotOptions & { difficulty?: number };
 
 /** Keep the original fight IDs (including trash) so scope can run alongside encounter events. */
 export async function getReportSnapshot(
-  code: string, opts: SnapshotOptions & { revalidate?: boolean } = {}, validateReport = true,
+  code: string, opts: SnapshotOptions & Pick<ReportMetaOptions, 'revalidate' | 'catchUp'> = {}, validateReport = true,
 ) {
   const refresh = opts.fresh ?? false;
   const revalidate = !refresh && (opts.revalidate ?? false);
   const data = await wclRequest<ReportQueryResult>(REPORT_QUERY, { code }, {
     refresh,
-    ...(revalidate ? { ttlMs: REPORT_REVALIDATE_MS } : {}),
+    ...(revalidate ? { ttlMs: opts.catchUp ? REPORT_CATCH_UP_MS : REPORT_REVALIDATE_MS } : {}),
     validate: validateReport ? (r) => reportProblem(r, code) : undefined,
   });
   const report = data.reportData.report;

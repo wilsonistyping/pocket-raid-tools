@@ -84,6 +84,14 @@ const BASE =
 /** Fired when the server rejects our access key (401); App shows the key-entry gate. */
 export const UNAUTHORIZED_EVENT = 'prt:unauthorized';
 
+function unreachable(): Error {
+  return new Error(
+    import.meta.env.DEV
+      ? `Could not reach the server at ${BASE || 'this origin'}. Is it running (pnpm dev:server)?`
+      : 'Could not reach the server. Check your connection and try again.',
+  );
+}
+
 async function request(path: string, init?: RequestInit): Promise<Response> {
   let res: Response;
   const accessKey = getAccessKey();
@@ -101,11 +109,7 @@ async function request(path: string, init?: RequestInit): Promise<Response> {
     // A deliberate caller abort is not a connectivity failure; surface it as-is so the caller's
     // stale-response guard can swallow it rather than flashing "could not reach the server".
     if (init?.signal?.aborted) throw init.signal.reason ?? err;
-    throw new Error(
-      import.meta.env.DEV
-        ? `Could not reach the server at ${BASE || 'this origin'}. Is it running (pnpm dev:server)?`
-        : 'Could not reach the server. Check your connection and try again.',
-    );
+    throw unreachable();
   }
   if (res.status === 401) {
     // Locked deployment and our key is missing/wrong: raise the gate, keep the thrown error terse
@@ -126,9 +130,18 @@ async function request(path: string, init?: RequestInit): Promise<Response> {
   return res;
 }
 
+/** The connection can also drop partway through the body. */
+async function readJson<T>(res: Response, signal?: AbortSignal): Promise<T> {
+  try {
+    return (await res.json()) as T;
+  } catch (err) {
+    if (signal?.aborted) throw signal.reason ?? err;
+    throw err instanceof SyntaxError ? err : unreachable();
+  }
+}
+
 async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const response = await request(path, signal ? { signal } : undefined);
-  return response.json() as Promise<T>;
+  return readJson(await request(path, signal ? { signal } : undefined), signal);
 }
 
 /**
@@ -174,7 +187,7 @@ interface CooldownOptions extends AnalysisRequest {
 async function encounterCooldowns(code: string, enc: EncounterRef, opts: CooldownOptions = {}): Promise<EncounterCooldownResponse> {
   const path = encounterPath(code, enc, 'cooldowns', { ...opts, stream: !!opts.onPreview && !opts.fresh });
   const res = await request(path, { signal: opts.signal });
-  if (!res.headers.get('content-type')?.startsWith('application/x-ndjson')) return res.json();
+  if (!res.headers.get('content-type')?.startsWith('application/x-ndjson')) return readJson(res, opts.signal);
 
   // A fetch chunk may split a UTF-8 character or contain both frames. A preview alone,
   // even a correctly terminated one, must never count as the finished timeline.
@@ -227,11 +240,12 @@ async function encounterCooldowns(code: string, enc: EncounterRef, opts: Cooldow
 }
 
 async function requestReportPoll(
-  code: string, query: Record<string, string>, signal?: AbortSignal,
+  code: string, query: Record<string, string>, signal?: AbortSignal, catchUp = false,
 ): Promise<ReportMeta | null> {
   const params = new URLSearchParams(query);
+  if (catchUp) params.set('catchUp', '1');
   const res = await request(`/api/reports/${encodeURIComponent(code)}?${params}`, { signal, cache: 'no-store' });
-  return res.status === 204 ? null : res.json();
+  return res.status === 204 ? null : readJson(res, signal);
 }
 
 export const api = {
@@ -242,10 +256,11 @@ export const api = {
     const qs = params.toString();
     return get<ReportMeta>(`/api/reports/${encodeURIComponent(code)}${qs ? `?${qs}` : ''}`, opts.signal);
   },
-  pollReport: (code: string, snapshot: string, signal?: AbortSignal) =>
-    requestReportPoll(code, { pollSnapshot: snapshot }, signal),
-  pollOverview: (code: string, snapshot: string, signal?: AbortSignal) =>
-    requestReportPoll(code, { overview: '1', pollOverviewSnapshot: snapshot }, signal),
+  // `catchUp` asks for a copy at most 20 seconds old, after time spent locked or offline.
+  pollReport: (code: string, snapshot: string, signal?: AbortSignal, catchUp?: boolean) =>
+    requestReportPoll(code, { pollSnapshot: snapshot }, signal, catchUp),
+  pollOverview: (code: string, snapshot: string, signal?: AbortSignal, catchUp?: boolean) =>
+    requestReportPoll(code, { overview: '1', pollOverviewSnapshot: snapshot }, signal, catchUp),
   encounterCooldowns,
   // M2 deaths — list tier (all deaths) and detail tier (one death, by key).
   encounterDeaths: (code: string, enc: EncounterRef, opts: AnalysisRequest = {}) =>

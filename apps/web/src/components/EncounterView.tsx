@@ -20,7 +20,7 @@ import { SHOW_REVIEW } from '../flags.js';
 import { ReviewView, type PlayerInfo, type PullInfo } from './ReviewView.js';
 import type { FetchReviewWindow } from '../reviewStore.js';
 import { api, type EncounterRef } from '../api.js';
-import { analysisDiagnostic, analysisError } from '../analysisError.js';
+import { analysisDiagnostic, analysisError, lostConnection } from '../analysisError.js';
 import { RosterSidebar, type RosterMember } from './RosterSidebar.js';
 import { PullSidebar } from './PullSidebar.js';
 import { PlayerHeader, type TrackedAbility } from './PlayerHeader.js';
@@ -145,6 +145,10 @@ export interface EncounterViewProps {
   report: ReportMeta;
   /** Full report returned alongside the initial timeline or a manual refresh. */
   onReport?: (report: ReportMeta) => void;
+  /** A read was lost with the connection. The parent decides when to try again. */
+  onLost?: () => void;
+  /** Counts the checks that reached the server and found nothing new: time to repeat a lost read. */
+  rechecks?: number;
   /** The encounter group being viewed (id + difficulty). EncounterView is keyed on this by its
       parent, so a switch remounts it — every selection/filter/death cache resets without manual
       bookkeeping. */
@@ -200,6 +204,8 @@ function withBoss(
 export function EncounterView({
   report,
   onReport,
+  onLost,
+  rechecks = 0,
   encounter,
   onSelectEncounter,
   initialSection,
@@ -227,6 +233,7 @@ export function EncounterView({
   const [polling, setPolling] = useState(false);
   const refreshing = manualRefresh || polling;
   const [error, setError] = useState<string | null>(null);
+  const [timelineLost, setTimelineLost] = useState(false);
 
   // Keystone runs (SPEC-MPLUS): the group's kind branches labels (run vs pull), the result
   // color channel, segment bands, and the by-run default section.
@@ -287,6 +294,7 @@ export function EncounterView({
   const {
     deaths, deathsLoading, deathsRefreshing, deathsError, retryDeaths, refreshDeaths,
     selectedDeathKey, deathDetail, detailLoading, detailError, openDeath, openDeathKey, closeDeath, retryDetail,
+    lost: deathsLost, retryLost: retryLostDeaths,
   } = useEncounterDeaths(report.code, encounter, section === 'deaths' && !metadataError, snapshot);
 
   // Back can return to a death from a newer encounter response than the report poll.
@@ -306,7 +314,7 @@ export function EncounterView({
   const [comparedDeath, setComparedDeath] = useState<{ key: string; actorId: number; abilityId: number }>();
   const {
     mechanics, selectedDmg, setSelectedDmg, resetDamageDefaults, selectionReady, damageTimeline, damageLoading,
-    timelineCurrent, hasSelectionData, damageRefreshing, damageError, retryDamage, refreshDamage, unlistedDmg,
+    timelineCurrent, hasSelectionData, damageRefreshing, damageError, damageLost, retryDamage, refreshDamage, unlistedDmg,
   } = useEncounterDamage(report.code, encounter, section === 'damage' && !metadataError, snapshot);
 
   // Back can target a pull first seen in Damage taken. A timeline retained across a
@@ -367,6 +375,7 @@ export function EncounterView({
     const request = new AbortController();
     timelineRequest.current = { controller: request, fresh };
     setError(null);
+    setTimelineLost(false);
     if (!timeline) setLoading(true);
     let hasPreview = readyPullIds != null;
     try {
@@ -390,7 +399,11 @@ export function EncounterView({
         onReport?.(full);
       }
     } catch (e) {
-      if (!request.signal.aborted) setError(analysisError(analysisDiagnostic(e), hasPreview ? 'the remaining pulls' : 'the cooldown timeline'));
+      if (!request.signal.aborted) {
+        const diagnostic = analysisDiagnostic(e);
+        setError(analysisError(diagnostic, hasPreview ? 'the remaining pulls' : 'the cooldown timeline'));
+        setTimelineLost(!fresh && lostConnection(diagnostic));
+      }
     } finally {
       if (timelineRequest.current?.controller === request && !request.signal.aborted) {
         timelineRequest.current = null;
@@ -423,6 +436,19 @@ export function EncounterView({
     void loadReviewIndex(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [snapshot]);
+
+  // The report has already moved on, so no later poll would ask for a lost read again.
+  const lost = timelineLost || deathsLost || damageLost;
+  useEffect(() => {
+    if (lost) onLost?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lost]);
+  useEffect(() => {
+    if (timelineLost) void loadTimeline(false);
+    if (deathsLost) retryLostDeaths();
+    if (damageLost) retryDamage();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rechecks]);
 
   // Load the full taxonomy once, for the class-kit overlay in the player header.
   useEffect(() => {

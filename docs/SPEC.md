@@ -314,6 +314,8 @@ deferred to deploy time. Full rationale + deploy checklist: `docs/DEPLOYMENT.md`
   to skip player details and receive empty actor and ability lists with `playersDeferred: true`.
   Background polls use `?pollSnapshot=<snapshot>` for full reports or
   `?overview=1&pollOverviewSnapshot=<snapshot>` for overviews. Each ignores the other's parameter.
+  The first poll after a wake or reconnect adds `catchUp=1`, which accepts cached metadata up to 20 seconds
+  old instead of 60.
   After revalidation, an exact nonempty match returns `204` with `Cache-Control: private, no-store`.
   Manual refresh and missing or changed snapshots return the usual JSON for the requested view.
 - `GET /api/reports/:code/encounters/:id/cooldowns` returns the timeline. The first encounter

@@ -109,7 +109,7 @@ it.each(views)('skips ten hidden $name ticks and catches up once with new pulls'
   expect(screen.getByText('4 pulls')).toBeTruthy();
   await advance(60_000);
   expect(fetchReport.mock.calls.map(([url]) => new URL(url, location.href).search)).toEqual([
-    query + 'upload-1', query + 'upload-1', query + 'upload-3', query + 'upload-4',
+    query + 'upload-1', query + 'upload-1&catchUp=1', query + 'upload-3', query + 'upload-4',
   ]);
 });
 
@@ -127,19 +127,28 @@ it.each(views)('keeps the $name on a 204 catch-up and follows the next upload', 
   expect(screen.getByText('2 pulls')).toBeTruthy();
   await advance(60_000);
   expect(fetchReport.mock.calls.map(([url]) => new URL(url, location.href).search)).toEqual([
-    query + 'upload-1', query + 'upload-1', query + 'upload-2',
+    query + 'upload-1&catchUp=1', query + 'upload-1', query + 'upload-2',
   ]);
 });
 
-it('keeps the original deadline across short switches and never overlaps a pending poll', async () => {
+it('checks at most every 20 seconds however often the phone is locked and unlocked', async () => {
+  await openReport();
+  fetchReport.mockClear();
+  for (let second = 0; second < 120; second++) {
+    await hidden(true);
+    await hidden(false);
+    await advance(1_000);
+  }
+  expect(fetchReport).toHaveBeenCalledTimes(6);
+});
+
+it('checks at once after a 25-second lock and never overlaps a pending poll', async () => {
   await openReport();
   const finish = delayNextPoll();
-  await advance(30_000);
   await hidden(true);
-  await advance(29_999);
-  await hidden(false);
+  await advance(25_000);
   expect(fetchReport).toHaveBeenCalledTimes(1);
-  await advance(1);
+  await hidden(false);
   expect(fetchReport).toHaveBeenCalledTimes(2);
   await hidden(true);
   await advance(65_000);
@@ -172,7 +181,7 @@ it.each(views)('applies the catch-up after a frozen tab resumes a pending $name 
   expect(new URL(fetchReport.mock.calls[1]![0], location.href).search).toBe(query + 'upload-2');
 });
 
-it('keeps the last good report on a failed catch-up and retries after one minute', async () => {
+it('keeps the last good report on a failed catch-up and retries after five seconds', async () => {
   await openReport();
   await hidden(true);
   await advance(300_000);
@@ -181,7 +190,7 @@ it('keeps the last good report on a failed catch-up and retries after one minute
   expect(screen.getByText('1 pull')).toBeTruthy();
   await hidden(true);
   await hidden(false);
-  await advance(59_999);
+  await advance(4_999);
   expect(fetchReport).toHaveBeenCalledTimes(2);
   await advance(1);
   expect(screen.getByText('2 pulls')).toBeTruthy();
@@ -206,7 +215,7 @@ it('keeps the usual cutoff if a short switch ended before the report aged out', 
   await advance(10_000);
   await hidden(false);
   await advance(120_000);
-  expect(fetchReport).toHaveBeenCalledTimes(1);
+  expect(fetchReport).toHaveBeenCalledTimes(2);
 });
 
 it.each([
@@ -240,7 +249,7 @@ it('starts a new deadline when a different report opens in the hidden tab', asyn
     window.dispatchEvent(new PopStateEvent('popstate'));
   });
   await hidden(false);
-  await advance(59_999);
+  await advance(19_999);
   expect(fetchReport).toHaveBeenCalledTimes(2);
   await advance(1);
   expect(fetchReport).toHaveBeenCalledTimes(3);

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ReportMeta } from '@raid/core';
 import { findEncounterGroup } from '@raid/core';
 import { SHOW_MPLUS } from './flags.js';
+import { analysisDiagnostic, lostConnection } from './analysisError.js';
 import { api, UNAUTHORIZED_EVENT, type EncounterRef } from './api.js';
 import { recordReport } from './history.js';
 import { AccessGate } from './components/AccessGate.js';
@@ -38,6 +39,10 @@ const MAX_LIVE_SESSION_MS = 24 * 60 * 60 * 1000;
 // Any response keeps the Railway site awake, so a page nobody is using has to stop asking. Raids
 // rarely pause this long, and a touch, key or wake starts the time over.
 const QUIET_MS = 30 * 60_000;
+// The server's REPORT_CATCH_UP_MS: checking again sooner than this could only return the same copy.
+const CATCH_UP_GAP_MS = 20_000;
+// After a lost connection. Once these run out, the ordinary poll is the retry.
+const RETRY_MS = [5_000, 15_000, 30_000];
 const PRESENCE_EVENTS = ['pointerdown', 'keydown', 'wheel'] as const;
 
 function isPotentiallyLive(report: ReportMeta, now = Date.now()): boolean {
@@ -100,6 +105,9 @@ export function App() {
   // Monotonic id of the latest loadReport call; late responses from superseded loads are dropped.
   const loadSeqRef = useRef(0);
   const pollRequest = useRef<AbortController | null>(null);
+  // An open encounter's lost reads share the report poll's timer, so they stop whenever it does.
+  const [rechecks, setRechecks] = useState(0);
+  const retrySoon = useRef<(() => void) | null>(null);
   // Locked deployment: any 401 raises the full-screen access-key gate (see api.ts).
   const [locked, setLocked] = useState(false);
   useEffect(() => {
@@ -223,25 +231,28 @@ export function App() {
   }
 
   /** Update an open report in place: no loading flash, route reset, or error banner for a poll. */
-  async function revalidateOpenReport(current: ReportMeta, signal: AbortSignal): Promise<void> {
+  async function revalidateOpenReport(
+    current: ReportMeta, signal: AbortSignal, catchUp: boolean,
+  ): Promise<'unchanged' | 'lost' | undefined> {
     const seq = loadSeqRef.current;
     try {
       const poll = current.playersDeferred ? api.pollOverview : api.pollReport;
       const raw = current.snapshot
-        ? await poll(current.code, current.snapshot, signal)
+        ? await poll(current.code, current.snapshot, signal, catchUp)
         : await api.report(current.code, { overview: current.playersDeferred, signal });
       // A timeline may have supplied the full report while this lightweight poll was in flight.
-      if (signal.aborted || seq !== loadSeqRef.current || reportRef.current !== current || raw === null) return;
+      if (signal.aborted || seq !== loadSeqRef.current || reportRef.current !== current) return;
       // A fight can finish or be re-exported without moving the last event timestamp.
-      if ((current.snapshot ?? current.endTime) === (raw.snapshot ?? raw.endTime)) return;
+      if (raw === null || (current.snapshot ?? current.endTime) === (raw.snapshot ?? raw.endTime)) return 'unchanged';
       const meta = visibleMeta(raw);
       // An overdue catch-up can start in finally before React renders this update.
       reportRef.current = meta;
       setReport(meta);
       setError(null);
       recordReport(meta);
-    } catch {
+    } catch (e) {
       // Background polling is best-effort. Keep the last good snapshot and the manual Refresh path.
+      if (!signal.aborted && lostConnection(analysisDiagnostic(e))) return 'lost';
     }
   }
 
@@ -450,12 +461,17 @@ export function App() {
   useEffect(() => {
     if (!report || !isPotentiallyLive(report)) return;
     const code = report.code;
-    let nextPollAt = Date.now() + LIVE_REPORT_POLL_MS;
+    let checkedAt = Date.now();
+    let nextPollAt = checkedAt + LIVE_REPORT_POLL_MS;
     let timer: number | undefined;
     let hiddenWhileLive = false;
     let version = report.snapshot ?? report.endTime;
     let quietAt = Date.now() + QUIET_MS;
     let quietReconnect = false;
+    let catchUp = false;
+    let lost = false;
+    let retries = 0;
+    let readsLost = false;
 
     function restartQuiet() {
       quietAt = Date.now() + QUIET_MS;
@@ -474,7 +490,7 @@ export function App() {
       const live = isPotentiallyLive(current, now);
       // Only a tab that crossed the 24-hour cutoff while hidden gets one final check.
       if (live) hiddenWhileLive = document.hidden;
-      if (document.hidden || pollRequest.current || (!live && !hiddenWhileLive)) return;
+      if (document.hidden || !navigator.onLine || pollRequest.current || (!live && !hiddenWhileLive)) return;
       if (now >= quietAt) return;
       if (now < nextPollAt) {
         timer = window.setTimeout(schedule, nextPollAt - now);
@@ -482,14 +498,40 @@ export function App() {
       }
 
       hiddenWhileLive = false;
+      checkedAt = now;
       nextPollAt = now + LIVE_REPORT_POLL_MS;
+      if (!lost) retries = 0;
+      lost = false;
       const controller = new AbortController();
       pollRequest.current = controller;
-      void revalidateOpenReport(current, controller.signal).finally(() => {
+      void revalidateOpenReport(current, controller.signal, catchUp).then((result) => {
         if (pollRequest.current !== controller) return;
         pollRequest.current = null;
+        if (result === 'lost') return onLost();
+        catchUp = false;
+        if (result === 'unchanged' && readsLost) {
+          readsLost = false;
+          setRechecks((n) => n + 1);
+        }
         schedule();
       });
+    }
+
+    function onLost() {
+      // Requests dropped together share one retry.
+      if (!lost) {
+        lost = true;
+        const wait = RETRY_MS[retries++];
+        if (wait != null) nextPollAt = Math.min(nextPollAt, Date.now() + wait);
+      }
+      schedule();
+    }
+
+    /** Check now, or as soon as the server could have a newer copy. Locking and unlocking can't outrun it. */
+    function catchUpNow() {
+      catchUp = true;
+      nextPollAt = Math.min(nextPollAt, checkedAt + CATCH_UP_GAP_MS);
+      schedule();
     }
 
     function onPresence() {
@@ -497,8 +539,13 @@ export function App() {
       schedule();
     }
     function onVisibility() {
-      if (!document.hidden) restartQuiet();
-      schedule();
+      if (document.hidden) return schedule();
+      restartQuiet();
+      catchUpNow();
+    }
+    function onPageShow(e: PageTransitionEvent) {
+      // Back from another site, Safari can restore the page without a visibilitychange.
+      if (e.persisted) onVisibility();
     }
     function onOnline() {
       // Flaky Wi-Fi can reconnect all night with nobody there. A quiet page checks once, not every time.
@@ -506,18 +553,28 @@ export function App() {
         quietReconnect = true;
         quietAt = Date.now() + LIVE_REPORT_POLL_MS;
       }
-      schedule();
+      // A check sent over the old connection can hang until it times out.
+      pollRequest.current?.abort();
+      pollRequest.current = null;
+      catchUpNow();
     }
 
+    retrySoon.current = () => {
+      readsLost = true;
+      onLost();
+    };
     schedule();
     document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pageshow', onPageShow);
     window.addEventListener('online', onOnline);
     for (const type of PRESENCE_EVENTS) window.addEventListener(type, onPresence, { capture: true, passive: true });
     return () => {
       window.clearTimeout(timer);
       document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pageshow', onPageShow);
       window.removeEventListener('online', onOnline);
       for (const type of PRESENCE_EVENTS) window.removeEventListener(type, onPresence, { capture: true });
+      retrySoon.current = null;
       pollRequest.current?.abort();
       pollRequest.current = null;
     };
@@ -643,6 +700,8 @@ export function App() {
             setReport(meta);
             if (meta.endTime !== report.endTime) recordReport(meta);
           }}
+          onLost={() => retrySoon.current?.()}
+          rechecks={rechecks}
           initialSection={entry.section}
           initialPullId={entry.pullId}
           initialActorId={entryActorId}

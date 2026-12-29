@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import type { DeathReport, EncounterDeaths } from '@raid/core';
 import { api, type EncounterRef } from '../api.js';
-import { analysisDiagnostic, isMissingDeath } from '../analysisError.js';
+import { analysisDiagnostic, isMissingDeath, lostConnection } from '../analysisError.js';
 
 export interface EncounterDeathsState {
   /** The list tier, carried over a reload until the next list lands. */
@@ -21,6 +21,9 @@ export interface EncounterDeathsState {
   openDeathKey: (key: string) => void;
   closeDeath: () => void;
   retryDetail: () => void;
+  /** A plain read was lost with the connection. A failed Refresh waits for its Retry button. */
+  lost: boolean;
+  retryLost: () => void;
 }
 
 /** Only a full Refresh extends to other deaths opened while it is pending. */
@@ -47,6 +50,10 @@ interface State {
   /** The row the caller opened, shown until the list or the detail carries the key. */
   opened: DeathReport | null;
 }
+
+const lostList = (s: State) => !s.listError?.fresh && lostConnection(s.listError?.message);
+const lostDetail = (s: State) =>
+  s.selected != null && !s.retrySelectedFresh && lostConnection(s.failed.get(s.selected));
 
 const without = <K, V>(m: ReadonlyMap<K, V>, k: K) => new Map([...m].filter(([key]) => key !== k));
 
@@ -155,6 +162,10 @@ function createStore(code: string, encounter: EncounterRef, snapshot: string | n
     retryDetail() {
       if (state.selected) this.open(state.selected, null);
     },
+    retryLost() {
+      if (lostList(state)) this.retryList();
+      if (lostDetail(state)) this.retryDetail();
+    },
     invalidate(fresh: boolean) {
       // A poll replaces interrupted reads in kind. Completed reads and failures start over normally.
       const listMode = state.listRequest ?? 'cached';
@@ -227,6 +238,7 @@ export function useEncounterDeaths(
   const openDeathKey = useCallback((key: string) => store.open(key, null), [store]);
   const closeDeath = useCallback(() => store.close(), [store]);
   const retryDetail = useCallback(() => store.retryDetail(), [store]);
+  const retryLost = useCallback(() => store.retryLost(), [store]);
 
   const key = s.selected;
   let deathDetail: DeathReport | null = null;
@@ -255,5 +267,7 @@ export function useEncounterDeaths(
     openDeathKey,
     closeDeath,
     retryDetail,
+    lost: ((active || key != null) && lostList(s)) || lostDetail(s),
+    retryLost,
   };
 }

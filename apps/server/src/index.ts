@@ -402,7 +402,9 @@ app.get('/api/reports/:code', async (c) => {
     // Existing overview clients expect JSON even when they send the full report's pollSnapshot.
     const pollSnapshot = fresh ? undefined : c.req.query(overview ? 'pollOverviewSnapshot' : 'pollSnapshot');
     if (pollSnapshot) c.header('Cache-Control', 'private, no-store');
-    const { meta, hydrate } = await getReportSnapshot(c.req.param('code'), { fresh, revalidate: true });
+    const { meta, hydrate } = await getReportSnapshot(c.req.param('code'), {
+      fresh, revalidate: true, catchUp: c.req.query('catchUp') === '1',
+    });
     // Only skip the body after the usual report validation and upload check.
     if (pollSnapshot && pollSnapshot === meta.snapshot) return c.body(null, 204);
     // Deliberately NOT recorded server-side: report/guild history is per-user, kept in the

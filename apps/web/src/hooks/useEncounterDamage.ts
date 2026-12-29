@@ -7,7 +7,7 @@ import type {
   PlayerPullDamage,
 } from '@raid/core';
 import { api, type EncounterRef } from '../api.js';
-import { analysisDiagnostic } from '../analysisError.js';
+import { analysisDiagnostic, lostConnection } from '../analysisError.js';
 import { defaultDamageIds } from '../components/DamageMechanicBar.js';
 
 export interface EncounterDamage {
@@ -28,6 +28,8 @@ export interface EncounterDamage {
   damageLoading: boolean;
   damageRefreshing: boolean;
   damageError: string | null;
+  /** A plain read was lost with the connection. A failed Refresh waits for its Retry button. */
+  damageLost: boolean;
   retryDamage: () => void;
   refreshDamage: () => void;
   /** Selected ids missing from the mechanic list. The server omits their marks. Empty until the list loads. */
@@ -410,6 +412,8 @@ export function useEncounterDamage(
 
   const failedSelected = [...s.selected].sort((a, b) => a - b).find((id) => s.failed.has(id));
   const damageLoading = s.mechanicsBusy || s.skeletonBusy || [...s.selected].some((id) => s.inflight.has(id));
+  const damageError =
+    s.mechanicsError ?? s.skeletonError ?? (failedSelected != null ? s.failed.get(failedSelected)! : null);
   return {
     mechanics: mechanics ?? NO_MECHANICS,
     selectedDmg: s.selected,
@@ -422,8 +426,8 @@ export function useEncounterDamage(
     damageLoading,
     // Even a deselected mechanic's pending request can supply the refreshed pull rows.
     damageRefreshing: s.fresh && busy(s),
-    damageError:
-      s.mechanicsError ?? s.skeletonError ?? (failedSelected != null ? s.failed.get(failedSelected)! : null),
+    damageError,
+    damageLost: !s.fresh && lostConnection(damageError),
     retryDamage,
     refreshDamage,
     unlistedDmg,

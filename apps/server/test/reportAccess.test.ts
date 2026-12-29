@@ -158,3 +158,42 @@ describe('a stored report that is still public', () => {
     expect((await get(ROUTES[0]!)).status).toBe(200);
   });
 });
+
+describe('a phone catching up after it was locked or offline', () => {
+  const upstreamReads = () => requestMock.mock.calls.length;
+  const check = async (query = '') => {
+    const { snapshot } = await (await get(REPORT)).json() as { snapshot?: string };
+    requestMock.mockClear();
+    return get(`${REPORT}?pollSnapshot=${snapshot ?? 'none'}${query}`);
+  };
+
+  it('gets a copy at most 20 seconds old, while ordinary polls keep sharing one for a minute', async () => {
+    await store(REPORT);
+    wait(20_000);
+    await check('&catchUp=1');
+    expect(upstreamReads()).toBe(0);
+    wait(1);
+    await check();
+    expect(upstreamReads()).toBe(0);
+    await check('&catchUp=1');
+    expect(upstreamReads()).toBeGreaterThan(0);
+  });
+
+  it('shares one read between phones unlocked together', async () => {
+    await store(REPORT);
+    wait(21_000);
+    await Promise.all(Array.from({ length: 10 }, () => get(`${REPORT}?pollSnapshot=old&catchUp=1`)));
+    expect(requestMock.mock.calls.filter(([query]) => /query Report\b/.test(query))).toHaveLength(1);
+  });
+
+  it('is refused once the report is private, and does not extend the ten minutes for stored sections', async () => {
+    await store(ROUTES[0]!);
+    upstream = PRIVATE;
+    for (let i = 0; i < 20; i++) {
+      wait(30_000);
+      expect((await app.request(`${REPORT}?pollSnapshot=old&catchUp=1`, { headers: { 'x-forwarded-for': `10.0.0.${i}` } })).status).toBe(403);
+    }
+    wait(1);
+    expect((await get(ROUTES[0]!)).status).toBe(403);
+  });
+});

@@ -8,6 +8,11 @@ export function isMissingDeath(error: string): boolean {
   return /^Death \d+:\d+:\d+ not found in encounter \d+$/.test(error);
 }
 
+/** The request or its response never arrived, so asking again can help. Any answer from the server is final. */
+export function lostConnection(error: string | null | undefined): boolean {
+  return /^(Could not reach the server|Timeline interrupted)\b/.test(error ?? '');
+}
+
 /** The API client keeps the server's error text or, for non-JSON responses, the HTTP status line. */
 export function analysisError(
   error: string | null, subject: 'deaths' | 'related deaths' | 'damage taken' | 'full details' | 'the cooldown timeline' | 'the remaining pulls',
