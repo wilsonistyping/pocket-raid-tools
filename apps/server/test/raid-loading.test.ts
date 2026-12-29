@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { Duplex } from 'node:stream';
 import { brotliDecompressSync, createBrotliDecompress, createGunzip, gunzipSync } from 'node:zlib';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { GraphQLError } from 'graphql';
 import type { EncounterCooldownTimeline } from '@raid/core';
 
 // Exercise Hono, the WCL request guard and SQLite. Only the network is stubbed.
@@ -17,7 +18,9 @@ vi.mock('graphql-request', async (original) => ({
 vi.mock('../src/wcl/auth.js', () => ({ getAccessToken: async () => 'stub', verifyAuth: vi.fn() }));
 
 const { app } = await import('../src/index.js');
-const { clearCache, getCache, setCache, loadAbilityMap, upsertAbility } = await import('../src/cache/db.js');
+const cache = await import('../src/cache/db.js');
+const { clearCache, getCache, setCache, loadAbilityMap, upsertAbility } = cache;
+const { REPORT_REVALIDATE_MS } = await import('../src/services/report.js');
 const { cacheKey } = await import('../src/wcl/client.js');
 const { readEventStream } = await import('../src/services/eventPages.js');
 const { REPORT_QUERY, EVENTS_QUERY, ENEMY_CASTS_QUERY, PLAYER_DETAILS_QUERY, RAID_EVENTS_QUERY } =
@@ -754,6 +757,81 @@ describe('complete event pages', () => {
     const read = vi.fn(async (_, v) => wrap({ events: page([], v.start + 1) }));
     await expect(readEventStream(read, range, 'Casts', null)).rejects.toThrow('200 pages');
     expect(read).toHaveBeenCalledTimes(200);
+  });
+});
+
+describe('background report polls', () => {
+  const reportKey = cacheKey(REPORT_QUERY, { code });
+
+  it('reads only the report on an exact match and preserves ordinary, deferred and fresh loads', async () => {
+    const full = await json(path);
+    const poll = path + '?pollSnapshot=' + full.snapshot;
+    const read = vi.spyOn(cache, 'getCache');
+    try {
+      const res = await get(poll);
+      expect(res.status).toBe(204);
+      expect(res.headers.get('cache-control')).toBe('private, no-store');
+      expect((await res.arrayBuffer()).byteLength).toBe(0);
+      expect(read.mock.calls.map(([key]) => key)).toEqual([reportKey]);
+    } finally {
+      read.mockRestore();
+    }
+
+    expect(await json(path)).toEqual(full);
+    expect(await json(path + '?pollSnapshot=')).toEqual(full);
+    expect(await json(poll + 'x')).toEqual(full);
+    expect(await json(poll + '&overview=1')).toEqual({ ...full, playersDeferred: true, actors: [], abilities: [] });
+    request.mockClear();
+    expect(await json(poll + '&fresh=1')).toEqual(full);
+    expect(calls(REPORT_QUERY)).toHaveLength(1);
+    expect(calls(PLAYER_DETAILS_QUERY)).toHaveLength(1);
+  });
+
+  it('returns hydrated data for a legacy upload with no snapshot', async () => {
+    const full = await json(path);
+    const legacy = JSON.parse(getCache(reportKey)!);
+    delete legacy.reportData.report.revision;
+    setCache(reportKey, JSON.stringify(legacy));
+    const result = await json(path + '?pollSnapshot=' + full.snapshot);
+    expect(result.snapshot).toBeUndefined();
+    expect(result.actors[0].spec).toBe('Balance');
+    expect(await json(path)).toEqual(result);
+  });
+
+  it('rejects a broken cache hit and respects a private report even if the fingerprint matches', async () => {
+    const { ClientError } = await import('graphql-request');
+    const full = await json(path);
+    const broken = JSON.parse(getCache(reportKey)!);
+    // The title is required but does not contribute to the fight fingerprint.
+    delete broken.reportData.report.title;
+    setCache(reportKey, JSON.stringify(broken));
+    request.mockRejectedValueOnce(new ClientError({
+      status: 200, errors: [new GraphQLError('You do not have permission to view this report.')],
+      headers: new Headers(), body: '',
+    }, { query: REPORT_QUERY }));
+    expect((await get(path + '?pollSnapshot=' + full.snapshot)).status).toBe(403);
+  });
+
+  it('revalidates before comparing and hydrates a corrected upload with the same end time', async () => {
+    const full = await json(path);
+    const poll = path + '?pollSnapshot=' + full.snapshot;
+    request.mockClear();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + REPORT_REVALIDATE_MS + 1);
+    try {
+      expect((await get(poll)).status).toBe(204);
+      expect(calls(REPORT_QUERY)).toHaveLength(1);
+      expect(calls(PLAYER_DETAILS_QUERY)).toHaveLength(0);
+      revision++;
+      clock.mockReturnValue(Date.now() + REPORT_REVALIDATE_MS + 1);
+      const corrected = await json(poll);
+      expect(corrected.endTime).toBe(full.endTime);
+      expect(corrected.snapshot).not.toBe(full.snapshot);
+      expect(corrected.actors[0].spec).toBe('Balance');
+      expect(calls(REPORT_QUERY)).toHaveLength(2);
+      expect(calls(PLAYER_DETAILS_QUERY)).toHaveLength(1);
+    } finally {
+      clock.mockRestore();
+    }
   });
 });
 

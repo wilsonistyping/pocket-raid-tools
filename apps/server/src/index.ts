@@ -15,7 +15,7 @@ import { compressTimeline } from './timelineCompression.js';
 import { allAbilities, pruneCache } from './cache/db.js';
 import { verifyAuth } from './wcl/auth.js';
 import { runInRequest, RequestAbortedError } from './wcl/requestContext.js';
-import { getReportMeta, getReportSnapshot } from './services/report.js';
+import { getReportSnapshot } from './services/report.js';
 import { assertReportReadable, reportRefusal } from './services/reportAccess.js';
 import { getEncounterCooldowns } from './services/cooldowns.js';
 import { getEncounterDeaths, getDeathDetail, DeathKeyError, DeathNotFoundError } from './services/deaths.js';
@@ -386,19 +386,19 @@ app.get('/api/reports/:code', async (c) => {
   try {
     // `?fresh=1` bypasses the cache for an in-progress (live) report whose metadata was
     // cached as an empty/partial snapshot while it was still uploading.
-    const freshParam = c.req.query('fresh');
-    const fresh = freshParam === '1' || freshParam === 'true';
+    const fresh = isFresh(c.req.query('fresh'));
     // Every other load shares a one-minute cache across viewers, then replaces it. Unlike
     // `fresh=1`, concurrent tabs do not each force their own WCL request.
     const overview = c.req.query('overview') === '1';
-    const code = c.req.param('code');
-    const meta = overview
-      ? (await getReportSnapshot(code, { fresh, revalidate: true })).meta
-      : await getReportMeta(code, { fresh, revalidate: true });
+    const pollSnapshot = !fresh && !overview ? c.req.query('pollSnapshot') : undefined;
+    if (pollSnapshot) c.header('Cache-Control', 'private, no-store');
+    const { meta, hydrate } = await getReportSnapshot(c.req.param('code'), { fresh, revalidate: true });
+    // Only skip player details after the usual report validation and upload check.
+    if (pollSnapshot && pollSnapshot === meta.snapshot) return c.body(null, 204);
     // Deliberately NOT recorded server-side: report/guild history is per-user, kept in the
     // browser (apps/web/src/history.ts), so users of a shared deployment don't see each other's.
     // The full master data remains in the shared WCL cache for the first encounter.
-    return c.json(overview ? { ...meta, playersDeferred: true, actors: [], abilities: [] } : meta);
+    return c.json(overview ? { ...meta, playersDeferred: true, actors: [], abilities: [] } : await hydrate());
   } catch (err) {
     return fail(c, err);
   }
