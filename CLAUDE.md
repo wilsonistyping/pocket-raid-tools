@@ -94,6 +94,10 @@ for live, in-progress reports (rate limit is 3,600 pts/hr — lean on the cache)
   in `index.html` draws the tooltips in the visitor's browser. The server, scripts and agents never
   fetch wowhead.com or store its content (their terms; its robots.txt blocks AI agents). When a value
   exists only there, ask Wilson to read it. `noWowhead.lint.test.ts` guards the server.
+- **No passive Railway usage.** The site must sleep when nobody is using it (`sleepApplication: true`
+  in `.railway/railway.ts`); the first visitor's ~1.4 s wake is accepted. The $5 Hobby plan includes
+  $5 of usage. Don't add keep-alive pings, warmers, extra replicas, paid add-ons, or server timers or
+  open connections that send traffic while idle. `railwaySleep.test.ts` guards the setting.
 - **Tiers are archived, never deleted.** `packages/core/src/tiers.ts` is the registry: which WCL
   zones/encounters belong to which tier, and which tier is `active`. Current tier is **The Venomous
   Abyss** (patch 12.1 "Curse of Ula'tek", zone 53): encounters 3420, 3421, 3429, 3445, 3455, 3470,
