@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "node --watch --import tsx src/index.ts",
+    "wait:api": "node --import tsx scripts/wait-for-api.ts",
     "start": "tsx src/index.ts",
     "gen:taxonomy": "tsx ../../scripts/gen-taxonomy-doc.ts",
     "typecheck": "tsc --noEmit",
