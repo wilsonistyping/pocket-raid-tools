@@ -114,13 +114,16 @@ describe('deferred player data', () => {
     expect(reportMock).toHaveBeenCalledTimes(1);
   });
 
-  it('loads a direct player link with full spec data', async () => {
+  it('loads a direct player link with full spec data and keeps legacy polls on the full route', async () => {
     window.history.replaceState(null, '', '/' + CODE + '/player/7');
     reportMock.mockResolvedValue(full());
     await act(async () => { render(<App />); });
     expect(reportMock).toHaveBeenCalledWith(CODE, expect.objectContaining({ overview: false }));
     expect(screen.getByTitle('Switch player').querySelector('img')?.src).toContain('spell_nature_starfall');
     expect(api.encounterCooldowns).not.toHaveBeenCalled();
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(reportMock).toHaveBeenNthCalledWith(2, CODE, { overview: undefined, signal: expect.any(AbortSignal) });
+    expect(pollMock).not.toHaveBeenCalled();
   });
 
   it('opens a player summary from the preview without waiting for the timeline', async () => {
@@ -149,11 +152,15 @@ describe('deferred player data', () => {
     vi.mocked(api.encounterCooldowns).mockResolvedValue(timeline({ ...full(), snapshot: 'upload-1' }));
     await act(async () => { render(<App />); });
     await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
-    expect(overviewPoll).toHaveBeenCalledWith(CODE, 'upload-1');
+    expect(overviewPoll).toHaveBeenCalledWith(CODE, 'upload-1', expect.any(AbortSignal));
     await visit('/encounter/3183');
     await act(async () => { release({ ...report(2, NOW), playersDeferred: true, snapshot: 'upload-2' }); });
     await visit('/player/7');
     expect(screen.getByTitle('Switch player').querySelector('img')?.src).toContain('spell_nature_starfall');
+    pollMock.mockResolvedValueOnce(null);
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(pollMock).toHaveBeenCalledWith(CODE, 'upload-1', expect.any(AbortSignal));
+    expect(overviewPoll).toHaveBeenCalledTimes(1);
     expect(reportMock).toHaveBeenCalledTimes(1);
     expect(api.encounterCooldowns).toHaveBeenCalledTimes(1);
   });
@@ -224,10 +231,11 @@ describe('live report polling', () => {
     window.history.replaceState(null, '', '/' + CODE + '/encounter/3183');
     await act(async () => { render(<App />); });
     await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
-    expect(pollMock).toHaveBeenCalledWith(CODE, first.snapshot);
+    expect(pollMock).toHaveBeenCalledWith(CODE, first.snapshot, expect.any(AbortSignal));
     expect(api.encounterCooldowns).toHaveBeenCalledTimes(2);
     await act(async () => { await vi.advanceTimersByTimeAsync(120_000); });
-    expect(pollMock.mock.calls.slice(1)).toEqual([[CODE, corrected.snapshot], [CODE, corrected.snapshot]]);
+    const nextPoll = [CODE, corrected.snapshot, expect.any(AbortSignal)];
+    expect(pollMock.mock.calls.slice(1)).toEqual([nextPoll, nextPoll]);
     expect(api.encounterCooldowns).toHaveBeenCalledTimes(2);
     expect(reportMock).toHaveBeenCalledTimes(1);
   });
@@ -252,7 +260,7 @@ describe('live report polling', () => {
       await vi.advanceTimersByTimeAsync(60_000);
     });
 
-    expect(reportMock).toHaveBeenNthCalledWith(2, CODE, { overview: true });
+    expect(reportMock).toHaveBeenNthCalledWith(2, CODE, { overview: true, signal: expect.any(AbortSignal) });
     expect(screen.getByTestId('pull-count').textContent).toBe('2');
   });
 

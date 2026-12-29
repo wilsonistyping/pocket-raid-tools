@@ -95,6 +95,7 @@ export function App() {
   reportRef.current = report;
   // Monotonic id of the latest loadReport call; late responses from superseded loads are dropped.
   const loadSeqRef = useRef(0);
+  const pollRequest = useRef<AbortController | null>(null);
   // Locked deployment: any 401 raises the full-screen access-key gate (see api.ts).
   const [locked, setLocked] = useState(false);
   useEffect(() => {
@@ -162,6 +163,7 @@ export function App() {
     // (or teleport the user back to A and push a bogus history entry). Only the latest sequence
     // number is allowed to touch state.
     const seq = ++loadSeqRef.current;
+    pollRequest.current?.abort();
     // Collapse a pasted full WCL URL back to its bare code in the field.
     if (code !== reportCode) setReportCode(code);
     setLoading(true);
@@ -217,17 +219,15 @@ export function App() {
   }
 
   /** Update an open report in place: no loading flash, route reset, or error banner for a poll. */
-  async function revalidateOpenReport(code: string): Promise<void> {
+  async function revalidateOpenReport(current: ReportMeta, signal: AbortSignal): Promise<void> {
     const seq = loadSeqRef.current;
-    const current = reportRef.current;
-    if (current?.code !== code) return;
     try {
       const poll = current.playersDeferred ? api.pollOverview : api.pollReport;
       const raw = current.snapshot
-        ? await poll(code, current.snapshot)
-        : await api.report(code, { overview: current.playersDeferred });
+        ? await poll(current.code, current.snapshot, signal)
+        : await api.report(current.code, { overview: current.playersDeferred, signal });
       // A timeline may have supplied the full report while this lightweight poll was in flight.
-      if (seq !== loadSeqRef.current || reportRef.current !== current || raw === null) return;
+      if (signal.aborted || seq !== loadSeqRef.current || reportRef.current !== current || raw === null) return;
       // A fight can finish or be re-exported without moving the last event timestamp.
       if ((current.snapshot ?? current.endTime) === (raw.snapshot ?? raw.endTime)) return;
       const meta = visibleMeta(raw);
@@ -444,11 +444,43 @@ export function App() {
   useEffect(() => {
     if (!report || !isPotentiallyLive(report)) return;
     const code = report.code;
-    const id = window.setInterval(() => {
+    let nextPollAt = Date.now() + LIVE_REPORT_POLL_MS;
+    let timer: number | undefined;
+    let hiddenWhileLive = false;
+
+    function schedule() {
+      window.clearTimeout(timer);
       const current = reportRef.current;
-      if (current?.code === code && isPotentiallyLive(current)) void revalidateOpenReport(code);
-    }, LIVE_REPORT_POLL_MS);
-    return () => window.clearInterval(id);
+      if (current?.code !== code) return;
+      const now = Date.now();
+      const live = isPotentiallyLive(current, now);
+      // Only a tab that crossed the 24-hour cutoff while hidden gets one final check.
+      if (live) hiddenWhileLive = document.hidden;
+      if (document.hidden || pollRequest.current || (!live && !hiddenWhileLive)) return;
+      if (now < nextPollAt) {
+        timer = window.setTimeout(schedule, nextPollAt - now);
+        return;
+      }
+
+      hiddenWhileLive = false;
+      nextPollAt = now + LIVE_REPORT_POLL_MS;
+      const controller = new AbortController();
+      pollRequest.current = controller;
+      void revalidateOpenReport(current, controller.signal).finally(() => {
+        if (pollRequest.current !== controller) return;
+        pollRequest.current = null;
+        schedule();
+      });
+    }
+
+    schedule();
+    document.addEventListener('visibilitychange', schedule);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', schedule);
+      pollRequest.current?.abort();
+      pollRequest.current = null;
+    };
     // The timer follows report identity; reportRef supplies the latest snapshot without resetting it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [report?.code]);

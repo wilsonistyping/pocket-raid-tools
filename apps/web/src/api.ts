@@ -235,12 +235,12 @@ async function requestReportPoll(
 }
 
 export const api = {
-  report: (code: string, opts: { fresh?: boolean; overview?: boolean } = {}) => {
+  report: (code: string, opts: AnalysisRequest & { overview?: boolean } = {}) => {
     const params = new URLSearchParams();
     if (opts.fresh) params.set('fresh', '1');
     if (opts.overview) params.set('overview', '1');
     const qs = params.toString();
-    return get<ReportMeta>(`/api/reports/${encodeURIComponent(code)}${qs ? `?${qs}` : ''}`);
+    return get<ReportMeta>(`/api/reports/${encodeURIComponent(code)}${qs ? `?${qs}` : ''}`, opts.signal);
   },
   pollReport: (code: string, snapshot: string, signal?: AbortSignal) =>
     requestReportPoll(code, { pollSnapshot: snapshot }, signal),
