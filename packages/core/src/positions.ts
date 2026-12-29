@@ -19,9 +19,6 @@ import type { ReviewToolDef } from './reviewTools.js';
  *  - Units are 1/100 yard. Heading is `-facing / 100` radians, read as atan2(dy, dx). It is passed
  *    through unwrapped (raw facing spans -786 to -158, so headings run about 1.58 to 7.86).
  *  - One NPC spans several actor ids, so NPCs are keyed by (gameID, instance), never by actor id.
- *
- * Nothing here interpolates: a track is the samples the log holds, broken where it cannot be
- * trusted to be continuous.
  */
 
 export const UNITS_PER_YARD = 100;

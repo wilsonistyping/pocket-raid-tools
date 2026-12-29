@@ -276,7 +276,6 @@ export const SEED_ABILITIES: AbilityDef[] = [
   // ---- Paladin ----
   { id: 31850, name: 'Ardent Defender', category: 'defensive_personal', class: 'Paladin', icon: 'spell_holy_ardentdefender' },
   { id: 86659, name: 'Guardian of Ancient Kings', category: 'defensive_personal', class: 'Paladin', icon: 'spell_holy_heroism' },
-  // Shield of Vengeance (184662) folded into Divine Protection (498) — baked in as of current patch.
   { id: 204018, name: 'Blessing of Spellwarding', category: 'defensive_external', class: 'Paladin', icon: 'spell_holy_blessingofprotection' },
   { id: 633, name: 'Lay on Hands', category: 'defensive_external', class: 'Paladin', icon: 'spell_holy_layonhands' },
   // Divine Toll is a DPS cooldown for Ret/Prot but a healer cooldown for Holy (#26).

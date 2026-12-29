@@ -137,7 +137,6 @@ export function upstreamStats(): { inFlight: number; flights: number; points: nu
   return { inFlight: semaphore.inFlight, flights: flights.size, points: bucket.available };
 }
 
-/** Acquire budget + a slot, run, then always release both. */
 async function runGuarded<T>(weight: number, exec: () => Promise<T>): Promise<T> {
   await bucket.take(weight, config.permitTimeoutMs);
   await semaphore.acquire();
