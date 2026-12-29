@@ -25,12 +25,15 @@ const withLookups = {
   talentTree: [{ id: 10, nodeID: 1, rank: 1 }],
   gear: [{ ...combatant.gear[0]!, permanentEnchant: 42 }],
 };
+const node = (id: number) => ({ id, posX: 0, posY: 0, entries: [{ id: id * 10, name: `Talent ${id}` }] });
+const talentData = [{ specId: combatant.specID, classNodes: [node(1)], specNodes: [node(2)] }];
 const path = (id: number) => `/api/reports/${raid.code}/players/${id}/summary`;
 const report = (data: unknown) => ({ reportData: { report: data } });
 const events = (data: unknown[]) => report({ events: { data, nextPageTimestamp: null } });
 const calls: string[] = [];
 const fetchDataset = vi.fn();
-let snapshots = [combatant];
+type Snapshot = Omit<typeof combatant, 'gear'> & { gear?: { id: number }[] };
+let snapshots: Snapshot[] = [combatant];
 
 beforeEach(() => {
   db.clearCache();
@@ -112,8 +115,31 @@ describe.each([
   const middleGear = { encounterID: middle.encounterID, pullNumber: 1, avgItemLevel: 282 };
   const lastGear = { encounterID: first.encounterID, pullNumber: 2, avgItemLevel: 283 };
 
+  it('keeps the newest stats and talents when no attended pull has gear', async () => {
+    const { code } = raid;
+    db.setCache(cacheKey(REPORT_QUERY, { code }), JSON.stringify(report({ ...raid.report, code, fights: revisit })));
+    snapshots = [
+      { ...withLookups, gear: [] },
+      { ...b, gear: [{ id: 0 }] },
+      { ...withLookups, fight: last.id, timestamp: last.startTime, intellect: 2742, gear: undefined },
+    ];
+    fetchDataset.mockImplementation(async () => Response.json(talentData));
+
+    const response = await app.request(path(4) + query);
+    expect(response.status).toBe(200);
+    const { loadout } = await response.json();
+    expect(loadout).toMatchObject({
+      encounterID: first.encounterID, pullNumber: 2, gear: [], stats: { primary: 2742 },
+      talents: { classTree: { nodes: [{ rank: 1 }] } },
+    });
+  });
+
   it.each([
     { night: 'A → B → A', pulls: revisit, info: [a2, b, withLookups], expected: lastGear, reads: ['4,6'] },
+    {
+      night: 'partial update on the same pull', pulls: revisit,
+      info: [b, a2, { ...a2, timestamp: a2.timestamp + 1, gear: [] }], expected: lastGear, reads: ['4,6'],
+    },
     { night: 'A → B', pulls: [first, middle], info: [combatant, b], expected: middleGear, reads: ['5'] },
     { night: 'missing return event', pulls: revisit, info: [withLookups, b], expected: middleGear, reads: ['4,6', '5'] },
     {
@@ -167,9 +193,8 @@ it.each(['neither', 'talents.json', 'enchantments.json'])(
     vi.resetModules();
     const { app: coldApp } = await import('../src/index.js');
     snapshots = [withLookups];
-    const node = (id: number) => ({ id, posX: 0, posY: 0, entries: [{ id: id * 10, name: `Talent ${id}` }] });
     const datasets = new Map<string, unknown>([
-      ['talents.json', [{ specId: combatant.specID, classNodes: [node(1)], specNodes: [node(2)] }]],
+      ['talents.json', talentData],
       ['enchantments.json', [{ id: 42, displayName: 'Test enchant' }]],
     ]);
     let release!: () => void;
