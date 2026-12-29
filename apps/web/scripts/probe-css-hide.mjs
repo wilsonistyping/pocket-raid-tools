@@ -7,7 +7,6 @@
  * realistic share of `.tl-cast` nodes, then toggles one attribute on the timeline root and times
  * style + layout + a painted frame.
  *
- * Verification tooling, not feature code.
  *   node apps/web/scripts/probe-css-hide.mjs
  */
 import { createRequire } from 'node:module';

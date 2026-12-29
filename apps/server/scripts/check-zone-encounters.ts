@@ -5,7 +5,6 @@
  * zone answer can be cross-checked against a real log.
  *
  * Run: pnpm --filter @raid/server exec tsx scripts/check-zone-encounters.ts <zoneId> [reportCode]
- * Verification tooling, not feature code.
  */
 import { wclRequest } from '../src/wcl/client.js';
 import { getReportSnapshot } from '../src/services/report.js';

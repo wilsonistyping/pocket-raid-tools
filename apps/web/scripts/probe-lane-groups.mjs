@@ -11,7 +11,6 @@
  * Both variants are measured here, back to back on the same page, so the comparison is not across
  * two runs on a noisy machine.
  *
- * Verification tooling, not feature code.
  *   node apps/web/scripts/probe-lane-groups.mjs
  */
 import { createRequire } from 'node:module';

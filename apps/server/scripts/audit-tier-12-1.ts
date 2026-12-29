@@ -19,7 +19,6 @@
  * in the cache for the app to open. Writes JSON + a markdown summary to data/audit-12-1/.
  *
  * Run: pnpm --filter @raid/server exec tsx scripts/audit-tier-12-1.ts [reportCode ...]
- * Verification tooling, not feature code.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -47,10 +46,8 @@ const DIFF_NAME: Record<number, string> = { 3: 'Normal', 4: 'Heroic', 5: 'Mythic
 
 const log = (s: string) => console.log(s);
 
-// ---------------------------------------------------------------------------------------------
-// 1. Sample reports: finished, recent, with Heroic/Mythic encounter pulls. Greedy cover: every
-//    encounter at Mythic and at Heroic by at least one kill (or the longest wipe when none).
-// ---------------------------------------------------------------------------------------------
+// Sample recent finished reports. For each boss on Heroic and Mythic, prefer a kill
+// and fall back to the longest wipe.
 
 interface Candidate {
   meta: ReportMeta;
@@ -166,10 +163,6 @@ async function* sampleReports(explicit: string[]): AsyncGenerator<Candidate> {
   }
 }
 
-// ---------------------------------------------------------------------------------------------
-// 2. Player abilities
-// ---------------------------------------------------------------------------------------------
-
 interface PlayerAbilityAgg {
   spellId: number;
   name: string;
@@ -252,10 +245,6 @@ async function auditPlayers(c: Candidate) {
   }
 }
 
-// ---------------------------------------------------------------------------------------------
-// 3. Boss rows per encounter per difficulty
-// ---------------------------------------------------------------------------------------------
-
 interface BossSample {
   encounterID: number;
   difficulty: number;
@@ -306,10 +295,6 @@ async function auditBoss(c: Candidate) {
     log(`[boss] ${VENOMOUS_ABYSS.encounters[Number(encStr)]} ${DIFF_NAME[Number(diffStr)]} ${meta.code} f${f.id} ${f.kill ? 'KILL' : 'wipe'}: ${events.length} enemy casts, ${rows.length} distinct`);
   }
 }
-
-// ---------------------------------------------------------------------------------------------
-// 4. One-shot deaths per encounter (kills only, Heroic/Mythic)
-// ---------------------------------------------------------------------------------------------
 
 interface DeathEntry {
   name?: string;
@@ -366,10 +351,6 @@ async function auditDeaths(c: Candidate) {
   }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Report
-// ---------------------------------------------------------------------------------------------
-
 function fmtMap(m: Map<string, number>): string {
   return [...m].sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k}×${v}`).join(' ');
 }
@@ -417,7 +398,6 @@ function writeReport(samples: string[], classesSeen: Map<string, number>) {
   md.push('', '## Seed name differs from WCL masterData', '');
   for (const m of seedNameMismatch) md.push(`- ${m.id}: seed "${m.seed}" vs WCL "${m.wcl}"`);
 
-  // Boss rows.
   md.push('', '## Boss rows per encounter and difficulty', '');
   const playerSpellIds = new Set(SEED_ABILITIES.flatMap((a) => [a.id, ...(a.aliases ?? [])]));
   const playerSpellNames = new Set(SEED_ABILITIES.map((a) => a.name.toLowerCase()));
@@ -449,7 +429,6 @@ function writeReport(samples: string[], classesSeen: Map<string, number>) {
     }
   }
 
-  // Deaths.
   md.push('', '## Killing blows per encounter/difficulty (one-shot = overkill >= hit)', '');
   md.push('| encounter | diff | ability | deaths | one-shots |', '|---|---|---|---|---|');
   for (const a of [...kbAgg.values()].sort((x, y) => x.encounterID - y.encounterID || y.difficulty - x.difficulty || y.deaths - x.deaths)) {

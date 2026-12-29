@@ -77,8 +77,6 @@ function sanitizeRow(r: Row): Row {
   return out;
 }
 
-// ---------------------------------------------------------------------------------------------
-
 function rankings(): number {
   const p1 = read('rankings-p1-raw') as { rankings: Row[] };
   const dedupe = read('dedupe-sample') as { dupChars: Array<{ char: string; entries: Row[] }> };

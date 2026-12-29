@@ -11,7 +11,6 @@
  *  - `ability` toggle a single ability off and on (the narrow filter)
  *  - `control` toggle an attribute matching no rule, to expose the protocol's own floor
  *
- * Verification tooling, not feature code.
  *   node apps/web/scripts/bench-raid.mjs --report=<code> --encounter=<id> --section=byPull
  */
 import { createRequire } from 'node:module';
@@ -98,7 +97,6 @@ async function measure(name, sel, index) {
         }
         await raf();
         out.push(performance.now() - t0);
-        // Untimed restore.
         before = state();
         document.querySelectorAll(sel)[index]?.click();
         const t1deadline = performance.now() + 5000;

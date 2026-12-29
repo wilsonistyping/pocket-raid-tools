@@ -10,7 +10,6 @@
  * graphql-request / dotenv for this package.
  *
  * Run: pnpm --filter @raid/server exec tsx scripts/phase0-mplus-compare.ts
- * Verification tooling, not feature code.
  */
 import { GraphQLClient } from 'graphql-request';
 import { writeFileSync, mkdirSync } from 'node:fs';

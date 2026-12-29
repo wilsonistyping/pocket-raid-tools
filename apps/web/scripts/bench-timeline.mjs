@@ -155,7 +155,6 @@ function chromeDelta(before, after) {
   };
 }
 
-/** Run one interaction and attach its Chrome timer deltas. */
 async function timed(page, perfNow, spec) {
   const before = await perfNow();
   const res = await measure(page, spec);
