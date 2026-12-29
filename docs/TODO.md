@@ -57,6 +57,11 @@ Open work, in suggested order. `comments.md` stays the feedback queue.
     only an emulated iPhone was tested.
 16. **`AGENTS.md` lags `CLAUDE.md`.** It misses the patch-notes rule and encounter 3513. Make one file
     the source (a symlink, or a test that compares them) so they can't drift again.
+17. **Lifting the finger can close the long-press menu.** On the phone timeline, the release after a
+    long-press on a cast lands on the new sheet's scrim and closes it (28 of 28 in emulated Chromium,
+    2026-12-29). `useLongPress` only swallows clicks inside the timeline. Try it on a real phone first.
+18. **A longer pull resets the timeline view.** When a live update raises the longest pull's length,
+    zoom and pan return to the default, even with a finger down.
 
 ## Not started
 
