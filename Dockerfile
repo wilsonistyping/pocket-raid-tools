@@ -1,6 +1,4 @@
 # Pocket Raid Tools (PRT) production image (see docs/DEPLOY.md).
-# The web app is built with Vite; the server runs its TS directly via tsx (packages/core is
-# consumed as raw source, so tsx is required at runtime and dev deps stay installed).
 FROM node:22-slim
 
 WORKDIR /app
@@ -17,14 +15,13 @@ RUN pnpm install --frozen-lockfile
 
 COPY . .
 
-# VITE_API_BASE is intentionally unset: the bundle uses same-origin relative API calls,
-# and the server serves this dist. (.dockerignore excludes .env so no local value leaks in.)
-RUN pnpm --filter @raid/web build
+# Vite uses same-origin API calls. esbuild bundles the server and @raid/core,
+# leaving packages such as better-sqlite3 for Node to load at runtime.
+RUN pnpm build
 
 ENV NODE_ENV=production
 EXPOSE 8787
-# Run node directly with tsx as a loader rather than `pnpm --filter @raid/server start`: the pnpm
-# and tsx CLI wrappers stay resident as two extra node processes (~200 MB), and Railway bills
-# RAM by the minute. Same cwd the pnpm script used, so paths resolve identically.
+# Node receives shutdown signals directly. Keeping dist/ beside src/ preserves
+# the repo-relative paths resolved by env.ts.
 WORKDIR /app/apps/server
-CMD ["node", "--import", "tsx", "src/index.ts"]
+CMD ["node", "--enable-source-maps", "dist/index.js"]

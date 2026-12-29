@@ -57,7 +57,7 @@ A **1 GB volume is plenty** with large headroom.
 
 ## TODO checklist (run when we deploy)
 
-1. **Dockerfile** for `apps/server` (node:20, `pnpm install`, run `tsx src/index.ts`).
+1. **Build and start the server** with the [root Dockerfile](../Dockerfile).
    `better-sqlite3` ships Linux prebuilds, so no native compile step is expected.
 2. **Static serving.** Prefer serving the `apps/web` build from Hono (`serveStatic` + a SPA fallback)
    so frontend and API share one origin (no CORS, one deploy). Alternative: host the web build
