@@ -892,7 +892,38 @@ describe('background report polls', () => {
     expect(calls(PLAYER_DETAILS_QUERY)).toHaveLength(1);
   });
 
-  it('returns hydrated data for a legacy upload with no snapshot', async () => {
+  it('only skips overview JSON for an explicit overview match after revalidation', async () => {
+    const url = path + '?overview=1';
+    const overview = await json(url);
+    const poll = url + '&pollOverviewSnapshot=' + overview.snapshot;
+    expect(await json(url + '&pollOverviewSnapshot=')).toEqual(overview);
+    expect(await json(poll + 'x')).toEqual(overview);
+    const full = await json(path);
+    expect(await json(path + '?pollOverviewSnapshot=' + overview.snapshot)).toEqual(full);
+
+    request.mockClear();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + REPORT_REVALIDATE_MS + 1);
+    try {
+      const res = await get(poll);
+      expect(res.status).toBe(204);
+      expect(res.headers.get('cache-control')).toBe('private, no-store');
+      expect((await res.arrayBuffer()).byteLength).toBe(0);
+      expect(calls(REPORT_QUERY)).toHaveLength(1);
+      expect(await json(poll + '&fresh=1')).toEqual(overview);
+      expect(calls(REPORT_QUERY)).toHaveLength(2);
+
+      revision++;
+      clock.mockReturnValue(Date.now() + REPORT_REVALIDATE_MS + 1);
+      const corrected = await json(poll);
+      expect(corrected).toEqual({ ...overview, revision, snapshot: expect.any(String) });
+      expect(corrected.snapshot).not.toBe(overview.snapshot);
+      expect(calls(PLAYER_DETAILS_QUERY)).toHaveLength(0);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it('returns the requested data for a legacy upload with no snapshot', async () => {
     const full = await json(path);
     const legacy = JSON.parse(getCache(reportKey)!);
     delete legacy.reportData.report.revision;
@@ -901,9 +932,13 @@ describe('background report polls', () => {
     expect(result.snapshot).toBeUndefined();
     expect(result.actors[0].spec).toBe('Balance');
     expect(await json(path)).toEqual(result);
+    expect(await json(path + '?overview=1&pollOverviewSnapshot=' + full.snapshot))
+      .toEqual({ ...result, playersDeferred: true, actors: [], abilities: [] });
   });
 
-  it('rejects a broken cache hit and respects a private report even if the fingerprint matches', async () => {
+  it.each([
+    '?pollSnapshot=', '?overview=1&pollOverviewSnapshot=',
+  ])('rejects a broken cache hit and respects a private report even on a match for %s', async (query) => {
     const { ClientError } = await import('graphql-request');
     const full = await json(path);
     const broken = JSON.parse(getCache(reportKey)!);
@@ -914,7 +949,7 @@ describe('background report polls', () => {
       status: 200, errors: [new GraphQLError('You do not have permission to view this report.')],
       headers: new Headers(), body: '',
     }, { query: REPORT_QUERY }));
-    expect((await get(path + '?pollSnapshot=' + full.snapshot)).status).toBe(403);
+    expect((await get(path + query + full.snapshot)).status).toBe(403);
   });
 
   it('revalidates before comparing and hydrates a corrected upload with the same end time', async () => {

@@ -226,6 +226,14 @@ async function encounterCooldowns(code: string, enc: EncounterRef, opts: Cooldow
   }
 }
 
+async function requestReportPoll(
+  code: string, query: Record<string, string>, signal?: AbortSignal,
+): Promise<ReportMeta | null> {
+  const params = new URLSearchParams(query);
+  const res = await request(`/api/reports/${encodeURIComponent(code)}?${params}`, { signal, cache: 'no-store' });
+  return res.status === 204 ? null : res.json();
+}
+
 export const api = {
   report: (code: string, opts: { fresh?: boolean; overview?: boolean } = {}) => {
     const params = new URLSearchParams();
@@ -234,11 +242,10 @@ export const api = {
     const qs = params.toString();
     return get<ReportMeta>(`/api/reports/${encodeURIComponent(code)}${qs ? `?${qs}` : ''}`);
   },
-  pollReport: async (code: string, snapshot: string, signal?: AbortSignal): Promise<ReportMeta | null> => {
-    const params = new URLSearchParams({ pollSnapshot: snapshot });
-    const res = await request(`/api/reports/${encodeURIComponent(code)}?${params}`, { signal, cache: 'no-store' });
-    return res.status === 204 ? null : res.json();
-  },
+  pollReport: (code: string, snapshot: string, signal?: AbortSignal) =>
+    requestReportPoll(code, { pollSnapshot: snapshot }, signal),
+  pollOverview: (code: string, snapshot: string, signal?: AbortSignal) =>
+    requestReportPoll(code, { overview: '1', pollOverviewSnapshot: snapshot }, signal),
   encounterCooldowns,
   // M2 deaths — list tier (all deaths) and detail tier (one death, by key).
   encounterDeaths: (code: string, enc: EncounterRef, opts: AnalysisRequest = {}) =>
