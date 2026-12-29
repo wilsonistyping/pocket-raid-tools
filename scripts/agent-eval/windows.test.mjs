@@ -71,6 +71,19 @@ test('Windows tool regressions', { skip: process.platform !== 'win32' }, async t
     proof("rg -l 'Ula’tek' docs", /TerminatorExpectedAtEndOfString/,
       'rg -l "Ula’tek" docs', /^docs\/TODO\.md$/);
   });
+  await t.test('a different apostrophe and pnpm subcommand use the same fixes', async () => {
+    const cases = await loadCases();
+    const fixture = cases.find(t => t.id === 'error-text');
+    writeTree(cwd, materialize(fixture.files));
+    const bad = ps("rg -l 'Couldn’t load' apps/web/src");
+    assert.match(bad.error, /TerminatorExpectedAtEndOfString/);
+    const good = ps('rg -l --sort path "Couldn’t load" apps/web/src');
+    assert.equal(good.code, 0, good.error);
+    assert.deepEqual(good.out.split(/\r?\n/), JSON.parse(fixture.good.answer));
+    const list = ps('pnpm.cmd help list');
+    assert.equal(list.code, 0, list.error);
+    assert.match(list.out, /--depth 0\s+Display only direct dependencies/i);
+  });
   await t.test('blocked PowerShell shim', t => {
     if (ps('Get-ExecutionPolicy').out !== 'Restricted') return t.skip('Requires Restricted PowerShell');
     proof('pnpm --version', /pnpm\.ps1 cannot be loaded/i, 'pnpm.cmd --version', /^\d+\.\d+\.\d+$/);
