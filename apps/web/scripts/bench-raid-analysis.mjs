@@ -8,7 +8,7 @@
  * Like bench-raid, time DOM click through the rendered content change plus a following frame.
  * Includes frame scheduling, excludes input dispatch, initial requests and opening phone sheets.
  * Each direction has its own distribution. The interleaved control measures the frame floor.
- * Full runs require p95 below 100 ms. Smoke checks exercise the same content on 30+ pulls.
+ * Full runs require p95 below 100 ms. Smoke checks run concurrently for correctness only.
  */
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
@@ -380,12 +380,20 @@ async function run(page, result) {
   await benchmarkAlignment(page, result, attended);
 }
 
+// Full samples need uncontended frames. Smoke mode has no latency gate and each page
+// gets its own browser context, report state and output file.
+async function eachCase(cases, check) {
+  if (opts.smoke) return Promise.all(cases.map(check));
+  for (const item of cases) await check(item);
+}
+
 mkdirSync(opts.out, { recursive: true });
 const browser = await launch();
 try {
-  for (const [report, encounter] of opts.report ? [[opts.report, opts.encounter]] : reports) {
-    for (const [device, viewport] of Object.entries(viewports)) {
-      if (opts.viewport && opts.viewport !== device) continue;
+  const selected = opts.report ? [[opts.report, opts.encounter]] : reports;
+  await eachCase(selected, async ([report, encounter]) => {
+    await eachCase(Object.entries(viewports), async ([device, viewport]) => {
+      if (opts.viewport && opts.viewport !== device) return;
       const phone = device === 'phone';
       const page = await browser.newPage({ viewport, isMobile: phone, hasTouch: phone, deviceScaleFactor: 1 });
       const result = {
@@ -425,8 +433,8 @@ try {
         if (overBudget.length) console.error('Expected p95 <100 ms', result.overBudget);
         process.exitCode = 1;
       }
-    }
-  }
+    });
+  });
 } finally {
   await browser.close();
 }
