@@ -17,6 +17,7 @@ import type {
 } from '@raid/core';
 import { cacheKey, cachedAgeMs, wclRequest } from '../wcl/client.js';
 import { DAMAGE_ABILITIES_QUERY, REVIEW_EVENTS_QUERY } from '../wcl/queries.js';
+import { currentRequestGate, runInRequest } from '../wcl/requestContext.js';
 import { getEncounterMeta, getReportSnapshot } from './report.js';
 import { analysisVersion } from './raidEvents.js';
 import type { CacheVersion } from '../cache/db.js';
@@ -112,22 +113,43 @@ async function readRaidHits(
   return events.flat();
 }
 
-const hitReads = new Map<string, Promise<WclEvent[]>>();
+interface HitRead {
+  events: Promise<WclEvent[]>;
+  viewers: number;
+  stop: AbortController;
+}
+const hitReads = new Map<string, HitRead>();
 
 /**
  * Every hit of the selected mechanics in a raid encounter. Viewers of a live report all ask when a pull
  * lands, so they share one read rather than each parsing the stored groups. Don't change the events.
+ *
+ * The read belongs to all of them: one viewer leaving can't stop it, and the last one leaving does.
  */
-function loadRaidHits(
+async function loadRaidHits(
   meta: ReportMeta, encounter: EncounterGroup, filter: string, hits: number, fresh: boolean,
 ): Promise<WclEvent[]> {
   const key = cacheKey('damage-hits', [meta.code, meta.snapshot, encounter.pulls, filter, fresh]);
   let read = hitReads.get(key);
   if (!read) {
-    read = readRaidHits(meta, encounter, filter, hits, fresh).finally(() => hitReads.delete(key));
+    const stop = new AbortController();
+    const events = runInRequest(stop.signal, () => readRaidHits(meta, encounter, filter, hits, fresh))
+      .finally(() => { if (hitReads.get(key)?.stop === stop) hitReads.delete(key); });
+    // A viewer who has already left never awaits it.
+    events.catch(() => {});
+    read = { events, viewers: 0, stop };
     hitReads.set(key, read);
   }
-  return read;
+  read.viewers++;
+  try {
+    return await (currentRequestGate()?.raceAwait(read.events) ?? read.events);
+  } finally {
+    // Everyone left before it finished. Whoever asks next starts over from the stored groups.
+    if (--read.viewers === 0 && hitReads.get(key) === read) {
+      hitReads.delete(key);
+      read.stop.abort();
+    }
+  }
 }
 
 /**

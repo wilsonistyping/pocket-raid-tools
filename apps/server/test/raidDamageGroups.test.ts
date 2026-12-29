@@ -12,6 +12,7 @@ vi.mock('../src/wcl/auth.js', () => ({ getAccessToken: vi.fn(async () => 'test-t
 const { clearCache } = await import('../src/cache/db.js');
 const { getDamageMechanics, getDamageTimeline, groupPullsByHits } = await import('../src/services/damageTaken.js');
 const { getReportSnapshot } = await import('../src/services/report.js');
+const { runInRequest } = await import('../src/wcl/requestContext.js');
 
 const { code: CODE, encounterID: ENCOUNTER } = fixture;
 const SHATTERED_SKY = 1249797;
@@ -246,5 +247,39 @@ describe('a group that fails', () => {
     await expect(load()).rejects.toThrow('Warcraft Logs is down');
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(reads()).toHaveLength(4);
+  });
+});
+
+describe('viewers who leave during a shared read', () => {
+  const viewer = () => {
+    const leave = new AbortController();
+    const timeline = runInRequest(leave.signal, () => load());
+    return { leave, timeline, outcome: timeline.then(() => 'loaded', (err: Error) => err.message) };
+  };
+  const readingStarted = () => vi.waitFor(() => expect(hitReads.length).toBeGreaterThan(0), { interval: 1 });
+
+  it('finishes for the viewers who stay when the first one leaves', async () => {
+    pullCount = 20;
+    const first = viewer();
+    const second = viewer();
+    await readingStarted();
+    first.leave.abort();
+    expect(await first.outcome).toBe('request aborted by caller');
+    const timeline = await second.timeline;
+    expect(reads()).toEqual(eachPull());
+    expect(timeline).toEqual(await load());
+  });
+
+  it('stops reading once everyone has left, and the next viewer reads the rest', async () => {
+    pullCount = 20;
+    const viewers = [viewer(), viewer()];
+    await readingStarted();
+    for (const v of viewers) v.leave.abort();
+    expect(await Promise.all(viewers.map((v) => v.outcome))).toEqual(Array(2).fill('request aborted by caller'));
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    const before = reads();
+    expect(before.length).toBeLessThan(20);
+    expect((await load()).pulls).toHaveLength(20);
+    expect([...before, ...reads()].sort((a, b) => a[0]! - b[0]!)).toEqual(eachPull());
   });
 });
