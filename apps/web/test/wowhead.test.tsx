@@ -1,9 +1,11 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PlayerTalents, TalentNodeView } from '@raid/core';
 import { SpellCard, useSpellTooltip } from '../src/components/SpellTooltip.js';
 import { TalentTrees } from '../src/components/TalentTrees.js';
-import { handleWowheadTaps, itemLink, spellLink } from '../src/wowhead.js';
+import { initWowhead, itemLink, spellLink } from '../src/wowhead.js';
 
 const pointer = vi.hoisted(() => ({ kind: 'fine' }));
 vi.mock('../src/responsive.js', async (importOriginal) => ({
@@ -25,6 +27,7 @@ beforeEach(() => {
   document.addEventListener('mouseout', record);
 });
 afterEach(() => {
+  delete window.$WowheadPower;
   document.removeEventListener('mouseover', record);
   document.removeEventListener('mouseout', record);
   vi.useRealTimers();
@@ -59,6 +62,59 @@ describe('links', () => {
       'data-wowhead': 'item=7&bonus=1:2&ilvl=289&gems=3:4&ench=5',
     });
     expect(itemLink(7)).toEqual({ href: 'https://www.wowhead.com/item=7', 'data-wowhead': 'item=7' });
+  });
+});
+
+describe('tooltip startup', () => {
+  it('keeps the deferred script after the app entry', () => {
+    const html = readFileSync(join(__dirname, '../index.html'), 'utf8');
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const app = doc.querySelector('script[type="module"][src="/src/main.tsx"]')!;
+    const vendor = doc.querySelector('script#wowhead-tooltips[defer][src="https://wow.zamimg.com/js/tooltips.js"]')!;
+    expect(app.compareDocumentPosition(vendor) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it.each([true, false])('scans mounted links once and only replays an open spell (open: %s)', (open) => {
+    const { container } = render(<>
+      <script id="wowhead-tooltips" />
+      <a {...itemLink(7)}>Item</a>
+      <a {...itemLink(8)}>Gem</a>
+      <Spell id={42} />
+    </>);
+    initWowhead();
+    fireEvent.mouseEnter(screen.getByText('Spell 42'));
+    wait(200);
+    if (!open) fireEvent.click(screen.getByText('Spell 42'));
+    hovers = [];
+
+    const refreshLinks = vi.fn();
+    window.addEventListener('DOMContentLoaded', () => { window.$WowheadPower = { refreshLinks }; }, { once: true });
+    fireEvent.load(container.querySelector('script')!);
+    expect(refreshLinks).not.toHaveBeenCalled();
+    window.dispatchEvent(new Event('DOMContentLoaded'));
+    window.dispatchEvent(new Event('DOMContentLoaded'));
+    expect(refreshLinks).toHaveBeenCalledExactlyOnceWith(true);
+    expect(hovers).toEqual(open ? ['over spell=42'] : []);
+  });
+
+  it.each([true, false])('distinguishes a mouse hover from a sticky touch hover (fine: %s)', (fine) => {
+    vi.spyOn(window, 'matchMedia').mockReturnValue({ ...window.matchMedia(''), matches: fine });
+    const { container } = render(<>
+      <script id="wowhead-tooltips" />
+      <a {...itemLink(7)}>Item</a>
+    </>);
+    initWowhead();
+    const item = screen.getByText('Item');
+    fireEvent.mouseOver(item);
+    const over = vi.fn();
+    const click = vi.fn();
+    item.addEventListener('mouseover', over);
+    item.addEventListener('click', click);
+    window.$WowheadPower = { refreshLinks: vi.fn() };
+    fireEvent.load(container.querySelector('script')!);
+    window.dispatchEvent(new Event('DOMContentLoaded'));
+    expect(over).toHaveBeenCalledTimes(fine ? 1 : 0);
+    expect(click).not.toHaveBeenCalled();
   });
 });
 
@@ -137,13 +193,12 @@ describe('phones', () => {
     asPhone();
     const order: string[] = [];
     window.$WowheadPower = { refreshLinks: (hard) => order.push(`scan ${hard}`) };
-    handleWowheadTaps();
+    initWowhead();
     render(<><a {...spellLink(42)} onClick={(e) => { e.preventDefault(); order.push('click'); }}>Spell</a><button>Other</button></>);
     fireEvent.click(screen.getByText('Other'));
     expect(order).toEqual([]);
     fireEvent.click(screen.getByText('Spell'));
     expect(order).toEqual(['scan true', 'click']);
-    delete window.$WowheadPower;
   });
 
   it('links a lone talent, and lists both sides of a choice', () => {

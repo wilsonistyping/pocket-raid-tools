@@ -55,8 +55,29 @@ export function refreshWowheadLinks(): void {
   window.$WowheadPower?.refreshLinks?.(true);
 }
 
-/** On phones the script only answers links it has scanned, so scan just before a tapped link's own click. */
-export function handleWowheadTaps(): void {
+function refreshMountedLinks(): void {
+  if (!window.$WowheadPower?.refreshLinks || !document.querySelector('a[data-wowhead]')) return;
+  refreshWowheadLinks();
+  if (tapOpensTooltip()) return;
+
+  // Touch can leave :hover set after a tap. A pinned spell also keeps its tooltip.
+  const canHover = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+  const hovered = canHover && !document.querySelector('.spell-tip.is-pinned')
+    ? document.querySelector('a[data-wowhead]:hover')
+    : null;
+  // Dismissal removes the edge. Two can briefly overlap during the previous spell's hide delay.
+  const target = hovered ?? [...document.querySelectorAll('.wowhead-edge')].at(-1);
+  target?.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+}
+
+export function initWowhead(): void {
+  // The app runs first. Register after the deferred script has installed its own
+  // DOMContentLoaded handlers, so the scan also works if it initializes there.
+  document.getElementById('wowhead-tooltips')?.addEventListener('load', () => {
+    window.addEventListener('DOMContentLoaded', refreshMountedLinks, { once: true });
+  }, { once: true });
+
+  // On phones the script only answers links it has scanned, so scan before the link's own click.
   if (!tapOpensTooltip()) return;
   window.addEventListener('click', (e) => {
     if (e.target instanceof Element && e.target.closest('a[data-wowhead]')) refreshWowheadLinks();
