@@ -478,9 +478,9 @@ export function buildDeathDetail(args: {
     if (tied) {
       killingBlow = withoutHit(kb);
     } else if (hit) {
+      fatal = hit;
       killingBlow = withHit(kb, hit);
-      if (windowed.includes(hit)) fatal = hit;
-      else if (windowed.length) hits.push(hit);
+      if (!hits.includes(hit)) hits.push(hit);
     }
   }
   const before = killingBlow?.deathSave ? hits.filter((h) => h.offsetMs <= killingBlow.offsetMs!) : hits;
