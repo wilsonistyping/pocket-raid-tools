@@ -24,6 +24,22 @@ function build(t, ref, files, stubs = {}) {
   return file => import(pathToFileURL(join(dir, file)).href);
 }
 
+// The server resolves variants in a separate index. The exported seed map only
+// holds canonical rows. Isolate the real resolver from the service's WCL and DB imports.
+async function lookup(t, ref) {
+  const service = 'apps/server/src/services/cooldowns.ts';
+  const file = ts.createSourceFile(service, fromGit(ref, service), ts.ScriptTarget.Latest);
+  const fn = file.statements.find(s => ts.isFunctionDeclaration(s) && s.name?.text === 'makeAbilityResolver');
+  assert.ok(fn, ref);
+  const compilerOptions = { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext };
+  const load = build(t, ref, { 'taxonomy.js': 'packages/core/src/taxonomy.ts' }, {
+    'resolver.js': ts.transpileModule(fn.getText(file), { compilerOptions }).outputText,
+  });
+  const { SEED_ABILITY_MAP: map } = await load('taxonomy.js');
+  const { makeAbilityResolver } = await load('resolver.js');
+  return { map, resolve: makeAbilityResolver({ abilities: [] }, map) };
+}
+
 for (const [id, row, old, fix] of [
   ['roar-forms', 106898, '39e28bb', 'e2683d2'],
   ['health-potion-rollover', 1234768, '889d983', '6abd20e'],
@@ -31,19 +47,30 @@ for (const [id, row, old, fix] of [
   test(id + ' audit agrees with the seed before and after the fix', async t => {
     const fixture = task(id);
     for (const [ref, example] of [[old, fixture.bad], [fix, fixture.good]]) {
-      const load = build(t, ref, { 'taxonomy.js': 'packages/core/src/taxonomy.ts' });
-      const { SEED_ABILITY_MAP } = await load('taxonomy.js');
-      const def = SEED_ABILITY_MAP.get(row);
+      const { map, resolve } = await lookup(t, ref);
+      const def = map.get(row);
       assert.deepEqual(def, JSON.parse(example.files['taxonomy.json'])[0]);
-      const ids = [def.id, ...(def.aliases ?? [])];
       const totals = row === 106898 ? [0, 0] : [0];
       for (const fields of csv(fixture.files['audit.csv'])) {
-        if (ids.includes(Number(fields[0]))) fields.slice(-totals.length).forEach((n, i) => totals[i] += Number(n));
+        if (resolve(Number(fields[0]))?.id === row) fields.slice(-totals.length).forEach((n, i) => totals[i] += Number(n));
       }
       assert.deepEqual(totals.length === 1 ? totals[0] : totals, JSON.parse(example.answer));
     }
   });
 }
+
+test('all eight audited 12.1 IDs resolve after the alias fix, with the same 272 filter entries', async t => {
+  const live = csv(task('patch-source').files['audit.csv']).map(fields => Number(fields[0]));
+  const canonical = [191427, 152279, 279302, 63560, 236385, 6544, 344865, 218164];
+  const prior = await lookup(t, '409528e');
+  const fixed = await lookup(t, '889d983');
+  assert.equal(prior.map.size, 272);
+  assert.deepEqual([...fixed.map.keys()], [...prior.map.keys()]);
+  assert.deepEqual(live.map(id => prior.resolve(id)?.id), Array(8).fill(undefined));
+  assert.deepEqual(live.map(id => fixed.resolve(id)?.id), canonical);
+  assert.deepEqual(canonical.map(id => fixed.resolve(id)?.id), canonical);
+  assert.equal(fixed.resolve(187827)?.id, 187827);
+});
 
 test('the same eight applications produced eight markers, then four ally markers', async t => {
   const rows = csv(task('infusion-targets').files['pull-36.csv']);
