@@ -8,8 +8,7 @@ paths:
 When building or editing web UI, follow **`DESIGN.md`** (the design system; read it first). The
 non-negotiables, in short:
 
-- **Sharp & angular — no rounding.** Use `border-radius: var(--radius)` (= 0). Square icons, square
-  surfaces.
+- **Square corners.** Use `border-radius: var(--radius)` (= 0). Preserve the exceptions in `DESIGN.md` section 1.
 - **Grayscale chrome.** No hue accent. Express hierarchy through shade/elevation tokens
   (`--bg` → `--bg-elev` → `--bg-elev2` → `--surface-3`). Color is reserved for **data only**: class
   identity, WoW spell icons, phases (`--green`), deaths (`--danger`), boss-% progress.

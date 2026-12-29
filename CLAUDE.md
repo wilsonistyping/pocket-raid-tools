@@ -7,8 +7,7 @@ mid-raid instead of a second monitor. Single analyst / small team; not a public 
 **The full product & technical spec lives in `docs/SPEC.md`** — read it for vision, milestones with
 acceptance criteria, the WCL API mapping, and the UI design spec (§9). Treat it as the source of truth.
 Mythic+ dungeon analysis (keystone runs, segments, enemy rows) has its own spec: `docs/SPEC-MPLUS.md`.
-The user also drops async UI/feature feedback into `comments.md` (a queue, not a spec; the file
-may be absent when the queue is empty — that's normal, not a missing doc).
+Check whether `comments.md` exists before opening it. An absent file means the feedback queue is empty.
 The backlog of open work is `docs/TODO.md`; add to it when you spot work that is out of scope.
 
 ## How to read my first message (the depth filter)
@@ -25,6 +24,8 @@ Then rewrite my prompt to ask for exactly that, and work from the rewritten prom
 
 ## Commands
 
+- In Windows PowerShell use `pnpm.cmd`. Give `rg` separate roots and pass globs with `-g`,
+  e.g. `rg -g "*.ts" "Ula’tek" apps/server/src apps/web/src`. Double quotes preserve apostrophes.
 - Install: `pnpm install` (pnpm workspaces; Node >= 22.15)
 - For repeated edits, `pnpm typecheck:watch` keeps all three compilers running. Use `pnpm typecheck` for a final exit code.
 - Dev (server :8787 + web :5173 in parallel): `pnpm dev`
@@ -51,7 +52,8 @@ When agents work in parallel, run the affected suites during edits. For example,
 Run the full checks once per integrated revision. Each PR still gets its own checks.
 Reuse a result only when source (including local edits), config and dependencies match.
 Hand off the revision, command, result and any failing case. For long logs, share a path in
-the gitignored `data/` directory.
+the gitignored `data/` directory. A final command can mask earlier errors. Check combined logs
+with `node scripts/check-output.mjs <log-file>` and verify the intended action ran.
 
 ## Architecture (pnpm monorepo)
 
@@ -73,14 +75,19 @@ WCL v2 GraphQL → server normalizes → REST JSON → web renders.
 - `GET /api/reports/:code/encounters/:id/cooldowns` — the M1 timeline payload; `?fresh=1` bypasses cache
 - `GET /api/abilities` — the curated taxonomy (read-only; seeded from `packages/core`) · `GET /health` (liveness; **not** under `/api`, and open even when `PRT_ACCESS_KEY` gates the rest — Railway's healthcheck hits it) · `GET /api/health/wcl`
 
-Caching: `wclRequest` caches **raw GraphQL responses** by `(query, variables)` in SQLite (report data
-is immutable once a log finishes). Report views are **built from those rows** + the ability map, so
-taxonomy/icon changes appear without re-hitting WCL. `builtResponses.ts` keeps finished answers in memory
-until a stored row of that report changes, an hour passes or the server restarts. Use `?fresh=1` only
-for live, in-progress reports (rate limit is 3,600 pts/hr — lean on the cache).
+`wclRequest` caches raw GraphQL responses by query and variables. Finished reports can be
+re-exported, deleted or made private. Preserve revision checks and `assertReportReadable`.
+Report views use cached events and the current ability map. `builtResponses.ts` keeps finished answers
+in memory until a stored row of that report changes, an hour passes or the server restarts.
+`refresh: true` skips the cache read
+and updates the cache on success. `cache: false` skips both. Use `?fresh=1` for manual refreshes.
+`upstream.ts` sets a local budget. Check WCL for the account limit.
 
 ## Conventions
 
+- For combat log discrepancies, performance claims or coverage reviews, use
+  `.claude/skills/prt-evidence/SKILL.md`.
+- Change shared project instructions in both `AGENTS.md` and `CLAUDE.md`.
 - **Real data only.** No fabricated/demo data anywhere in the product — this is a locked decision and
   the old demo path was removed. Don't reintroduce sample-data code paths.
 - **Never source live-patch specifics from model memory.** Ability **names/icons** come from WCL
@@ -136,7 +143,7 @@ for live, in-progress reports (rate limit is 3,600 pts/hr — lean on the cache)
 `apps/web/**` by `.claude/rules/frontend.md`, and `docs/SPEC.md` §9 has the product-level rationale.
 The essentials:
 
-- **Sharp & angular — no rounding** (`border-radius: var(--radius)` = 0; square icons/surfaces).
+- **Square corners** (`border-radius: var(--radius)` = 0). Keep the two exceptions in `DESIGN.md` section 1.
 - **Grayscale chrome; color is data only.** Hierarchy via shade/elevation tokens; color reserved for
   class identity, spell icons, phases (green), deaths (red), boss-% progress.
 - **No pills / no arbitrary color.** Icons + tooltips over text+color chips.
@@ -165,8 +172,8 @@ The essentials:
 - The app is deliberately **open** (free site, no login — decided 2026-07-05). Scraper protection is
   per-IP rate limiting (`apps/server/src/rateLimit.ts`); `PRT_ACCESS_KEY` is break-glass only — when
   set it gates every `/api` route behind a shared key. See `docs/DEPLOY.md` "Access control".
-- A stale background server can keep answering on :8787 with old code after a session restart — kill the
-  listener and restart if behavior doesn't match the source.
+- A healthy listener may belong to a different checkout. Check its process and working directory
+  before using it. Pick free ports if another session owns the listener.
 - **WCL PTR/beta encounter ids are the live id plus exactly 50,000** (PTR `53470` is live `3470`).
   Curation seeded from PTR logs must be keyed on the LIVE id or it silently stops matching the day a
   tier opens; `liveEncounterID()` in `tiers.ts` folds PTR onto live. It only rewrites ids whose live
@@ -174,6 +181,5 @@ The essentials:
   162526, 411753) and a blanket subtraction would corrupt them.
 - **A raid zone can be missing from `worldData.zones`.** Zone 53 does not appear in the list even
   though it is live and logged; fetch it with `worldData.zone(id:)`. Anything that scans the zone list
-  to find "the current raid" will silently land on the previous tier. `worldData.zones` also omits
-  PTR/beta keystone zones, which is why the "exactly one unfrozen keystone zone" season-discovery
-  invariant still holds.
+  to find "the current raid" will silently land on the previous tier. Several keystone zones can
+  stay unfrozen during rollover. `mplusSeason.ts` uses the latest report activity to choose one.
