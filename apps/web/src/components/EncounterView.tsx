@@ -15,7 +15,7 @@ import type {
   TimelinePull,
   ReviewIndex,
 } from '@raid/core';
-import { CATEGORY_TO_LANE, DEFAULT_HIDDEN_CATEGORIES, findEncounterGroup, reviewToolsFor } from '@raid/core';
+import { CATEGORY_TO_LANE, findEncounterGroup, reviewToolsFor } from '@raid/core';
 import { SHOW_REVIEW } from '../flags.js';
 import { ReviewView, type PlayerInfo, type PullInfo } from './ReviewView.js';
 import type { FetchReviewWindow } from '../reviewStore.js';
@@ -24,7 +24,8 @@ import { analysisDiagnostic, analysisError, lostConnection } from '../analysisEr
 import { RosterSidebar, type RosterMember } from './RosterSidebar.js';
 import { PullSidebar } from './PullSidebar.js';
 import { PlayerHeader, type TrackedAbility } from './PlayerHeader.js';
-import { SpellFilter, CategoryTabs, PULL_TABS, type PullTab } from './SpellFilter.js';
+import { SpellFilter, CategoryTabs } from './SpellFilter.js';
+import { useCooldownFilter } from '../hooks/useCooldownFilter.js';
 import { SpellIcon } from './SpellIcon.js';
 import { useEncounterDeaths } from '../hooks/useEncounterDeaths.js';
 import { useEncounterDamage } from '../hooks/useEncounterDamage.js';
@@ -69,10 +70,6 @@ function RaidPullTitle({ pull }: { pull: TimelinePull | PullDamageTimeline }) {
 
 const ROLE_ORDER: Record<Role, number> = { tank: 0, healer: 1, dps: 2 };
 const ROLE_LABEL: Record<Role, string> = { tank: 'Tanks', healer: 'Healers', dps: 'DPS' };
-
-// The by-player view opens on the category this role actually presses (#26's spirit, folded into
-// the single-select tabs): tanks on Defensive, healers and DPS on Cooldowns (Healer/DPS CDs).
-const defaultTabForRole = (role?: Role): PullTab => (role === 'tank' ? 'defensive' : 'cooldowns');
 
 // Small monochrome glyphs for the phone bottom tab bar (RESPONSIVE.md #4.2). Inline SVG with
 // currentColor, not unicode: several candidate glyphs render as color emoji on some platforms,
@@ -262,22 +259,6 @@ export function EncounterView({
   // Across-pulls phase alignment (comments.md #10): null = align to pull start (the default),
   // otherwise the phase and visit every visible pull is shifted to share.
   const [alignPhase, setAlignPhase] = useState<string | null>(null);
-  const [hiddenAbilities, setHiddenAbilities] = useState<Set<number>>(new Set());
-  // By-player mirrors the by-pull single-select tabs (filter behavior parity): one category at a
-  // time; `hiddenAbilities` is derived to hide every other. The tab is the sticky part — it carries
-  // across player switches (#user's sticky-lane intent, folded into the tab model). Null until
-  // seeded from the first selected player's role.
-  const [activePlayerTab, setActivePlayerTab] = useState<PullTab | null>(null);
-  // The by-pull view filters the whole raid (not one player), so it gets its own hidden set rather
-  // than sharing the by-player one — otherwise a player's role defaults would leak across, and vice
-  // versa. Seeded below to show only Healer CDs + Defensives by default.
-  const [hiddenPullAbilities, setHiddenPullAbilities] = useState<Set<number>>(new Set());
-  // By-pull is a single-select tab strip (one category at a time): this is the active tab. The
-  // timeline shows exactly this tab's lane(s); `hiddenPullAbilities` is derived to hide every other.
-  // A tab may span several lanes — Cooldowns (Healer + DPS), Externals & DR, Misc (see `PULL_TABS`).
-  const [activePullTab, setActivePullTab] = useState<PullTab>('defensive');
-  // Full tracked taxonomy, so the player header can show a class's whole kit (apparent it's tracked)
-  // even for abilities not cast this encounter. `taxReady` gates the role-based default below.
   const [taxonomy, setTaxonomy] = useState<AbilityDef[]>([]);
   const [taxReady, setTaxReady] = useState(false);
   const [selectedAbilities, setSelectedAbilities] = useState<Set<number>>(new Set());
@@ -346,12 +327,6 @@ export function EncounterView({
   // Bumped by Refresh: the Review section drops its window cache and refetches fresh.
   const [reviewRefreshSeq, setReviewRefreshSeq] = useState(0);
 
-  // The player we last applied the category tab for; lets per-ability filter toggles persist while
-  // on the same player, and re-derives the tab's hidden set when a different player is selected.
-  const [defaultedFor, setDefaultedFor] = useState<number | null>(null);
-  // Seed the by-pull filter's lane defaults exactly once (the first time pull abilities are known),
-  // so manual toggles persist across pull switches thereafter.
-  const [pullDefaulted, setPullDefaulted] = useState(false);
   // The scrolling content column; we publish the sticky player-header's height as --tl-axis-top on
   // it so the (also sticky) timeline ruler pins flush *below* the header rather than under it.
   const mainRef = useRef<HTMLElement>(null);
@@ -452,7 +427,7 @@ export function EncounterView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rechecks]);
 
-  // Load the full taxonomy once, for the class-kit overlay in the player header.
+  // Casts supply the spell IDs. The taxonomy adds class/spec overrides and canonical icons.
   useEffect(() => {
     api
       .abilities()
@@ -696,9 +671,9 @@ export function EncounterView({
     return () => document.removeEventListener('click', onDocClick);
   }, [selectedAbilities.size]);
 
+  const taxById = useMemo(() => new Map(taxonomy.map((a) => [a.id, a])), [taxonomy]);
   const playerAbilities = useMemo<TrackedAbility[]>(() => {
     if (!timeline || selectedActorId == null) return [];
-    const taxById = new Map(taxonomy.map((a) => [a.id, a]));
     const map = new Map<number, TrackedAbility>();
     const cls = selectedMember?.class;
     const spc = selectedMember?.spec;
@@ -711,12 +686,6 @@ export function EncounterView({
     // is dropped even if it was cast, so the section truly disappears for that spec.
     const excludedForSpec = (def?: AbilityDef): boolean =>
       !!(def?.excludeSpecs && spc && def.excludeSpecs.includes(spc));
-    // Hero-talent gate for the uncast-kit overlay (#35): an ability tagged with a `heroSpec` is shown
-    // only if this player's detected hero spec matches. When the player's hero spec is unknown (older
-    // logs without WCL talent data) the gate is skipped, so the class/spec rules approximate it. Cast
-    // abilities always show regardless — pressing one proves the tree.
-    const heroSpc = selectedMember?.heroSpec;
-    const heroOk = (def?: AbilityDef): boolean => !def?.heroSpec || !heroSpc || def.heroSpec === heroSpc;
 
     for (const pull of timeline.pulls) {
       const pl = pull.players.find((p) => p.actorId === selectedActorId);
@@ -734,63 +703,45 @@ export function EncounterView({
           // Consumables fold many variant icons under one entry — the filter shows the canonical
           // representative icon, not whichever variant happened to be cast (markers keep the variant).
           icon: def?.category === 'consumable' && def.icon ? def.icon : u.icon,
-          used: true,
         });
       }
-    }
-    // Overlay the rest of this class's tracked kit (not cast this encounter), flagged `used: false`.
-    // The "Full kit" toggle (#29) decides whether these reach the filter; they carry no timeline
-    // markers either way. Class-less consumables + shared defensives (Healthstone, health/power pots)
-    // overlay onto every player (#26/#30); their effective category may shift per class (e.g.
-    // Healthstone is a Warlock defensive).
-    for (const a of taxonomy) {
-      if (map.has(a.id)) continue;
-      const shared =
-        !a.class &&
-        (a.category === 'defensive_personal' ||
-          a.category === 'immunity' ||
-          a.category === 'consumable');
-      const classMatch =
-        !!cls && a.class === cls && (!a.spec || a.spec === spc) && !excludedForSpec(a);
-      if (!classMatch && !shared) continue;
-      if (!heroOk(a)) continue; // hero-tree ability the player doesn't run (when hero spec is known)
-      const category = effCat(a.category, a);
-      map.set(a.id, {
-        abilityId: a.id,
-        abilityName: a.name,
-        category,
-        lane: CATEGORY_TO_LANE[category],
-        icon: a.icon,
-        used: false,
-      });
     }
     return [...map.values()].sort(
       (a, b) => a.lane.localeCompare(b.lane) || a.abilityName.localeCompare(b.abilityName),
     );
-  }, [timeline, selectedActorId, selectedMember, taxonomy]);
+  }, [timeline, selectedActorId, selectedMember, taxById]);
 
-  // What the filter actually lists: only abilities actually cast this encounter.
-  const visiblePlayerAbilities = useMemo(
-    () => playerAbilities.filter((a) => a.used !== false),
-    [playerAbilities],
-  );
+  const selectedPull = timeline?.pulls[selectedPullIdx] ?? null;
+  const pullAbilities = useMemo<TrackedAbility[]>(() => {
+    if (!selectedPull) return [];
+    const map = new Map<number, TrackedAbility>();
+    for (const p of selectedPull.players) {
+      for (const u of p.uses) {
+        if (!map.has(u.abilityId)) {
+          const def = taxById.get(u.abilityId);
+          map.set(u.abilityId, {
+            abilityId: u.abilityId,
+            abilityName: u.abilityName,
+            category: u.category,
+            lane: u.lane,
+            // Folded consumables show the canonical filter icon, not the variant that was cast.
+            icon: def?.category === 'consumable' && def.icon ? def.icon : u.icon,
+            class: def?.class,
+            spec: def?.spec,
+          });
+        }
+      }
+    }
+    return [...map.values()].sort(
+      (a, b) => a.lane.localeCompare(b.lane) || a.abilityName.localeCompare(b.abilityName),
+    );
+  }, [selectedPull, taxById]);
 
-  // Apply the active category tab each time a new player is selected (after the kit is loaded, so
-  // the new player's ability ids derive a fresh hidden set). The tab is the sticky choice (#user):
-  // seeded once from the first player's role, then carried across players. Re-runs only on player
-  // change (the `defaultedFor` guard), so per-ability filter toggles within a player aren't
-  // disturbed. Falls back to the first category the player has when the sticky one is empty for them.
-  // Set during render, so no commit draws a player through an empty or a previous player's filter.
-  if (taxReady && selectedActorId != null && playerAbilities.length > 0 && defaultedFor !== selectedActorId) {
-    setDefaultedFor(selectedActorId);
-    const wanted = activePlayerTab ?? defaultTabForRole(selectedMember?.role);
-    const present = new Set(playerAbilities.map((a) => a.lane));
-    const tab =
-      PULL_TABS.find((t) => t.key === wanted && t.lanes.some((l) => present.has(l)))?.key ??
-      PULL_TABS.find((t) => t.lanes.some((l) => present.has(l)))?.key ??
-      wanted;
-    selectPlayerTab(tab);
-  }
+  const playerFilter = useCooldownFilter(playerAbilities, {
+    actorId: selectedActorId, role: selectedMember?.role, taxReady,
+  });
+  const pullFilter = useCooldownFilter(pullAbilities);
+  const { shown, setVisible, isolate } = section === 'byPull' ? pullFilter : playerFilter;
 
   // Publish the sticky filter chrome's height to --tl-axis-top so the sticky timeline ruler pins
   // just below it. On touch tiers the collapsed .filter-bar is the sticky element (the full header
@@ -846,8 +797,7 @@ export function EncounterView({
 
   const rows: TimelineRow[] = useMemo(() => {
     if (!timeline) return [];
-    const hide = section === 'byPull' ? hiddenPullAbilities : hiddenAbilities;
-    const pass = (u: CooldownUse) => !hide.has(u.abilityId);
+    const pass = (u: CooldownUse) => shown.has(u.abilityId);
 
     // Dungeon runs (SPEC-MPLUS §6): every segment is a marquee band — green for bosses, a
     // neutral wash for trash packs — so each pull's span (and the downtime between pulls)
@@ -974,9 +924,8 @@ export function EncounterView({
     // reference row (whitelist-driven) doesn't apply.
     if (isDungeon) return playerRows;
     return withBoss(playerRows, pulls, encounterID, timeline.encounterName, alignment, preview);
-  }, [timeline, readyPullIds, preview, section, selectedPullIdx, selectedActorId, hiddenAbilities, hiddenPullAbilities, encounterID, tier, comparison, alignment, isDungeon, focusSegId]);
+  }, [timeline, readyPullIds, preview, section, selectedPullIdx, selectedActorId, shown, encounterID, tier, comparison, alignment, isDungeon, focusSegId]);
 
-  const selectedPull = timeline?.pulls[selectedPullIdx] ?? null;
   const axisMax =
     section === 'byPull' ? (selectedPull?.durationMs ?? maxMs) : (alignment?.maxMs ?? maxMs);
 
@@ -1099,143 +1048,9 @@ export function EncounterView({
     return withBoss(playerRows, pulls, encounterID, damageTimeline.encounterName, dmgAlignment);
   }, [damageTimeline, unreadPulls, dmgMode, damageSelectedPull, selectedActorId, selectedDmg, encounterID, tier, dmgAlignment, damageComparison, onRouteSync, closeDeath]);
 
-  // Distinct abilities cast in the selected pull (the by-pull spell-selection filter).
-  const pullAbilities = useMemo<TrackedAbility[]>(() => {
-    if (!selectedPull) return [];
-    const taxById = new Map(taxonomy.map((a) => [a.id, a]));
-    const map = new Map<number, TrackedAbility>();
-    // Abilities actually cast this pull (used). Class/spec come from the taxonomy (casts don't
-    // carry them) so the expanded filter can group them by class like the overlaid kit.
-    for (const p of selectedPull.players) {
-      for (const u of p.uses) {
-        if (!map.has(u.abilityId)) {
-          const def = taxById.get(u.abilityId);
-          map.set(u.abilityId, {
-            abilityId: u.abilityId,
-            abilityName: u.abilityName,
-            category: u.category,
-            lane: u.lane,
-            // Folded consumables show the canonical filter icon, not the variant that was cast.
-            icon: def?.category === 'consumable' && def.icon ? def.icon : u.icon,
-            used: true,
-            class: def?.class,
-            spec: def?.spec,
-          });
-        }
-      }
-    }
-    // Overlay the ENTIRE tracked taxonomy — every class and spec, even ones not on this raid's roster
-    // (#39 follow-up: the by-pull CD filter is a complete reference, not a roster mirror). All flagged
-    // `used: false`, so they surface only when "Full kit" (#29) is on; an absent class simply has no
-    // casts (no timeline markers) — it's just available to toggle. The spec breakdown in SpellFilter
-    // splits each class's abilities into its specs, so no roster/spec gating is applied here.
-    for (const a of taxonomy) {
-      if (map.has(a.id)) continue;
-      // Class-less consumables + shared defensives overlay for everyone (#26/#30); other class-less
-      // entries aren't tied to a player kit, so skip them.
-      if (!a.class) {
-        if (
-          a.category !== 'defensive_personal' &&
-          a.category !== 'immunity' &&
-          a.category !== 'consumable'
-        )
-          continue;
-        map.set(a.id, {
-          abilityId: a.id,
-          abilityName: a.name,
-          category: a.category,
-          lane: CATEGORY_TO_LANE[a.category],
-          icon: a.icon,
-          used: false,
-        });
-        continue;
-      }
-      map.set(a.id, {
-        abilityId: a.id,
-        abilityName: a.name,
-        category: a.category,
-        lane: CATEGORY_TO_LANE[a.category],
-        icon: a.icon,
-        used: false,
-        class: a.class,
-        spec: a.spec,
-      });
-    }
-    return [...map.values()].sort(
-      (a, b) => a.lane.localeCompare(b.lane) || a.abilityName.localeCompare(b.abilityName),
-    );
-  }, [selectedPull, taxonomy]);
-
-  const visiblePullAbilities = useMemo(
-    () => pullAbilities.filter((a) => a.used !== false),
-    [pullAbilities],
-  );
-
-  // By-pull default: open on the Defensives tab (the raid-wide read most analysts want first),
-  // falling back to Cooldowns (Healer + DPS CDs) then whatever tab has casts. Seeded once when the
-  // kit is known.
-  if (taxReady && pullAbilities.length > 0 && !pullDefaulted) {
-    setPullDefaulted(true);
-    const present = new Set(pullAbilities.map((a) => a.lane));
-    const tab: PullTab = present.has('defensive')
-      ? 'defensive'
-      : present.has('healer') || present.has('offensive')
-        ? 'cooldowns'
-        : (PULL_TABS.find((t) => t.lanes.some((l) => present.has(l)))?.key ?? 'defensive');
-    selectPullTab(tab);
-  }
-
-  /** Pick the active by-pull category tab: show that tab's lane(s), hide every other (single-select).
-   *  Entering a multi-lane tab (Cooldowns, Externals & DR, Misc) shows all its lanes — the group
-   *  markers in the filter then narrow within. Default-hidden categories (rotational filler) start
-   *  off even inside their own tab; their group still lists them dimmed, one click from visible. */
-  function selectPullTab(tab: PullTab) {
-    setActivePullTab(tab);
-    const lanes = PULL_TABS.find((t) => t.key === tab)?.lanes ?? [];
-    const hidden = new Set<number>();
-    for (const a of pullAbilities)
-      if (!lanes.includes(a.lane) || DEFAULT_HIDDEN_CATEGORIES.has(a.category)) hidden.add(a.abilityId);
-    setHiddenPullAbilities(hidden);
-  }
-
-  /** Seed the by-player view on the picked category alone: show its lane(s) of the selected
-   *  player's kit, hide every other. Only the per-player default runs this (one category visible
-   *  to start). After that, the kit strip's group labels bulk show/hide categories independently
-   *  (Lorrgs-style, no tab strip — #user: one player's kit fits whole; the single-select
-   *  categorization stays a by-pull behavior). */
-  function selectPlayerTab(tab: PullTab) {
-    setActivePlayerTab(tab);
-    const lanes = PULL_TABS.find((t) => t.key === tab)?.lanes ?? [];
-    const hidden = new Set<number>();
-    for (const a of playerAbilities)
-      if (!lanes.includes(a.lane) || DEFAULT_HIDDEN_CATEGORIES.has(a.category)) hidden.add(a.abilityId);
-    setHiddenAbilities(hidden);
-  }
-
-  // ---- Filter handlers (per-ability; lanes toggle a whole group) ----------
-  // The by-pull view owns its own hidden set; route every filter op to the active section's set so
-  // toggling in one view never disturbs the other.
-  const setActiveHidden = section === 'byPull' ? setHiddenPullAbilities : setHiddenAbilities;
   function toggleAbility(abilityId: number) {
-    setActiveHidden((prev) => {
-      const next = new Set(prev);
-      next.has(abilityId) ? next.delete(abilityId) : next.add(abilityId);
-      return next;
-    });
+    setVisible([abilityId], !shown.has(abilityId));
   }
-  function toggleLane(abilityIds: number[], makeVisible: boolean) {
-    setActiveHidden((prev) => {
-      const next = new Set(prev);
-      for (const id of abilityIds) (makeVisible ? next.delete(id) : next.add(id));
-      return next;
-    });
-  }
-
-  // The set of abilities the active section's filter can act on (for "isolate").
-  const scopeAbilityIds = useMemo(
-    () => (section === 'byPull' ? pullAbilities : playerAbilities).map((a) => a.abilityId),
-    [section, pullAbilities, playerAbilities],
-  );
 
   // ---- Right-click filter ops + shift multi-select ------------------------
   function toggleAbilitySelect(abilityId: number) {
@@ -1245,19 +1060,6 @@ export function EncounterView({
       return next;
     });
   }
-  /** Show only `ids` (hide the rest of the current scope). */
-  function isolateAbilities(ids: number[]) {
-    const keep = new Set(ids);
-    setActiveHidden(new Set(scopeAbilityIds.filter((id) => !keep.has(id))));
-  }
-  function filterOutAbilities(ids: number[]) {
-    setActiveHidden((prev) => {
-      const next = new Set(prev);
-      for (const id of ids) next.add(id);
-      return next;
-    });
-  }
-
   // Right-click an ability: boss casts are ignored (boss-ability customization is paused; an ally
   // isolate from a boss id would wipe the ally filter). Ally acts on the whole shift-selection if
   // the clicked one is part of it.
@@ -1279,11 +1081,11 @@ export function EncounterView({
     const items: MenuItem[] = [
       {
         label: n > 1 ? `Show only these ${n}` : 'Show only this',
-        onClick: () => isolateAbilities(t),
+        onClick: () => isolate(t),
       },
       {
         label: n > 1 ? `Hide these ${n}` : 'Hide this',
-        onClick: () => filterOutAbilities(t),
+        onClick: () => setVisible(t, false),
       },
     ];
     // Touch multi-select entry point (RESPONSIVE.md #4.6): long-press → "Select for batch" starts
@@ -1300,7 +1102,7 @@ export function EncounterView({
       items.push({ label: `Clear selection (${selectedAbilities.size})`, onClick: () => setSelectedAbilities(new Set()) });
     return items;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [abilityMenu, hiddenAbilities, selectedAbilities, scopeAbilityIds, pointerKind]);
+  }, [abilityMenu, isolate, setVisible, selectedAbilities, pointerKind]);
 
   // Keep unresolved link IDs in the URL and warning, out of the picker and hit counts.
   const listedDmg = unlistedDmg.length
@@ -1511,8 +1313,8 @@ export function EncounterView({
   // filled by shift-click today and by the touch selection mode (M3).
   const filterBatch = {
     count: selectedAbilities.size,
-    onIsolate: () => isolateAbilities([...selectedAbilities]),
-    onHide: () => filterOutAbilities([...selectedAbilities]),
+    onIsolate: () => isolate([...selectedAbilities]),
+    onHide: () => setVisible([...selectedAbilities], false),
     onClear: () => setSelectedAbilities(new Set()),
   };
 
@@ -1522,24 +1324,14 @@ export function EncounterView({
   // so the strip holds a single row.
   const pullTabStrip = (
     <CategoryTabs
-      abilities={visiblePullAbilities}
-      active={activePullTab}
-      onSelect={selectPullTab}
+      abilities={pullAbilities}
+      active={pullFilter.tab}
+      onSelect={pullFilter.selectTab}
       className="filter-bar-tabs"
     />
   );
   // The by-player view has no tab strip: its kit strip's group labels carry category toggling
   // (Lorrgs-style, #user: no redundant double labeling), so its filter bar hosts only the kit.
-
-  // Hidden abilities within the ACTIVE tab only (the other tabs' lanes are hidden by the
-  // single-select tab mechanism itself, which isn't a user filter). Shown on the by-pull sheet
-  // opener so a filter stays visible while the sheet is closed; the by-player bar shows its icons
-  // (and their dimmed state) inline, so it needs no count.
-  const hiddenInTab = (tab: PullTab, abilities: TrackedAbility[], hidden: Set<number>) => {
-    const lanes = PULL_TABS.find((t) => t.key === tab)?.lanes ?? [];
-    return abilities.filter((a) => lanes.includes(a.lane) && hidden.has(a.abilityId)).length;
-  };
-  const pullHiddenCount = hiddenInTab(activePullTab, visiblePullAbilities, hiddenPullAbilities);
 
   const progress = readyPullIds && timeline ? { ready: readyPullIds.length, total: timeline.pulls.length } : undefined;
   return (
@@ -1633,10 +1425,10 @@ export function EncounterView({
                   // menus; overview-first). The by-pull view keeps its sheet (30+ icons).
                   barDetail={
                     <SpellFilter
-                      abilities={visiblePlayerAbilities}
-                      hidden={hiddenAbilities}
+                      abilities={playerAbilities}
+                      hidden={playerFilter.hidden}
                       onToggleAbility={toggleAbility}
-                      onToggleLane={toggleLane}
+                      onToggleLane={playerFilter.setPlayerGroup}
                       selected={selectedAbilities}
                       onToggleSelect={toggleAbilitySelect}
                       onAbilityMenu={openAbilityMenu}
@@ -1648,10 +1440,10 @@ export function EncounterView({
                 >
                   <PlayerHeader
                     member={selectedMember}
-                    abilities={visiblePlayerAbilities}
-                    hiddenAbilities={hiddenAbilities}
+                    abilities={playerAbilities}
+                    hiddenAbilities={playerFilter.hidden}
                     onToggleAbility={toggleAbility}
-                    onToggleLane={toggleLane}
+                    onToggleLane={playerFilter.setPlayerGroup}
                     selected={selectedAbilities}
                     onToggleSelect={toggleAbilitySelect}
                     onAbilityMenu={openAbilityMenu}
@@ -1732,41 +1524,41 @@ export function EncounterView({
                   )}
                 </div>
               )}
-              {visiblePullAbilities.length > 0 && (
+              {pullAbilities.length > 0 && (
                 <FilterSlot
                   label="Ability filters"
                   bar={pullTabStrip}
                   batch={filterBatch}
-                  hiddenCount={pullHiddenCount}
+                  hiddenCount={pullFilter.hiddenCount}
                   // Touch sheet: ability toggles only — same rationale as by-player.
                   sheet={
                     <SpellFilter
-                      abilities={visiblePullAbilities}
-                      hidden={hiddenPullAbilities}
+                      abilities={pullAbilities}
+                      hidden={pullFilter.hidden}
                       onToggleAbility={toggleAbility}
-                      onToggleLane={toggleLane}
+                      onToggleLane={pullFilter.setVisible}
                       selected={selectedAbilities}
                       onToggleSelect={toggleAbilitySelect}
                       onAbilityMenu={openAbilityMenu}
                       onLaneMenu={openLaneMenu}
                       sheetVariant
-                      activeTab={activePullTab}
-                      onSelectTab={selectPullTab}
+                      activeTab={pullFilter.tab}
+                      onSelectTab={pullFilter.selectTab}
                     />
                   }
                 >
                   <div className="filter-card">
                     <SpellFilter
-                      abilities={visiblePullAbilities}
-                      hidden={hiddenPullAbilities}
+                      abilities={pullAbilities}
+                      hidden={pullFilter.hidden}
                       onToggleAbility={toggleAbility}
-                      onToggleLane={toggleLane}
+                      onToggleLane={pullFilter.setVisible}
                       selected={selectedAbilities}
                       onToggleSelect={toggleAbilitySelect}
                       onAbilityMenu={openAbilityMenu}
                       onLaneMenu={openLaneMenu}
-                      activeTab={activePullTab}
-                      onSelectTab={selectPullTab}
+                      activeTab={pullFilter.tab}
+                      onSelectTab={pullFilter.selectTab}
                     />
                   </div>
                 </FilterSlot>

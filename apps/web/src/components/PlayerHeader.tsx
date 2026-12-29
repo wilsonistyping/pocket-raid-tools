@@ -11,9 +11,6 @@ export interface TrackedAbility {
   category: AbilityCategory;
   lane: LaneKind;
   icon?: string;
-  /** False for abilities tracked for this class but not cast this encounter; these are filtered
-      out before rendering (never dimmed — on or off only). */
-  used?: boolean;
   /** Owning class token (e.g. "Monk"); undefined for shared/racial/item abilities. Drives the
       class grouping in the by-pull filter's expanded (second-level) view. */
   class?: string;
