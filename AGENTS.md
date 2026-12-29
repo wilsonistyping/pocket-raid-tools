@@ -25,7 +25,7 @@ Then rewrite my prompt to ask for exactly that, and work from the rewritten prom
 
 ## Commands
 
-- Install: `pnpm install` (pnpm workspaces; Node >= 20)
+- Install: `pnpm install` (pnpm workspaces; Node >= 22.15)
 - For repeated edits, `pnpm typecheck:watch` keeps all three compilers running. Use `pnpm typecheck` for a final exit code.
 - Dev (server :8787 + web :5173 in parallel): `pnpm dev`
 - Dev one side: `pnpm dev:server` · `pnpm dev:web`

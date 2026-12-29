@@ -48,8 +48,8 @@ free tier has no disk and sleeps; Fly's free tier is gone). A few dollars a mont
 
 See `apps/server/src/cache/db.ts`. Four tables, two kinds of data:
 
-- **Regenerable cache** (`cache` table): raw WCL responses, the bulk of the size, multiple MB per
-  report. If lost, it simply re-fetches from WCL.
+- **Regenerable cache** (`cache` table): raw WCL responses, the bulk of the size, compressed
+  with zstd. If lost, it simply re-fetches from WCL.
 - **Precious state** (`abilities` taxonomy edits): the only data we cannot recreate, and it is a few KB.
 - **Convenience state** (`recent_reports`, `guilds`): tiny.
 

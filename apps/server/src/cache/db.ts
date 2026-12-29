@@ -4,6 +4,7 @@ import { dirname } from 'node:path';
 import { SEED_ABILITIES } from '@raid/core';
 import type { AbilityDef, AbilityCategory } from '@raid/core';
 import { env } from '../env.js';
+import { decodeCacheValue, encodeCacheValue } from './codec.js';
 
 mkdirSync(dirname(env.CACHE_DB_PATH), { recursive: true });
 
@@ -123,7 +124,7 @@ export type CacheVersion = string | { value: string; accepts(previous: string): 
  */
 export function getCache(key: string, maxAgeMs?: number, version?: CacheVersion): string | undefined {
   const row = getCacheStmt.get(key) as
-    | { value: string; version: string | null; created_at: number; used_at: number }
+    | { value: string | Buffer; version: string | null; created_at: number; used_at: number }
     | undefined;
   if (!row) return undefined;
   if (version != null) {
@@ -135,8 +136,15 @@ export function getCache(key: string, maxAgeMs?: number, version?: CacheVersion)
   // Expired: report a miss and let the caller refetch. The row is left alone rather than deleted;
   // the refetch's setCache overwrites it (and resets created_at) once the data is actually in hand.
   if (maxAgeMs != null && now - row.created_at > maxAgeMs) return undefined;
+  let value: string;
+  try {
+    value = decodeCacheValue(row.value);
+  } catch {
+    deleteCache(key); // damaged on disk: a miss, so the caller refetches it
+    return undefined;
+  }
   touchIfDue(key, row.used_at, now);
-  return row.value;
+  return value;
 }
 
 /** Time since the last write, without copying the response body into JavaScript. */
@@ -166,7 +174,7 @@ export function clearCache(): void {
 export function setCache(key: string, value: string, version?: string): void {
   const now = Date.now();
   try {
-    setCacheStmt.run(key, value, now, now, version ?? null);
+    setCacheStmt.run(key, encodeCacheValue(value), now, now, version ?? null);
   } catch (err) {
     warnCacheWrite(err);
   }
@@ -174,7 +182,7 @@ export function setCache(key: string, value: string, version?: string): void {
 
 const writeBatch = db.transaction((entries: ReadonlyMap<string, string>, version: string) => {
   const now = Date.now();
-  for (const [key, value] of entries) setCacheStmt.run(key, value, now, now, version);
+  for (const [key, value] of entries) setCacheStmt.run(key, encodeCacheValue(value), now, now, version);
 });
 
 /** Publish a verified index and its new pages together. A failed write rolls back the entire batch. */

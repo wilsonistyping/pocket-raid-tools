@@ -26,6 +26,7 @@ import { gunzipSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
 import Database from 'better-sqlite3';
 import { bumpClusters, resolveWavesWindow, ULATEK_REVIEW } from '@raid/core';
+import { decodeCacheValue } from '../src/cache/codec.js';
 import { REVIEW_EVENTS_QUERY } from '../src/wcl/queries.js';
 import { reviewIndexFilter, stageTwoFilter } from '../src/services/review.js';
 
@@ -175,10 +176,10 @@ function cachedRows(fid: number, start: number, end: number, filter: string | nu
   for (let page = 0; page < 50; page++) {
     const variables = { code: REPORT, start: cursor, end, fightIDs: [fid], filter };
     const key = createHash('sha256').update(REVIEW_EVENTS_QUERY).update('\0').update(JSON.stringify(variables)).digest('hex');
-    const row = cacheDb.prepare('SELECT value FROM cache WHERE key = ?').get(key) as { value: string } | undefined;
+    const row = cacheDb.prepare('SELECT value FROM cache WHERE key = ?').get(key) as { value: string | Buffer } | undefined;
     if (!row && onMiss) return onMiss();
     if (!row) throw new Error(`pull ${fid} ${start}..${end} page from ${cursor}: not cached; load the route for ${REPORT} first`);
-    const events = (JSON.parse(row.value) as { reportData: { report: { events: { data: Row[]; nextPageTimestamp: number | null } } } })
+    const events = (JSON.parse(decodeCacheValue(row.value)) as { reportData: { report: { events: { data: Row[]; nextPageTimestamp: number | null } } } })
       .reportData.report.events;
     out.push(...events.data);
     if (events.nextPageTimestamp == null) return out;
