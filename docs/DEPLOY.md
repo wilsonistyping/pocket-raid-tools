@@ -64,8 +64,13 @@ automated is draining the 3,600 pts/hr quota — check Railway logs, then consid
 
 ## Day-to-day
 
-- **Deploys**: push to `main`; Railway rebuilds and redeploys automatically. The `/health`
-  healthcheck gates cutover.
+- Railway skips **deploys** for pushes to `main` that change only the root `scripts/` folder
+  or either app’s `test/`, `scripts/` or `vitest.config.ts`. Any other change in the push
+  triggers a deploy, even adding a test command to `package.json`. Railway switches traffic
+  once `/health` passes.
+- Keep **production build scripts** outside those folders. If a script must stay there,
+  update `.dockerignore` so Docker receives it and `watchPatterns` in `.railway/railway.ts`
+  so edits trigger a deploy.
 - **Cache/DB**: the volume persists raw WCL responses plus the recent-reports/guilds history.
   It is safe to wipe (everything refetches on demand) at the cost of re-spending WCL points.
   Entries unused for 45 days are evicted automatically (prune at boot + every 12h), so the

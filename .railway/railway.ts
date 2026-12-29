@@ -9,7 +9,21 @@ export default defineRailway(() => {
 
   const pocketRaidTools = service("pocket-raid-tools", {
     // Build from the root Dockerfile (server also serves apps/web/dist; see docs/DEPLOY.md).
-    build: { builder: "DOCKERFILE", dockerfilePath: "Dockerfile" },
+    build: {
+      builder: "DOCKERFILE",
+      dockerfilePath: "Dockerfile",
+      watchPatterns: [
+        "**",
+        "/.dockerignore",
+        "!/apps/server/test/**",
+        "!/apps/web/test/**",
+        "!/apps/server/scripts/**",
+        "!/apps/web/scripts/**",
+        "!/scripts/**",
+        "!/apps/server/vitest.config.ts",
+        "!/apps/web/vitest.config.ts",
+      ],
+    },
     source: github("wilsonistyping/pocket-raid-tools", { branch: "main", checkSuites: false }),
     healthcheck: "/health",
     healthcheckTimeout: 120,

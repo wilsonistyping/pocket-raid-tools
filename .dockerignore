@@ -9,9 +9,14 @@ data
 apps/server/dist
 apps/web/dist
 
-# Tests and documentation.
+# Tests, developer tools and documentation.
 apps/server/test
 apps/web/test
+apps/server/scripts
+apps/web/scripts
+scripts
+apps/server/vitest.config.ts
+apps/web/vitest.config.ts
 docs
 
 # Repo noise.
