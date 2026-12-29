@@ -358,7 +358,7 @@ Desktop/tablet: unchanged bottom bar. Phone: not rendered; the FAQ is an entry i
 ## 5. The timeline on touch (`content`, the hard part)
 
 The timeline is intrinsically wide and is the one view where full parity on a phone is genuinely
-hard. It zooms by **translating the track** (`--tl-pan` / `--tl-zoom`, commit `9d7e370`) rather than
+hard. It zooms by **translating the track** (`paintView` in `Timeline.tsx`, commit `9d7e370`) rather than
 scrolling, specifically so the sticky axis and boss row pin to the *page* scroll. We preserve that
 invariant and layer touch on top.
 
@@ -366,7 +366,7 @@ invariant and layer touch on top.
 
 | Intent | Desktop (today) | Touch (new) |
 |---|---|---|
-| Zoom | Ctrl + wheel | **Pinch** (two fingers); updates `--tl-zoom` anchored on the pinch midpoint |
+| Zoom | Ctrl + wheel | **Pinch** (two fingers), anchored on the pinch midpoint |
 | Pan | drag when zoomed; horizontal wheel | **One-finger horizontal drag** on the track (when zoomed) |
 | Inspect a cast | hover tooltip | **Tap** the marker → cast detail in an inspector `Sheet` |
 | Filter ops | right-click → menu | **Long-press** marker → context `Sheet` (incl. "Select for batch") |

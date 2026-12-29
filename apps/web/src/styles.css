@@ -1739,7 +1739,7 @@ button:disabled {
   border-radius: var(--radius);
   /* `clip` hides cast labels poking past the edge WITHOUT making this a scroll container — so the
      sticky .tl-axis and boss reference row stick to the outer .main (page) scroll, not to .timeline.
-     This must hold at every zoom: Ctrl+zoom pans by translating the track (--tl-pan), never by
+     This must hold at every zoom: Ctrl+zoom pans by translating the track, never by
      scrolling, so .timeline never becomes a scroll container that would capture (and break) the pin. */
   overflow-x: clip;
   overflow-y: visible;
@@ -1749,10 +1749,18 @@ button:disabled {
      without disabling it page-wide (accessibility). */
   touch-action: pan-y;
 }
-/* Touch pan in progress (mouse drags marquee-select instead — comments.md #2). */
-.timeline.is-grabbing {
-  cursor: grabbing;
-  user-select: none;
+/* Touch pan in progress (mouse drags marquee-select instead — comments.md #2). Layers only while it
+   lasts: permanent ones make mounting a board slower. */
+.timeline.is-grabbing .tl-track {
+  will-change: transform;
+}
+/* A pen on a desktop. Both properties inherit, so on a phone they would restyle every marker as the
+   finger starts and stops, for nothing. */
+@media (pointer: fine) {
+  .timeline.is-grabbing {
+    cursor: grabbing;
+    user-select: none;
+  }
 }
 /* Mouse marquee-select in progress: keep the drag from smearing text selection. */
 .timeline.is-selecting {
@@ -1782,8 +1790,7 @@ button:disabled {
   align-items: stretch;
   border-bottom: 1px solid var(--border-soft);
   min-height: var(--tl-row-h);
-  /* Label stays fixed; the track stretches by the zoom factor. */
-  width: calc(var(--tl-label-w) + (100% - var(--tl-label-w)) * var(--tl-zoom, 1));
+  /* paintView (Timeline.tsx) sets the width: the label stays fixed, the track stretches by the zoom. */
   min-width: 100%;
 }
 .tl-row:last-child {
@@ -1823,7 +1830,6 @@ button:disabled {
   background: var(--bg-elev2);
   border-bottom: 1px solid var(--border);
   border-top: 1px solid var(--border);
-  width: calc(var(--tl-label-w) + (100% - var(--tl-label-w)) * var(--tl-zoom, 1));
   min-width: 100%;
 }
 .tl-grouphead span {
@@ -1917,9 +1923,9 @@ button:disabled {
   );
   background-position-x: var(--tl-grid-offset, 0%);
   min-width: 0;
-  /* Horizontal pan: shift the (zoom-widened) track content left; the label column is a sibling and
-     stays put. Early content slides under the opaque, higher-z label. 0px at 1× = no-op. */
-  transform: translateX(calc(-1 * var(--tl-pan, 0px)));
+  /* Horizontal pan: paintView (Timeline.tsx) translates the (zoom-widened) track content left; the
+     label column is a sibling and stays put. Early content slides under the opaque, higher-z label.
+     The transform is set even at 1×: it keeps the track's z-indexes below the label column's. */
 }
 .tl-axis .tl-track {
   background-color: var(--bg);
@@ -1928,21 +1934,18 @@ button:disabled {
 }
 /* Pan-position indicator (zoomed only): a hairline along the sticky ruler's bottom edge showing
    which fragment of the fight the viewport covers. A sibling of .tl-track (never translated by the
-   pan); its geometry derives from --tl-pan / --tl-zoom alone, so it tracks gestures for free. */
+   pan); paintView (Timeline.tsx) sizes it and moves the window. */
 .tl-minimap {
   position: absolute;
   left: var(--tl-label-w);
   bottom: 0;
   height: 2px;
-  width: calc((100% - var(--tl-label-w)) / var(--tl-zoom, 1));
   background: var(--bg-elev2);
 }
 .tl-minimap-win {
   position: absolute;
   top: 0;
   bottom: 0;
-  left: calc(var(--tl-pan, 0px) / var(--tl-zoom, 1));
-  width: calc(100% / var(--tl-zoom, 1));
   background: var(--muted);
 }
 .tl-tick {

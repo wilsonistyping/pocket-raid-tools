@@ -317,18 +317,45 @@ export function Timeline({
   // ---- Zoom + pan, WCL-style (comments.md #2): wheel pans, mouse drag marquee-selects a time
   // range to zoom into; touch keeps swipe-pan + pinch-zoom. Ctrl+wheel still zooms (trackpad
   // pinch arrives as exactly that event). ----
-  // The track is widened by `--tl-zoom` and panned by translating its content (`--tl-pan`), NOT by
+  // The rows are widened by the zoom and panned by translating their tracks (paintView), NOT by
   // scrolling. That keeps `.timeline` from ever becoming a scroll container, so the sticky time ruler
   // and boss reference row keep pinning to the page (the outer `.main` scroll). An overflow scroller
   // would become their nearest scroll container and capture that `position: sticky`, breaking the pin
   // whenever the user zooms. The label column stays put for free — only `.tl-track` is translated.
   const scrollRef = useRef<HTMLDivElement>(null);
-  const [zoom, setZoom] = useState(1);
-  const [panX, setPanX] = useState(0);
-  const zoomRef = useRef(zoom);
-  zoomRef.current = zoom;
-  const panRef = useRef(panX);
-  panRef.current = panX;
+  // `view` is the truth for geometry. State holds only what React draws from it: the zoom picks the
+  // ticks and labels, `panned` arms the reset chip. So a pan renders nothing.
+  const view = useRef({ zoom: 1, pan: 0 });
+  const [{ zoom, panned }, setDrawn] = useState({ zoom: 1, panned: false });
+  /** Write zoom and pan to the row elements. As inherited custom properties on .timeline they
+      restyled every marker on every pointer move. */
+  const paintView = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const { zoom: z, pan } = view.current;
+    for (const row of el.children) {
+      (row as HTMLElement).style.width = `calc(var(--tl-label-w) + (100% - var(--tl-label-w)) * ${z})`;
+    }
+    for (const track of el.querySelectorAll<HTMLElement>('.tl-track')) {
+      track.style.transform = `translateX(${-pan}px)`;
+    }
+    const map = el.querySelector<HTMLElement>('.tl-minimap');
+    const win = map?.firstElementChild as HTMLElement | undefined;
+    if (!map || !win) return;
+    map.style.width = `calc((100% - var(--tl-label-w)) / ${z})`;
+    win.style.width = `${100 / z}%`;
+    win.style.left = `${pan / z}px`;
+  };
+  // Every render: a live update can add rows in the middle of a drag.
+  useLayoutEffect(paintView);
+  const setView = (z: number, pan: number) => {
+    const was = view.current;
+    view.current = { zoom: z, pan };
+    // A zoom is painted by the commit it causes, so the rows, ticks and labels change in one frame,
+    // once for both fingers of a pinch.
+    if (z === was.zoom) paintView();
+    if (z !== was.zoom || pan > 0 !== was.pan > 0) setDrawn({ zoom: z, panned: pan > 0 });
+  };
   const drag = useRef<{
     startX: number;
     startY: number;
@@ -368,10 +395,7 @@ export function Timeline({
   const defaultZoomRef = useRef(defaultZoom);
   defaultZoomRef.current = defaultZoom;
   useEffect(() => {
-    // A new axis and a linked hit can arrive together, before the zoom state commits.
-    zoomRef.current = defaultZoomRef.current;
-    setZoom(defaultZoomRef.current);
-    setPanX(0);
+    setView(defaultZoomRef.current, 0);
   }, [maxMs, tier]);
 
   // Segment focus (SPEC-MPLUS): zoom/pan so the focused window fills the track, with a small
@@ -380,8 +404,7 @@ export function Timeline({
   useEffect(() => {
     const el = scrollRef.current;
     if (!focusWindow || !el || maxMs <= 0) {
-      setZoom(defaultZoomRef.current);
-      setPanX(0);
+      setView(defaultZoomRef.current, 0);
       return;
     }
     const pad = Math.max(2000, (focusWindow.endMs - focusWindow.startMs) * 0.06);
@@ -389,8 +412,7 @@ export function Timeline({
     const end = Math.min(maxMs, focusWindow.endMs + pad);
     const z = clamp(maxMs / Math.max(1, end - start), MIN_ZOOM, MAX_ZOOM);
     const innerW = Math.max(0, el.clientWidth - labelWRef.current);
-    setZoom(z);
-    setPanX(clamp((start / maxMs) * innerW * z, 0, innerW * (z - 1)));
+    setView(z, clamp((start / maxMs) * innerW * z, 0, innerW * (z - 1)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusKey, maxMs]);
 
@@ -408,9 +430,9 @@ export function Timeline({
     if (document.activeElement === document.body) hit.button.focus({ preventScroll: true });
 
     // The death key stays in pull time. The painted hit already includes any phase shift.
-    const z = zoomRef.current;
+    const z = view.current.zoom;
     const x = (hit.offsetMs / maxMs) * innerW * z;
-    setPanX(clamp(x - innerW / 2, 0, innerW * (z - 1)));
+    setView(z, clamp(x - innerW / 2, 0, innerW * (z - 1)));
 
     revealRow(timeline, hit.button);
   }, [revealDeathKey, rows, maxMs, innerW]);
@@ -438,10 +460,9 @@ export function Timeline({
   const applyZoom = (z1: number, overTrack: number) => {
     const el = scrollRef.current;
     if (!el) return;
-    const z0 = zoomRef.current;
-    const trackX = panRef.current + overTrack; // px into the scaled track at z0
-    setZoom(z1);
-    setPanX(clamp(trackX * (z1 / z0) - overTrack, 0, panMax(z1)));
+    const { zoom: z0, pan } = view.current;
+    const trackX = pan + overTrack; // px into the scaled track at z0
+    setView(z1, clamp(trackX * (z1 / z0) - overTrack, 0, panMax(z1)));
   };
 
   // Plain wheel pans the zoomed track forward/back, WCL-style (comments.md #2); at the pan bounds
@@ -453,22 +474,21 @@ export function Timeline({
     const el = scrollRef.current;
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
+      const { zoom: z0, pan: p0 } = view.current;
       if (e.ctrlKey) {
         e.preventDefault();
-        const z0 = zoomRef.current;
         const z1 = clamp(z0 * Math.exp(-e.deltaY * 0.0015), MIN_ZOOM, MAX_ZOOM);
         if (Math.abs(z1 - z0) < 1e-4) return;
         const rect = el.getBoundingClientRect();
         applyZoom(z1, Math.max(0, e.clientX - rect.left - labelWRef.current));
-      } else if (zoomRef.current > 1) {
+      } else if (z0 > 1) {
         // Dominant axis wins: a vertical mouse wheel and a horizontal trackpad swipe both pan.
         const lines = e.deltaMode === 1 ? 16 : 1; // deltaMode 1 = lines, not px (legacy mice)
         const delta = (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * lines;
-        const p1 = clamp(panRef.current + delta, 0, panMax(zoomRef.current));
-        if (p1 === panRef.current) return; // parked at a bound — hand the wheel back to the page
+        const p1 = clamp(p0 + delta, 0, panMax(z0));
+        if (p1 === p0) return; // parked at a bound — hand the wheel back to the page
         e.preventDefault();
-        panRef.current = p1; // keep back-to-back wheel events consistent pre-render
-        setPanX(p1);
+        setView(z0, p1);
       }
     };
     el.addEventListener('wheel', onWheel, { passive: false });
@@ -483,7 +503,8 @@ export function Timeline({
     if (!el) return;
     const ro = new ResizeObserver(() => {
       setElW(el.clientWidth);
-      setPanX((p) => clamp(p, 0, panMax(zoomRef.current)));
+      const { zoom: z, pan } = view.current;
+      setView(z, clamp(pan, 0, panMax(z)));
     });
     ro.observe(el);
     return () => ro.disconnect();
@@ -499,8 +520,8 @@ export function Timeline({
         const [a, b] = [...pointers.current.values()] as [{ x: number; y: number }, { x: number; y: number }];
         pinch.current = {
           d0: Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)),
-          z0: zoomRef.current,
-          pan0: panRef.current,
+          z0: view.current.zoom,
+          pan0: view.current.pan,
           mid0X: (a.x + b.x) / 2,
         };
         drag.current = null; // a pinch supersedes any pending drag
@@ -519,11 +540,11 @@ export function Timeline({
     // Mouse: any left-drag starts a marquee select (works from 1× — it's the way INTO zoom).
     // Touch: a one-finger drag pans, and only has something to pan when zoomed.
     const isMouse = e.pointerType === 'mouse';
-    if (!isMouse && zoomRef.current <= 1) return;
+    if (!isMouse && view.current.zoom <= 1) return;
     drag.current = {
       startX: e.clientX,
       startY: e.clientY,
-      startPan: panRef.current,
+      startPan: view.current.pan,
       active: false,
       pointerId: e.pointerId,
       mode: isMouse ? 'select' : 'pan',
@@ -550,8 +571,7 @@ export function Timeline({
       const lw = labelWRef.current;
       const over0 = Math.max(0, p.mid0X - rect.left - lw);
       const over1 = Math.max(0, (a.x + b.x) / 2 - rect.left - lw);
-      setZoom(z1);
-      setPanX(clamp((p.pan0 + over0) * (z1 / p.z0) - over1, 0, (rect.width - lw) * (z1 - 1)));
+      setView(z1, clamp((p.pan0 + over0) * (z1 / p.z0) - over1, 0, (rect.width - lw) * (z1 - 1)));
       return;
     }
     const d = drag.current;
@@ -576,17 +596,17 @@ export function Timeline({
       setSelBox(box);
       return;
     }
-    setPanX(clamp(d.startPan - dx, 0, panMax(zoomRef.current)));
+    const z = view.current.zoom;
+    setView(z, clamp(d.startPan - dx, 0, panMax(z)));
   }
   /** Commit a marquee: zoom so the selected px range fills the track, left edges aligned. */
   function zoomToSelection(box: { x0: number; x1: number }) {
     const el = scrollRef.current;
     if (!el) return;
     const trackW = Math.max(1, el.clientWidth - labelWRef.current);
-    const z0 = zoomRef.current;
+    const { zoom: z0, pan } = view.current;
     const z1 = clamp(z0 * (trackW / Math.max(1, box.x1 - box.x0)), MIN_ZOOM, MAX_ZOOM);
-    setZoom(z1);
-    setPanX(clamp((panRef.current + box.x0) * (z1 / z0), 0, trackW * (z1 - 1)));
+    setView(z1, clamp((pan + box.x0) * (z1 / z0), 0, trackW * (z1 - 1)));
   }
   function endDrag(e?: React.PointerEvent) {
     if (e) {
@@ -634,15 +654,14 @@ export function Timeline({
   }
   function resetZoom() {
     if (focusWindow) onResetFocus?.(); // full view = no segment focus either
-    setZoom(defaultZoomRef.current);
-    setPanX(0);
+    setView(defaultZoomRef.current, 0);
   }
   /** Button zoom (coarse pointers, RESPONSIVE.md #5.4): step about the visible track's center. */
   function zoomBy(factor: number) {
     const el = scrollRef.current;
     if (!el) return;
-    const z1 = clamp(zoomRef.current * factor, MIN_ZOOM, MAX_ZOOM);
-    if (z1 === zoomRef.current) return;
+    const z1 = clamp(view.current.zoom * factor, MIN_ZOOM, MAX_ZOOM);
+    if (z1 === view.current.zoom) return;
     applyZoom(z1, (el.clientWidth - labelWRef.current) / 2);
   }
 
@@ -782,9 +801,10 @@ export function Timeline({
 
   function revealMark(e: React.FocusEvent<HTMLButtonElement>, offsetMs: number) {
     // Keyboard focus can move past the clipped edge of a zoomed track.
-    if (!e.currentTarget.matches(':focus-visible') || zoom <= 1 || !innerW) return;
-    const x = pct(offsetMs, maxMs) / 100 * innerW * zoom;
-    if (x < panX || x > panX + innerW) setPanX(clamp(x - innerW / 2, 0, panMax(zoom)));
+    const { zoom: z, pan } = view.current;
+    if (!e.currentTarget.matches(':focus-visible') || z <= 1 || !innerW) return;
+    const x = pct(offsetMs, maxMs) / 100 * innerW * z;
+    if (x < pan || x > pan + innerW) setView(z, clamp(x - innerW / 2, 0, panMax(z)));
   }
 
   // Measure the collision window at activation, once per click rather than once per marker per pan.
@@ -913,7 +933,7 @@ export function Timeline({
         // (comments.md follow-up); idle at the default view, it turns into the reset action once
         // the view is zoomed, panned, or segment-focused.
         (() => {
-          const resettable = Math.abs(zoom - defaultZoom) > 0.01 || panX > 0 || !!focusWindow;
+          const resettable = Math.abs(zoom - defaultZoom) > 0.01 || panned || !!focusWindow;
           return (
             <button
               type="button"
@@ -935,8 +955,6 @@ export function Timeline({
         ref={scrollRef}
         className={`timeline${zoom > 1 ? ' is-zoomed' : ''}${dense ? ' tl-dense' : ''}${axisBands?.length ? ' tl-has-bands' : ''}`}
         style={{
-          ['--tl-zoom' as string]: zoom,
-          ['--tl-pan' as string]: `${panX}px`,
           // Gridlines are a painted repeat on .tl-track rather than a div per tick per row; these
           // two numbers are the whole geometry. See the .tl-track rule in styles.css.
           ['--tl-grid-step' as string]: `${gridStepPct}%`,
@@ -1010,7 +1028,7 @@ export function Timeline({
           })}
         </div>
         {/* Pan position indicator: which fragment of the fight the viewport shows while zoomed.
-            Not inside .tl-track (it must not translate with the pan); pure CSS from --tl-pan/zoom. */}
+            Not inside .tl-track (it must not translate with the pan). paintView sizes it. */}
         {zoom > 1 && (
           <div className="tl-minimap" aria-hidden="true">
             <div className="tl-minimap-win" />

@@ -18,6 +18,10 @@ const key = '37:138:168260';
 const maxMs = 407_987;
 const row: TimelineRow = { id: 37, labelMain: 'Pull 1', durationMs: 188_556, uses: [hit] };
 const trackWidth = 264; // 390px viewport minus gutters, border and the 108px label column
+const panOf = (root: HTMLElement) =>
+  -parseFloat(root.querySelector<HTMLElement>('.tl-track')!.style.transform.replace('translateX(', ''));
+const zoomOf = (root: HTMLElement) =>
+  Number(/\* ([\d.]+)\)$/.exec(root.querySelector<HTMLElement>('.tl-row')!.style.width)![1]);
 
 beforeEach(() => {
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(372);
@@ -38,9 +42,9 @@ it('waits for the requested hit, centers it once, and leaves subsequent pan and 
     <Timeline rows={rows} maxMs={maxMs} revealDeathKey={revealDeathKey} />;
   const { container, rerender } = render(view([{ ...row, uses: [{ ...hit, actorId: 12 }] }], key));
   const timeline = container.querySelector<HTMLElement>('.timeline')!;
-  const pan = () => parseFloat(timeline.style.getPropertyValue('--tl-pan'));
-  const zoom = () => Number(timeline.style.getPropertyValue('--tl-zoom'));
-  expect(pan()).toBe(0);
+  const pan = () => panOf(container);
+  const zoom = () => zoomOf(container);
+  expect(pan()).toBeCloseTo(0);
   rerender(view([row], key));
   expect(zoom()).toBeCloseTo(maxMs / 120_000);
   expect(pan()).toBeCloseTo((hit.offsetMs / 120_000 - 0.5) * trackWidth);
@@ -68,8 +72,7 @@ it('uses the shifted position on a new axis while matching the original death ti
   const shifted = { ...row, startMs, durationMs: row.durationMs + startMs,
     uses: [{ ...hit, offsetMs: hit.offsetMs + startMs }] };
   rerender(<Timeline rows={[shifted]} maxMs={maxMs} anchorMs={148_474} revealDeathKey={key} />);
-  const timeline = container.querySelector<HTMLElement>('.timeline')!;
-  expect(parseFloat(timeline.style.getPropertyValue('--tl-pan')))
+  expect(panOf(container))
     .toBeCloseTo(((hit.offsetMs + startMs) / 120_000 - 0.5) * trackWidth);
 });
 
@@ -80,8 +83,7 @@ it('keeps the track against its right edge for a killing blow in the last second
   };
   const pull = { id: 39, labelMain: 'Pull 3', durationMs: maxMs, uses: [last] };
   const { container } = render(<Timeline rows={[pull]} maxMs={maxMs} revealDeathKey="39:138:407511" />);
-  const timeline = container.querySelector<HTMLElement>('.timeline')!;
-  expect(parseFloat(timeline.style.getPropertyValue('--tl-pan')))
+  expect(panOf(container))
     .toBeCloseTo((maxMs / 120_000 - 1) * trackWidth);
 });
 

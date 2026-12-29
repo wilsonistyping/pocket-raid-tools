@@ -7,7 +7,7 @@
  *
  * Protocol (§8, reproduced exactly):
  * - Latency = click -> the change is ACTUALLY PAINTED, not an early cosmetic paint. Segment focus
- *   waits for `--tl-zoom` to change AND a following frame; lane waits for the rendered `.tl-cast`
+ *   waits for the row width to change AND a following frame; lane waits for the rendered `.tl-cast`
  *   count to change AND a following frame. rAF-quantized, so the protocol itself can add ~2 frames.
  * - 25 samples per interaction per run, production build, served same-origin by the Node server,
  *   viewport 1280x900 at deviceScaleFactor 1.
@@ -94,7 +94,7 @@ const IN_PAGE = {
       },
       zoom() {
         const el = document.querySelector('.timeline');
-        return el ? getComputedStyle(el).getPropertyValue('--tl-zoom').trim() : '';
+        return el ? el.querySelector('.tl-row').style.width : '';
       },
     };
   },
@@ -198,7 +198,7 @@ const counts = await page.evaluate(() => window.__bench.counts());
 const result = { label: LABEL, surface: SURFACE, n: N, url, counts, interactions: [], errors };
 
 const CASTS = '() => document.querySelectorAll(".tl-cast").length';
-const ZOOM = '() => getComputedStyle(document.querySelector(".timeline")).getPropertyValue("--tl-zoom")';
+const ZOOM = '() => document.querySelector(".timeline .tl-row").style.width';
 
 // ---- Lane filter. Both directions reconcile the full cast set, so they are one symmetric pass. ----
 const laneCount = await page.locator('.compare-lanes button').count();
