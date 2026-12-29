@@ -63,6 +63,8 @@ export function App() {
   const [reportCode, setReportCode] = useState('');
   const [report, setReport] = useState<ReportMeta | null>(null);
   const [view, setView] = useState<View>('overview');
+  // Landing mounts before the initial route effect, even for a deep link.
+  const [routeReady, setRouteReady] = useState(false);
   // The open encounter group: encounterID AND difficulty (WCL shares the id across difficulties).
   const [selectedEncounter, setSelectedEncounter] = useState<EncounterRef | null>(null);
   // M4.0 Player Summary page: which actor's summary is open (view === 'player').
@@ -402,6 +404,7 @@ export function App() {
       const initial = parseAppPath(window.location.pathname, { recoverAnalysis: true });
       if (initial) void loadReport(initial.code, { route: initial });
     }
+    setRouteReady(true);
     const onPop = () => {
       returningToDeaths.current = false;
       if (SHOW_MPLUS && isComparePath(window.location.pathname)) {
@@ -602,6 +605,7 @@ export function App() {
         />
       ) : (
         <Landing
+          isHome={routeReady && !loading}
           code={reportCode}
           onCode={setReportCode}
           onSubmit={onSubmitReport}
