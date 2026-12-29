@@ -36,25 +36,24 @@ export function GuildBrowser({ currentCode, onPick, onLinkedChange }: Props) {
   const [lname, setLname] = useState('');
   const [lserver, setLserver] = useState('');
   const [lregion, setLregion] = useState('US');
-  const [lerr, setLerr] = useState<string | null>(null);
-  const [lbusy, setLbusy] = useState(false);
+  const request = useRef<AbortController | null>(null);
   const ref = useRef<HTMLDivElement>(null);
 
   function fetchGuilds() {
     setGuilds(listGuilds());
   }
 
-  // Reset to the guild list each time the dropdown opens, and refresh it.
-  useEffect(() => {
-    if (!open) return;
+  function showGuilds() {
+    request.current?.abort();
     setSel(null);
     setError(null);
-    setLerr(null);
+    setLoading(false);
     fetchGuilds();
-  }, [open]);
+  }
 
   useEffect(() => {
     if (!open) return;
+    showGuilds();
     const onDoc = (e: MouseEvent) => {
       if (!ref.current?.contains(e.target as Node)) setOpen(false);
     };
@@ -62,42 +61,52 @@ export function GuildBrowser({ currentCode, onPick, onLinkedChange }: Props) {
     document.addEventListener('mousedown', onDoc);
     document.addEventListener('keydown', onKey);
     return () => {
+      request.current?.abort();
       document.removeEventListener('mousedown', onDoc);
       document.removeEventListener('keydown', onKey);
     };
   }, [open]);
 
-  async function pickGuild(g: Guild) {
-    setSel(g);
-    setReports([]);
-    setPage(null);
+  function startRequest() {
+    request.current?.abort();
+    request.current = new AbortController();
     setError(null);
     setLoading(true);
+    return request.current.signal;
+  }
+
+  async function loadReports(g: Guild, pageNumber = 1) {
+    const signal = startRequest();
+    if (pageNumber === 1) {
+      setSel(g);
+      setReports([]);
+      setPage(null);
+    }
     try {
-      const p = await api.guildReports(g.id, 1);
-      setReports(p.reports);
+      const p = await api.guildReports(g.id, pageNumber, signal);
+      if (signal.aborted) return;
+      setReports((prev) => pageNumber === 1 ? p.reports : [...prev, ...p.reports]);
       setPage(p);
     } catch (e) {
-      setError(errMsg(e));
+      if (!signal.aborted) setError(errMsg(e));
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
   }
 
   async function onLookup(e: React.FormEvent) {
     e.preventDefault();
-    if (!lname.trim() || !lserver.trim() || lbusy) return;
-    setLbusy(true);
-    setLerr(null);
+    if (!lname.trim() || !lserver.trim() || loading) return;
+    const signal = startRequest();
     try {
-      const g = await api.lookupGuild(lname.trim(), lserver.trim(), lregion);
-      upsertGuild(g); // remember it in this browser's guild list
-      fetchGuilds();
-      void pickGuild(g); // jump straight into the found guild's reports
+      const g = await api.lookupGuild(lname.trim(), lserver.trim(), lregion, signal);
+      if (signal.aborted) return;
+      upsertGuild(g);
+      void loadReports(g);
     } catch (err) {
-      setLerr(errMsg(err));
-    } finally {
-      setLbusy(false);
+      if (signal.aborted) return;
+      setError(errMsg(err));
+      setLoading(false);
     }
   }
 
@@ -114,20 +123,6 @@ export function GuildBrowser({ currentCode, onPick, onLinkedChange }: Props) {
     setGuildLinked(g.id, !g.linked);
     fetchGuilds();
     onLinkedChange?.();
-  }
-
-  async function loadMore() {
-    if (!sel || !page?.hasMorePages || loading) return;
-    setLoading(true);
-    try {
-      const p = await api.guildReports(sel.id, page.page + 1);
-      setReports((r) => [...r, ...p.reports]);
-      setPage(p);
-    } catch (e) {
-      setError(errMsg(e));
-    } finally {
-      setLoading(false);
-    }
   }
 
   return (
@@ -166,18 +161,18 @@ export function GuildBrowser({ currentCode, onPick, onLinkedChange }: Props) {
                   <option>TW</option>
                   <option>CN</option>
                 </select>
-                <button className="gb-find" type="submit" disabled={lbusy}>
-                  {lbusy ? '…' : 'Find'}
+                <button className="gb-find" type="submit" disabled={loading}>
+                  {loading ? '…' : 'Find'}
                 </button>
               </form>
-              {lerr && <div className="recents-empty gb-err">{lerr}</div>}
+              {error && <div className="recents-empty gb-err">{error}</div>}
               {guilds == null ? (
                 <div className="recents-empty">Loading…</div>
               ) : guilds.length === 0 ? (
                 <div className="recents-empty">No saved guilds yet — look one up above.</div>
               ) : (
                 guilds.map((g) => (
-                  <div key={g.id} className="recents-item" onClick={() => void pickGuild(g)}>
+                  <div key={g.id} className="recents-item" onClick={() => void loadReports(g)}>
                     <div className="recents-text">
                       <span className="recents-title">{g.name}</span>
                       <span className="recents-sub">
@@ -207,7 +202,7 @@ export function GuildBrowser({ currentCode, onPick, onLinkedChange }: Props) {
           ) : (
             <>
               <div className="gb-head">
-                <button className="gb-back" onClick={() => setSel(null)} title="Back to guilds">
+                <button className="gb-back" onClick={showGuilds} title="Back to guilds">
                   ‹
                 </button>
                 <span className="gb-head-name">{sel.name}</span>
@@ -236,7 +231,7 @@ export function GuildBrowser({ currentCode, onPick, onLinkedChange }: Props) {
               ))}
               {loading && <div className="recents-empty">Loading…</div>}
               {page?.hasMorePages && !loading && (
-                <button className="gb-more" onClick={() => void loadMore()}>
+                <button className="gb-more" onClick={() => void loadReports(sel, page.page + 1)}>
                   Load more
                 </button>
               )}
