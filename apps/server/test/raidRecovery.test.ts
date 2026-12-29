@@ -21,7 +21,7 @@ vi.mock('../src/wcl/auth.js', () => ({ getAccessToken: vi.fn(async () => 'test-t
 
 const { clearCache, loadAbilityMap } = await import('../src/cache/db.js');
 const { wclRequest } = await import('../src/wcl/client.js');
-const { PLAYER_DETAILS_QUERY, REPORT_QUERY } = await import('../src/wcl/queries.js');
+const { PLAYER_DETAILS_QUERY, REPORT_QUERY, REVIEW_EVENTS_QUERY } = await import('../src/wcl/queries.js');
 const { getReportMeta } = await import('../src/services/report.js');
 const { getEncounterCooldowns, fetchEvents, trackedCastFilter } = await import('../src/services/cooldowns.js');
 const { getEncounterDeaths, getDeathDetail } = await import('../src/services/deaths.js');
@@ -454,6 +454,46 @@ describe('damage taken', () => {
     expect(await timeline()).toEqual(good);
     expect(drain()).toEqual(['ReviewEvents']);
     await timeline();
+    expect(drain()).toEqual([]);
+  });
+
+  it('keeps raw pages and joins ticks across a failed continuation on retry', async () => {
+    const sky = 1249797;
+    const read = () => getDamageTimeline(damage.code, damage.encounterID, [sky, HEAVENS_GLAIVES]);
+    const earlier = damage.damageEvents.find((e) => e.fight === 4 && e.abilityGameID === sky)!;
+    const [a, b, c, lethal] = damage.damageEvents.filter((e) => e.abilityGameID === HEAVENS_GLAIVES);
+    // Vary the captured volley to force a tick across the page break and a second source instance.
+    const first = page([earlier, { ...a, sourceInstance: 1 }], a!.timestamp + 1);
+    const original = structuredClone(first);
+    const last = page([
+      { ...b, sourceInstance: 1, tick: true },
+      { ...c, sourceInstance: 2, tick: true, resourceActor: 1 },
+      lethal,
+    ]);
+    let broken = true;
+    fault = on('ReviewEvents', ({ vars }: Call) => {
+      if (vars.start <= a!.timestamp) return first;
+      if (vars.start < b!.timestamp) return page([], b!.timestamp);
+      return broken ? page([null]) : last;
+    });
+
+    await expect(read()).rejects.toThrow(/invalid event/);
+    const firstVars = calls.find((c) => c.label === 'ReviewEvents')!.vars;
+    expect(first).toEqual(original);
+    expect(await wclRequest(REVIEW_EVENTS_QUERY, firstVars)).toEqual(original);
+    drain();
+
+    broken = false;
+    const result = await read();
+    expect(calls.map((c) => [c.label, c.vars.start])).toEqual([['ReviewEvents', b!.timestamp]]);
+    expect(result.pulls[0]!.players.flatMap((p) => p.marks)).toMatchObject([{ amount: earlier.amount }]);
+    expect(result.pulls[1]!.players.flatMap((p) => p.marks)).toMatchObject([
+      { hitCount: 2, durationMs: 44, amount: 274369, unmitigatedAmount: 337068, absorbed: 36058, hpPctMax: 0.504 },
+      { hitCount: 1, amount: 139692, hpPctMax: undefined },
+      { hitCount: 1, overkill: 31679, deathOffsetMs: 56643 },
+    ]);
+    drain();
+    expect(await read()).toEqual(result);
     expect(drain()).toEqual([]);
   });
 
