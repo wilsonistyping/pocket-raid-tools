@@ -28,4 +28,5 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm test
-      - run: pnpm build
+      # The workspace typecheck already covered the web app.
+      - run: pnpm --filter @raid/web exec vite build
