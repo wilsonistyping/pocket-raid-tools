@@ -8,16 +8,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>Pocket Raid Tools</title>
-    <!-- Wowhead's tooltip script, as www.wowhead.com/tooltips documents it. Config must precede it.
-         `defer` keeps a slow/blocked zamimg CDN from holding the whole page white: nothing needs
-         the script at boot, and its callers are optional-chained. -->
+    <!-- Wowhead's configuration must precede its tooltip script. -->
     <script>
       window.whTooltips = { colorLinks: false, iconizeLinks: false, iconSize: true, renameLinks: false };
     </script>
-    <script src="https://wow.zamimg.com/js/tooltips.js" defer></script>
   </head>
   <body>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
+    <!-- Deferred scripts and modules run in document order. Keep the app first even on a slow CDN. -->
+    <script id="wowhead-tooltips" src="https://wow.zamimg.com/js/tooltips.js" defer></script>
   </body>
 </html>
