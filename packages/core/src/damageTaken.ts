@@ -74,6 +74,9 @@ export interface WclDamageByAbility {
   name: string;
   abilityIcon?: string;
   total: number;
+  /** Direct hits and periodic ticks. Misses are counted separately. */
+  hitCount?: number;
+  tickCount?: number;
 }
 
 function normName(name: string): string {

@@ -1,0 +1,214 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Fight, WclEvent } from '@raid/core';
+import fixture from './fixtures/raid/damage-cache.json';
+
+// The real services, request client and SQLite cache on a raid night built from one sanitized pull,
+// repeated. Only the network edge is replaced.
+
+const { requestMock } = vi.hoisted(() => ({ requestMock: vi.fn() }));
+vi.mock('graphql-request', () => ({ GraphQLClient: class { request = requestMock; } }));
+vi.mock('../src/wcl/auth.js', () => ({ getAccessToken: vi.fn(async () => 'test-token') }));
+
+const { clearCache } = await import('../src/cache/db.js');
+const { getDamageMechanics, getDamageTimeline, groupPullsByHits } = await import('../src/services/damageTaken.js');
+const { getReportSnapshot } = await import('../src/services/report.js');
+
+const { code: CODE, encounterID: ENCOUNTER } = fixture;
+const SHATTERED_SKY = 1249797;
+const SOURCE = fixture.report.fights.find((f) => f.id === 5)!;
+const NIGHT_MS = 200_000;
+const shift = (id: number) => (id - SOURCE.id) * NIGHT_MS;
+
+let pullCount = 6;
+let hitsPerPull = 8_500;
+let upload = { revision: 1, segments: 1 };
+let lastInProgress = false;
+let breakHits: ((fightIDs: number[]) => unknown) | undefined;
+const hitReads: number[][] = [];
+let reading = 0;
+let mostAtOnce = 0;
+
+const pullIds = () => Array.from({ length: pullCount }, (_, i) => SOURCE.id + i);
+const page = (data: unknown[]) => ({ reportData: { report: { events: { data, nextPageTimestamp: null } } } });
+const eventsOf = (events: unknown[], ids: number[]) => ids.flatMap((id) => (events as WclEvent[])
+  .filter((e) => e.fight === SOURCE.id)
+  .map((e) => ({ ...e, fight: id, timestamp: e.timestamp + shift(id) })));
+
+beforeEach(() => {
+  clearCache();
+  pullCount = 6;
+  hitsPerPull = 8_500;
+  upload = { revision: 1, segments: 1 };
+  lastInProgress = false;
+  breakHits = undefined;
+  hitReads.length = 0;
+  reading = mostAtOnce = 0;
+  requestMock.mockReset();
+  requestMock.mockImplementation(async (query: string, v: { fightIDs: number[]; dataType?: string }) => {
+    const op = /query\s+(\w+)/.exec(query)![1]!;
+    if (op === 'Report') {
+      const fights = pullIds().map((id) => ({
+        ...SOURCE, id, startTime: SOURCE.startTime + shift(id), endTime: SOURCE.endTime + shift(id),
+        inProgress: lastInProgress && id === pullIds().at(-1),
+      }));
+      return { reportData: { report: { ...fixture.report, ...upload, code: CODE, fights, endTime: fights.at(-1)!.endTime + upload.segments } } };
+    }
+    if (op === 'PlayerDetails') {
+      return { reportData: { report: { playerDetails: { data: { playerDetails: fixture.playerDetails } } } } };
+    }
+    if (op === 'DamageAbilities') {
+      const entries = fixture.tables.scoped.map((r) =>
+        r.guid === SHATTERED_SKY ? { ...r, hitCount: 0, tickCount: hitsPerPull * v.fightIDs.length } : r);
+      return { reportData: { report: { table: { data: { entries } } } } };
+    }
+    if (op === 'EnemyCasts') return page([]);
+    if (op === 'Events') return page(v.dataType === 'Deaths' ? eventsOf(fixture.deaths, v.fightIDs) : []);
+    expect(op).toBe('ReviewEvents');
+    hitReads.push(v.fightIDs);
+    mostAtOnce = Math.max(mostAtOnce, ++reading);
+    await new Promise((resolve) => setTimeout(resolve, 1));
+    reading--;
+    return breakHits?.(v.fightIDs) ?? page(eventsOf(
+      fixture.damageEvents.filter((e) => e.abilityGameID === SHATTERED_SKY), v.fightIDs,
+    ));
+  });
+});
+
+const load = (fresh = false) => getDamageTimeline(CODE, ENCOUNTER, [SHATTERED_SKY], { fresh });
+const reads = () => hitReads.splice(0).sort((a, b) => a[0]! - b[0]!);
+const eachPull = () => pullIds().map((id) => [id]);
+const uploadMore = async () => {
+  upload = { revision: upload.revision + 1, segments: upload.segments + 1 };
+  await getReportSnapshot(CODE, { fresh: true });
+};
+
+describe('grouping pulls by hit count', () => {
+  // Real pull lengths (ms) and Coalesced Venom hits from a 27-pull night.
+  const NIGHT = [
+    [43, 2269], [63, 2290], [181, 10342], [146, 7583], [256, 9927], [23, 228], [23, 331], [149, 7159], [271, 10618],
+    [146, 6380], [391, 9932], [353, 10297], [23, 291], [152, 6975], [145, 6588], [348, 10801], [104, 3757], [145, 6911],
+    [77, 3600], [199, 10443], [260, 10047], [243, 10061], [108, 4431], [265, 10505], [243, 10824], [181, 10394], [297, 10456],
+  ].map(([seconds, hits], i) => ({ pull: { id: i + 1, startTime: i * 500_000, endTime: i * 500_000 + seconds! * 1000 } as Fight, hits: hits! }));
+  const groupsAfter = (n: number, share = 1) => {
+    const night = NIGHT.slice(0, n);
+    return groupPullsByHits(night.map((x) => x.pull), night.reduce((sum, x) => sum + x.hits * share, 0))
+      .map((g) => g.map((f) => f.id));
+  };
+
+  it('keeps every pull once and in order', () => {
+    for (const share of [0.01, 0.1, 0.4, 1]) expect(groupsAfter(27, share).flat()).toEqual(NIGHT.map((x) => x.pull.id));
+  });
+
+  it('leaves a light mechanic, or one without a hit count, in one range', () => {
+    expect(groupsAfter(27, 0.04)).toHaveLength(1);
+    expect(groupPullsByHits(NIGHT.map((x) => x.pull), 0)).toHaveLength(1);
+  });
+
+  it('changes only the last group when a pull lands', () => {
+    // The first pulls of the night settle the hit rate.
+    for (let n = 6; n < 27; n++) {
+      const before = groupsAfter(n);
+      expect(groupsAfter(n + 1).slice(0, before.length - 1)).toEqual(before.slice(0, -1));
+    }
+  });
+});
+
+describe('reading a heavy mechanic', () => {
+  it('returns the same timeline as one range, from one read per group', async () => {
+    const grouped = await load();
+    expect(reads()).toEqual(eachPull());
+
+    clearCache();
+    hitsPerPull = 10;
+    const single = await load();
+    expect(reads()).toEqual([pullIds()]);
+    expect(grouped).toEqual(single);
+    expect(grouped.pulls.every((p) => p.players.some((player) => player.marks.length))).toBe(true);
+  });
+
+  it('reads no more than four groups at once and shares them between viewers', async () => {
+    pullCount = 12;
+    const [one, two] = await Promise.all([load(), load()]);
+    expect(reads()).toEqual(eachPull());
+    expect(mostAtOnce).toBe(4);
+    expect(two).toEqual(one);
+  });
+
+  it('reads only the new pull when a live report grows', async () => {
+    await load();
+    reads();
+    pullCount++;
+    await uploadMore();
+    const grown = await load();
+    expect(reads()).toEqual([[11]]);
+    expect(grown.pulls).toHaveLength(7);
+  });
+
+  it('rereads only the unfinished pull after an upload that adds no pull', async () => {
+    lastInProgress = true;
+    await load();
+    reads();
+    await uploadMore();
+    await load();
+    expect(reads()).toEqual([[10]]);
+  });
+
+  it('rereads every group after a corrected upload', async () => {
+    await load();
+    reads();
+    upload = { ...upload, revision: 2 };
+    await getReportSnapshot(CODE, { fresh: true });
+    await load();
+    expect(reads()).toEqual(eachPull());
+  });
+
+  it('refreshes every group', async () => {
+    const first = await load();
+    reads();
+    expect(await load(true)).toEqual(first);
+    expect(reads()).toEqual(eachPull());
+    await load();
+    expect(reads()).toEqual([]);
+  });
+
+  it('keeps reading a mechanic stored as one range before grouping', async () => {
+    hitsPerPull = 10;
+    const stored = await load();
+    expect(reads()).toEqual([pullIds()]);
+    hitsPerPull = 8_500;
+    await getDamageMechanics(CODE, ENCOUNTER, { fresh: true });
+    expect(await load()).toEqual(stored);
+    expect(reads()).toEqual([]);
+  });
+});
+
+describe('a group that fails', () => {
+  it.each([
+    ['a dropped connection', () => { throw new Error('socket hang up'); }],
+    ['an incomplete page', () => ({ reportData: { report: { events: { data: [] } } } })],
+  ])('fails the timeline on %s, and a retry reads only that group', async (_, broken) => {
+    breakHits = (ids) => (ids.includes(7) ? broken() : undefined);
+    await expect(load()).rejects.toThrow();
+    // The other groups still finish and stay stored.
+    await vi.waitFor(() => {
+      expect(hitReads).toHaveLength(6);
+      expect(reading).toBe(0);
+    });
+    reads();
+
+    breakHits = undefined;
+    const retried = await load();
+    expect(reads()).toEqual([[7]]);
+
+    clearCache();
+    expect(retried).toEqual(await load());
+  });
+
+  it('stops after four failures during an outage', async () => {
+    pullCount = 12;
+    breakHits = () => { throw new Error('Warcraft Logs is down'); };
+    await expect(load()).rejects.toThrow('Warcraft Logs is down');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(reads()).toHaveLength(4);
+  });
+});

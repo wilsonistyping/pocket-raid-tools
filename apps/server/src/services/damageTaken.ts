@@ -8,18 +8,20 @@ import type {
   WclEvent,
   WclDamageByAbility,
   EncounterGroup,
+  Fight,
   ReportMeta,
   DamageMechanic,
   DamageTakenMark,
   EncounterDamageTimeline,
 } from '@raid/core';
-import { wclRequest } from '../wcl/client.js';
-import { DAMAGE_ABILITIES_QUERY } from '../wcl/queries.js';
+import { cachedAgeMs, wclRequest } from '../wcl/client.js';
+import { DAMAGE_ABILITIES_QUERY, REVIEW_EVENTS_QUERY } from '../wcl/queries.js';
 import { getEncounterMeta, getReportSnapshot } from './report.js';
 import { analysisVersion } from './raidEvents.js';
 import type { CacheVersion } from '../cache/db.js';
 import type { RaidBossRow } from './cooldowns.js';
-import { fetchEvents, getAnalysisStreams, getRoleMap, getRaidBossRow, getRaidBossAbilities, getDeathsByPull, groupByFight } from './cooldowns.js';
+import { mapLimit } from './deaths.js';
+import { damagePageVars, fetchEvents, getAnalysisStreams, getRoleMap, getRaidBossRow, getRaidBossAbilities, getDeathsByPull, groupByFight } from './cooldowns.js';
 
 interface DamageTableResult {
   reportData: {
@@ -54,6 +56,60 @@ function timelineHit(e: WclEvent): WclEvent {
   };
 }
 
+/** One or two pages. A full page held 4,900 to 8,100 hits in recorded reports. */
+const GROUP_HITS = 8_500;
+/** Upstream slots one heavy mechanic may use. Asking for more would queue it ahead of other viewers. */
+const GROUPS_AT_ONCE = 4;
+
+const rangeOf = (pulls: Fight[]) => ({
+  fightIDs: pulls.map((f) => f.id),
+  start: Math.min(...pulls.map((f) => f.startTime)),
+  end: Math.max(...pulls.map((f) => f.endTime)),
+});
+
+/**
+ * Split the pulls of a heavy mechanic into groups of about one page, so they can be read in parallel.
+ *
+ * Groups fill from the first pull and the combat time each may hold is a power of two, so a new pull
+ * changes only the last group. The finished ones keep their cache keys.
+ */
+export function groupPullsByHits(pulls: Fight[], hits: number): Fight[][] {
+  if (hits <= GROUP_HITS) return [pulls];
+  const combatMs = pulls.reduce((ms, f) => ms + f.endTime - f.startTime, 0);
+  const limit = 2 ** Math.round(Math.log2((combatMs * GROUP_HITS) / hits));
+  const groups: Fight[][] = [];
+  let ms = 0;
+  for (const pull of pulls) {
+    const duration = pull.endTime - pull.startTime;
+    if (!groups.length || ms + duration > limit) {
+      groups.push([]);
+      ms = 0;
+    }
+    groups.at(-1)!.push(pull);
+    ms += duration;
+  }
+  return groups;
+}
+
+/** Every hit of the selected mechanics in a raid encounter. */
+async function loadRaidHits(
+  meta: ReportMeta, encounter: EncounterGroup, filter: string, hits: number, fresh: boolean,
+): Promise<WclEvent[]> {
+  const { code } = meta;
+  const { pulls } = encounter;
+  // Mechanics cached before pulls were grouped are stored as one range. Keep reading those.
+  const all = rangeOf(pulls);
+  const stored = cachedAgeMs(REVIEW_EVENTS_QUERY, damagePageVars(code, all.fightIDs, all.start, all.end, filter)) != null;
+  const groups = stored ? [pulls] : groupPullsByHits(pulls, hits);
+  const events = await mapLimit(groups, GROUPS_AT_ONCE, (group) => {
+    const { fightIDs, start, end } = rangeOf(group);
+    return fetchEvents(code, fightIDs, start, end, 'DamageTaken', filter, fresh, {
+      strict: true, version: analysisVersion(meta, { ...encounter, pulls: group }), project: timelineHit,
+    });
+  });
+  return events.flat();
+}
+
 /**
  * Boss discovery is a raid concept: it may issue an unfiltered enemy-cast query. A dungeon group has
  * no Boss row, so it answers empty without any request (as it did before the raid Boss row existed).
@@ -66,9 +122,7 @@ const bossAbilitiesOf = (code: string, encounter: EncounterGroup, meta: ReportMe
 async function loadDamageTable(
   code: string, encounter: EncounterGroup, fresh: boolean, version?: CacheVersion,
 ): Promise<WclDamageByAbility[]> {
-  const fightIDs = encounter.pulls.map((f) => f.id);
-  const start = Math.min(...encounter.pulls.map((f) => f.startTime));
-  const end = Math.max(...encounter.pulls.map((f) => f.endTime));
+  const { fightIDs, start, end } = rangeOf(encounter.pulls);
   const res = await wclRequest<DamageTableResult>(
     DAMAGE_ABILITIES_QUERY,
     { code, start, end, fightIDs, filter: DAMAGE_SCOPE },
@@ -130,9 +184,7 @@ export async function getDamageTimeline(
   const fresh = opts.fresh ?? false;
   const { meta, encounter, roles } = await getEncounterMeta(code, encounterID, { ...opts, includeAffixes: false });
 
-  const fightIDs = encounter.pulls.map((f) => f.id);
-  const start = Math.min(...encounter.pulls.map((f) => f.startTime));
-  const end = Math.max(...encounter.pulls.map((f) => f.endTime));
+  const { fightIDs, start, end } = rangeOf(encounter.pulls);
 
   const playerIds = new Set(meta.actors.filter((a) => a.type === 'Player').map((a) => a.id));
   const isPlayer = (id: number) => playerIds.has(id);
@@ -155,10 +207,9 @@ export async function getDamageTimeline(
       .filter((id) => requested.has(id)).sort((a, b) => a - b);
     if (!ids.length) return [] as WclEvent[];
     const filter = `${DAMAGE_SCOPE} and ability.id in (${ids.join(', ')})`;
-    return fetchEvents(code, fightIDs, start, end, 'DamageTaken', filter, fresh, {
-      strict: encounter.kind === 'raid', version,
-      project: encounter.kind === 'raid' ? timelineHit : undefined,
-    });
+    if (encounter.kind !== 'raid') return fetchEvents(code, fightIDs, start, end, 'DamageTaken', filter, fresh);
+    const hits = entries.filter((a) => ids.includes(a.guid)).reduce((n, a) => n + (a.hitCount ?? 0) + (a.tickCount ?? 0), 0);
+    return loadRaidHits(meta, encounter, filter, hits, fresh);
   });
   const [mechanics, { usesByPull: bossUsesByPull }, deathsByPull, roleMap, damageEvents] = await Promise.all([
     mechanicsRequest,

@@ -122,6 +122,11 @@ export async function followEventPages(
   return all;
 }
 
+/** One page of damage hits, in cache-key order. */
+export const damagePageVars = (code: string, fightIDs: number[], start: number, end: number, filter: string | null) => ({
+  code, start, end, fightIDs, filter: `type = 'damage'${filter ? ` and (${filter})` : ''}`,
+});
+
 /**
  * Pull all events of one dataType across a set of fights, following pagination. `fresh` uses
  * refresh semantics (bypass the cached read, write the result back) so a fresh view REPAIRS the
@@ -160,15 +165,15 @@ export async function fetchEvents(
   const query = damage ? REVIEW_EVENTS_QUERY : sourceID != null ? EVENTS_BY_ACTOR_QUERY : EVENTS_QUERY;
   return followEventPages(
     query,
-    (cursor) => ({
+    (cursor) => damage ? damagePageVars(code, fightIDs, cursor, end, filter) : {
       code,
       start: cursor,
       end,
       fightIDs,
-      ...(damage ? {} : { dataType }),
-      filter: damage ? `type = 'damage'${filter ? ` and (${filter})` : ''}` : filter,
+      dataType,
+      filter,
       ...(sourceID == null ? {} : { sourceID }),
-    }),
+    },
     start,
     fresh,
     strict,
