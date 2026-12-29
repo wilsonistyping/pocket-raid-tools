@@ -12,7 +12,9 @@
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
     "typecheck:watch": "pnpm -r --parallel --stream run typecheck --watch --preserveWatchOutput",
-    "test": "pnpm -r test",
+    "test": "node --test scripts/agent-eval/check-output.test.mjs scripts/agent-eval/report.test.mjs && pnpm -r test",
+    "test:agents": "node --test scripts/agent-eval/*.test.mjs",
+    "eval:agents": "node scripts/agent-eval/run.mjs",
     "dev:server": "pnpm --filter @raid/server dev",
     "dev:web": "pnpm --filter @raid/web dev",
     "gen:taxonomy": "pnpm --filter @raid/server gen:taxonomy"

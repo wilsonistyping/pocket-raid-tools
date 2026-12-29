@@ -26,6 +26,8 @@ pnpm dev
 
 Open [localhost:5173](http://localhost:5173) and paste a public Warcraft Logs report URL or code. The API runs on port 8787.
 
+[Agent replays](scripts/agent-eval/README.md) run without WCL credentials.
+
 ## Architecture
 
 - [`apps/web`](apps/web) renders raid-wide and per-player timelines, shifting attempts client-side to align boss phase transitions and omitting attempts that ended earlier. Layout breakpoints track viewport width while pointer and hover media queries separately select touch or mouse controls; long fights open on a two-minute window on phones with sticky labels, pinch-and-swipe pan/zoom on touch and drag-to-zoom on desktop. Talent trees use the game's node shapes (squares for active abilities, circles for passives, octagons for choices) with color reserved for picked nodes.
