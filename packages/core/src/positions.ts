@@ -4,7 +4,6 @@ import type {
   ReviewLossCause,
   ReviewMark,
   ReviewMarkKind,
-  ReviewPair,
   ReviewSample,
   ReviewTrack,
   WclEvent,
