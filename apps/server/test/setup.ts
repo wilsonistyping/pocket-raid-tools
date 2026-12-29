@@ -1,8 +1,28 @@
-import { afterAll, vi } from 'vitest';
+import { afterAll, afterEach, vi } from 'vitest';
 
 // VM test files have separate globals but share the worker's process.env.
 const initialEnv = { ...process.env };
+// Set these before dotenv runs so a developer's local credentials never reach a test.
+Object.assign(process.env, { WCL_CLIENT_ID: '', WCL_CLIENT_SECRET: '', PRT_ACCESS_KEY: '' });
+
+const originalFetch = globalThis.fetch;
+const blocked = new Set<string>();
+globalThis.fetch = async (input) => {
+  const host = new URL(input instanceof Request ? input.url : input).hostname;
+  blocked.add(host);
+  throw new Error('Unmocked request to ' + host);
+};
+
+// A handler can catch the network error and still return a response the test accepts.
+afterEach(() => {
+  if (!blocked.size) return;
+  const hosts = [...blocked].join(', ');
+  blocked.clear();
+  throw new Error('Unmocked requests to ' + hosts);
+});
+
 afterAll(() => {
+  globalThis.fetch = originalFetch;
   for (const key of Object.keys(process.env)) {
     if (!Object.hasOwn(initialEnv, key)) delete process.env[key];
   }

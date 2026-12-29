@@ -7,7 +7,6 @@ import type { EncounterCooldownTimeline } from '@raid/core';
 import { compressAnalysis } from '../src/timelineCompression.js';
 
 // Exercise Hono, the WCL request guard and SQLite. Only the network is stubbed.
-process.env.PRT_ACCESS_KEY = '';
 const { request } = vi.hoisted(() => ({ request: vi.fn() }));
 vi.mock('graphql-request', async (original) => ({
   ...await original<typeof import('graphql-request')>(),
