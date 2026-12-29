@@ -20,6 +20,7 @@ const cache = await import('../src/cache/db.js');
 const { clearCache, getCache, setCache, loadAbilityMap, upsertAbility } = cache;
 const { REPORT_REVALIDATE_MS } = await import('../src/services/report.js');
 const { cacheKey } = await import('../src/wcl/client.js');
+const { configureUpstream } = await import('../src/wcl/upstream.js');
 const { readEventStream } = await import('../src/services/eventPages.js');
 const { REPORT_QUERY, EVENTS_QUERY, ENEMY_CASTS_QUERY, PLAYER_DETAILS_QUERY, RAID_EVENTS_QUERY, AFFIXES_QUERY } =
   await import('../src/wcl/queries.js');
@@ -116,6 +117,12 @@ const eventCalls = () => request.mock.calls
   .filter(([q]) => q === RAID_EVENTS_QUERY || q === EVENTS_QUERY || q === ENEMY_CASTS_QUERY)
   .map(([, vars]) => vars);
 const offsets = (tl: EncounterCooldownTimeline) => tl.pulls.map((p) => p.players[0]?.uses[0]?.offsetMs);
+
+// The priority pair, then an hour of older pulls as one 16-minute share for each slot.
+const RANGES = 5;
+const SLOTS = 4;
+/** Let every request that can start do so. */
+const settle = () => new Promise((resolve) => setImmediate(resolve));
 
 // Include a long break. Wall time and pull count both give different partitions from combat time.
 function progression(minutes = [8, 6, 6, 8, 12, 10, 4, 6, 2, 2]) {
@@ -269,7 +276,7 @@ describe('raid analysis during streamed uploads', () => {
       expect(pull.players[0].deaths).toEqual([castTime + pull.pullId]);
       expect(list.deaths.some((d) => d.key === `${pull.pullId}:7:${castTime + pull.pullId}`)).toBe(true);
     }
-    expect(calls(RAID_EVENTS_QUERY)).toHaveLength(4);
+    expect(calls(RAID_EVENTS_QUERY)).toHaveLength(RANGES);
     expect(calls(EVENTS_QUERY).map((v) => v.dataType)).toEqual(['CombatantInfo']);
     expect(calls(ENEMY_CASTS_QUERY)).toHaveLength(0);
   });
@@ -366,7 +373,7 @@ describe('raid analysis during streamed uploads', () => {
 
 describe('long raid encounters', () => {
   it('reads the latest two first and shares balanced, disjoint history across viewers', async () => {
-    progression();
+    progression([14, 6, 6, 12, 5, 4, 3, 10, 7, 5, 2, 2]);
     let release!: () => void;
     const paused = new Promise<void>((resolve) => { release = resolve; });
     request.mockImplementation(async (q, v) => {
@@ -374,30 +381,28 @@ describe('long raid encounters', () => {
       return answer(q, v);
     });
     const viewers = Promise.all([json(encounter), json(encounter)]);
-    await new Promise((resolve) => setImmediate(resolve));
+    await settle();
     const first = eventCalls().map((v) => v.fightIDs);
     release();
     const [a, b] = await viewers;
-    expect(first).toEqual([[10, 11]]);
-    expect(calls(RAID_EVENTS_QUERY).map((v) => v.fightIDs)).toEqual([
-      [10, 11], [2, 3, 4], [5, 6], [7, 8, 9],
-    ]);
-    expect(eventCalls()).toHaveLength(4);
+    // The older ranges fill the other slots straight away. The rest wait for one to finish.
+    expect(first).toEqual([[12, 13], [2, 3], [4, 5], [6, 7, 8]]);
+    expect(eventCalls().map((v) => v.fightIDs)).toEqual([...first, [9, 10, 11]]);
     expect(calls(PLAYER_DETAILS_QUERY)).toHaveLength(2);
     for (const v of eventCalls()) {
       expect(v.start).toBe(fights.find((f) => f.id === v.fightIDs[0])!.startTime);
       expect(v.end).toBe(fights.find((f) => f.id === v.fightIDs.at(-1))!.endTime);
       expect(v.castFilter).toContain('22812');
     }
-    expect(offsets(a)).toEqual(Array(10).fill(1000));
+    expect(offsets(a)).toEqual(Array(12).fill(1000));
     expect(a).toEqual(b);
     request.mockClear();
     expect(await json(encounter)).toEqual(a);
     expect(request).not.toHaveBeenCalled();
     const next = fights.at(-1)!.endTime + 10_000;
-    await upload({ ...fight(12), startTime: next, endTime: next + 5000 });
+    await upload({ ...fight(14), startTime: next, endTime: next + 5000 });
     const updated = await json(encounter);
-    expect(eventCalls().map((v) => v.fightIDs)).toEqual([[12]]);
+    expect(eventCalls().map((v) => v.fightIDs)).toEqual([[14]]);
     request.mockClear();
     expect(await json(encounter + '&fresh=1')).toEqual(updated);
     expect(eventCalls().map((v) => v.fightIDs)).toEqual(Array(3).fill(fights.slice(1).map((f) => f.id)));
@@ -424,11 +429,45 @@ describe('long raid encounters', () => {
     } finally {
       log.mockRestore();
     }
-    expect(calls(EVENTS_QUERY)).toMatchObject([{ dataType: 'Casts', start: 20100, fightIDs: [2, 3] }]);
+    expect(calls(EVENTS_QUERY)).toMatchObject([{ dataType: 'Casts', start: 20100, fightIDs: [2] }]);
     for (const vars of calls(RAID_EVENTS_QUERY)) expect(getCache(cacheKey(RAID_EVENTS_QUERY, vars))).toBeUndefined();
     request.mockReset().mockImplementation(async (q, v) => answer(q, v));
     expect(offsets(await json(encounter))).toEqual(Array(6).fill(1000));
-    expect(calls(RAID_EVENTS_QUERY).map((v) => v.fightIDs)).toEqual([[6, 7], [2, 3], [4, 5]]);
+    expect(calls(RAID_EVENTS_QUERY).map((v) => v.fightIDs)).toEqual([[6, 7], [2], [3], [4], [5]]);
+  });
+
+  it.each([[2, 11], [8, 17]])('keeps to %i slots, so a second viewer waits for one range and not the whole history', async (slots, ranges) => {
+    configureUpstream({ maxConcurrent: slots });
+    try {
+      progression([...Array(20).fill(8), 2, 2]);
+      const start = fights.at(-1)!.endTime + 1000;
+      fights.push({ ...fight(50, 3429), startTime: start, endTime: start + 5000 });
+      const waiting: (() => void)[] = [];
+      const order: number[][] = [];
+      request.mockImplementation(async (q, v) => {
+        if (q === RAID_EVENTS_QUERY || q === EVENTS_QUERY || q === ENEMY_CASTS_QUERY) {
+          order.push(v.fightIDs);
+          await new Promise<void>((resolve) => waiting.push(resolve));
+        }
+        return answer(q, v);
+      });
+      const long = json(encounter);
+      await settle();
+      expect(order).toHaveLength(slots);
+      expect(order[0]).toEqual([22, 23]);
+      const other = json(path + '/encounters/3429/cooldowns?difficulty=5');
+      await settle();
+      while (!order.some(([id]) => id === 50)) {
+        waiting.shift()!();
+        await settle();
+      }
+      expect(order.length).toBeLessThanOrEqual(slots + 3);
+      const drain = setInterval(() => waiting.splice(0).forEach((done) => done()), 1);
+      await Promise.all([long, other]).finally(() => clearInterval(drain));
+      expect(calls(RAID_EVENTS_QUERY)).toHaveLength(ranges);
+    } finally {
+      configureUpstream();
+    }
   });
 });
 
@@ -442,12 +481,12 @@ describe('progressive raid timeline', () => {
     let release!: () => void;
     const paused = new Promise<void>((resolve) => { release = resolve; });
     request.mockImplementation(async (q, v) => {
-      if (q === AFFIXES_QUERY || (q === RAID_EVENTS_QUERY && v.fightIDs.includes(11))) await paused;
+      if (q === AFFIXES_QUERY || q === RAID_EVENTS_QUERY) await paused;
       return answer(q, v);
     });
     const first = app.request(url, { signal: controller.signal });
-    await new Promise((resolve) => setImmediate(resolve));
-    expect(eventCalls()).toHaveLength(1);
+    await settle();
+    expect(eventCalls()).toHaveLength(SLOTS - 1); // the affix read holds the other slot
     let follower = when === 'before' ? get(encounter) : undefined;
     await new Promise((resolve) => setImmediate(resolve));
     controller.abort();
@@ -462,10 +501,50 @@ describe('progressive raid timeline', () => {
     expect(response.status).toBe(200);
     expect(offsets(await response.json())).toEqual(Array(10).fill(1000));
     expect(calls(AFFIXES_QUERY)).toHaveLength(1);
-    expect(eventCalls()).toHaveLength(4);
+    expect(eventCalls()).toHaveLength(RANGES);
     request.mockClear();
     expect(offsets(await json(encounter))).toEqual(Array(10).fill(1000));
     expect(request).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])('starts no more ranges after the last viewer leaves (preview shown: %s)', async (shown) => {
+    progression();
+    const controller = new AbortController();
+    let release!: () => void;
+    const paused = new Promise<void>((resolve) => { release = resolve; });
+    request.mockImplementation(async (q, v) => {
+      if (q === RAID_EVENTS_QUERY && !(shown && v.fightIDs.includes(11))) await paused;
+      return answer(q, v);
+    });
+    const response = app.request(url, { signal: controller.signal });
+    if (shown) await (await response).body!.getReader().read();
+    else await settle();
+    const sent = eventCalls().length;
+    expect(sent).toBe(shown ? SLOTS + 1 : SLOTS);
+    controller.abort();
+    await response;
+    release();
+    await settle();
+    expect(eventCalls()).toHaveLength(sent);
+    request.mockImplementation(async (q, v) => answer(q, v));
+    expect(offsets(await json(encounter))).toEqual(Array(10).fill(1000));
+  });
+
+  it('shows the preview first when an older range fails before it, and starts no more ranges', async () => {
+    progression();
+    let release!: () => void;
+    const paused = new Promise<void>((resolve) => { release = resolve; });
+    request.mockImplementation(async (q, v) => {
+      if (q === RAID_EVENTS_QUERY && v.fightIDs.includes(2)) throw new Error('connection lost');
+      if (q === RAID_EVENTS_QUERY) await paused;
+      return answer(q, v);
+    });
+    const response = get(url);
+    await settle();
+    release();
+    const frames = (await (await response).text()).trim().split('\n').map((line) => JSON.parse(line));
+    expect(frames.map((f) => f.type)).toEqual(['preview', 'error']);
+    expect(eventCalls()).toHaveLength(SLOTS);
   });
 
   it('stops paging when the last viewer leaves after the preview', async () => {
@@ -509,8 +588,7 @@ describe('progressive raid timeline', () => {
     } finally {
       log.mockRestore();
     }
-    expect(eventCalls()).toHaveLength(1);
-    expect(getCache(cacheKey(RAID_EVENTS_QUERY, eventCalls()[0]))).toBeUndefined();
+    for (const v of eventCalls()) expect(getCache(cacheKey(RAID_EVENTS_QUERY, v))).toBeUndefined();
     request.mockReset().mockImplementation(async (q, v) => answer(q, v));
     expect(offsets(await json(encounter))).toEqual(Array(10).fill(1000));
   });
@@ -544,7 +622,7 @@ describe('progressive raid timeline', () => {
       await new Promise((resolve) => setImmediate(resolve));
       // No early rows may become cache hits before all groups succeed.
       for (const v of calls(RAID_EVENTS_QUERY)) expect(getCache(cacheKey(RAID_EVENTS_QUERY, v))).toBeUndefined();
-      expect(eventCalls()).toHaveLength(4);
+      expect(eventCalls()).toHaveLength(SLOTS + 1);
       release();
       const frame = JSON.parse((await first.read()).value!);
       expect(frame.type).toBe('complete');
@@ -557,7 +635,7 @@ describe('progressive raid timeline', () => {
       expect(durations(frame.timeline)).toEqual(durations(preview));
       expect(frame.timeline.report.actors[0].spec).toBe('Balance');
       expect(frame.timeline.report.affixes).toEqual([affix]);
-      expect(eventCalls()).toHaveLength(4);
+      expect(eventCalls()).toHaveLength(RANGES);
       request.mockClear();
       expect(await json(url)).toEqual(frame.timeline);
       expect(request).not.toHaveBeenCalled();
@@ -582,7 +660,7 @@ describe('progressive raid timeline', () => {
       release();
       const full = await other;
       expect(offsets(full)).toEqual(Array(10).fill(1000));
-      expect(eventCalls()).toHaveLength(4);
+      expect(eventCalls()).toHaveLength(RANGES);
       request.mockClear();
       expect(await json(encounter)).toEqual(full);
       expect(request).not.toHaveBeenCalled();
@@ -599,7 +677,6 @@ describe('progressive raid timeline', () => {
     expect(preview.timeline.readyPullIds).toHaveLength(2);
     expect(eventCalls()[0].fightIDs).toContain(id);
     expect(eventCalls().flatMap((v) => v.fightIDs).sort((a, b) => a - b)).toEqual(fights.slice(1).map((f) => f.id));
-    expect(eventCalls().length).toBeLessThanOrEqual(4);
     expect(full.timeline).toEqual(await json(encounter + '&fresh=1&includeReport=1'));
   });
 
@@ -617,7 +694,7 @@ describe('progressive raid timeline', () => {
     for (const v of calls(RAID_EVENTS_QUERY)) expect(getCache(cacheKey(RAID_EVENTS_QUERY, v))).toBeUndefined();
     request.mockReset().mockImplementation(async (q, v) => answer(q, v));
     expect(offsets(await json(encounter))).toEqual(Array(10).fill(1000));
-    expect(eventCalls()).toHaveLength(4);
+    expect(eventCalls()).toHaveLength(RANGES);
   });
 
   it('keeps ordinary HTTP errors before a preview and a single JSON response for small, warm or forced reads', async () => {

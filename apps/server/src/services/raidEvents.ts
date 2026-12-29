@@ -5,6 +5,7 @@ import { getCache, setCacheBatch, type CacheVersion } from '../cache/db.js';
 import { cacheKey, wclRequest } from '../wcl/client.js';
 import { RAID_EVENTS_QUERY } from '../wcl/queries.js';
 import { currentRequestGate, RequestAbortedError, runInRequest } from '../wcl/requestContext.js';
+import { upstreamSlots } from '../wcl/upstream.js';
 import { readEventStream, type EventRange, type EventResponse, type ReadPage } from './eventPages.js';
 
 export type RaidStreams = readonly [casts: WclEvent[], deaths: WclEvent[], boss: WclEvent[]];
@@ -50,20 +51,23 @@ function balanced(history: Fight[], count: number): Fight[][] {
   return ranges;
 }
 
+/** The longest range one slot reads in one go, about 2.2 s and 4 points. */
+const MAX_RANGE_MS = 20 * 60_000;
+
 /** A pull link prioritizes the requested fight and a neighbor. Never span that pair twice. */
-function coldRanges(pulls: Fight[], priorityId: number): Fight[][] {
+function coldRanges(pulls: Fight[], priorityId: number, slots: number): Fight[][] {
   if (pulls.length < 4) return [pulls];
   const index = pulls.findIndex((f) => f.id === priorityId);
   const start = index < 0 || index >= pulls.length - 2 ? pulls.length - 2 : Math.max(0, index - 1);
   const before = pulls.slice(0, start);
   const after = pulls.slice(start + 2);
-  const historyMs = combatTime(before) + combatTime(after);
-  if (historyMs < 30 * 60_000) return [pulls];
-  const first = pulls.slice(start, start + 2);
-  const slots = historyMs > 50 * 60_000 ? 3 : 2;
-  if (!before.length || !after.length) return [first, ...balanced(before.length ? before : after, slots)];
-  const left = slots === 3 && combatTime(before) > combatTime(after) ? 2 : 1;
-  return [first, ...balanced(before, left), ...balanced(after, slots - left)];
+  if (combatTime(before) + combatTime(after) < 30 * 60_000) return [pulls];
+  // WCL's time and points grow with the pulls and minutes asked for, plus about 0.1 s a request.
+  // Give each slot an equal share of the night so they finish together, in as few ranges as we can.
+  const share = combatTime(pulls) / slots;
+  const target = share / Math.ceil(share / MAX_RANGE_MS);
+  const split = (part: Fight[]) => part.length ? balanced(part, Math.round(combatTime(part) / target)) : [];
+  return [pulls.slice(start, start + 2), ...split(before), ...split(after)];
 }
 
 /** A packed range gets the first page of all three streams in one request. */
@@ -219,9 +223,9 @@ export async function getRaidEvents(
             return onPreview(early.ids, events);
           })
         : undefined;
-      const pending = Promise.all([flight.result, preview]);
-      const [all] = await (gate ? gate.raceAwait(pending) : pending);
-      return all;
+      // An older range can fail while the first is still loading. Show the preview before the error.
+      const pending = preview ? preview.then(() => flight.result) : flight.result;
+      return await (gate ? gate.raceAwait(pending) : pending);
     } finally {
       flight.viewers--;
     }
@@ -230,7 +234,7 @@ export async function getRaidEvents(
   if (active?.tag === tag && (!fresh || active.fresh)) return join(active);
 
   const version = randomUUID();
-  const ranges = fresh || covered.size ? [missing] : coldRanges(missing, priority);
+  const ranges = fresh || covered.size ? [missing] : coldRanges(missing, priority, upstreamSlots());
   const requested = ranges.map((fights): Batch => ({
     range: {
       code, start: Math.min(...fights.map((f) => f.startTime)), end: Math.max(...fights.map((f) => f.endTime)),
@@ -259,13 +263,33 @@ export async function getRaidEvents(
     };
     return readBatch(batch, fetchPage, castFilter, bossFilter);
   }
-  // Register the first viewer synchronously before the first page checks ownership.
+  const older: RaidStreams[] = [];
+  let next = 0;
+  /** One range at a time per slot. Another viewer's request never waits behind the whole history,
+   * and ranges not yet sent are never paid for once the last viewer leaves or a range fails. */
+  async function loadHistory() {
+    while (next < history.length) {
+      const i = next++;
+      try {
+        older[i] = await load(history[i]!);
+      } catch (err) {
+        next = history.length;
+        throw err;
+      }
+    }
+  }
+  // Register the first viewer synchronously before the first page checks ownership. The first
+  // range asks for its slot before the older ones do, then its slot helps with those.
   const firstEvents = Promise.resolve().then(() => load(first));
+  const everything = Promise.all([
+    firstEvents.then(loadHistory),
+    ...Array.from({ length: upstreamSlots() - 1 }, () => Promise.resolve().then(loadHistory)),
+  ]);
   const flight: Flight = {
     tag, fresh, viewers: 0,
     first: history.length ? { ids: first.range.fightIDs, events: firstEvents } : undefined,
-    result: firstEvents.then(async (initial): Promise<RaidStreams> => {
-      const older = await Promise.all(history.map(load));
+    result: everything.then(async (): Promise<RaidStreams> => {
+      const initial = await firstEvents;
       // Reassemble in chronological order even when the first read was a link into the middle.
       const ordered = [first, ...history].map((batch, i) => ({
         batch, events: i === 0 ? initial : older[i - 1]!,
@@ -285,6 +309,8 @@ export async function getRaidEvents(
       if (flights.get(key) === flight) flights.delete(key);
     }),
   };
+  // A viewer still waiting for the preview handles a failure after it.
+  flight.result.catch(() => {});
   flights.set(key, flight);
   return join(flight);
 }

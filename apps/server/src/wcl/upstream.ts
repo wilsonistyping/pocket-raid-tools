@@ -147,6 +147,9 @@ export function upstreamStats(): { inFlight: number; flights: number; points: nu
   return { inFlight: semaphore.inFlight, flights: flights.size, points: bucket.available };
 }
 
+/** The most requests one read should have in flight. Any more would only queue ahead of others. */
+export const upstreamSlots = (): number => config.maxConcurrent;
+
 /** Acquire budget + a slot, run, then always release both. */
 async function runGuarded<T>(weight: number, exec: () => Promise<T>): Promise<T> {
   await bucket.take(weight, config.permitTimeoutMs);
