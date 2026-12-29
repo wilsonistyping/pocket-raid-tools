@@ -1,3 +1,5 @@
+// @vitest-environment node
+
 import { describe, expect, it } from 'vitest';
 import type { DamageTakenMark, PhaseMarker } from '@raid/core';
 import { alignedRow, alignToPhase, bossReference, comparePulls, phaseOptions, pullTime } from '../src/align.js';
