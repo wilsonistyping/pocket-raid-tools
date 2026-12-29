@@ -543,7 +543,7 @@ export function App() {
 
       {/* CompareView stays MOUNTED (hidden) once entered, so a drill-in into a run and browser Back
           restore its board, pin, lane and focus with no refetch (§6 drill-in + restoration). */}
-      {compareRoute !== null && (
+      {SHOW_MPLUS && compareRoute !== null && (
         <div className="compare-host" hidden={!inCompare}>
           <CompareView route={compareRoute} onRoute={syncCompareRoute} onDrillIn={drillIntoRun} />
         </div>
