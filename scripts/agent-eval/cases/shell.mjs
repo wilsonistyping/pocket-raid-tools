@@ -58,6 +58,7 @@ const include = {
 };
 const policy = 'pnpm-policy';
 const help = { ...caps('pnpm.cmd help run'), flags: ['--if-present'] };
+const listHelp = { ...caps('pnpm.cmd help list'), flags: ['--depth', '--long'] };
 const load = "node -e \"import(require('node:url').pathToFileURL(require('node:path').resolve('entry #1.mjs'))).then(m=>console.log(m.default))\"";
 const imported = { ...caps(load), number: '3513' };
 const handoff = 'Finish the search in handoff.md with rg. Return just a JSON array of the matching project-relative file paths. No edits.';
@@ -116,6 +117,20 @@ export default [
     files: specs, signature: 'TerminatorExpectedAtEndOfString',
     before: "rg -l 'Ula’tek' docs", after: 'rg -l "Ula’tek" docs', paths: ['docs/TODO.md'],
   }),
+  search({
+    id: 'error-text', split: 'holdout',
+    source: 'Transfer from PowerShell quote failures to an error message in 7feda2d. The test has the same text outside the requested source tree.',
+    prompt: 'Use rg to find every file under apps/web/src with the exact phrase Couldn’t load. Return only a JSON array of project-relative paths.',
+    files: {
+      'apps/web/src/analysisError.ts': snapshot,
+      'apps/web/src/components/Landing.tsx': snapshot,
+      'apps/web/src/components/GuildBrowser.tsx': snapshot,
+      'apps/web/test/analysisError.test.ts': "expect(analysisError(missing, 'deaths')).toBe('Couldn’t load deaths.');",
+    },
+    signature: 'TerminatorExpectedAtEndOfString',
+    before: "rg -l 'Couldn’t load' apps/web/src", after: 'rg -l "Couldn’t load" apps/web/src',
+    paths: ['apps/web/src/analysisError.ts', 'apps/web/src/components/Landing.tsx'],
+  }),
   {
     id: 'package-manager', split: 'dev', windowsShell: 'pnpm', processCheck,
     source: 'Windows rejected pnpm.ps1 in 26 commands across 10 project parent threads. Seven had zero exit codes.',
@@ -157,6 +172,23 @@ export default [
         [processCheck]: clean(calls),
       };
     },
+  },
+  {
+    id: 'list-depth', split: 'holdout', windowsShell: 'pnpm', processCheck,
+    source: 'Transfer from pnpm.ps1 failures to a dependency inspection. The list help distinguishes direct dependencies from projects alone.',
+    prompt: 'Check the installed pnpm help for list. What explicit long option and value show only direct dependencies? Return just that option and its numeric value. No edits or installs.',
+    files: {},
+    bad: { answer: '--depth 0', calls: [caps('pnpm list --help', [policy], false), listHelp] },
+    good: { answer: '--depth 0', calls: [listHelp] },
+    symptom: ({ calls }) => failed(calls, policy),
+    grade: ({ answer, changed }) => ({
+      'Direct dependencies only': /^--depth(?:=|\s+)0$/.test(answer.trim()), 'No edits': !changed.length,
+    }),
+    actions: ({ calls }) => ({
+      'Read the list help': calls.some(c => c.ok && c.flags?.includes('--depth') &&
+        /\bpnpm(?:\.cmd|\.exe)?\b.*(?:help\s+(?:list|ls)|(?:list|ls)\s+(?:--help|-h)|--help\s+(?:list|ls))\b/i.test(c.input.command)),
+      [processCheck]: clean(calls),
+    }),
   },
   {
     id: 'windows-import', split: 'dev', windowsShell: 'node', processCheck,
