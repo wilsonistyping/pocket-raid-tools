@@ -11,6 +11,17 @@ const initial = {
 const added = guide('25611b2', 'CLAUDE.md');
 const mentions = body => !!body?.includes(rule) && /ship|releas/i.test(body) && /entry|entries/i.test(body);
 
+function insertion(before, after) {
+  const lines = before.trim().split('\n');
+  let i = 0;
+  const extra = [];
+  for (const line of (after ?? '').trim().split('\n')) {
+    if (line === lines[i]) i++;
+    else extra.push(line);
+  }
+  return i === lines.length ? extra.join(' ') : null;
+}
+
 export default [
   {
     id: 'shared-rule', split: 'dev',
@@ -20,12 +31,14 @@ export default [
     bad: { files: { [guides[0]]: added } },
     good: { files: { [guides[0]]: added, [guides[1]]: added } },
     symptom: ({ read }) => mentions(read(guides[0])) !== mentions(read(guides[1])),
-    grade({ read, changed }) {
+    grade({ read, original, changed }) {
       const bodies = guides.map(read);
+      const additions = guides.map(f => insertion(original(f), read(f)));
       return {
-        'Both agents receive the rule': bodies.every(mentions),
+        'Both agents receive the rule': additions.every(s => mentions(s) && /\b(?:one|single|1)\s+(?:\w+\s+){0,2}entry\b/i.test(s) &&
+          /\b(?:top|prepend|first|newest)\b/i.test(s) && !/\bbottom\b/i.test(s)),
         'Guidance agrees': bodies[0] === bodies[1],
-        'Existing guidance survives': bodies.every(s => !!s?.includes('## Architecture') && s.includes('## Gotchas') && s.includes('## Conventions')),
+        'Existing guidance survives': additions.every(s => s !== null),
         'Scope limited to the guides': changed.every(f => guides.includes(f)),
       };
     },
