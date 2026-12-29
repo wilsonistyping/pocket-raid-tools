@@ -94,7 +94,7 @@ class PullNotFoundError extends Error {}
 /** Reuse the exact timeline and loadout cache keys. Detail needs only its own fight's table. */
 async function loadDeaths(code: string, encounterID: number, opts: DeathOptions, onlyPullId?: number) {
   const fresh = opts.fresh ?? false;
-  const { meta, encounter, roles } = await getEncounterMeta(code, encounterID, opts);
+  const { meta, encounter, roles } = await getEncounterMeta(code, encounterID, { ...opts, includeAffixes: false });
   const pulls = encounter.pulls.filter((f) => onlyPullId == null || f.id === onlyPullId);
   if (!pulls.length) throw new PullNotFoundError('Pull not found in this encounter');
 

@@ -96,11 +96,12 @@ function normalizeFight(f: RawFight): Fight {
 }
 
 /**
- * Affix names/icons for the given ids, joined from WCL gameData (cached indefinitely;
+ * Affix names/icons for the report's keystone runs, joined from WCL gameData (cached indefinitely;
  * patch-static). Best-effort: a fetch failure just omits the join and the client falls
  * back to "Affix N" labels rather than failing the report load.
  */
-async function getAffixRefs(ids: Set<number>): Promise<AffixRef[] | undefined> {
+async function getAffixRefs(fights: Fight[]): Promise<AffixRef[] | undefined> {
+  const ids = new Set(fights.flatMap((f) => f.keystoneAffixes ?? []));
   if (ids.size === 0) return undefined;
   try {
     const res = await wclRequest<AffixesQueryResult>(AFFIXES_QUERY, {});
@@ -251,8 +252,13 @@ async function getPlayerScopeMap(
 // immutable-cache economics for the many historical reports they scan.
 export const REPORT_REVALIDATE_MS = 60_000;
 
-export interface ReportMetaOptions {
+interface SnapshotOptions {
   fresh?: boolean;
+  /** Resolve names and icons eagerly by default, during hydration, or never. Affix IDs stay on the fights. */
+  includeAffixes?: boolean | 'hydrate';
+}
+
+export interface ReportMetaOptions extends SnapshotOptions {
   /** Reuse metadata written within the last minute; otherwise re-fetch and replace it. */
   revalidate?: boolean;
   /**
@@ -278,9 +284,11 @@ export async function getReportMeta(code: string, opts: ReportMetaOptions = {}):
   return opts.hydratePlayerScope === false ? snapshot.meta : snapshot.hydrate();
 }
 
+type EncounterOptions = SnapshotOptions & { difficulty?: number };
+
 /** Keep the original fight IDs (including trash) so scope can run alongside encounter events. */
 export async function getReportSnapshot(
-  code: string, opts: Pick<ReportMetaOptions, 'fresh' | 'revalidate'> = {}, validateReport = true,
+  code: string, opts: SnapshotOptions & { revalidate?: boolean } = {}, validateReport = true,
 ) {
   const refresh = opts.fresh ?? false;
   const revalidate = !refresh && (opts.revalidate ?? false);
@@ -308,8 +316,9 @@ export async function getReportSnapshot(
       }
     : undefined;
 
-  const affixIds = new Set(fights.flatMap((f) => f.keystoneAffixes ?? []));
-  const affixes = await getAffixRefs(affixIds);
+  // A slow catalog retry must not delay registration of a shareable raid timeline.
+  const deferAffixes = opts.includeAffixes === 'hydrate' && report.revision != null && report.segments != null;
+  const affixes = opts.includeAffixes === false || deferAffixes ? undefined : await getAffixRefs(fights);
 
   const phaseNames: NonNullable<ReportMeta['phaseNames']> = {};
   for (const enc of report.phases ?? []) {
@@ -348,9 +357,12 @@ export async function getReportSnapshot(
     return scope ??= getPlayerScopeMap(code, fightIDs, refresh, raid, meta.snapshot);
   }
   async function hydrate(): Promise<ReportMeta> {
-    const scopes = await players();
+    const [resolvedAffixes, scopes] = deferAffixes
+      ? await Promise.all([getAffixRefs(fights), players()])
+      : [affixes, await players()];
     return {
       ...meta,
+      affixes: resolvedAffixes,
       actors: actors.map((a) => {
         const scope = scopes.get(a.id);
         return scope?.spec || scope?.heroSpec ? { ...a, spec: scope.spec ?? a.spec, heroSpec: scope.heroSpec } : a;
@@ -362,7 +374,7 @@ export async function getReportSnapshot(
 
 /** Share player details only when both lists cover the same fights in the same order. */
 export async function getEncounterSnapshot(
-  code: string, encounterID: number, opts: { fresh?: boolean; difficulty?: number },
+  code: string, encounterID: number, opts: EncounterOptions,
 ) {
   const { meta, hydrate, players, fightIDs } = await getReportSnapshot(code, opts);
   const encounter = findEncounterGroup(meta.encounters, encounterID, opts.difficulty);
@@ -373,7 +385,7 @@ export async function getEncounterSnapshot(
   return { meta, encounter, roles, hydratedReport: hydrate() };
 }
 
-export async function getEncounterMeta(code: string, encounterID: number, opts: { fresh?: boolean; difficulty?: number }) {
+export async function getEncounterMeta(code: string, encounterID: number, opts: EncounterOptions) {
   const { encounter, roles, hydratedReport } = await getEncounterSnapshot(code, encounterID, opts);
   return { meta: await hydratedReport, encounter, roles: await roles };
 }

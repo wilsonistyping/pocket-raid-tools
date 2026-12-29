@@ -25,7 +25,7 @@ const { clearCache, getCache, setCache, loadAbilityMap, upsertAbility } = cache;
 const { REPORT_REVALIDATE_MS } = await import('../src/services/report.js');
 const { cacheKey } = await import('../src/wcl/client.js');
 const { readEventStream } = await import('../src/services/eventPages.js');
-const { REPORT_QUERY, EVENTS_QUERY, ENEMY_CASTS_QUERY, PLAYER_DETAILS_QUERY, RAID_EVENTS_QUERY } =
+const { REPORT_QUERY, EVENTS_QUERY, ENEMY_CASTS_QUERY, PLAYER_DETAILS_QUERY, RAID_EVENTS_QUERY, AFFIXES_QUERY } =
   await import('../src/wcl/queries.js');
 const code = 'RAIDFIXTURE00';
 const path = '/api/reports/' + code;
@@ -70,10 +70,13 @@ let fights: ReturnType<typeof fight>[];
 let revision: number;
 let segments: number;
 let castTime: number;
+const keystone = { encounterID: 10658, name: 'Pit of Saron', difficulty: 10, keystoneLevel: 23, keystoneAffixes: [9] };
+const affix = { id: 9, name: 'Tyrannical', icon: 'affix' };
 type Vars = { fightIDs: number[]; start: number; dataType?: string };
 const wrap = (report: unknown) => ({ reportData: { report } });
 const page = (data: unknown[] = [], nextPageTimestamp: number | null = null) => ({ data, nextPageTimestamp });
 function answer(query: string, vars: Vars) {
+  if (query === AFFIXES_QUERY) return { gameData: { affixes: [{ ...affix, icon: 'affix.jpg' }] } };
   if (query === REPORT_QUERY) return wrap({
     code, title: 'Raid', startTime: 1000, endTime: 1000 + fights.at(-1)!.endTime, fights, revision, segments,
     masterData: {
@@ -158,6 +161,38 @@ describe('raid analysis during streamed uploads', () => {
   }
 
   const index = cacheKey('raid-events-v1', { code, encounterID: 3492, difficulty: 5 });
+
+  it.each([
+    ['deaths', 'first'], ['deaths', 'last'], ['damage', 'first'], ['damage', 'last'],
+  ])('shares events with %s when cooldowns start %s and retry a slow affix lookup', async (view, order) => {
+    Object.assign(fights[0]!, keystone);
+    let release!: () => void;
+    const paused = new Promise<void>((resolve) => { release = resolve; });
+    request.mockImplementation(async (q, v) => {
+      if (q !== AFFIXES_QUERY) return analysisAnswer(q, v);
+      if (calls(q).length === 1) throw new Error('Affixes unavailable');
+      await paused;
+      return answer(q, v);
+    });
+    expect((await json(path + '?overview=1')).affixes).toBeUndefined();
+    const cooldowns = () => json(encounter + '&includeReport=1');
+    const analysis = async () => {
+      if (view === 'deaths') return json(deaths);
+      await json(damage.replace('?', '/mechanics?'));
+      return json(damage + '&abilities=1298367');
+    };
+    const pending = order === 'first' ? [cooldowns(), analysis()] : [analysis(), cooldowns()];
+    // Let every other ready request finish while the retry is still pending.
+    await new Promise((resolve) => setImmediate(resolve));
+    release();
+    const results = await Promise.all(pending);
+    expect(results[order === 'first' ? 0 : 1].report.affixes).toEqual([affix]);
+    expect(calls(AFFIXES_QUERY)).toHaveLength(2);
+    expect(calls(EVENTS_QUERY).map((v) => v.dataType).sort())
+      .toEqual(view === 'deaths' ? ['Casts', 'CombatantInfo', 'Deaths'] : ['Casts', 'Deaths']);
+    expect(calls(ENEMY_CASTS_QUERY)).toHaveLength(1);
+    expect(request).toHaveBeenCalledTimes(10);
+  });
 
   it.each([
     { view: 'damage', url: damage + '&abilities=1298367', events: ['Deaths'], boss: 1 },
@@ -406,11 +441,12 @@ describe('progressive raid timeline', () => {
 
   it.each(['before', 'after'])('shares an issued page with a viewer arriving %s the first viewer leaves', async (when) => {
     progression();
+    Object.assign(fights[0]!, keystone);
     const controller = new AbortController();
     let release!: () => void;
     const paused = new Promise<void>((resolve) => { release = resolve; });
     request.mockImplementation(async (q, v) => {
-      if (q === RAID_EVENTS_QUERY && v.fightIDs.includes(11)) await paused;
+      if (q === AFFIXES_QUERY || (q === RAID_EVENTS_QUERY && v.fightIDs.includes(11))) await paused;
       return answer(q, v);
     });
     const first = app.request(url, { signal: controller.signal });
@@ -429,6 +465,7 @@ describe('progressive raid timeline', () => {
     const response = await follower;
     expect(response.status).toBe(200);
     expect(offsets(await response.json())).toEqual(Array(10).fill(1000));
+    expect(calls(AFFIXES_QUERY)).toHaveLength(1);
     expect(eventCalls()).toHaveLength(4);
     request.mockClear();
     expect(offsets(await json(encounter))).toEqual(Array(10).fill(1000));
@@ -484,6 +521,7 @@ describe('progressive raid timeline', () => {
 
   it('delivers real rows to early and late viewers before history finishes, then the exact complete timeline', async () => {
     progression();
+    Object.assign(fights[0]!, keystone);
     let release!: () => void;
     const paused = new Promise<void>((resolve) => { release = resolve; });
     request.mockImplementation(async (q, v) => {
@@ -522,6 +560,7 @@ describe('progressive raid timeline', () => {
       const durations = (tl: EncounterCooldownTimeline) => tl.pulls.map((p) => p.durationMs);
       expect(durations(frame.timeline)).toEqual(durations(preview));
       expect(frame.timeline.report.actors[0].spec).toBe('Balance');
+      expect(frame.timeline.report.affixes).toEqual([affix]);
       expect(eventCalls()).toHaveLength(4);
       request.mockClear();
       expect(await json(url)).toEqual(frame.timeline);

@@ -208,8 +208,11 @@ describe('getEncounterCooldowns: output contract', () => {
     }
   });
 
-  it('pins keystone metadata and segments for both runs', async () => {
-    const out = await getEncounterCooldowns(CODE, DUNGEON);
+  it.each(['legacy', 'versioned'])('pins keystone metadata and segments for both runs in a %s report', async (kind) => {
+    if (kind === 'versioned') {
+      mock.mockResolvedValueOnce({ reportData: { report: { ...report, revision: 1, segments: 1 } } });
+    }
+    const out = await getEncounterCooldowns(CODE, DUNGEON, { includeReport: true });
     const projection = out.pulls.map((p) => ({
       pullId: p.pullId,
       level: p.keystone?.level,
@@ -219,6 +222,7 @@ describe('getEncounterCooldowns: output contract', () => {
       bossSegments: p.segments?.filter((s) => s.boss).length,
     }));
     const affixes = ['Tyrannical', 'Fortified', "Xal'atath's Guile"];
+    expect(out.report?.affixes?.map((a) => a.name)).toEqual(affixes);
     expect(projection).toEqual([
       // Run 2 is a short abandoned run: 2 trash segments, no boss reached.
       { pullId: 2, level: 23, result: 'depleted', affixes, segments: 2, bossSegments: 0 },

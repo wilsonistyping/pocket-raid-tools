@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import raid from './fixtures/raid/damage-cache.json';
+import keystones from './fixtures/wcl/report-query.json';
 
 process.env.CACHE_DB_PATH = join(mkdtempSync(join(tmpdir(), 'prt-player-summary-')), 'test.sqlite');
 const request = vi.hoisted(() => vi.fn());
@@ -46,6 +47,8 @@ beforeEach(() => {
     switch (op) {
       case 'Report':
         return report({ ...raid.report, code: raid.code });
+      case 'Affixes':
+        return { gameData: { affixes: [{ id: 9, name: 'Tyrannical' }] } };
       case 'PlayerDetails':
         return report({ playerDetails: { data: { playerDetails: raid.playerDetails } } });
       case 'Events':
@@ -91,6 +94,24 @@ it.each([
   } else {
     expect(player).not.toHaveProperty('loadout');
   }
+});
+
+it('skips affixes for a loadout but fetches them before the full summary starts encounter reads', async () => {
+  const { code } = raid;
+  const run = keystones.fights.find((f) => f.id === 2)!;
+  const fights = [run, ...raid.report.fights];
+  db.setCache(cacheKey(REPORT_QUERY, { code }), JSON.stringify(report({ ...raid.report, code, fights })));
+
+  const loadout = await (await app.request(path(4) + '?loadout=1')).json();
+  expect(loadout).toMatchObject({ role: 'healer', spec: 'Holy', loadout: { pullNumber: 1 } });
+  expect(calls).toEqual(['PlayerDetails 2,4,5', 'CombatantInfo 4,5']);
+
+  calls.length = 0;
+  const { totals, encounters, ...player } = await (await app.request(path(4))).json();
+  expect(calls[0]).toBe('Affixes');
+  expect(player).toEqual(loadout);
+  expect(encounters).toHaveLength(2);
+  expect(totals.pullsAttended).toBe(2);
 });
 
 it.each(['neither', 'talents.json', 'enchantments.json'])(

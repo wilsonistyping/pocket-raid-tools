@@ -203,7 +203,8 @@ export async function getPlayerSummary(
   code: string, actorId: number, { loadoutOnly = false } = {},
 ): Promise<PlayerSummary | PlayerLoadoutSummary> {
   const fresh = false;
-  const meta = await getReportMeta(code);
+  // Keep the full summary's request order, including on reports without upload counters.
+  const meta = await getReportMeta(code, { includeAffixes: !loadoutOnly });
   const actor = meta.actors.find((a) => a.id === actorId && a.type === 'Player');
   if (!actor) throw new Error(`Player ${actorId} not found in report ${code}`);
 
