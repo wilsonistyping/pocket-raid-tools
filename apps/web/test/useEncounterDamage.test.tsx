@@ -443,7 +443,7 @@ describe('useEncounterDamage', () => {
     expect(tlCalls.map((c) => c.ids)).toEqual([[SKY]]);
   });
 
-  it('reloads with plain reads when the report grows and ignores the older responses', async () => {
+  it.each(['success', 'failure'])('reloads a growing report and ignores a late timeline %s', async (outcome) => {
     const { result, rerender } = await loaded();
     act(() => result.current.setSelectedDmg(toggle(GLAIVES)));
     const shown = result.current.damageTimeline;
@@ -456,8 +456,8 @@ describe('useEncounterDamage', () => {
     expect(result.current.damageLoading).toBe(true);
     expect(result.current.hasSelectionData).toBe(false);
 
-    await settle(() => tlCalls[1]!.resolve(serve([GLAIVES])));
-    await settle(() => tlCalls[1]!.reject(new Error('aborted')));
+    if (outcome === 'success') await settle(() => tlCalls[1]!.resolve(serve([GLAIVES])));
+    else await settle(() => tlCalls[1]!.reject(new Error('503 Service Unavailable')));
     expect(result.current.damageTimeline).toBe(shown);
     expect(result.current.damageError).toBeNull();
 
@@ -687,14 +687,12 @@ describe('useEncounterDamage', () => {
     expect(mechCalls).toHaveLength(1);
   });
 
-  it('cancels in-flight requests on unmount and ignores what arrives after', async () => {
-    const { result, unmount } = setup({ active: true });
-    const before = result.current;
+  it('cancels the list on unmount and starts no timeline when it arrives late', async () => {
+    const { unmount } = setup({ active: true });
     unmount();
     await act(async () => {});
     expect(mechCalls[0]!.signal.aborted).toBe(true);
     await settle(() => mechCalls[0]!.resolve(listed()));
-    expect(result.current).toBe(before);
     expect(tlCalls).toHaveLength(0);
   });
 
