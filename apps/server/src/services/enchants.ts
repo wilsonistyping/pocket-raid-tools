@@ -1,3 +1,4 @@
+import { markUpstream } from '../builtResponses.js';
 import { getCache, setCache } from '../cache/db.js';
 
 /**
@@ -37,6 +38,7 @@ function index(stored: StoredDataset): Map<number, string> {
 async function loadDataset(): Promise<Map<number, string> | null> {
   const now = Date.now();
   if (memo && now - memo.fetchedAt < TTL_MS) return memo.byId;
+  markUpstream();
   inFlight ??= readDataset(now).finally(() => {
     inFlight = null;
   });

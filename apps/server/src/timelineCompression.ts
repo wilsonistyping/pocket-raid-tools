@@ -5,7 +5,7 @@ import { parseAccept } from 'hono/utils/accept';
 
 // Honor explicit exclusions even alongside a wildcard. Prefer Brotli on ties, with
 // uncompressed JSON as the fallback unless the client explicitly rules it out.
-function negotiate(header: string) {
+export function negotiate(header: string) {
   const accepted = parseAccept(header.toLowerCase());
   const quality = (name: string) => accepted.find((entry) => entry.type === name)?.q;
   const wildcard = quality('*');

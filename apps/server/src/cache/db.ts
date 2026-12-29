@@ -4,6 +4,7 @@ import { setImmediate as nextTurn } from 'node:timers/promises';
 import { cacheCapBytes, MAX_WRITE_BYTES, openCacheFile } from './volume.js';
 import { SEED_ABILITIES } from '@raid/core';
 import type { AbilityDef, AbilityCategory } from '@raid/core';
+import { clearBuiltResponses } from '../builtResponses.js';
 import { env } from '../env.js';
 import { decodeCacheValue, encodeCacheValue } from './codec.js';
 
@@ -184,6 +185,7 @@ function touchIfDue(key: string, usedAt: number, now: number): void {
 /** Empty the response cache. Test-only: lets a suite start each case genuinely cold. */
 export function clearCache(): void {
   db.prepare('DELETE FROM cache').run();
+  clearBuiltResponses();
 }
 
 export function setCache(key: string, value: string, version?: string): void {

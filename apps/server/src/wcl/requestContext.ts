@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { buildingFromStoredRows } from '../builtResponses.js';
 
 /**
  * A per-REQUEST lifecycle scope for the single-shot own-run / pinned-run endpoints (§9 rework).
@@ -35,9 +36,12 @@ export class RequestGate {
 
   constructor(private readonly signal: AbortSignal | undefined) {}
 
-  /** Contract D: refuse to START a new fetch once the caller has aborted. */
+  /**
+   * Contract D: refuse to START a new fetch once the caller has aborted. A build that has fetched
+   * nothing may have other viewers waiting on it, so it keeps going.
+   */
   throwIfStopped(): void {
-    if (this.signal?.aborted) throw new RequestAbortedError();
+    if (this.signal?.aborted && !buildingFromStoredRows()) throw new RequestAbortedError();
   }
 
   /**

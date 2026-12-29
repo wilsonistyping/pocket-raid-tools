@@ -74,8 +74,9 @@ WCL v2 GraphQL → server normalizes → REST JSON → web renders.
 - `GET /api/abilities` — the curated taxonomy (read-only; seeded from `packages/core`) · `GET /health` (liveness; **not** under `/api`, and open even when `PRT_ACCESS_KEY` gates the rest — Railway's healthcheck hits it) · `GET /api/health/wcl`
 
 Caching: `wclRequest` caches **raw GraphQL responses** by `(query, variables)` in SQLite (report data
-is immutable once a log finishes). The cooldown timeline is **rebuilt per request** from cached raw
-events + the ability map, so taxonomy/icon changes appear without re-hitting WCL. Use `?fresh=1` only
+is immutable once a log finishes). Report views are **built from those rows** + the ability map, so
+taxonomy/icon changes appear without re-hitting WCL. `builtResponses.ts` keeps finished answers in memory
+until a stored row of that report changes, an hour passes or the server restarts. Use `?fresh=1` only
 for live, in-progress reports (rate limit is 3,600 pts/hr — lean on the cache).
 
 ## Conventions

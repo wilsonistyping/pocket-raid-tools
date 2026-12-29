@@ -1,5 +1,6 @@
 import { buildPlayerTalents } from '@raid/core';
 import type { PlayerTalents, RaidbotsSpec, ReportAbility, WclTalentSelection } from '@raid/core';
+import { markUpstream } from '../builtResponses.js';
 import { getCache, setCache } from '../cache/db.js';
 
 /**
@@ -24,6 +25,7 @@ let inFlight: Promise<RaidbotsSpec[] | null> | null = null;
 async function loadDataset(): Promise<RaidbotsSpec[] | null> {
   const now = Date.now();
   if (memo && now - memo.fetchedAt < TTL_MS) return memo.specs;
+  markUpstream();
   inFlight ??= readDataset(now).finally(() => {
     inFlight = null;
   });

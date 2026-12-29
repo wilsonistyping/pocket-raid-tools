@@ -6,6 +6,7 @@ import { deleteCache, getCache, getCacheAgeMs, setCache, type CacheVersion } fro
 import { coalesce, weightOf } from './upstream.js';
 import { currentGate, throwIfCandidateTimedOut } from './boardContext.js';
 import { currentRequestGate } from './requestContext.js';
+import { markUpstream, reportRowsChanged } from '../builtResponses.js';
 
 // The separator is a NUL, written as the escape '\0' rather than a literal NUL byte: NUL cannot
 // occur in a GraphQL query, so it is an unambiguous delimiter and two different (query, variables)
@@ -147,6 +148,7 @@ export async function wclRequest<T>(
   //   C. raceAwait()        — stop AWAITING promptly on abort/deadline; the flight itself completes
   //                           and still caches (it is owned by nobody once started).
   // Outside a board `gate` is undefined and none of this runs.
+  markUpstream();
   const gate = currentGate();
   gate?.throwIfStopped();
   // A timed-out candidate must not start a NEW fetch (its in-flight one completes). Checked HERE,
@@ -165,7 +167,13 @@ export async function wclRequest<T>(
   const run = () => execute<T>(query, variables).then(accepted);
   const flight = coalesce<T>(useCache ? flightKey : null, weight, run, {
     onOwnerResult: (data) => {
-      if (useCache) setCache(key, JSON.stringify(data), version);
+      if (!useCache) return;
+      const value = JSON.stringify(data);
+      const { code } = variables;
+      const prior = typeof code === 'string' ? getCache(key) : undefined;
+      setCache(key, value, version);
+      // A refresh can outlive the request that asked for it, so the write itself is the signal.
+      if (typeof code === 'string' && prior !== undefined && prior !== value) reportRowsChanged(code);
     },
     beforeOwnerExec: gate ? () => gate.charge(weight) : undefined,
   });

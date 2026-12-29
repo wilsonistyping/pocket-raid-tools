@@ -1,3 +1,4 @@
+import { markUpstream } from '../builtResponses.js';
 import { getCache, setCache } from '../cache/db.js';
 
 /**
@@ -18,6 +19,7 @@ const TREE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const MISS_TTL_MS = 24 * 60 * 60 * 1000;
 
 async function fetchText(url: string): Promise<string> {
+  markUpstream();
   const res = await fetch(url, {
     headers: { 'User-Agent': UA, Accept: '*/*' },
     signal: AbortSignal.timeout(10_000),

@@ -13,6 +13,7 @@ import { join, relative, resolve, sep } from 'node:path';
 import { env, hasWclCredentials, repoRoot } from './env.js';
 import { rateLimit } from './rateLimit.js';
 import { serveBundles } from './staticBundles.js';
+import { shareBuilt } from './builtResponses.js';
 import { compressAnalysis, compressTimeline } from './timelineCompression.js';
 import { allAbilities, pruneCache } from './cache/db.js';
 import { verifyAuth } from './wcl/auth.js';
@@ -462,7 +463,7 @@ app.get('/api/guilds/:id/reports', async (c) => {
 });
 
 // v1: cross-pull cooldown timeline for one encounter.
-app.get('/api/reports/:code/encounters/:encounterID/cooldowns', compressTimeline, async (c) => {
+app.get('/api/reports/:code/encounters/:encounterID/cooldowns', shareBuilt, compressTimeline, async (c) => {
   const code = c.req.param('code');
   const encounterID = Number(c.req.param('encounterID'));
   if (!Number.isFinite(encounterID)) {
@@ -511,7 +512,7 @@ app.get('/api/reports/:code/encounters/:encounterID/cooldowns', compressTimeline
 
 // M4.0: the report-wide Player Summary (attendance, kit readiness, deaths, damage taken,
 // consumables, loadout snapshot). No `fresh` param by design — finished-report rollup.
-app.get('/api/reports/:code/players/:actorId/summary', async (c) => {
+app.get('/api/reports/:code/players/:actorId/summary', shareBuilt, async (c) => {
   const code = c.req.param('code');
   const actorId = Number(c.req.param('actorId'));
   if (!Number.isFinite(actorId)) {
@@ -528,7 +529,7 @@ app.get('/api/reports/:code/players/:actorId/summary', async (c) => {
 });
 
 // M2 list tier: all deaths for one encounter (killing blow, overkill, phase, cheap signals).
-app.get('/api/reports/:code/encounters/:encounterID/deaths', compressAnalysis, async (c) => {
+app.get('/api/reports/:code/encounters/:encounterID/deaths', shareBuilt, compressAnalysis, async (c) => {
   const code = c.req.param('code');
   const encounterID = Number(c.req.param('encounterID'));
   if (!Number.isFinite(encounterID)) {
@@ -547,7 +548,7 @@ app.get('/api/reports/:code/encounters/:encounterID/deaths', compressAnalysis, a
 
 // M2 detail tier: one death's pre-death damage window, survival audit, and full rollup.
 // `:key` is `pullId:actorId:offsetMs` (url-encoded by the client).
-app.get('/api/reports/:code/encounters/:encounterID/deaths/:key', async (c) => {
+app.get('/api/reports/:code/encounters/:encounterID/deaths/:key', shareBuilt, async (c) => {
   const code = c.req.param('code');
   const encounterID = Number(c.req.param('encounterID'));
   const key = c.req.param('key');
@@ -568,7 +569,7 @@ app.get('/api/reports/:code/encounters/:encounterID/deaths/:key', async (c) => {
 });
 
 // M3.1 Tier 1: the ranked damage-taken mechanic list for an encounter (the picker).
-app.get('/api/reports/:code/encounters/:encounterID/damage-taken/mechanics', async (c) => {
+app.get('/api/reports/:code/encounters/:encounterID/damage-taken/mechanics', shareBuilt, async (c) => {
   const code = c.req.param('code');
   const encounterID = Number(c.req.param('encounterID'));
   if (!Number.isFinite(encounterID)) {
@@ -587,7 +588,7 @@ app.get('/api/reports/:code/encounters/:encounterID/damage-taken/mechanics', asy
 
 // M3.1 Tier 2: per-pull, per-player damage marks for the selected mechanics. `?abilities=1,2,3`
 // selects which mechanics to plot (empty -> mechanic list + empty marks).
-app.get('/api/reports/:code/encounters/:encounterID/damage-taken', compressAnalysis, async (c) => {
+app.get('/api/reports/:code/encounters/:encounterID/damage-taken', shareBuilt, compressAnalysis, async (c) => {
   const code = c.req.param('code');
   const encounterID = Number(c.req.param('encounterID'));
   if (!Number.isFinite(encounterID)) {

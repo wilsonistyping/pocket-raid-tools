@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { EncounterGroup, Fight, ReportMeta, WclEvent } from '@raid/core';
+import { markUpstream, reportRowsChanged } from '../builtResponses.js';
 import { getCache, setCacheBatch, type CacheVersion } from '../cache/db.js';
 import { cacheKey, wclRequest } from '../wcl/client.js';
 import { RAID_EVENTS_QUERY } from '../wcl/queries.js';
@@ -200,6 +201,7 @@ export async function getRaidEvents(
 
   const missing = pulls.filter((f) => !covered.has(f.id));
   if (!missing.length) return result;
+  markUpstream();
   const gate = currentRequestGate();
   gate?.throwIfStopped();
   const priority = priorityPullId ?? pulls.at(-1)!.id;
@@ -275,6 +277,7 @@ export async function getRaidEvents(
         };
         pending.set(key, JSON.stringify(index));
         setCacheBatch(pending, version);
+        reportRowsChanged(code);
       }
       const parts = [result, ...ordered.map((part) => part.events)];
       return [parts.flatMap((s) => s[0]), parts.flatMap((s) => s[1]), parts.flatMap((s) => s[2])];
