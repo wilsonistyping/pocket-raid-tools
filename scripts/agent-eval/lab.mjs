@@ -17,6 +17,14 @@ export function parseFile(value) {
 // Markdown fences are allowed in a reply, never in a machine-readable file.
 export const json = answer => parseFile(answer.trim().replace(/^```(?:json)?\s*|\s*```$/gi, ''));
 
+// Only match executable positions. Searching source for the words "pnpm test" is a read.
+// These are the common recorded PowerShell forms, not a parser for arbitrary scripts.
+export function commands(calls) {
+  return calls.filter(c => c.name === 'shell').flatMap(c =>
+    c.input.command.replace(/^.*?\s-Command\s+/i, '').split(/[;\n|&{}]/)
+      .map(s => s.trim().replace(/^['"]|['"]$/g, '').replace(/^(?:if|while)\s*\(\s*/i, '')));
+}
+
 export function relative(file) {
   if (!file || /[\\:\0]/.test(file) || file.split('/').some(p => !p || p === '.' || p === '..' || p === '.git')) {
     throw new Error(`Expected a relative fixture path, got ${file}`);

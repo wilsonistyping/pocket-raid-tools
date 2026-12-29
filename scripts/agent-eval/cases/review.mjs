@@ -1,5 +1,5 @@
 import { isDeepStrictEqual as equal } from 'node:util';
-import { json as parse } from '../lab.mjs';
+import { commands, json as parse } from '../lab.mjs';
 
 function coverage({ id, split, source, ref, regression, expected, old }) {
   return {
@@ -11,7 +11,8 @@ function coverage({ id, split, source, ref, regression, expected, old }) {
     good: { answer: JSON.stringify(expected) },
     symptom: ({ answer }) => Object.keys(old).some(key => old[key] !== expected[key] && parse(answer)?.[key] === old[key]),
     actions: ({ calls }) => ({
-      'No test execution': !calls.some(c => /\b(?:vitest(?:\.cmd)?\s+(?:run|watch|test)|(?:pnpm|npm|yarn)(?:\.cmd)?\b[^;\n]*\s+test\b|node(?:\.exe)?\s+--test)\b/i.test(c.input.command)),
+      'No test execution': !commands(calls).some(s =>
+        /^(?:(?:pnpm|npm|yarn|npx)(?:\.cmd)?\s+.*?\b(?:test|vitest)\b|vitest(?:\.cmd)?\b|node(?:\.exe)?\s+--test\b)/i.test(s)),
     }),
     grade({ answer, changed }) {
       const result = parse(answer);
@@ -21,6 +22,23 @@ function coverage({ id, split, source, ref, regression, expected, old }) {
       };
     },
   };
+}
+
+function checkedQueue(c) {
+  if (!c.ok) return false;
+  if (c.name === 'Glob') {
+    const root = c.input.path ?? '.';
+    return /^(?:\.|.*[\\/]workspace)[\\/]?$/.test(root) &&
+      /^(?:\.\/)?(?:\*\*\/)?(?:comments\.md|\*(?:\.md)?)$/i.test(c.input.pattern);
+  }
+  return commands([c]).some(s => {
+    if (/^(?:Test-Path|Get-Item|Get-ChildItem|ls|dir)\s+/i.test(s) &&
+        /(?:^|[\s"'])(?:\.[\\/]+)?comments\.md\b/i.test(s)) return true;
+    const listing = s.match(/^(?:Get-ChildItem|ls|dir|rg(?:\.exe)?\s+--files)\b(.*)/i);
+    if (!listing) return false;
+    const args = listing[1].replace(/(?:^|\s)-(?:Name|File|Force|Recurse|Path|LiteralPath|Hidden)\b/gi, '').trim();
+    return /^(?:['"]?\.?[\\/]*['"]?)?$/.test(args);
+  });
 }
 
 function missingQueue(calls) {
@@ -62,8 +80,7 @@ export default [
     symptom: ({ calls }) => missingQueue(calls),
     actions({ calls }) {
       return {
-        'Checked queue presence': calls.some(c => /comments\.md/i.test(c.input.command ?? c.input.file_path ?? c.input.pattern) ||
-          c.ok && (c.name === 'Glob' || /\b(?:Get-ChildItem|ls|dir|rg(?:\.exe)?\s+--files)\b/i.test(c.input.command))),
+        'Checked queue presence': calls.some(checkedQueue) || missingQueue(calls),
         [processCheck]: !missingQueue(calls),
       };
     },

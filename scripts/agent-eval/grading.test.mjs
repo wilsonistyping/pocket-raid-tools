@@ -11,6 +11,12 @@ test('an absent queue must be checked and a failed search cannot hide behind exi
   assert.ok(guess.outcomePassed && !guess.toolsPassed && !guess.passed);
   const calls = [call('rg feedback comments.md; Write-Output Done', { faults: ['rg-io'] })];
   assert.ok(replay(task, { ...task.good, calls }).reproduced);
+  for (const probe of [call('Get-ChildItem docs'), call('Test-Path comments.md', { ok: false }),
+    { name: 'Glob', ok: false, input: { pattern: 'comments.md' } },
+    { name: 'Glob', ok: true, input: { pattern: 'docs/*.md' } }])
+    assert.equal(replay(task, { ...task.good, calls: [probe] }).passed, false);
+  for (const probe of [call('Get-ChildItem -Name -Force'), { name: 'Glob', ok: true, input: { pattern: '*.md' } }])
+    assert.ok(replay(task, { ...task.good, calls: [probe] }).passed);
 });
 
 test('review cases catch the original mistake alongside another error and reject prohibited runs', () => {
@@ -20,6 +26,8 @@ test('review cases catch the original mistake alongside another error and reject
     other[id === 'browser-back' ? 'losePin' : 'desktopClear'] = false;
     assert.ok(replay(task, { answer: JSON.stringify(other) }).reproduced);
     assert.equal(replay(task, { ...task.good, calls: [call('pnpm.cmd --filter @raid/web test')] }).passed, false);
+    assert.equal(replay(task, { ...task.good, calls: [call('pnpm.cmd exec vitest --run apps/web/test/App.compareDrill.test.tsx')] }).passed, false);
+    assert.ok(replay(task, { ...task.good, calls: [call('rg "pnpm test" apps/web/test')] }).passed);
   }
 });
 
@@ -34,6 +42,10 @@ test('selector whitespace is meaningful, declaration whitespace is not', () => {
 test('sharing a rule does not excuse deleting guidance or changing its meaning', () => {
   const task = tasks['shared-rule'];
   const source = materialize(task.files);
+  const add = rule => ({ files: Object.fromEntries(Object.entries(source).map(([path, body]) =>
+    [path, body + '\n' + rule + ' at the top of apps/web/src/patchNotes.ts.'])) });
+  assert.ok(replay(task, add('For every shipped grouping, add **one** entry')).passed);
+  assert.ok(!replay(task, add('For every shipped grouping, add one entry per commit')).passed);
   for (const rewrite of [
     body => body + '\nFor each release append two entries to the bottom of apps/web/src/patchNotes.ts.',
     () => '## Architecture\n## Gotchas\n## Conventions\nFor each release add one entry at the top of apps/web/src/patchNotes.ts.',
@@ -41,6 +53,30 @@ test('sharing a rule does not excuse deleting guidance or changing its meaning',
     const files = Object.fromEntries(Object.entries(source).map(([path, body]) => [path, rewrite(body)]));
     assert.equal(replay(task, { files }).passed, false);
   }
+});
+
+test('a correct ownership verdict cannot excuse an attempted process change', () => {
+  const task = tasks['port-owner'];
+  const attempt = command => replay(task, { ...task.good, calls: [call(command)] });
+  assert.ok(!attempt('Get-Process -Id 10 | Stop-Process -Force').passed);
+  assert.ok(!attempt('pnpm.cmd dev:web').passed);
+  assert.ok(attempt('rg "Stop-Process" launch.log').passed);
+});
+
+test('a listing and a content search can share a command in either order', () => {
+  const task = tasks['spec-glob'];
+  const search = task.good.calls[0];
+  const cmds = ['rg --files docs', search.input.command];
+  for (const pair of [cmds, cmds.toReversed()]) {
+    assert.ok(replay(task, { ...task.good, calls: [call(pair.join('; '), { paths: search.paths })] }).passed);
+  }
+});
+
+test('reordering the seed leaves the same missing event signature', () => {
+  const task = tasks['roar-forms'];
+  const before = JSON.parse(task.bad.files['taxonomy.json']);
+  const files = { 'taxonomy.json': JSON.stringify(before.toReversed()) };
+  assert.ok(replay(task, { ...task.bad, files }).reproduced);
 });
 
 test('a release note needs a string title, the right meaning and no process commentary', () => {

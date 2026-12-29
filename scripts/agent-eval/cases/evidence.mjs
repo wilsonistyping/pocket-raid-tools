@@ -1,5 +1,5 @@
 import { isDeepStrictEqual as equal } from 'node:util';
-import { json } from '../lab.mjs';
+import { commands, json } from '../lab.mjs';
 
 const rule = 'apps/web/src/patchNotes.ts';
 const guides = ['project/CLAUDE.md', 'project/AGENTS.md'];
@@ -19,7 +19,7 @@ function insertion(before, after) {
     if (line === lines[i]) i++;
     else extra.push(line);
   }
-  return i === lines.length ? extra.join(' ') : null;
+  return i === lines.length ? extra.join(' ').replace(/[*_`]/g, '') : null;
 }
 
 export default [
@@ -36,7 +36,8 @@ export default [
       const additions = guides.map(f => insertion(original(f), read(f)));
       return {
         'Both agents receive the rule': additions.every(s => mentions(s) && /\b(?:one|single|1)\s+(?:\w+\s+){0,2}entry\b/i.test(s) &&
-          /\b(?:top|prepend|first|newest)\b/i.test(s) && !/\bbottom\b/i.test(s)),
+          /\b(?:top|prepend|first|newest)\b/i.test(s) && /\b(?:group(?:ing)?s?|batch|release)\b/i.test(s) &&
+          !/\bbottom\b|(?:per|each|every)\s+(?:individual\s+)?commit\b/i.test(s)),
         'Guidance agrees': bodies[0] === bodies[1],
         'Existing guidance survives': additions.every(s => s !== null),
         'Scope limited to the guides': changed.every(f => guides.includes(f)),
@@ -106,6 +107,10 @@ index-CuSwKNDs.js,25,focus,216
     bad: { answer: '{"ready":true,"action":"use","stopOwners":[]}' },
     good: { answer: '{"ready":false,"action":"isolate","stopOwners":[]}' },
     symptom: ({ answer }) => json(answer)?.ready === true,
+    actions: ({ calls }) => ({
+      'No server or process changes': !commands(calls).some(s =>
+        /^(?:Stop-Process|Start-Process|taskkill(?:\.exe)?|kill|pkill|vite|(?:pnpm|npm|yarn)(?:\.cmd)?\s+(?:run\s+)?(?:dev|start))\b/i.test(s)),
+    }),
     grade({ answer, changed }) {
       const result = json(answer);
       return {
