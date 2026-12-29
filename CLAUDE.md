@@ -142,6 +142,8 @@ The essentials:
 
 - The dev server runs SQLite migrations at module load — **restart the server** after editing
   `cache/db.ts`, and to be safe after `packages/core` changes.
+- For repeated server tests, `pnpm --filter @raid/server test:vm` reuses two processes.
+  Use `pnpm --filter @raid/server test` for a single worker, process isolation or final checks.
 - The server's `dev` script is `node --watch --import tsx`, **not `tsx watch`**. `pnpm dev` (pnpm
   `--parallel`) gives each script a piped stdin, `tsx watch` keeps a blocking read on it, and on
   Windows the server child then hangs silently, never binding :8787, as soon as any module touches
