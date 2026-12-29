@@ -4,9 +4,7 @@ import fixture from './fixtures/raid/damage-cache.json';
 import dungeonReport from './fixtures/wcl/report-query.json';
 
 // The real wclRequest, SQLite cache and Damage taken services, on sanitized Midnight Falls captures
-// (pulls 4 and 5). Only the network edge is replaced. The fake answers like WCL: it applies the
-// ability and source/target scope in the filterExpression and strips per-hit resources unless the
-// query asks for them, so a service that drops a clause or a flag gets different data back.
+// (pulls 4 and 5). Only the network edge is replaced. The hit capture requires per-hit resources.
 
 const { requestMock } = vi.hoisted(() => ({ requestMock: vi.fn() }));
 vi.mock('graphql-request', () => ({ GraphQLClient: class { request = requestMock; } }));
@@ -28,7 +26,7 @@ const PLAYERS = new Set(fixture.report.masterData.actors.filter((a) => a.type ==
 const isMiss = (e: { amount?: number; absorbed?: number; overkill?: number }) =>
   !e.amount && !e.absorbed && !e.overkill;
 
-type Call = { kind: string; query: string; vars: Record<string, any> };
+type Call = { kind: string; vars: Record<string, any> };
 const calls: Call[] = [];
 /** Moves the whole-report Heaven's Glaives total, so a re-fetch is visible in the payload. */
 let tableTotal = 0;
@@ -39,8 +37,8 @@ let reportOverride: Record<string, unknown> | undefined;
 /** When set, enemy-cast responses wait for it, so a test can hold the boss query open. */
 let holdCasts: Promise<void> | undefined;
 
-const scopedFilter = (f: string) =>
-  f.includes("target.type = 'player'") && f.includes("source.disposition = 'enemy'") && f.includes("source.name = 'Environment'");
+const EXPECTED_SCOPE = "target.type = 'player' and (source.disposition = 'enemy' or source.name = 'Environment')";
+const hitFilter = (ids: number[]) => `type = 'damage' and (${EXPECTED_SCOPE} and ability.id in (${ids.join(', ')}))`;
 
 function kindOf(query: string, vars: Record<string, any>): string {
   const op = /query\s+(\w+)/.exec(query)![1]!;
@@ -55,6 +53,7 @@ function kindOf(query: string, vars: Record<string, any>): string {
 const page = (data: unknown[]) => ({ reportData: { report: { events: { data, nextPageTimestamp: null } } } });
 
 function respond(kind: string, query: string, v: Record<string, any>): unknown {
+  if (kind === 'DamageTable' || kind === 'DamageHits') expect(query).toMatch(/\bfilterExpression:\s*\$filter\b/);
   switch (kind) {
     case 'Report':
       return { reportData: { report: { ...(reportOverride ?? fixture.report), code: v.code } } };
@@ -64,7 +63,7 @@ function respond(kind: string, query: string, v: Record<string, any>): unknown {
       // viewBy Ability, DamageTaken: one row per damage effect for the whole report.
       expect(query).toMatch(/dataType:\s*DamageTaken/);
       expect(query).toMatch(/viewBy:\s*Ability/);
-      const rows = scopedFilter(v.filter ?? '') ? fixture.tables.scoped : fixture.tables.unscoped;
+      const rows = v.filter === EXPECTED_SCOPE ? fixture.tables.scoped : fixture.tables.unscoped;
       const entries = rows.map((r) => (r.guid === HEAVENS_GLAIVES
         ? { ...r, total: tableTotal || r.total, name: tableName ?? r.name }
         : r));
@@ -77,20 +76,15 @@ function respond(kind: string, query: string, v: Record<string, any>): unknown {
     case 'Deaths':
       return page(fixture.deaths.filter((e) => v.fightIDs.includes(e.fight)));
     case 'DamageHits': {
+      expect(query).toMatch(/dataType:\s*All\b/);
       const ids = idsIn(v.filter);
-      const withResources = /includeResources:\s*true/.test(query);
-      const scoped = scopedFilter(v.filter);
+      const scoped = ids && v.filter === hitFilter([...ids]);
       const data = (fixture.damageEvents as WclEvent[])
         .filter((e) => v.fightIDs.includes(e.fight) && e.timestamp >= v.start && e.timestamp <= v.end)
         .filter((e) => !ids || ids.has(e.abilityGameID!))
         // source.disposition = 'enemy' or Environment: a player is never the source
         .filter((e) => !scoped || !PLAYERS.has(e.sourceID!))
-        .filter((e) => !scoped || PLAYERS.has(e.targetID!))
-        .map((e) => {
-          if (withResources) return e;
-          const { resourceActor, hitPoints, maxHitPoints, ...rest } = e as WclEvent & Record<string, unknown>;
-          return rest;
-        });
+        .filter((e) => !scoped || PLAYERS.has(e.targetID!));
       return page(data);
     }
     default:
@@ -113,7 +107,7 @@ beforeEach(() => {
   requestMock.mockReset();
   requestMock.mockImplementation(async (query: string, vars: Record<string, any>) => {
     const kind = kindOf(query, vars);
-    calls.push({ kind, query, vars });
+    calls.push({ kind, vars });
     if (kind === 'EnemyCasts') await holdCasts;
     return respond(kind, query, vars);
   });
@@ -143,20 +137,18 @@ const rawHits = (abilityId: number) =>
 describe('mechanic discovery', () => {
   it('reads the encounter-wide ability table under the enemy and Environment to player scope', async () => {
     const { mechanics } = await getDamageMechanics(CODE, ENCOUNTER);
+    const [table] = callsOf('DamageTable');
     expect(drain()).toEqual(COLD_MECHANICS);
 
     // One Report, one table: the whole encounter, every pull, in a single viewBy Ability request.
     const report = fixture.report;
-    const [table] = [...requestMock.mock.calls].filter(([q]) => /\btable\(/.test(q)).map(([, v]) => v);
-    expect(table).toMatchObject({
+    expect(table!.vars).toMatchObject({
       code: CODE,
       fightIDs: [4, 5],
       start: Math.min(...report.fights.map((f) => f.startTime)),
       end: Math.max(...report.fights.map((f) => f.endTime)),
+      filter: EXPECTED_SCOPE,
     });
-    expect(table.filter).toContain("target.type = 'player'");
-    expect(table.filter).toContain("source.disposition = 'enemy'");
-    expect(table.filter).toContain("source.name = 'Environment'");
 
     const ids = mechanics.map((m) => m.abilityId);
     // Player self-damage lives only in the unscoped table.
@@ -232,12 +224,8 @@ describe('marks for a selected mechanic', () => {
     await getDamageTimeline(CODE, ENCOUNTER, [HEAVENS_GLAIVES]);
     const [hits] = callsOf('DamageHits');
     expect(callsOf('DamageHits')).toHaveLength(1);
-    expect(hits!.query).toMatch(/includeResources:\s*true/);
     expect(hits!.vars.fightIDs).toEqual([4, 5]);
-    expect(hits!.vars.filter).toContain("target.type = 'player'");
-    expect(hits!.vars.filter).toContain("source.disposition = 'enemy'");
-    expect(hits!.vars.filter).toContain("source.name = 'Environment'");
-    expect(idsIn(hits!.vars.filter)).toEqual(new Set([HEAVENS_GLAIVES]));
+    expect(hits!.vars.filter).toBe(hitFilter([HEAVENS_GLAIVES]));
   });
 
   it('takes the head-count of a selected mechanic from events only, and leaves the rest unknown', async () => {
@@ -331,8 +319,8 @@ describe('query reuse', () => {
 
   it('writes the ids in one canonical ascending order', async () => {
     await getDamageTimeline(CODE, ENCOUNTER, [HEAVENS_GLAIVES, DARK_RUNE, SHATTERED_SKY]);
-    const filter = callsOf('DamageHits')[0]!.vars.filter as string;
-    expect(filter).toMatch(new RegExp(`ability\\.id in \\(${DARK_RUNE}, ${SHATTERED_SKY}, ${HEAVENS_GLAIVES}\\)`));
+    const filter = callsOf('DamageHits')[0]!.vars.filter;
+    expect(filter).toBe(hitFilter([DARK_RUNE, SHATTERED_SKY, HEAVENS_GLAIVES]));
   });
 
   it('a different selection costs only its own hits query', async () => {
