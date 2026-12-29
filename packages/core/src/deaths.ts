@@ -309,8 +309,7 @@ function noFaultNote(encounterName: string | undefined, kb: KillingBlow | undefi
   return NO_FAULT_MECHANICS.find((m) => m.boss.test(context) && m.ability.test(kb.abilityName))?.note;
 }
 
-/** The list uses the same cast, death and combatant streams as the raid timelines. */
-export function buildDeathList(args: {
+interface DeathListArgs {
   encounter: EncounterGroup;
   actors: Actor[];
   entriesByFight: Map<number, WclDeathEntry[]>;
@@ -323,7 +322,15 @@ export function buildDeathList(args: {
   /** Full taxonomy, including class and spec overrides. */
   kit: AbilityDef[];
   roleMap?: Map<number, Role>;
-}): EncounterDeaths {
+}
+
+/** The list uses the same cast, death and combatant streams as the raid timelines. */
+export function buildDeathList(args: DeathListArgs): EncounterDeaths {
+  return buildDeathListWithEvidence(args).list;
+}
+
+/** Detail can recover a fatal hit missing from the list, so keep the full encounter lookup. */
+export function buildDeathListWithEvidence(args: DeathListArgs) {
   const actorMap = new Map(args.actors.map((a) => [a.id, a]));
   const actorName = (id: number) => actorMap.get(id)?.name;
   const pullNumberById = new Map(args.encounter.pulls.map((f, i) => [f.id, i + 1]));
@@ -406,13 +413,14 @@ export function buildDeathList(args: {
   }
 
   deaths.sort((a, b) => a.pullNumber - b.pullNumber || a.offsetMs - b.offsetMs);
-  return {
+  const list: EncounterDeaths = {
     encounterID: args.encounter.encounterID,
     encounterName: args.encounter.name,
     latestPullId: args.encounter.pulls.at(-1)?.id,
     deaths,
     totalDeaths: deaths.length,
   };
+  return { list, observedOn };
 }
 
 // ---------------------------------------------------------------------------

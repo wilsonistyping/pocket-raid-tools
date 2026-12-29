@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import * as survival from '../../../packages/core/src/survival.js';
 import fatalHits from './fixtures/raid/fatal-hits.json';
 
 // Real wclRequest, SQLite cache and death services; only the network edge is replaced.
@@ -68,6 +69,16 @@ beforeEach(() => {
 const barkskinOf = (d: { defenses: Array<{ abilityId: number }> }) => d.defenses.filter((x) => x.abilityId === 22812);
 
 describe('same-build evidence from another pull', () => {
+  it('builds the evidence once when opening a death directly', async ({ onTestFinished }) => {
+    const builds = vi.spyOn(survival, 'observedBuilds');
+    onTestFinished(() => builds.mockRestore());
+
+    const detail = await getDeathDetail('EVIDENCECODE0003', p39.fight.encounterID, KEY_39);
+    expect(builds).toHaveBeenCalledTimes(1);
+    expect(detail.pullNumber).toBe(2);
+    expect(barkskinOf(detail)).toMatchObject([{ state: 'possible', observedPull: 1 }]);
+  });
+
   it('reaches the list when the recap holds the fatal hit', async () => {
     const [death] = (await getEncounterDeaths('EVIDENCECODE0001', p39.fight.encounterID)).deaths;
     expect(death).toMatchObject({ key: KEY_39, spec: 'Balance', killingBlow: { amount: 197764 } });
