@@ -386,7 +386,7 @@ app.get('/api/mplus/pinned-run', async (c) => {
 });
 
 // The curated defensive/cooldown/utility taxonomy (read-only; seeded from packages/core).
-app.get('/api/abilities', (c) => c.json(allAbilities()));
+app.get('/api/abilities', compressAnalysis, (c) => c.json(allAbilities()));
 
 // Report metadata: actors + encounters (each with its pulls).
 app.get('/api/reports/:code', async (c) => {

@@ -330,8 +330,9 @@ deferred to deploy time. Full rationale + deploy checklist: `docs/DEPLOYMENT.md`
 - *(planned)* tables/events (M4), `PUT /api/abilities/:id`
 - *(to retire)* `GET /api/demo/cooldowns` — removed once M0 lands
 
-The encounter death list and damage timeline use the cooldown timeline's encoding preferences
-with Brotli quality 1 and gzip level 2. Individual deaths and the mechanic picker stay uncompressed.
+The ability catalog, encounter death list and damage timeline use the cooldown timeline's
+encoding preferences with Brotli quality 1 and gzip level 2. Individual deaths and the
+mechanic picker stay uncompressed.
 
 ---
 
