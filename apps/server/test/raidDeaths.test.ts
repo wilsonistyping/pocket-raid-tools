@@ -1,11 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { buildDeathDetail, buildDeathList, deathRecord, fatalImpact, normalizeCasts, SEED_ABILITIES } from '@raid/core';
 import type { CooldownUse, WclEvent } from '@raid/core';
 import fatalHits from './fixtures/raid/fatal-hits.json';
 import defenseWindows from './fixtures/raid/defense-windows.json';
 import defenseAuras from './fixtures/raid/defense-auras.json';
 import priestCasts from './fixtures/raid/priest-casts.json';
-import { observedBuilds, survivalAudit } from '../../../packages/core/src/survival.js';
+import * as kit from '../../../packages/core/src/kit.js';
+import { createSurvivalAudit, observedBuilds, survivalAudit } from '../../../packages/core/src/survival.js';
 
 const captures = [...fatalHits, ...defenseWindows];
 const resolve = (id: number) => SEED_ABILITIES.find((d) => d.id === id || d.aliases?.includes(id));
@@ -158,6 +159,43 @@ describe('WCL death attribution', () => {
 });
 
 describe('Survival evidence', () => {
+  it('shares eligibility within a list while keeping casts and report icons separate', ({ onTestFinished }) => {
+    const builds = vi.spyOn(kit, 'eligibleKit');
+    onTestFinished(() => builds.mockRestore());
+    const { fight, entry, actors, casts } = defenseWindows[0]!;
+    const other = actors.find((a) => a.id === 9)!;
+    const peer = { id: other.id, name: other.name, icon: entry.icon, fight: fight.id, timestamp: entry.timestamp };
+    const uses = normalizeCasts(casts, { pullId: fight.id, pullStart: fight.startTime, resolve });
+    for (const icon of ['first-report', 'second-report']) {
+      const { deaths } = buildDeathList({
+        encounter: { encounterID: fight.encounterID, name: fight.name, pulls: [fight] },
+        actors, entriesByFight: new Map([[fight.id, [entry, peer]]]),
+        castsByFight: new Map([[fight.id, uses]]), kit: [{ ...resolve(22812)!, icon }, resolve(102342)!],
+      });
+      expect(builds).toHaveBeenCalledTimes(1);
+      builds.mockClear();
+      expect(deaths[0]!.defenses).toMatchObject([
+        { abilityId: 22812, state: 'cast', icon }, { abilityId: 102342, fromActorId: other.id },
+      ]);
+      expect(deaths[1]!.defenses).toEqual([]);
+    }
+  });
+
+  it('separates class, pull spec and hero tree even when a different selection was checked first', () => {
+    const { fight, casts } = defenseWindows[2]!;
+    const { death } = replay(fatalHits.length + 2);
+    const victimCasts = normalizeCasts(casts, { pullId: fight.id, pullStart: fight.startTime, resolve });
+    const audit = createSurvivalAudit([{ ...resolve(47585)!, heroSpec: 'Required' }]);
+    const check = (who: typeof death, heroSpec?: string) => audit({
+      death: who, heroSpec, victimCasts, externalsOnVictim: [], actorName: () => undefined,
+    }).defenses;
+    expect(check(death, 'Other')).toEqual([]);
+    expect(check(death, 'Required')).toMatchObject([{ abilityId: 47585, state: 'cast' }]);
+    expect(check(death)).toEqual([]);
+    expect(check({ ...death, spec: 'Discipline' }, 'Required')).toEqual([]);
+    expect(check({ ...death, class: undefined }, 'Required')).toEqual([]);
+  });
+
   it('preserves each confirmed Ironbark caster through refreshes and simultaneous cleanup in either order', () => {
     const { hits, buffs } = defenseWindows[0]!;
     const { detail } = replay(fatalHits.length);
