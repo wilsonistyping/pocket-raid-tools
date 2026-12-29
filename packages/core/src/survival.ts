@@ -173,6 +173,11 @@ export function survivalAudit(opts: AuditArgs) {
   return createSurvivalAudit(opts.kit)(opts);
 }
 
+// Only two known, distinct sources prove a press is separate from the active aura.
+function coveredByAura(sources: ReadonlySet<number>, actorId: number) {
+  return sources.size === 0 || actorId <= 0 || sources.has(actorId);
+}
+
 /** Casts establish use. Neither a nominal duration nor a base cooldown establishes aura state. */
 function audit(
   opts: AuditArgs, defs: ReadonlyMap<number, AbilityDef>, eligible: readonly KitAbility[],
@@ -190,8 +195,10 @@ function audit(
     const def = defs.get(a.abilityId)!;
     const kind = DEFENSE_KIND[a.category];
     if (kind !== 'personal' && kind !== 'immunity') continue;
-    if (active.has(def.id) || (def.heroSpec && def.heroSpec !== opts.heroSpec)) continue;
+    if (def.heroSpec && def.heroSpec !== opts.heroSpec) continue;
     const used = lastUse.get(def.id);
+    const sources = active.get(def.id);
+    if (sources && (coveredByAura(sources, death.actorId) || used == null || impact - used > PRE_DEATH_WINDOW_MS)) continue;
     const sinceLastUseMs = used != null ? impact - used : undefined;
     const cooldownMs = def.cooldownSec && def.cooldownSec > 0 ? def.cooldownSec * 1000 : undefined;
     const observedPull = used == null ? opts.observedOn?.(death, def.id) : undefined;
@@ -200,7 +207,7 @@ function audit(
       c.offsetMs > (death.previousDeathMs ?? -1) && c.offsetMs <= impact && impact - c.offsetMs < FORBEARANCE_MS);
     // An instant kill gives us timing, but no evidence a defensive could have helped.
     // A Healthstone press doesn't establish inventory, even for a Warlock.
-    const possible = !recentForbearanceCast && death.preventability !== 'no_fault' &&
+    const possible = !sources && !recentForbearanceCast && death.preventability !== 'no_fault' &&
       !!spec && death.killingBlow?.offsetMs != null &&
       (death.killingBlow.amount != null || death.killingBlow.deathSave != null) &&
       def.category !== 'consumable' && def.id !== 452930 && cooldownMs != null &&
@@ -217,9 +224,8 @@ function audit(
     if (c.category !== 'defensive_external' || c.targetId !== death.actorId || c.pullId !== death.pullId ||
         c.offsetMs <= (death.previousDeathMs ?? -1) || c.offsetMs > impact ||
         impact - c.offsetMs > PRE_DEATH_WINDOW_MS) continue;
-    // Only two known, distinct sources prove this cast is separate from the active aura.
     const sources = active.get(c.abilityId);
-    if (sources && (sources.size === 0 || c.actorId <= 0 || sources.has(c.actorId))) continue;
+    if (sources && coveredByAura(sources, c.actorId)) continue;
     defenses.push({
       abilityId: c.abilityId, name: c.abilityName, icon: c.icon, state: 'cast',
       ...defenseOrigin('external', c.actorId, death.actorId, actorName),

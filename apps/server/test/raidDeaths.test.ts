@@ -301,6 +301,35 @@ describe('Survival evidence', () => {
     expect(matching[0]?.fromActorName).toBe(fromActorId && fromActorId !== a.actorId ? `Player${fromActorId}` : undefined);
   });
 
+  it('keeps the victim’s own recent Scales press only when the active aura is from someone else', () => {
+    const a = defenseAuras[4]!;
+    const pullId = a.events[0]!.fight;
+    const offsetMs = a.impact - a.fightStart;
+    const original = replay(0).death;
+    const death = {
+      ...original, pullId, actorId: a.actorId, class: 'Evoker', spec: 'Preservation', offsetMs,
+      killingBlow: { ...original.killingBlow!, offsetMs },
+    };
+    const press = { ...a.casts[0]!, sourceID: a.actorId, targetID: a.actorId };
+    const check = (events: WclEvent[], castTime = press.timestamp) => survivalAudit({
+      death, kit: [resolve(a.cast)!], externalsOnVictim: [], actorName: () => undefined,
+      victimCasts: normalizeCasts([{ ...press, timestamp: castTime }], { pullId, pullStart: a.fightStart, resolve }),
+      auras: { fightStart: a.fightStart, events, snapshot: a.snapshot },
+      observedOn: () => 1,
+    }).defenses;
+    expect(check(a.events)).toMatchObject([
+      { kind: 'external', state: 'active', fromActorId: 10 },
+      { kind: 'personal', state: 'cast', sinceLastUseMs: 2056 },
+    ]);
+    expect(check(a.events.map((e) => ({ ...e, sourceID: a.actorId })))).toMatchObject([
+      { kind: 'personal', state: 'active', fromActorId: a.actorId },
+    ]);
+    expect(check([])).toMatchObject([{ kind: 'unknown', state: 'active' }]);
+    for (const time of [a.impact + 1, a.impact - 10_001]) {
+      expect(check(a.events, time)).toMatchObject([{ kind: 'external', state: 'active' }]);
+    }
+  });
+
   it('keeps a depleted self-cast Life Cocoon as a personal cast only', () => {
     const a = defenseAuras[6]!;
     const pullId = a.events[0]!.fight;
