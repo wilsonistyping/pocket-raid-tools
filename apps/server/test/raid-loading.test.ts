@@ -97,7 +97,11 @@ function answer(query: string, vars: Vars) {
   throw new Error('Unexpected query ' + query.slice(0, 45));
 }
 const calls = (query: string) => request.mock.calls.filter(([q]) => q === query).map(([, vars]) => vars);
+// Range counts below follow from the slots, so the live cap can change without touching them.
+const SLOTS = 4;
+
 beforeEach(() => {
+  configureUpstream({ maxConcurrent: SLOTS });
   clearCache();
   fights = [fight(1, 0), fight(2)];
   revision = segments = 1;
@@ -120,7 +124,6 @@ const offsets = (tl: EncounterCooldownTimeline) => tl.pulls.map((p) => p.players
 
 // The priority pair, then an hour of older pulls as one 16-minute share for each slot.
 const RANGES = 5;
-const SLOTS = 4;
 /** Let every request that can start do so. */
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 

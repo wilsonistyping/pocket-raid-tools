@@ -247,6 +247,30 @@ describe('global concurrency semaphore', () => {
     expect(upstreamStats().inFlight).toBe(0);
   });
 
+  it('sends 8 requests at a time by default, and a failed one frees its slot', async () => {
+    configureUpstream();
+    const gates = Array.from({ length: 10 }, () => deferred<string>());
+    let started = 0;
+    const runs = gates.map((g, i) =>
+      coalesce(`k${i}`, 1, () => {
+        started++;
+        return g.promise;
+      }),
+    );
+    const settled = Promise.allSettled(runs);
+    await tick();
+    expect(started).toBe(8);
+
+    gates[0].reject(new Error('429'));
+    await tick();
+    expect(started).toBe(9);
+    expect(upstreamStats().inFlight).toBe(8);
+
+    gates.forEach((g) => g.resolve('v'));
+    expect((await settled).map((r) => r.status)).toEqual(['rejected', ...Array(9).fill('fulfilled')]);
+    expect(upstreamStats().inFlight).toBe(0);
+  });
+
   it('releases the slot even when the work throws', async () => {
     setup({ maxConcurrent: 1 });
     await expect(coalesce('k', 1, async () => Promise.reject(new Error('boom')))).rejects.toThrow('boom');

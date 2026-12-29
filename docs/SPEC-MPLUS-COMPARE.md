@@ -598,6 +598,25 @@ at its cap, never one that overspends silently.
 before each uncached upstream request, a **global concurrency semaphore** (not per-request: v2's
 "concurrency 4" multiplied under concurrent boards), and **in-flight coalescing by WCL cache key**.
 
+**The cap is 8 `[RAISED from 4, 2026-12-29]`.** Live test: 98 single-pull queries nobody had sent
+before (`DeathsTable`, `CombatantInfo` and `Casts`, the app's own query text), 14 per block, caps
+alternated, 109.5 points. Every answer was a 200 with no GraphQL error.
+
+| In flight | Blocks | Block time | Mean per call | Slowest call |
+|---|---|---|---|---|
+| 4 | 3 | 1.47, 1.72, 1.90 s | 450 ms | 1,238 ms |
+| **8** | 3 | 1.04, 1.20, 1.25 s | 506 ms | 904 ms |
+| 12 | 1 | 0.76 s | 457 ms | 758 ms |
+
+- **12 has one block behind it.** Raid deaths stop at 7 in flight on their own (`mapLimit` 6, plus
+  one), so only the player summary would gain. Going past 8 needs its own live test.
+- **A second limit counts requests, not points.** Responses carry `x-ratelimit-limit: 800`, and the
+  count came back within two minutes. The largest recorded first load sends 64 calls. This cap changes
+  how fast calls go out, not how many, and nothing in the server reads that header.
+- **No published limit on simultaneous requests was found.** The API terms (§2e, read from a copy
+  dated 2026-09-19) allow limits "documented with each API". Forum users report an undocumented burst
+  ban. If 429s appear, go back to 4.
+
 **Four separate contracts, not one `[REWORKED, review 7]`.** A gate at the fetch boundary covered
 which query FAMILIES are authorised but conflated four distinct lifecycle guarantees; they are now
 separate (`wcl/boardContext.ts`):

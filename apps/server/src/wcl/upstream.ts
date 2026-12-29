@@ -121,9 +121,9 @@ export interface UpstreamConfig {
 }
 
 const DEFAULTS: UpstreamConfig = {
-  // 4, the reviewed value in docs/SPEC-MPLUS-COMPARE.md §5. A protective bound must not drift
+  // 8, on the live test recorded in docs/SPEC-MPLUS-COMPARE.md §5. A protective bound must not drift
   // upward without evidence; raising it is a decision to record there first, not a default to nudge.
-  maxConcurrent: 4,
+  maxConcurrent: 8,
   capacity: 3600,
   refillPerMs: 3600 / (60 * 60 * 1000),
   permitTimeoutMs: 30_000,
