@@ -251,14 +251,24 @@ describe('scanRankings', () => {
     expect(out.rows.length).toBeGreaterThanOrEqual(5);
   });
 
-  it('honours maxRowsScanned so a thin leaderboard cannot page forever', async () => {
-    const rows = rankings.rankings as unknown[];
-    mock.mockImplementation(async () => ({
-      worldData: { encounter: { id: 1, name: 'd', characterRankings: page(rows.slice(0, 1), true) } },
-    }));
-    const out = await scanRankings(Q, { want: 999, maxRowsScanned: 5 });
-    expect(out.rowsScanned).toBeLessThanOrEqual(6); // the cap is checked after each page
-    expect(out.rows.length).toBeLessThan(999);
+  it.each([3, 5])('stops at %i single-row pages and reports row_cap', async (maxRowsScanned) => {
+    // Repeat one run so the next page is still available when the scan hits its limit.
+    const row = rankings.rankings.slice(0, 1);
+    mock.mockImplementation(async (_query, vars) => {
+      const characterRankings = page(row, Number(vars?.page) <= maxRowsScanned);
+      return { worldData: { encounter: { id: Q.encounterID, name: 'Pit of Saron', characterRankings } } };
+    });
+
+    const out = await scanRankings(Q, { want: 2, maxRowsScanned });
+    const pages = callsTo(DUNGEON_RANKINGS_QUERY).map(([, vars]) => vars?.page);
+    expect(pages).toEqual(Array.from({ length: maxRowsScanned }, (_, i) => i + 1));
+    expect(out).toMatchObject({
+      rowsScanned: maxRowsScanned,
+      pagesFetched: maxRowsScanned,
+      rows: [{ rank: 1 }],
+      hasMorePages: true,
+      stopReason: 'row_cap',
+    });
   });
 
   it('stops on an exhausted leaderboard rather than looping', async () => {
@@ -268,18 +278,6 @@ describe('scanRankings', () => {
     const out = await scanRankings(Q, { want: 10, maxRowsScanned: 300 });
     expect(out.rows).toHaveLength(0);
     expect(callsTo(DUNGEON_RANKINGS_QUERY)).toHaveLength(1);
-  });
-
-  it('reports row_cap when the walk hits maxRowsScanned without satisfying want', async () => {
-    // Reserve-before-spend now lives in the board gate (wclRequest), tested at the graphql layer in
-    // board-gate.test.ts. Here we pin the OTHER honest-reporting contract: a walk stopped by the
-    // row ceiling says row_cap, not exhausted.
-    const rows = rankings.rankings as unknown[];
-    mock.mockImplementation(async () => ({
-      worldData: { encounter: { id: 1, name: 'd', characterRankings: page(rows.slice(0, 1), true) } },
-    }));
-    const out = await scanRankings(Q, { want: 999, maxRowsScanned: 3 });
-    expect(out.stopReason).toBe('row_cap');
   });
 
   it('reports satisfied when it has enough, and exhausted when the leaderboard ends', async () => {

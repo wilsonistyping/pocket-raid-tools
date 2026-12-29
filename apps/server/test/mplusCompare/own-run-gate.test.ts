@@ -80,17 +80,17 @@ describe('RequestGate (contracts C + D)', () => {
     expect(() => g.throwIfStopped()).toThrow(RequestAbortedError);
   });
 
-  it('raceAwait rejects on abort but leaves the flight running (never aborts the shared socket)', async () => {
+  it('raceAwait rejects the aborted caller before the shared request completes for another caller', async () => {
     const ac = new AbortController();
-    const g = new RequestGate(ac.signal);
-    let settled = false;
-    const flight = new Promise((res) => setTimeout(() => { settled = true; res('done'); }, 30));
-    const raced = g.raceAwait(flight);
+    let release!: (value: string) => void;
+    const flight = new Promise<string>((resolve) => { release = resolve; });
+    const raced = new RequestGate(ac.signal).raceAwait(flight);
+    const other = new RequestGate(new AbortController().signal).raceAwait(flight);
+
     ac.abort();
     await expect(raced).rejects.toBeInstanceOf(RequestAbortedError);
-    expect(settled).toBe(false); // the flight was NOT cancelled
-    await flight;
-    expect(settled).toBe(true); // it completed on its own
+    release('done');
+    await expect(other).resolves.toBe('done');
   });
 
   it('with no signal it is a pure passthrough', async () => {

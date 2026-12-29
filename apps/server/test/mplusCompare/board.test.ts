@@ -327,31 +327,23 @@ describe('the two dedupe boundaries, on a real board', () => {
     expect(board.scan.skipped.some((s) => s.reason === 'no_actor')).toBe(true);
   });
 
-  it('a candidate that TIMES OUT is skipped as a timeout', async () => {
-    // Basic behaviour only. The load-bearing "no NESTED fetch after timeout" proof (event page 2,
-    // the affix join) needs the real wclRequest path and lives in board-gate.test.ts: with a mocked
-    // wclRequest here, the never-resolving first fetch gives the orphan no chance to schedule more.
-    let eventCalls = 0;
-    mock.mockImplementation(async (query: string) => {
-      if (query === MPLUS_SEASON_QUERY) return { worldData: { zones: seasonZones.zones } };
-      if (query === MPLUS_CLASSES_QUERY) return { gameData: { classes: classes.classes } };
-      if (query === DUNGEON_RANKINGS_QUERY) return { worldData: { encounter: { id: DUNGEON, name: 'd', characterRankings: page([rankRow()]) } } };
-      if (query === REPORT_QUERY) return { reportData: { report } };
-      if (query === AFFIXES_QUERY) return { gameData: { affixes: [] } };
-      if (query === EVENTS_BY_ACTOR_QUERY) {
-        eventCalls++;
-        return new Promise(() => {}); // never resolves -> the candidate times out
-      }
-      throw new Error(`unstubbed: ${query.slice(0, 40)}`);
-    });
+  it('skips a timed-out candidate without retrying casts or deaths', async ({ onTestFinished }) => {
+    vi.useFakeTimers();
+    onTestFinished(() => { vi.useRealTimers(); });
+    const respond = mock.getMockImplementation()!;
+    mock.mockImplementation((query, ...args) =>
+      query === EVENTS_BY_ACTOR_QUERY ? new Promise<never>(() => {}) : respond(query, ...args),
+    );
 
-    const board = await buildCompareBoard({ ...request, n: 1, candidateTimeoutMs: 20 });
-    expect(board.entries).toHaveLength(0);
-    expect(board.scan.skipped.some((s) => s.reason === 'timeout')).toBe(true);
-    // buildCooldowns fires casts + deaths concurrently, so at most those; the checkpoint prevents a
-    // NEW candidate from re-scheduling. The point: it did not keep issuing events after timing out.
-    await new Promise((r) => setTimeout(r, 40));
-    expect(eventCalls).toBeLessThanOrEqual(2);
+    const pending = buildCompareBoard({ ...request, n: 1, candidateTimeoutMs: 20 });
+    await vi.advanceTimersByTimeAsync(20);
+    const board = await pending;
+    expect(board.entries).toEqual([]);
+    expect(board.scan.skipped).toMatchObject([{ rank: 1, code: 'FIXTURECODE00', fightID: FIGHT, reason: 'timeout' }]);
+
+    await vi.advanceTimersByTimeAsync(40);
+    const events = mock.mock.calls.filter(([q]) => q === EVENTS_BY_ACTOR_QUERY);
+    expect(events.map(([, vars]) => vars?.dataType).sort()).toEqual(['Casts', 'Deaths']);
   });
 
   it('two DIFFERENT same-spec players in one run stay two rows', async () => {
