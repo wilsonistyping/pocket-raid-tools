@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import raid from './fixtures/raid/damage-cache.json';
 import keystones from './fixtures/wcl/report-query.json';
 
@@ -30,12 +30,12 @@ const report = (data: unknown) => ({ reportData: { report: data } });
 const events = (data: unknown[]) => report({ events: { data, nextPageTimestamp: null } });
 const calls: string[] = [];
 const fetchDataset = vi.fn();
-let snapshot = combatant;
+let snapshots = [combatant];
 
 beforeEach(() => {
   db.clearCache();
   calls.length = 0;
-  snapshot = combatant;
+  snapshots = [combatant];
   vi.stubGlobal('fetch', fetchDataset.mockReset());
   request.mockImplementation(async (query: string, v: { dataType?: string; fightIDs?: number[] }) => {
     const op = /query\s+(\w+)/.exec(query)![1]!;
@@ -48,10 +48,10 @@ beforeEach(() => {
       case 'PlayerDetails':
         return report({ playerDetails: { data: { playerDetails: raid.playerDetails } } });
       case 'Events':
-        if (v.dataType === 'CombatantInfo') return events(v.fightIDs?.includes(snapshot.fight) ? [snapshot] : []);
-        return events(v.dataType === 'Deaths' ? raid.deaths : []);
+        if (v.dataType === 'CombatantInfo') return events(snapshots.filter((e) => v.fightIDs?.includes(e.fight)));
+        return events(v.dataType === 'Deaths' ? raid.deaths.filter((e) => v.fightIDs?.includes(e.fight)) : []);
       case 'EnemyCasts':
-        return events(raid.casts);
+        return events(raid.casts.filter((e) => v.fightIDs?.includes(e.fight)));
       case 'DeathsTable':
       case 'DamageTakenTable':
         return report({ table: { data: { entries: [] } } });
@@ -92,6 +92,56 @@ it.each([
   }
 });
 
+describe.each([
+  { mode: 'full summary', query: '' },
+  { mode: 'loadout only', query: '?loadout=1' },
+])('$mode gear', ({ query }) => {
+  const first = raid.report.fights[0]!;
+  const middle = { ...raid.report.fights[1]!, encounterID: 3181, name: 'Crown of the Cosmos', friendlyPlayers: [4] };
+  const last = {
+    ...first, id: 6, startTime: middle.endTime + 1000, endTime: middle.endTime + 31_000, phaseTransitions: [],
+  };
+  const revisit = [first, middle, last];
+  const satOut = [first, middle, { ...last, friendlyPlayers: [25] }];
+  const gearAt = (pull: { id: number; startTime: number }, itemLevel: number) => ({
+    ...combatant, fight: pull.id, timestamp: pull.startTime, gear: [{ ...combatant.gear[0]!, itemLevel }],
+  });
+  const b = gearAt(middle, 282);
+  const a2 = gearAt(last, 283);
+  const firstGear = { encounterID: first.encounterID, pullNumber: 1, avgItemLevel: 289 };
+  const middleGear = { encounterID: middle.encounterID, pullNumber: 1, avgItemLevel: 282 };
+  const lastGear = { encounterID: first.encounterID, pullNumber: 2, avgItemLevel: 283 };
+
+  it.each([
+    { night: 'A → B → A', pulls: revisit, info: [a2, b, withLookups], expected: lastGear, reads: ['4,6'] },
+    { night: 'A → B', pulls: [first, middle], info: [combatant, b], expected: middleGear, reads: ['5'] },
+    { night: 'missing return event', pulls: revisit, info: [withLookups, b], expected: middleGear, reads: ['4,6', '5'] },
+    {
+      night: 'empty return gear', pulls: revisit, info: [combatant, b, { ...a2, gear: [] }],
+      expected: middleGear, reads: ['4,6', '5'],
+    },
+    { night: 'sat out the return', pulls: satOut, info: [combatant, b, a2], expected: middleGear, reads: ['5'] },
+    {
+      night: 'only the first pull has my gear', pulls: revisit, info: [combatant, { ...a2, sourceID: 25 }],
+      expected: firstGear, reads: ['4,6', '5'],
+    },
+  ])('uses the latest attended snapshot for $night', async ({ pulls, info, expected, reads }) => {
+    const { code } = raid;
+    db.setCache(cacheKey(REPORT_QUERY, { code }), JSON.stringify(report({ ...raid.report, code, fights: pulls })));
+    snapshots = info;
+
+    const response = await app.request(path(4) + query);
+    expect(response.status).toBe(200);
+    const { loadout } = await response.json();
+    expect(loadout).toMatchObject({ ...expected, gear: [{ itemLevel: expected.avgItemLevel }] });
+    expect(fetchDataset).not.toHaveBeenCalled();
+    // Full summaries also read each raid encounter's combatant info for death analysis.
+    const expectedReads = query ? reads : [pulls.length === 3 ? '4,6' : '4', '5'];
+    expect(calls.filter((c) => c.startsWith('CombatantInfo')).sort())
+      .toEqual(expectedReads.map((ids) => `CombatantInfo ${ids}`).sort());
+  });
+});
+
 it('skips affixes for a loadout but fetches them before the full summary starts encounter reads', async () => {
   const { code } = raid;
   const run = keystones.fights.find((f) => f.id === 2)!;
@@ -116,7 +166,7 @@ it.each(['neither', 'talents.json', 'enchantments.json'])(
     // Clear the loaders' in-process copies as well as the test database between cases.
     vi.resetModules();
     const { app: coldApp } = await import('../src/index.js');
-    snapshot = withLookups;
+    snapshots = [withLookups];
     const node = (id: number) => ({ id, posX: 0, posY: 0, entries: [{ id: id * 10, name: `Talent ${id}` }] });
     const datasets = new Map<string, unknown>([
       ['talents.json', [{ specId: combatant.specID, classNodes: [node(1)], specNodes: [node(2)] }]],
