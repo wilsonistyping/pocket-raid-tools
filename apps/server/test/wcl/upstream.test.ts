@@ -59,8 +59,6 @@ describe('single-flight coalescing', () => {
   });
 
   it('followers consume NO permit and NO semaphore slot', async () => {
-    // The whole point of the ownership rule: 5 followers of one flight must not occupy 5 of the 2
-    // available slots, nor spend 5 permits for work that happens once.
     const d = deferred<string>();
     const before = upstreamStats().points;
 

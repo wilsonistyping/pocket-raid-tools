@@ -133,7 +133,6 @@ describe('the sequence guard protects complete -> incomplete', () => {
     rerender(<CompareView route={{ ...COMPLETE, specName: undefined }} onRoute={() => {}} />);
     await act(async () => { await vi.advanceTimersByTimeAsync(400); });
 
-    // The stale response arrives now — it must NOT render a board.
     await act(async () => { release(board(10)); await Promise.resolve(); });
     expect(screen.queryByText(/loaded ·/)).toBeNull();
     expect(screen.getByText(/pick a dungeon, class, and spec/i)).toBeTruthy();
@@ -148,7 +147,6 @@ describe('the isolated lane persists across an async board reload (owned by Comp
     const { rerender } = render(<CompareView route={COMPLETE} onRoute={() => {}} />);
     await act(async () => { await vi.advanceTimersByTimeAsync(400); }); // season + taxonomy + board
 
-    // Isolate Defensive (from the kit).
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Defensive' })); });
     expect(screen.getByRole('button', { name: 'Defensive' }).getAttribute('aria-pressed')).toBe('true');
 
@@ -158,7 +156,6 @@ describe('the isolated lane persists across an async board reload (owned by Comp
     rerender(<CompareView route={{ ...COMPLETE, metric: 'hps' }} onRoute={() => {}} />);
     await act(async () => { await vi.advanceTimersByTimeAsync(400); });
 
-    // The isolate survived the board replacement.
     expect(screen.getByRole('button', { name: 'Defensive' }).getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByRole('button', { name: 'All' }).getAttribute('aria-pressed')).toBe('false');
     vi.useRealTimers();
@@ -187,7 +184,6 @@ describe('the taxonomy lifecycle is owned by CompareView (loading / failure / re
     expect(screen.getByText(/loading cooldown filters/i)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'All' })).toBeNull();
 
-    // First request FAILS: the note becomes the retry state, but the board stays visible.
     await act(async () => { rejectFirst(new Error('boom')); await Promise.resolve(); });
     expect(screen.getByText(/cooldown filters unavailable/i)).toBeTruthy();
     expect(screen.queryByText(/loading cooldown filters/i)).toBeNull();
@@ -200,7 +196,6 @@ describe('the taxonomy lifecycle is owned by CompareView (loading / failure / re
     expect(screen.getByText(/loading cooldown filters/i)).toBeTruthy();
     expect(screen.queryByText(/cooldown filters unavailable/i)).toBeNull();
 
-    // Resolve the second request with a kit: notes clear and the lane controls appear.
     await act(async () => { resolveSecond(TAX); await Promise.resolve(); });
     expect(screen.queryByText(/loading cooldown filters/i)).toBeNull();
     expect(screen.queryByText(/cooldown filters unavailable/i)).toBeNull();
@@ -222,7 +217,6 @@ describe('the pinned own-run merges into the ranked board (§6)', () => {
       expect.objectContaining({ code: 'RPT', fightID: 14, actorId: 4, dungeon: 10658, className: 'DemonHunter', specName: 'Havoc' }),
       expect.anything(),
     );
-    // The pinned player renders, merged into the ranked board.
     expect(screen.getByText('Me')).toBeTruthy();
     vi.useRealTimers();
     cleanup();
@@ -298,14 +292,12 @@ describe('own-run entry: the two-stage pin selection (§9c)', () => {
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: /find runs/i })); await Promise.resolve(); });
 
     expect(mockApi.mplusOwnRuns).toHaveBeenCalledWith('RPTcode1234', expect.anything());
-    // Only the selected dungeon's run is offered; the other dungeon is filtered out.
     expect(screen.getByRole('button', { name: /Pit of Saron/ })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Other Dungeon/ })).toBeNull();
 
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Pit of Saron/ })); await Promise.resolve(); });
     expect(mockApi.mplusOwnRunPlayers).toHaveBeenCalledWith('RPTcode1234', 14, expect.anything());
 
-    // The off-spec candidate is shown but not pinnable; the matching one pins with a parsed ref.
     expect((screen.getByRole('button', { name: /Healer/ }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: /Meself/ }));
     expect(onPin).toHaveBeenCalledWith({ code: 'RPTcode1234', fightID: 14, actorId: 4 });
@@ -324,7 +316,6 @@ describe('own-run entry: the two-stage pin selection (§9c)', () => {
       await Promise.resolve();
       await Promise.resolve();
     });
-    // Players fetched for fight 14 without a manual run click.
     expect(mockApi.mplusOwnRunPlayers).toHaveBeenCalledWith('RPTcode1234', 14, expect.anything());
     expect(screen.getByRole('button', { name: /Meself/ })).toBeTruthy();
   });
@@ -338,7 +329,6 @@ describe('own-run entry: the two-stage pin selection (§9c)', () => {
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: /find runs/i })); await Promise.resolve(); });
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Pit of Saron/ })); await Promise.resolve(); });
 
-    // First attempt failed; the list is not shown, but a retry is offered.
     expect(screen.getByText(/could not load players/i)).toBeTruthy();
     expect(mockApi.mplusOwnRunPlayers).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('button', { name: /Meself/ })).toBeNull();
@@ -378,7 +368,6 @@ describe('own-run entry: the two-stage pin selection (§9c)', () => {
     expect(mockApi.mplusOwnRunPlayers).toHaveBeenLastCalledWith('RPTcode1234', 15, expect.anything());
     expect(screen.getByRole('button', { name: /FreshPlayer/ })).toBeTruthy();
 
-    // The stale fight-14 response arrives now — it must NOT overwrite the fight-15 list.
     await act(async () => { releaseFight14([{ actorId: 1, name: 'StalePlayer', class: 'DemonHunter', spec: 'Havoc' }]); await Promise.resolve(); });
     expect(screen.queryByRole('button', { name: /StalePlayer/ })).toBeNull();
     expect(screen.getByRole('button', { name: /FreshPlayer/ })).toBeTruthy();
@@ -437,4 +426,3 @@ describe('the picker debounce', () => {
     cleanup();
   });
 });
-

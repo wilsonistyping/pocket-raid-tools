@@ -33,7 +33,6 @@ it('moves between the footer pages and back home', () => {
   fireEvent.click(screen.getByRole('link', { name: 'Privacy' }));
   expect(window.location.pathname).toBe('/privacy');
   expect(pageTitle()).toBe('Privacy');
-  // No link to the page you are on.
   expect(screen.queryByRole('link', { name: 'Privacy' })).toBeNull();
 
   fireEvent.click(screen.getByRole('link', { name: 'Patch notes' }));

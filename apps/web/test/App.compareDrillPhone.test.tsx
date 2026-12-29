@@ -75,7 +75,6 @@ describe('phone: the report-tools sheet reopens the preserved board (§6)', () =
     expect(laneOn()).toBe(true);
     expect(focusShown()).toBe(true);
 
-    // Drill into the run.
     fireEvent.click(screen.getByTestId('drill-RUNRPT01:14:4'));
     await waitFor(() => expect(screen.getByTestId('encounter-stub')).toBeTruthy());
 

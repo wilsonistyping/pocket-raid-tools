@@ -20,7 +20,6 @@ afterEach(() => vi.useRealTimers());
 
 describe('getCache TTL', () => {
   it('defaults to immutable: with no maxAgeMs a value never expires', () => {
-    // This is the contract every existing call site depends on; a finished log never changes.
     vi.useFakeTimers();
     at('2026-01-01T00:00:00Z');
     setCache('immutable', 'v');
@@ -80,7 +79,6 @@ describe('getCache TTL', () => {
   });
 
   it('an expired read does not destroy the row, so a failed refetch has not lost data', () => {
-    // getCache reports a miss but leaves the value; only a successful refetch overwrites it.
     vi.useFakeTimers();
     at('2026-01-01T00:00:00Z');
     setCache('keep', 'v');
