@@ -14,6 +14,7 @@ vi.mock('../src/wcl/auth.js', () => ({ getAccessToken: vi.fn(async () => 'test-t
 const { ClientError } = await import('graphql-request');
 const { app } = await import('../src/index.js');
 const { clearCache } = await import('../src/cache/db.js');
+const { configureUpstream } = await import('../src/wcl/upstream.js');
 
 const [{ fight, actors, entry, marker }] = fatalHits as [(typeof fatalHits)[0]];
 const REPORT = '/api/reports/ACCESSFIXTURE';
@@ -71,6 +72,7 @@ async function store(path: string) {
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
+  configureUpstream(); // Reset the points budget when the clock jumps back between tests.
   clearCache();
   upstream = undefined;
   requestMock.mockReset();
@@ -88,6 +90,16 @@ describe('a stored report that can no longer be read on Warcraft Logs', () => {
     wait(1);
     expect((await get(ROUTES[0]!)).status).toBe(403);
     expect(requestMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('blocks a private report after a cached read during an outage', async () => {
+    await store(ROUTES[0]!);
+    wait(25 * 60 * MINUTE); // A read after 24 hours updates the eviction timestamp.
+    upstream = () => new Error('fetch failed');
+    expect((await get(ROUTES[0]!)).status).toBe(200);
+
+    upstream = PRIVATE;
+    expect((await get(ROUTES[0]!)).status).toBe(403);
   });
 
   it.each(ROUTES)('stops serving %s once it is private', async (path) => {
