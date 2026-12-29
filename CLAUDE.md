@@ -29,6 +29,7 @@ Then rewrite my prompt to ask for exactly that, and work from the rewritten prom
 - For repeated edits, `pnpm typecheck:watch` keeps all three compilers running. Use `pnpm typecheck` for a final exit code.
 - Dev (server :8787 + web :5173 in parallel): `pnpm dev`
 - Dev one side: `pnpm dev:server` · `pnpm dev:web`
+- After starting the API, `pnpm --filter @raid/server wait:api` waits up to 20 seconds for `/health`.
 - Typecheck everything: `pnpm typecheck` (per-package: `pnpm --filter @raid/web typecheck`)
 - Web production build: `pnpm --filter @raid/web build` checks types and bundles the app.
   If `pnpm typecheck` already passed on the same source, use `pnpm --filter @raid/web exec vite build`.
