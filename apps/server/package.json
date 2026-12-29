@@ -12,7 +12,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:vm": "vitest run --pool=vmForks --maxWorkers=2 --vmMemoryLimit=48MB",
-    "test:watch": "vitest"
+    "test:watch": "vitest --watch"
   },
   "dependencies": {
     "@hono/node-server": "^1.13.7",
