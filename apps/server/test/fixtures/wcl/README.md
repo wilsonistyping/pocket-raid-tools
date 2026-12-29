@@ -118,7 +118,7 @@ Sanitized captures behind the review tools (`docs/SPEC-ULATEK-REVIEW.md`), used 
 | **Captured** | 2026-11-22 and 2026-11-23 (probe passes for the spec) |
 | **Report** | `FIXTURECODE10`: 8 Mythic pulls of Ula'tek (3492), 7 wipes and a kill |
 | **Second report** | `FIXTURECODE11`: one 4.6 s window of fight 17 |
-| **Raw, unsanitized** | `data/probe-ulatek/` (**gitignored**); evidence in `verify/findings.txt`. Index rows of pulls 2, 5, 6, the bump windows and Stage Two from `data/cache.sqlite` (gitignored; see the generator header for the routes that fill it). |
+| **Raw, unsanitized** | `data/probe-ulatek/` and `data/cache.sqlite` (both **gitignored**). The cache supplies the index for pulls 2, 5, 6, 7 and 8, the bump windows, waves and Stage Two. Full-pull captures cover missing index pages for pulls 7 and 8 and waves pages for pull 7. |
 | **Sanitized by** | `apps/server/scripts/ulatek-make-fixtures.ts` (fails if a real player name or report code survives) |
 
 ## Files
@@ -138,7 +138,7 @@ Sanitized captures behind the review tools (`docs/SPEC-ULATEK-REVIEW.md`), used 
 |---|---|---|
 | 1, 3, 4 | all-pulls anchor capture | `cast` and `begincast` rows of the anchor ids only (emitter, boss and tail waves, Coil setup, Coil). No egg, wave-damage or death rows. |
 | 2, 5, 6 | the app's own cache (`data/cache.sqlite`): the live index response for the pull | whole pull, everything **except** Shell ticks 1307617 (pulls 2 and 5 have two-victim bumps only, so the partner fallback never reads them) |
-| 7, 8 | full-pull dumps, filtered exactly like the index query | everything **except** Shell ticks 1307617 (dropped for size; neither pull has a bump, so the partner fallback never reads them). The live index query returned byte-identical rows for both pulls on 2026-11-23. |
+| 7, 8 | cached index response or matching rows from the full-pull dump | everything **except** Shell ticks 1307617. Neither pull has a bump, so the partner fallback never reads them. |
 
 ## Sanitization
 

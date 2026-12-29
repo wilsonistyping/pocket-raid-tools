@@ -15,7 +15,8 @@
  * page by cache key: the live index responses for pulls 2, 5 and 6, the eggLosses windows of pulls 2
  * (n=0) and 5 (n=0, n=1), and pull 7's Stage Two. No WCL call is made; the script fails if an entry
  * is missing. To fill them, load for report knHDMChY7Rd3JbcQ: the review index, those three
- * eggLosses windows, and the pull 7 stageTwo window.
+ * eggLosses windows, and the pull 7 stageTwo window. The index for pulls 7 and 8 and the pull 7
+ * waves window use cached pages when complete, falling back to the full-pull captures.
  *
  * Run: pnpm --filter @raid/server exec tsx scripts/ulatek-make-fixtures.ts
  */
@@ -165,16 +166,17 @@ const cacheDb = new Database(fileURLToPath(new URL('../../../data/cache.sqlite',
 /**
  * The cached live ReviewEvents response for (fight, span, filter), following `nextPageTimestamp`
  * through the cache exactly as the service pages it (same variables, so the same cache keys:
- * sha256(query NUL JSON(variables)), as in `wclRequest`). Throws when a page is missing: load the
- * route once to fill it. Untrimmed.
+ * sha256(query NUL JSON(variables)), as in `wclRequest`). On a miss, replace the entire result
+ * with the probe capture when available. Never splice a partial response onto it.
  */
-function cachedRows(fid: number, start: number, end: number, filter: string | null): Row[] {
+function cachedRows(fid: number, start: number, end: number, filter: string | null, onMiss?: () => Row[]): Row[] {
   const out: Row[] = [];
   let cursor = start;
   for (let page = 0; page < 50; page++) {
     const variables = { code: REPORT, start: cursor, end, fightIDs: [fid], filter };
     const key = createHash('sha256').update(REVIEW_EVENTS_QUERY).update('\0').update(JSON.stringify(variables)).digest('hex');
     const row = cacheDb.prepare('SELECT value FROM cache WHERE key = ?').get(key) as { value: string } | undefined;
+    if (!row && onMiss) return onMiss();
     if (!row) throw new Error(`pull ${fid} ${start}..${end} page from ${cursor}: not cached; load the route for ${REPORT} first`);
     const events = (JSON.parse(row.value) as { reportData: { report: { events: { data: Row[]; nextPageTimestamp: number | null } } } })
       .reportData.report.events;
@@ -186,18 +188,27 @@ function cachedRows(fid: number, start: number, end: number, filter: string | nu
 }
 
 /** The cached live index response for one pull, Shell ticks dropped (README). */
-function cachedIndexRows(fid: number): Row[] {
+function cachedIndexRows(fid: number, fullPull?: () => Row[]): Row[] {
   const fight = fights.find((f) => f.id === fid)!;
-  return cachedRows(fid, fight.startTime, fight.endTime, reviewIndexFilter(ULATEK_REVIEW))
+  const onMiss = fullPull && (() => fullPull().filter(inIndex));
+  return cachedRows(fid, fight.startTime, fight.endTime, reviewIndexFilter(ULATEK_REVIEW), onMiss)
     .filter((e) => e.abilityGameID !== SHELL_TICK)
     .map(trim);
 }
 
-const full = (fid: number) =>
-  readGz<Row[]>(`ev-${REPORT}-f${fid}-all.json.gz`)
-    .filter((e) => inIndex(e) && e.abilityGameID !== SHELL_TICK)
-    .map(trim);
+// Keep a full pull only while deriving its index and window. Both can miss independently.
+function pullSeven() {
+  let capture: Row[] | undefined;
+  const full = () => (capture ??= readGz<Row[]>(`ev-${REPORT}-f7-all.json.gz`));
+  const index = cachedIndexRows(7, full);
+  const fight = fights.find((f) => f.id === 7)!;
+  const { startAbs, endAbs } = resolveWavesWindow(index, ULATEK_REVIEW, fight)!;
+  const waves = cachedRows(7, startAbs, endAbs, null, full)
+    .filter((e) => e.timestamp >= startAbs && e.timestamp <= endAbs);
+  return { index, waves };
+}
 
+const f7 = pullSeven();
 const indexRows: Record<string, Row[]> = {
   1: anchorRows(1),
   2: cachedIndexRows(2),
@@ -205,22 +216,15 @@ const indexRows: Record<string, Row[]> = {
   4: anchorRows(4),
   5: cachedIndexRows(5),
   6: cachedIndexRows(6),
-  7: full(7),
-  8: full(8),
+  7: f7.index,
+  8: cachedIndexRows(8, () => readGz<Row[]>(`ev-${REPORT}-f8-all.json.gz`)),
 };
 
 // ---- The f7 waves window: positioned player rows, at most one per player per second ------------
 
-const f7 = fights.find((f) => f.id === 7)!;
-// The window exactly as the service resolves it from the pull's anchor rows.
-const f7Window = resolveWavesWindow(indexRows['7']!, ULATEK_REVIEW, f7)!;
-const WIN_START = f7Window.startAbs;
-const WIN_END = f7Window.endAbs;
 const actorType = new Map(actors.map((a) => [a.id, a.type]));
 const lastKept = new Map<number, number>();
-const f7All = readGz<Row[]>(`ev-${REPORT}-f7-all.json.gz`);
-const windowF7 = f7All
-  .filter((e) => e.timestamp >= WIN_START && e.timestamp <= WIN_END)
+const windowF7 = f7.waves
   .filter((e) => {
     if (e.type === 'death') return true;
     const ra = e.resourceActor;
