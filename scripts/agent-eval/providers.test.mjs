@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { argumentsFor, interpret } from './providers.mjs';
+import { argumentsFor, collect, interpret, invoke } from './providers.mjs';
 import { replay, loadCases, writeTree } from './lab.mjs';
 
 test('trials preserve the requested agent and isolation settings', () => {
@@ -73,6 +73,42 @@ test('Claude Code tool calls only succeed with a matching tool result', () => {
   assert.deepEqual(run.calls.map(c => c.ok), [true, false, false]);
   assert.ok(!JSON.stringify(run).includes('private output'));
   assert.throws(() => interpret([{ type: 'result', subtype: 'error_max_turns' }], 'claude'), /max_turns/);
+});
+
+test('structured limit events supersede later errors and successful-looking results', () => {
+  for (const info of [
+    { status: 'rejected', resetsAt: 123 },
+    { status: 'allowed', isUsingOverage: true },
+    { status: 'allowed_warning', overageEnabled: true },
+    { status: 'allowed_warning' },
+    { errorCode: 'credits_required' },
+  ]) {
+    for (const subtype of ['error_during_execution', 'success']) {
+      assert.throws(() => interpret([
+        { type: 'rate_limit_event', rate_limit_info: info },
+        { type: 'result', subtype, result: 'response' },
+      ], 'claude'), err => err.limit && err.limit.status === info.status && err.limit.resetsAt === info.resetsAt);
+    }
+  }
+  assert.equal(interpret([
+    { type: 'rate_limit_event', rate_limit_info: { status: 'allowed_warning', overageEnabled: false } },
+    { type: 'result', subtype: 'success', result: 'done' },
+  ], 'claude').answer, 'done');
+});
+
+test('a mid-turn rejection stops concurrent children and bars the next trial', async () => {
+  const client = { name: 'claude', batch: new AbortController() };
+  const rejection = { type: 'rate_limit_event', rate_limit_info: { status: 'rejected', resetsAt: 42 } };
+  const children = [null, rejection].map(event => spawn(process.execPath, ['-e',
+    `if (process.argv[1]) console.log(process.argv[1]); setInterval(() => {}, 5000)`,
+    event ? JSON.stringify(event) : ''], { windowsHide: true }));
+  const results = await Promise.allSettled(children.map(child => collect(child, client, '', 10000)));
+  assert.equal(client.batch.signal.reason.limit.resetsAt, 42);
+  for (const result of results) {
+    assert.equal(result.status, 'rejected');
+    assert.equal(result.reason, client.batch.signal.reason);
+  }
+  await assert.rejects(invoke(client), err => err === client.batch.signal.reason);
 });
 
 test('commentary and failed turns cannot stand in for a delivered answer', () => {
