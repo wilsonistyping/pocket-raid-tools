@@ -103,14 +103,13 @@ interface Ranking {
  * next-ranked one as a second independent guild when the first report has not been taken yet, so
  * each boss row has two guilds' kits behind it.
  */
-async function sampleReports(explicit: string[]): Promise<Candidate[]> {
-  const chosen = new Map<string, Candidate>();
+async function* sampleReports(explicit: string[]): AsyncGenerator<Candidate> {
   if (explicit.length) {
-    for (const code of explicit) {
+    for (const code of new Set(explicit)) {
       const meta = await getReportMeta(code, { hydratePlayerScope: true });
-      chosen.set(code, { meta, best: bestFights(meta) });
+      yield { meta, best: bestFights(meta) };
     }
-    return [...chosen.values()];
+    return;
   }
 
   const picks: Array<{ enc: number; diff: number; code: string; fightID: number; guild: string }> = [];
@@ -133,32 +132,41 @@ async function sampleReports(explicit: string[]): Promise<Candidate[]> {
       }
     }
   }
-  log(`[sample] ${picks.length} ranked kills across ${new Set(picks.map((p) => p.code)).size} reports`);
-
+  // Group the small ranking rows so only one full report needs to stay in memory.
+  const pending = new Map<string, typeof picks>();
   for (const p of picks) {
-    let c = chosen.get(p.code);
-    if (!c) {
-      let meta: ReportMeta;
-      try {
-        meta = await getReportMeta(p.code, { hydratePlayerScope: true });
-      } catch (err) {
-        log(`[sample] ${p.code} skipped: ${(err as Error).message}`);
-        continue;
-      }
-      c = { meta, best: new Map() };
-      chosen.set(p.code, c);
-    }
-    const fight = c.meta.encounters.flatMap((e) => e.pulls).find((f) => f.id === p.fightID);
-    if (!fight) {
-      log(`[sample] ${p.code} f${p.fightID} not found in report meta`);
+    const group = pending.get(p.code);
+    if (group) group.push(p);
+    else pending.set(p.code, [p]);
+  }
+  log(`[sample] ${picks.length} ranked kills across ${pending.size} reports`);
+
+  for (const { code } of picks) {
+    const group = pending.get(code);
+    if (!group) continue;
+    let meta: ReportMeta;
+    try {
+      meta = await getReportMeta(code, { hydratePlayerScope: true });
+    } catch (err) {
+      log(`[sample] ${code} skipped: ${(err as Error).message}`);
+      group.shift(); // A later pick from the same report can still succeed.
       continue;
     }
-    const key = `${p.enc}:${p.diff}`;
-    // Keep ONE fight per report per (enc, diff), but allow several reports per (enc, diff).
-    if (!c.best.has(key)) c.best.set(key, fight);
-    log(`[sample]   ${VENOMOUS_ABYSS.encounters[p.enc]} ${DIFF_NAME[p.diff]} <- ${p.code} f${p.fightID} ${p.guild}`);
+    pending.delete(code);
+    const fights = meta.encounters.flatMap((e) => e.pulls);
+    const best = new Map<string, Fight>();
+    for (const p of group) {
+      const fight = fights.find((f) => f.id === p.fightID);
+      if (!fight) {
+        log(`[sample] ${code} f${p.fightID} not found in report meta`);
+        continue;
+      }
+      const key = `${p.enc}:${p.diff}`;
+      if (!best.has(key)) best.set(key, fight);
+      log(`[sample]   ${VENOMOUS_ABYSS.encounters[p.enc]} ${DIFF_NAME[p.diff]} <- ${code} f${p.fightID} ${p.guild}`);
+    }
+    if (best.size) yield { meta, best };
   }
-  return [...chosen.values()].filter((c) => c.best.size > 0);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -170,8 +178,7 @@ interface PlayerAbilityAgg {
   name: string;
   icon?: string;
   casts: number;
-  /** `${code}:${actorId}` */
-  casters: Set<string>;
+  casters: number;
   /** Sum over casters of the sampled minutes they were present for. */
   casterMinutes: number;
   classes: Map<string, number>;
@@ -208,7 +215,7 @@ async function auditPlayers(c: Candidate) {
   const end = Math.max(...fights.map((f) => f.endTime));
   const events = await fetchEvents(meta.code, fightIDs, start, end, 'Casts', null, false);
   log(`[players] ${meta.code}: ${events.length} friendly cast events over ${fights.length} fights`);
-  const perCaster = new Map<string, Set<number>>(); // spell -> casters (actor ids) in this report
+  const perCaster = new Map<number, Set<number>>(); // actor ID -> spells cast in this report
   for (const e of events) {
     if (e.type !== 'cast') continue;
     const id = e.abilityGameID;
@@ -226,7 +233,7 @@ async function auditPlayers(c: Candidate) {
         name: ref?.name ?? `spell ${id}`,
         icon: ref?.icon,
         casts: 0,
-        casters: new Set(),
+        casters: 0,
         casterMinutes: 0,
         classes: new Map(),
         specs: new Map(),
@@ -234,18 +241,17 @@ async function auditPlayers(c: Candidate) {
       playerAgg.set(id, agg);
     }
     agg.casts++;
-    const casterKey = `${meta.code}:${src}`;
-    if (!agg.casters.has(casterKey)) {
-      agg.casters.add(casterKey);
+    let spells = perCaster.get(src);
+    if (!spells) perCaster.set(src, (spells = new Set()));
+    if (!spells.has(id)) {
+      spells.add(id);
+      agg.casters++;
       agg.casterMinutes += minutes.get(src) ?? 0;
       const cls = actor.subType ?? '?';
       agg.classes.set(cls, (agg.classes.get(cls) ?? 0) + 1);
       const spec = `${cls}-${actor.spec ?? '?'}`;
       agg.specs.set(spec, (agg.specs.get(spec) ?? 0) + 1);
     }
-    let s = perCaster.get(`${id}`);
-    if (!s) perCaster.set(`${id}`, (s = new Set()));
-    s.add(src);
   }
 }
 
@@ -371,18 +377,19 @@ function fmtMap(m: Map<string, number>): string {
   return [...m].sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k}×${v}`).join(' ');
 }
 
-function writeReport(chosen: Candidate[]) {
+function sampleLine(c: Candidate): string {
+  const keys = [...c.best.entries()].map(([k, f]) => {
+    const [e, d] = k.split(':');
+    return `${VENOMOUS_ABYSS.encounters[Number(e)]} ${DIFF_NAME[Number(d)]}${f.kill ? ' (kill)' : ''}`;
+  });
+  return `- **${c.meta.code}** ${c.meta.guild?.name ?? ''} "${c.meta.title}" — ${keys.join('; ')}`;
+}
+
+function writeReport(samples: string[], classesSeen: Map<string, number>) {
   mkdirSync(OUT_DIR, { recursive: true });
   const md: string[] = [];
   md.push(`# 12.1 coverage audit (${new Date().toISOString().slice(0, 10)})`, '');
-  md.push('## Sampled reports', '');
-  for (const c of chosen) {
-    const keys = [...c.best.entries()].map(([k, f]) => {
-      const [e, d] = k.split(':');
-      return `${VENOMOUS_ABYSS.encounters[Number(e)]} ${DIFF_NAME[Number(d)]}${f.kill ? ' (kill)' : ''}`;
-    });
-    md.push(`- **${c.meta.code}** ${c.meta.guild?.name ?? ''} "${c.meta.title}" — ${keys.join('; ')}`);
-  }
+  md.push('## Sampled reports', '', ...samples);
 
   // Players: untracked candidates below the cliff with >= 3 casters.
   const rows = [...playerAgg.values()].map((a) => ({
@@ -394,19 +401,17 @@ function writeReport(chosen: Candidate[]) {
   md.push('Sorted by casters desc. Rate is casts per caster per sampled minute (the ~1/min cliff separates decisions from rotation).', '');
   md.push('| id | name | casters | casts | rate | classes | specs |', '|---|---|---|---|---|---|---|');
   for (const r of rows
-    .filter((r) => !r.tracked && r.casters.size >= 3 && r.rate < 1.5 && r.rate > 0)
-    .sort((a, b) => b.casters.size - a.casters.size || a.rate - b.rate)) {
-    md.push(`| ${r.spellId} | ${r.name} | ${r.casters.size} | ${r.casts} | ${r.rate.toFixed(2)} | ${fmtMap(r.classes)} | ${fmtMap(r.specs)} |`);
+    .filter((r) => !r.tracked && r.casters >= 3 && r.rate < 1.5 && r.rate > 0)
+    .sort((a, b) => b.casters - a.casters || a.rate - b.rate)) {
+    md.push(`| ${r.spellId} | ${r.name} | ${r.casters} | ${r.casts} | ${r.rate.toFixed(2)} | ${fmtMap(r.classes)} | ${fmtMap(r.specs)} |`);
   }
   md.push('', '## Tracked abilities with HIGH rate (>= 1.5/min): rotation leaking into the timeline', '');
   md.push('| id | name | category | casters | rate |', '|---|---|---|---|---|');
   for (const r of rows.filter((r) => r.tracked && r.rate >= 1.5).sort((a, b) => b.rate - a.rate)) {
     const seed = seedById.get(seedAliasToCanonical.get(r.spellId) ?? r.spellId)!;
-    md.push(`| ${r.spellId} | ${r.name} | ${seed.category} | ${r.casters.size} | ${r.rate.toFixed(2)} |`);
+    md.push(`| ${r.spellId} | ${r.name} | ${seed.category} | ${r.casters} | ${r.rate.toFixed(2)} |`);
   }
   md.push('', '## Seed abilities never cast in the whole sample', '');
-  const classesSeen = new Map<string, number>();
-  for (const c of chosen) for (const a of c.meta.actors) if (a.type === 'Player' && a.subType) classesSeen.set(a.subType, (classesSeen.get(a.subType) ?? 0) + 1);
   md.push(`Players sampled per class: ${fmtMap(classesSeen)}`, '');
   md.push('| id | name | category | class | spec |', '|---|---|---|---|---|');
   for (const a of SEED_ABILITIES.filter((a) => !seenSeedIds.has(a.id)).sort((a, b) => (a.class ?? '').localeCompare(b.class ?? ''))) {
@@ -458,7 +463,7 @@ function writeReport(chosen: Candidate[]) {
   writeFileSync(`${OUT_DIR}audit.md`, md.join('\n'));
   writeFileSync(
     `${OUT_DIR}players.json`,
-    JSON.stringify(rows.map((r) => ({ ...r, casters: r.casters.size, classes: [...r.classes], specs: [...r.specs] })), null, 1),
+    JSON.stringify(rows.map((r) => ({ ...r, classes: [...r.classes], specs: [...r.specs] })), null, 1),
   );
   writeFileSync(`${OUT_DIR}boss.json`, JSON.stringify(bossSamples, null, 1));
   writeFileSync(`${OUT_DIR}deaths.json`, JSON.stringify([...kbAgg.values()], null, 1));
@@ -467,13 +472,18 @@ function writeReport(chosen: Candidate[]) {
 
 async function main() {
   const explicit = process.argv.slice(2);
-  const chosen = await sampleReports(explicit);
-  for (const c of chosen) {
+  const samples: string[] = [];
+  const classesSeen = new Map<string, number>();
+  for await (const c of sampleReports(explicit)) {
+    samples.push(sampleLine(c));
+    for (const a of c.meta.actors) {
+      if (a.type === 'Player' && a.subType) classesSeen.set(a.subType, (classesSeen.get(a.subType) ?? 0) + 1);
+    }
     await auditPlayers(c);
     await auditBoss(c);
     await auditDeaths(c);
   }
-  writeReport(chosen);
+  writeReport(samples, classesSeen);
 }
 
 main().catch((err) => {
