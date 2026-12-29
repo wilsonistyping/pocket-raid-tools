@@ -1,6 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { load } from './fixtures.js';
 
 /**
  * Route-level contracts through the real Hono app (docs/SPEC-MPLUS-COMPARE.md §5, §6).
@@ -17,8 +16,6 @@ const { wclRequest } = await import('../../src/wcl/client.js');
 const { app } = await import('../../src/index.js');
 const { MPLUS_SEASON_QUERY, MPLUS_CLASSES_QUERY, DUNGEON_RANKINGS_QUERY } = await import('../../src/wcl/queries.js');
 
-const fixtures = fileURLToPath(new URL('../fixtures/wcl/', import.meta.url));
-const load = <T>(n: string): T => JSON.parse(readFileSync(`${fixtures}${n}.json`, 'utf8')) as T;
 const seasonZones = load<{ zones: unknown[] }>('season-zones');
 const classes = load<{ classes: unknown[] }>('classes');
 const rankings = load<{ rankings: unknown[] }>('rankings-havoc-pitofsaron');
