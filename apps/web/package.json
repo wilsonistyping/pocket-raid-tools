@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:vm": "vitest run --pool=vmThreads --maxWorkers=4 --vmMemoryLimit=128MB",
-    "test:watch": "vitest"
+    "test:watch": "vitest --watch"
   },
   "dependencies": {
     "@raid/core": "workspace:*",
