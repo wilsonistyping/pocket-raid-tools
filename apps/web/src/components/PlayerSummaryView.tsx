@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { Actor, PlayerSummary, ReportMeta } from '@raid/core';
+import type { Actor, PlayerLoadout, PlayerLoadoutSummary, PlayerTalents, ReportMeta } from '@raid/core';
 import { api } from '../api.js';
 import { classColor, classLabel, playerIconSlug, qualityColor, specLabel } from '../wow.js';
 import { SpellIcon } from './SpellIcon.js';
@@ -24,7 +24,7 @@ const SLOT_LABELS = [
 ];
 
 export function PlayerSummaryView({ report, actorId, onSelectPlayer, onBack }: PlayerSummaryViewProps) {
-  const [summary, setSummary] = useState<PlayerSummary | null>(null);
+  const [summary, setSummary] = useState<PlayerLoadoutSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { anchorProps, pin, tooltip } = useSpellTooltip();
 
@@ -170,7 +170,7 @@ function PlayerSwitcher({
 }
 
 /** §1a: the stats strip + gear table from the latest attended pull's combatantinfo snapshot. */
-function LoadoutBand({ loadout }: { loadout: NonNullable<PlayerSummary['loadout']> }) {
+function LoadoutBand({ loadout }: { loadout: PlayerLoadout }) {
   // WCL sends item ids without names. Wowhead's script writes the name into each link and draws
   // the gem icons, so the links are keyed by item: React must not reuse one it has rewritten.
   useEffect(refreshWowheadLinks, [loadout]);
@@ -255,7 +255,7 @@ function TalentsBand({
   anchorProps,
   pin,
 }: {
-  talents: NonNullable<NonNullable<PlayerSummary['loadout']>['talents']>;
+  talents: PlayerTalents;
   anchorProps: ReturnType<typeof useSpellTooltip>['anchorProps'];
   pin: ReturnType<typeof useSpellTooltip>['pin'];
 }) {

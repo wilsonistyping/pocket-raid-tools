@@ -4,10 +4,10 @@ import type {
   PlayerEncounterInput,
   PlayerGearItem,
   PlayerLoadout,
+  PlayerLoadoutSummary,
   PlayerStatBlock,
   PlayerSummary,
   ReportAbility,
-  ReportMeta,
   WclDamageTakenEntry,
   WclEvent,
   WclTalentSelection,
@@ -190,10 +190,18 @@ async function getDamageEntry(
 /**
  * M4.0: the report-wide Player Summary (docs/SPEC-PLAYER-SUMMARY.md). Composes the cached
  * per-encounter payloads the individual views already fetch — cooldown timeline, death list,
- * DamageTaken table — plus the CombatantInfo loadout snapshot (§1a). No `fresh` support by
- * design (§3): the summary is a rollup of immutable finished-report data.
+ * DamageTaken table — plus the CombatantInfo loadout snapshot (§1a). The player page skips
+ * the encounter payloads. Both modes read finished reports without a `fresh` option (§3).
  */
-export async function getPlayerSummary(code: string, actorId: number): Promise<PlayerSummary> {
+export function getPlayerSummary(
+  code: string, actorId: number, opts?: { loadoutOnly: false },
+): Promise<PlayerSummary>;
+export function getPlayerSummary(
+  code: string, actorId: number, opts: { loadoutOnly: boolean },
+): Promise<PlayerLoadoutSummary>;
+export async function getPlayerSummary(
+  code: string, actorId: number, { loadoutOnly = false } = {},
+): Promise<PlayerSummary | PlayerLoadoutSummary> {
   const fresh = false;
   const meta = await getReportMeta(code);
   const actor = meta.actors.find((a) => a.id === actorId && a.type === 'Player');
@@ -205,10 +213,10 @@ export async function getPlayerSummary(code: string, actorId: number): Promise<P
 
   const allFightIDs = meta.encounters.flatMap((e) => e.pulls.map((f) => f.id));
   const [roleMap, loadout, encounterInputs] = await Promise.all([
-    // Same variables as the report-meta scope fetch, so this is a cache hit.
+    // Role uses grouped encounters, while report-wide spec also covers trash in the original order.
     getRoleMap(code, allFightIDs, fresh),
     getLoadout(code, actorId, attended, meta.abilities, fresh),
-    Promise.all(
+    loadoutOnly ? undefined : Promise.all(
       attended.map(async (enc): Promise<PlayerEncounterInput> => {
         const [timeline, deaths, damageEntry] = await Promise.all([
           getEncounterCooldowns(code, enc.encounterID, { difficulty: enc.difficulty ?? undefined }),
@@ -225,15 +233,17 @@ export async function getPlayerSummary(code: string, actorId: number): Promise<P
     ),
   ]);
 
+  const player = {
+    name: actor.name,
+    class: actor.subType,
+    spec: actor.spec,
+    heroSpec: actor.heroSpec,
+    role: roleMap.get(actorId),
+  };
+  if (encounterInputs === undefined) return { actorId, ...player, loadout };
+
   return buildPlayerSummary({
-    actor: {
-      id: actor.id,
-      name: actor.name,
-      class: actor.subType,
-      spec: actor.spec,
-      heroSpec: actor.heroSpec,
-      role: roleMap.get(actorId),
-    },
+    actor: { id: actor.id, ...player },
     taxonomy: [...loadAbilityMap().values()],
     encounters: encounterInputs,
     loadout,
