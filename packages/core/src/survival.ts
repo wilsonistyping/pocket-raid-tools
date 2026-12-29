@@ -2,7 +2,7 @@ import type {
   AbilityDef, CooldownUse, DeathReport, DefenseKind, DefenseUse, PreventabilitySignal, WclEvent,
 } from './types.js';
 import type { WclTalentSelection } from './talents.js';
-import { eligibleKit } from './kit.js';
+import { eligibleKit, type KitAbility } from './kit.js';
 
 export const PRE_DEATH_WINDOW_MS = 10_000;
 
@@ -70,7 +70,7 @@ export function observedBuilds(
 
 interface AuditArgs {
   death: DeathReport;
-  kit: AbilityDef[];
+  kit: readonly AbilityDef[];
   victimCasts: CooldownUse[];
   externalsOnVictim: CooldownUse[];
   actorName: (id: number) => string | undefined;
@@ -152,17 +152,36 @@ function activeDefenses({ death, kit, auras, actorName }: AuditArgs): DefenseUse
   return defenses;
 }
 
+/** Only eligibility is shared. The kit includes names and icons from this report. */
+export function createSurvivalAudit(kit: readonly AbilityDef[]) {
+  const defs = new Map(kit.map((d) => [d.id, d]));
+  const bySpec = new Map<string, readonly KitAbility[]>();
+  return (opts: Omit<AuditArgs, 'kit'>) => {
+    const { death, heroSpec } = opts;
+    const selection = { className: death.class ?? '', specName: death.spec ?? '', heroSpec };
+    const key = JSON.stringify(selection);
+    let eligible = bySpec.get(key);
+    if (!eligible) {
+      eligible = eligibleKit(kit, selection);
+      bySpec.set(key, eligible);
+    }
+    return audit({ ...opts, kit }, defs, eligible);
+  };
+}
+
+export function survivalAudit(opts: AuditArgs) {
+  return createSurvivalAudit(opts.kit)(opts);
+}
+
 /** Casts establish use. Neither a nominal duration nor a base cooldown establishes aura state. */
-export function survivalAudit(opts: AuditArgs): Pick<DeathReport, 'defenses' | 'signals'> {
-  const { death, kit, victimCasts, externalsOnVictim, actorName } = opts;
+function audit(
+  opts: AuditArgs, defs: ReadonlyMap<number, AbilityDef>, eligible: readonly KitAbility[],
+): Pick<DeathReport, 'defenses' | 'signals'> {
+  const { death, victimCasts, externalsOnVictim, actorName } = opts;
   const impact = death.killingBlow?.offsetMs ?? death.offsetMs;
   const defenses = activeDefenses(opts);
   const active = new Set(defenses.map((d) => d.abilityId));
   const spec = death.spec ?? '';
-  const eligible = eligibleKit(kit, {
-    className: death.class ?? '', specName: spec, heroSpec: opts.heroSpec,
-  });
-  const defs = new Map(kit.map((d) => [d.id, d]));
   const lastUse = new Map<number, number>();
   for (const c of victimCasts) {
     if (c.actorId !== death.actorId || c.pullId !== death.pullId || c.offsetMs > impact) continue;

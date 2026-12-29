@@ -14,7 +14,7 @@ import type {
 import type { DeathRecord } from './normalize.js';
 import { phaseLabel } from './phases.js';
 
-import { observedBuilds, PRE_DEATH_WINDOW_MS, survivalAudit } from './survival.js';
+import { createSurvivalAudit, observedBuilds, PRE_DEATH_WINDOW_MS, survivalAudit } from './survival.js';
 export { isDefenseCategory, observedBuilds, PRE_DEATH_WINDOW_MS } from './survival.js';
 
 /**
@@ -336,6 +336,7 @@ export function buildDeathListWithEvidence(args: DeathListArgs) {
   const pullNumberById = new Map(args.encounter.pulls.map((f, i) => [f.id, i + 1]));
 
   const observedOn = observedBuilds(args.combatants ?? [], args.castsByFight, pullNumberById);
+  const auditDeath = createSurvivalAudit(args.kit);
   const deaths: DeathReport[] = [];
   for (const fight of args.encounter.pulls) {
     if (args.onlyPullId != null && fight.id !== args.onlyPullId) continue;
@@ -397,7 +398,7 @@ export function buildDeathListWithEvidence(args: DeathListArgs) {
         preventability: noFault ? 'no_fault' : 'unknown',
         detailed: false,
       };
-      const audit = survivalAudit({
+      const audit = auditDeath({
         death: base,
         heroSpec: actor?.heroSpec,
         observedOn,
@@ -405,7 +406,6 @@ export function buildDeathListWithEvidence(args: DeathListArgs) {
         externalsOnVictim: casts.filter(
           (c) => c.category === 'defensive_external' && c.targetId === e.id,
         ),
-        kit: args.kit,
         actorName,
       });
       deaths.push({ ...base, ...audit });
