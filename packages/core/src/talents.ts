@@ -37,7 +37,7 @@ export interface RaidbotsEntry {
 export interface RaidbotsNode {
   id: number;
   name?: string;
-  type?: string; // 'single' | 'choice' | 'subtree'
+  type?: string; // 'single' | 'choice' | 'tiered' | 'subtree'
   posX: number;
   posY: number;
   maxRanks?: number;
@@ -73,25 +73,31 @@ function isRealNode(n: RaidbotsNode): boolean {
   return !!n.entries?.some((e) => e.name || e.spellId);
 }
 
-function toView(
-  nodes: RaidbotsNode[],
-  selsByNode: Map<number, WclTalentSelection[]>,
-  opts: { freeGranted: boolean },
-): TalentTreeView {
+/** The tree and the import string must agree on the selected entry and its rank cap. */
+function resolveNode(node: RaidbotsNode, selections: WclTalentSelection[] = []) {
+  const first = selections[0];
+  // WCL reports one pick per tier. The apex icon always comes from the first dataset entry.
+  const index = first && node.type !== 'tiered'
+    ? node.entries?.findIndex((e) => e.id === first.id) ?? -1
+    : -1;
+  const entry = node.entries?.[index] ?? node.entries?.[0];
+  const maxRanks = node.maxRanks ?? entry?.maxRanks ?? 1;
+  const picked = selections.reduce((sum, s) => sum + s.rank, 0);
+  const choiceIndex = node.type === 'choice' ? index : -1;
+  const unresolvedChoice = node.type === 'choice' && first != null &&
+    (index < 0 || selections.some((s) => s.id !== first.id));
+  // An unpicked choice shows both options. Never mark the fallback icon as the player's pick.
+  const rank = node.freeNode ? maxRanks : Math.max(0, Math.min(picked, maxRanks));
+  return { node, entry, maxRanks, rank: unresolvedChoice ? 0 : rank, choiceIndex, unresolvedChoice };
+}
+
+type ResolvedNode = ReturnType<typeof resolveNode>;
+
+function toView(nodes: RaidbotsNode[], byNode: Map<number, ResolvedNode>): TalentTreeView {
   const minX = Math.min(...nodes.map((n) => n.posX));
   const minY = Math.min(...nodes.map((n) => n.posY));
   const views: TalentNodeView[] = nodes.map((n) => {
-    // Tiered (apex) nodes arrive from WCL as one selection PER TIER ENTRY (e.g. ranks 1+2+1 on
-    // one node) — the node's points are the sum. Every other node type has a single selection.
-    const sels = selsByNode.get(n.id);
-    const sel = sels?.[0];
-    // A selected choice node shows the chosen entry; a tiered node shows its first (apex) entry,
-    // not whichever tier happened to be reported last; otherwise the first entry stands in.
-    const entry =
-      (n.type !== 'tiered' && sel && n.entries?.find((e) => e.id === sel.id)) || n.entries?.[0];
-    const maxRanks = n.maxRanks ?? entry?.maxRanks ?? 1;
-    const picked = sels?.reduce((sum, s) => sum + s.rank, 0) ?? 0;
-    const rank = picked > 0 ? Math.min(picked, maxRanks) : opts.freeGranted && n.freeNode ? maxRanks : 0;
+    const { entry, rank, maxRanks } = byNode.get(n.id)!;
     return {
       nodeId: n.id,
       name: entry?.name ?? n.name ?? `Node ${n.id}`,
@@ -154,19 +160,12 @@ class BitWriter {
 
 function buildExportCode(
   spec: RaidbotsSpec,
-  byNode: Map<number, WclTalentSelection>,
+  byNode: Map<number, ResolvedNode>,
   chosenSubTreeId: number | undefined,
 ): string | undefined {
   const order = spec.fullNodeOrder;
-  if (!order?.length) return undefined;
-  const nodeById = new Map(
-    [
-      ...(spec.classNodes ?? []),
-      ...(spec.specNodes ?? []),
-      ...(spec.heroNodes ?? []),
-      ...(spec.subTreeNodes ?? []),
-    ].map((n) => [n.id, n]),
-  );
+  // A partial import would silently drop a choice the player actually made.
+  if (!order?.length || [...byNode.values()].some((n) => n.unresolvedChoice)) return undefined;
 
   const w = new BitWriter();
   w.add(8, SERIALIZATION_VERSION);
@@ -174,15 +173,15 @@ function buildExportCode(
   for (let i = 0; i < 16; i++) w.add(8, 0); // zero tree hash: import skips validation
 
   for (const id of order) {
-    const node = nodeById.get(id);
-    if (!node) {
+    const resolved = byNode.get(id);
+    if (!resolved) {
       // Nodes of the class tree not visible to this spec: present in the game's order, never
       // selectable here — serialized as unselected.
       w.add(1, 0);
       continue;
     }
 
-    const sel = byNode.get(id);
+    const { node, maxRanks } = resolved;
     // Free nodes are granted with their (sub)tree, never purchased — encoding them as purchased
     // would make the string invalid in-game even if WCL echoes them as selections.
     const granted =
@@ -193,15 +192,15 @@ function buildExportCode(
     let entryIndex = -1;
     if (node.type === 'subtree') {
       // The hero-tree selection node: encode the chosen subtree as its choice entry.
-      entryIndex = node.entries?.findIndex((e) => e.traitSubTreeId === chosenSubTreeId) ?? -1;
+      if (chosenSubTreeId != null) {
+        entryIndex = node.entries?.findIndex((e) => e.traitSubTreeId === chosenSubTreeId) ?? -1;
+      }
       purchased = entryIndex >= 0;
       rank = 1;
-    } else if (sel && !granted) {
+    } else if (resolved.rank > 0 && !node.freeNode) {
       purchased = true;
-      rank = sel.rank;
-      if (node.type === 'choice') {
-        entryIndex = Math.max(0, node.entries?.findIndex((e) => e.id === sel.id) ?? 0);
-      }
+      rank = resolved.rank;
+      entryIndex = resolved.choiceIndex;
     }
 
     const selected = purchased || granted;
@@ -209,7 +208,6 @@ function buildExportCode(
     if (!selected) continue;
     w.add(1, purchased ? 1 : 0);
     if (!purchased) continue;
-    const maxRanks = node.maxRanks ?? node.entries?.[0]?.maxRanks ?? 1;
     const partial = rank > 0 && rank < maxRanks;
     w.add(1, partial ? 1 : 0);
     if (partial) w.add(6, rank);
@@ -229,8 +227,6 @@ export function buildPlayerTalents(
   selections: WclTalentSelection[],
 ): PlayerTalents | undefined {
   if (!selections.length) return undefined;
-  const byNode = new Map(selections.map((s) => [s.nodeID, s]));
-  // Tiered nodes report one selection per tier entry — keep them ALL for the tree render.
   const selsByNode = new Map<number, WclTalentSelection[]>();
   for (const s of selections) {
     const list = selsByNode.get(s.nodeID);
@@ -243,17 +239,27 @@ export function buildPlayerTalents(
   const heroNodes = (spec.heroNodes ?? []).filter(isRealNode);
   if (!classNodes.length || !specNodes.length) return undefined;
 
+  // Keep hidden nodes in the export order even though the panes omit them.
+  const byNode = new Map(
+    [
+      ...(spec.classNodes ?? []),
+      ...(spec.specNodes ?? []),
+      ...(spec.heroNodes ?? []),
+      ...(spec.subTreeNodes ?? []),
+    ].map((n) => [n.id, resolveNode(n, selsByNode.get(n.id))]),
+  );
+
   // Sanity: the selections must actually live in this tree.
   const known = new Set([...classNodes, ...specNodes, ...heroNodes, ...(spec.subTreeNodes ?? [])].map((n) => n.id));
-  const matched = selections.filter((s) => known.has(s.nodeID)).length;
+  const matched = selections.filter((s) => known.has(s.nodeID) && !byNode.get(s.nodeID)?.unresolvedChoice).length;
   if (matched < selections.length / 2) return undefined;
 
   // The chosen hero subtree: the one whose nodes the player actually selected.
-  const chosenSubTreeId = heroNodes.find((n) => n.subTreeId != null && byNode.has(n.id))?.subTreeId;
+  const chosenSubTreeId = heroNodes.find((n) => n.subTreeId != null && selsByNode.has(n.id))?.subTreeId;
   const chosenHero = chosenSubTreeId != null ? heroNodes.filter((n) => n.subTreeId === chosenSubTreeId) : [];
   const heroEntry = spec.subTreeNodes
     ?.flatMap((n) => n.entries ?? [])
-    .find((e) => e.traitSubTreeId === chosenSubTreeId);
+    .find((e) => chosenSubTreeId != null && e.traitSubTreeId === chosenSubTreeId);
 
   // Splash-art atlas names, derived from the dataset's own class/spec names (e.g.
   // "Beast Mastery Hunter" -> "talents-background-hunter-beastmastery").
@@ -264,10 +270,10 @@ export function buildPlayerTalents(
       : undefined;
 
   return {
-    classTree: toView(classNodes, selsByNode, { freeGranted: true }),
-    specTree: toView(specNodes, selsByNode, { freeGranted: true }),
+    classTree: toView(classNodes, byNode),
+    specTree: toView(specNodes, byNode),
     // Hero free nodes are granted by picking the subtree, which the player demonstrably did.
-    heroTree: chosenHero.length ? toView(chosenHero, selsByNode, { freeGranted: true }) : undefined,
+    heroTree: chosenHero.length ? toView(chosenHero, byNode) : undefined,
     heroTreeName: heroEntry?.name,
     backgroundAtlas,
     heroAtlas: heroEntry?.atlasMemberName,
