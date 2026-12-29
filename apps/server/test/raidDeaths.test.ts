@@ -130,6 +130,26 @@ describe('WCL death attribution', () => {
     }
   });
 
+  it('keeps the lethal row and the four most recent absorbs even when only the recap has the hit', () => {
+    const { ability, ...event } = fatalHits[0]!.entry.events[0]!;
+    const lethal = { ...event, abilityGameID: ability.guid };
+    const absorbs = Array.from({ length: 5 }, (_, i) => ({
+      ...lethal, timestamp: event.timestamp + i + 1, amount: 0, absorbed: i + 1, overkill: undefined,
+    }));
+    const { detail } = replay(0);
+    for (const report of [
+      detail(absorbs), detail([lethal, ...absorbs]), replay(0, [], false, [lethal, ...absorbs]).detail(),
+    ]) {
+      expect(report.recentDamage).toMatchObject([
+        { offsetMs: 168250, amount: 37387, overkill: 34849 },
+        { offsetMs: 168252, absorbed: 2 },
+        { offsetMs: 168253, absorbed: 3 },
+        { offsetMs: 168254, absorbed: 4 },
+        { offsetMs: 168255, absorbed: 5 },
+      ]);
+    }
+  });
+
   it('leaves exact overkill ties unresolved in either order and across both streams', () => {
     const { ability, ...event } = fatalHits[0]!.entry.events[0]!;
     const first = { ...event, abilityGameID: ability.guid, buffs: '97463.' };
