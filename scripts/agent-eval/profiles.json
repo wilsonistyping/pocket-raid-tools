@@ -1,0 +1,24 @@
+{
+  "baseline": {
+    "ref": "7feda2da67ac138dbbe3c700cf65873e2f26355b",
+    "files": [".claude/rules/frontend.md"],
+    "claudeTools": ["Read", "Glob", "Grep", "Edit", "Write", "Skill"]
+  },
+  "prompt": {
+    "ref": "7feda2da67ac138dbbe3c700cf65873e2f26355b",
+    "files": [".claude/rules/frontend.md"],
+    "system": "system.md",
+    "claudeTools": ["Read", "Glob", "Grep", "Edit", "Write", "Skill"]
+  },
+  "project": {
+    "files": [".claude/rules/frontend.md", "scripts/check-output.mjs"],
+    "skills": ["prt-evidence"],
+    "claudeTools": ["Read", "Glob", "Grep", "Edit", "Write", "Skill"]
+  },
+  "working": {
+    "system": "system.md",
+    "files": [".claude/rules/frontend.md", "scripts/check-output.mjs"],
+    "skills": ["prt-evidence"],
+    "claudeTools": ["Read", "Glob", "Grep", "Edit", "Write", "Skill"]
+  }
+}
