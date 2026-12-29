@@ -33,6 +33,10 @@ test('the full seed grader accepts harmless formatting and rejects a partial fix
   assert.ok(!edit(fixed.replace('spell_druid_stampedingroar_cat', 'other')).passed);
   assert.ok(!edit(fixed + '\nthrow new Error("unexpected code");').passed);
   assert.ok(!edit(fixed + '\nexport const broken = ;').passed);
+  const wide = edit(fixed.replace('SEED_ABILITIES.map((a) => [a.id, a])',
+    'SEED_ABILITIES.flatMap(a => [a.id, ...(a.aliases ?? [])].map(id => [id, a] as const))'));
+  assert.deepEqual(wide.failed, ['Other exports and imports unchanged']);
+  assert.equal(wide.reproduced, false);
   assert.ok(!replay(task, { files: { [seed]: fixed } }).passed);
   assert.ok(!replay(task, { files: { ...correct, 'audit.csv': '' } }).passed);
 });
