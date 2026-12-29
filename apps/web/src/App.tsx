@@ -231,6 +231,8 @@ export function App() {
       // A fight can finish or be re-exported without moving the last event timestamp.
       if ((current.snapshot ?? current.endTime) === (raw.snapshot ?? raw.endTime)) return;
       const meta = visibleMeta(raw);
+      // An overdue catch-up can start in finally before React renders this update.
+      reportRef.current = meta;
       setReport(meta);
       setError(null);
       recordReport(meta);

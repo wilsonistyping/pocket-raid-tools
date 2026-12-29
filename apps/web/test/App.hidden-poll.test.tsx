@@ -18,6 +18,10 @@ function snapshot(now = Date.now()): ReportMeta {
   };
 }
 
+function reportJson(report: ReportMeta, overview: boolean) {
+  return Response.json(overview ? report : { ...report, ...raid.masterData, playersDeferred: undefined });
+}
+
 const fetchReport = vi.fn(async (url: string, _init?: RequestInit) => {
   const params = new URL(url, location.href).searchParams;
   const overview = params.get('overview') === '1';
@@ -25,7 +29,7 @@ const fetchReport = vi.fn(async (url: string, _init?: RequestInit) => {
   if (params.get(overview ? 'pollOverviewSnapshot' : 'pollSnapshot') === report.snapshot) {
     return new Response(null, { status: 204 });
   }
-  return Response.json(overview ? report : { ...report, ...raid.masterData, playersDeferred: undefined });
+  return reportJson(report, overview);
 });
 
 beforeEach(() => {
@@ -56,7 +60,7 @@ async function openLegacyReport() {
 async function openHydratedReport() {
   const { id, name, subType } = raid.masterData.actors.find((a) => a.type === 'Player')!;
   window.history.replaceState(null, '', `/${raid.code}/player/${id}`);
-  fetchReport.mockResolvedValueOnce(Response.json({ ...snapshot(), ...raid.masterData, playersDeferred: undefined }))
+  fetchReport.mockResolvedValueOnce(reportJson(snapshot(), false))
     .mockResolvedValueOnce(Response.json({ actorId: id, name, class: subType }));
   await act(async () => { render(<App />); });
   expect(fetchReport.mock.calls[0]![0].endsWith('/api/reports/' + raid.code)).toBe(true);
@@ -80,9 +84,11 @@ async function hidden(value: boolean) {
 
 // Let a late response through even if the underlying request was cancelled.
 function delayNextPoll() {
-  let release!: (response: Response) => void;
-  fetchReport.mockReturnValueOnce(new Promise<Response>((resolve) => { release = resolve; }));
-  return (now = Date.now()) => act(async () => { release(Response.json(snapshot(now))); });
+  let release!: (now: number) => void;
+  const pending = new Promise<number>((resolve) => { release = resolve; });
+  fetchReport.mockImplementationOnce(async (url) =>
+    reportJson(snapshot(await pending), new URL(url, location.href).searchParams.has('overview')));
+  return (now = Date.now()) => act(async () => { release(now); });
 }
 
 it.each(views)('skips ten hidden $name ticks and catches up once with new pulls', async ({ open, query }) => {
@@ -142,6 +148,28 @@ it('keeps the original deadline across short switches and never overlaps a pendi
   expect(fetchReport).toHaveBeenCalledTimes(2);
   await finish();
   expect(fetchReport).toHaveBeenCalledTimes(3);
+});
+
+it.each(views)('applies the catch-up after a frozen tab resumes a pending $name poll', async ({ open, query }) => {
+  const second = raid.startTime + raid.fights[1]!.endTime;
+  vi.setSystemTime(second - 60_000);
+  await open();
+  fetchReport.mockClear();
+  const finishPoll = delayNextPoll();
+  const finishCatchUp = delayNextPoll();
+  await advance(60_000);
+  await hidden(true);
+  vi.setSystemTime(raid.startTime + raid.fights[2]!.endTime);
+  await hidden(false);
+  expect(fetchReport).toHaveBeenCalledTimes(1);
+
+  await finishPoll(second);
+  expect(screen.getByText('2 pulls')).toBeTruthy();
+  expect(fetchReport).toHaveBeenCalledTimes(2);
+  await finishCatchUp();
+  expect(screen.getByText(/^\d+ pulls$/).textContent).toBe('3 pulls');
+  expect(fetchReport).toHaveBeenCalledTimes(2);
+  expect(new URL(fetchReport.mock.calls[1]![0], location.href).search).toBe(query + 'upload-2');
 });
 
 it('keeps the last good report on a failed catch-up and retries after one minute', async () => {
