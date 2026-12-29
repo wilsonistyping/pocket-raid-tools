@@ -139,6 +139,35 @@ describe('raid analysis during streamed uploads', () => {
     return result;
   }
 
+  const index = cacheKey('raid-events-v1', { code, encounterID: 3492, difficulty: 5 });
+
+  it.each([
+    { view: 'damage', url: damage + '&abilities=1298367', events: ['Deaths'], boss: 1 },
+    { view: 'deaths', url: deaths, events: ['Casts', 'CombatantInfo', 'Deaths'], boss: 0 },
+  ])('reads the index once for standalone and cached $view', async ({ url, events, boss }) => {
+    progression();
+    request.mockImplementation(async (q, v) => analysisAnswer(q, v));
+    const reads = vi.spyOn(cache, 'getCache');
+    const analyze = async () => {
+      reads.mockClear();
+      request.mockClear();
+      const result = await json(url);
+      expect(reads.mock.calls.filter(([key]) => key === index)).toHaveLength(1);
+      return result;
+    };
+    try {
+      const standalone = await analyze();
+      expect(calls(RAID_EVENTS_QUERY)).toHaveLength(0);
+      expect(calls(EVENTS_QUERY).map((v) => v.dataType).sort()).toEqual(events);
+      expect(calls(ENEMY_CASTS_QUERY)).toHaveLength(boss);
+      await json(encounter);
+      expect(await analyze()).toEqual(standalone);
+      expect(request).not.toHaveBeenCalled();
+    } finally {
+      reads.mockRestore();
+    }
+  });
+
   it.each(['warm', 'loading'])('reuses the %s split cooldown ranges in both analysis views', async (state) => {
     progression();
     let release!: () => void;
@@ -167,8 +196,34 @@ describe('raid analysis during streamed uploads', () => {
     expect(calls(ENEMY_CASTS_QUERY)).toHaveLength(0);
   });
 
-  it('refreshes evidence on a corrected upload even when the fight IDs and times are unchanged', async () => {
+  it('retries a corrupt index after a failed repair and replays the recovered timeline', async () => {
     request.mockImplementation(async (q, v) => analysisAnswer(q, v));
+    const original = await json(encounter);
+    const expected = await json(damage);
+    setCache(index, '{');
+    request.mockImplementation(async (q, v) =>
+      q === ENEMY_CASTS_QUERY ? wrap({ events: page([null]) }) : analysisAnswer(q, v));
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const failed = await get(damage);
+      expect(failed.status).toBe(502);
+      expect((await failed.json()).error).toMatch(/invalid event/);
+      expect(getCache(index)).toBe('{');
+    } finally {
+      log.mockRestore();
+    }
+    request.mockReset().mockImplementation(async (q, v) => analysisAnswer(q, v));
+    expect(await json(damage)).toEqual(expected);
+    expect(eventCalls()).toHaveLength(3);
+    request.mockClear();
+    expect(await json(encounter)).toEqual(original);
+    expect(await json(damage)).toEqual(expected);
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it.each(['standalone', 'indexed'])('refreshes %s evidence on a corrected upload with unchanged fights', async (state) => {
+    request.mockImplementation(async (q, v) => analysisAnswer(q, v));
+    if (state === 'indexed') await json(encounter);
     const marks = damage + '&abilities=1298367';
     const detail = deaths.replace('?', '/2:7:1002?');
     const original = await json(marks);
