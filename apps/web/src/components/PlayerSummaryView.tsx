@@ -94,7 +94,6 @@ export function PlayerSummaryView({ report, actorId, onSelectPlayer, onBack }: P
   );
 }
 
-/** Header dropdown to hop players without leaving the page (roster ordering, class-colored). */
 function PlayerSwitcher({
   report,
   actorId,

@@ -508,9 +508,6 @@ export function App() {
           </span>
         </button>
         {tier === 'phone' && <div className="topbar-context" ref={setTopbarSlot} />}
-        {/* The bar is the wordmark (a home button) and nothing else: loading a report, guilds and
-            recents all live on the home page, so a second copy up here was duplicate chrome.
-            Compare is the one cross-report destination, so it stays — behind ⋯ on phone. */}
         {SHOW_MPLUS && (
           <div className="topbar-actions">
             {tier === 'phone' ? (

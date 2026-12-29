@@ -6,9 +6,7 @@ import { onEscape } from './escape.js';
 /** Option-row icon edge: the square spans the full row height (rows have no vertical padding).
  *  Keep in sync with `.iconselect-noicon` in styles.css. */
 const OPT_ICON = ICON.lg;
-/** Smaller icon used in the trigger (closed control). */
 const TRIGGER_ICON = ICON.sm;
-/** How many selected icons to show in the trigger before collapsing to a count. */
 const MAX_TRIGGER_ICONS = 4;
 
 export interface AbilitySource {
@@ -53,7 +51,6 @@ export function AbilitySelect({ value, sources, onChange }: Props) {
     };
   }, [open]);
 
-  // Selected abilities present in the current scope (drives the trigger summary).
   const selected = sources.filter((s) => value.has(s.id));
 
   function toggle(id: number) {

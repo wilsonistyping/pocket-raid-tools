@@ -31,7 +31,6 @@ function useWowheadTooltip(id: number, edge: TooltipEdge | null) {
   }, [id, left, top, bottom]);
 }
 
-/** Our half of the tooltip: the caller's stats and the click-through. */
 function TipContent({ id, header }: { id: number; header?: ReactNode }) {
   const link = { className: 'spell-tip-foot', target: '_blank', rel: 'noopener noreferrer' };
   return (
@@ -218,7 +217,6 @@ export function useSpellTooltip(): SpellTooltipHandle {
     });
   }, [anchor, apply, pointerKind]);
 
-  // Clean up timers on unmount.
   useEffect(
     () => () => {
       if (showTimer.current) clearTimeout(showTimer.current);

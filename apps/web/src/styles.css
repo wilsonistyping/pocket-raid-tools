@@ -287,7 +287,6 @@ input {
   gap: var(--sp-6);
 }
 
-/* ---- Dropdown chrome (the guild browser; was shared with the retired recents menu) ------ */
 .recents {
   position: relative;
 }
@@ -429,7 +428,6 @@ input {
   background: var(--surface-3);
   border-color: var(--border-soft);
 }
-/* Look up any guild by name + realm + region. */
 .gb-lookup {
   display: flex;
   flex-wrap: wrap;
@@ -705,7 +703,6 @@ button:disabled {
   font-weight: 700;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
-/* Pull-card sort (comments.md #25): compact seg sized to the 12px overview-head chrome. */
 .ov-sort {
   align-self: center;
 }
@@ -852,7 +849,6 @@ button:disabled {
   /* Keep grouped and ungrouped pull grids on the same panel surface. */
   background: var(--bg-elev);
 }
-/* Phase section header. */
 .ov-group-head {
   display: flex;
   align-items: baseline;
@@ -1440,7 +1436,6 @@ button:disabled {
   outline-offset: 1px;
 }
 
-/* By-pull single-select tab strip: one category lane shown at a time (#46). */
 .ph-lane-tabs {
   display: flex;
   flex-wrap: wrap;
@@ -1642,7 +1637,6 @@ button:disabled {
 .ph-classgroup .ph-lane-icons {
   flex-wrap: wrap;
 }
-/* Spec-level disclosure rows under a class header (#39). */
 .ph-specgroups {
   display: flex;
   flex-direction: column;
@@ -2448,7 +2442,6 @@ button:disabled {
   font-size: var(--fs-base);
 }
 
-/* Row-label sub-elements */
 .row-player {
   display: inline-flex;
   align-items: center;
@@ -2498,8 +2491,6 @@ button:disabled {
 }
 
 /* ---- Landing (no report loaded) --------------------------------------- */
-/* The load action front and center. The top bar carries the wordmark alone, so this page is the
-   whole entry point: form, guild browser, linked-guild logs and local recents. */
 .landing {
   flex: 1;
   min-height: 0;
@@ -3274,15 +3265,12 @@ button:disabled {
   z-index: var(--z-sticky-head);
   box-shadow: 0 -8px 0 var(--bg), 0 8px 0 var(--bg);
 }
-/* Primary bar row: tab strip + trailing batch/opener tools. */
 .filter-bar-row {
   display: flex;
   align-items: center;
   gap: var(--sp-10);
   min-height: 40px;
 }
-/* Bar-embedded inline filter (touch by-player): a second row of directly tappable ability icons
-   under the tab strip — the same strip desktop shows, no sheet trip (#user: minimize menus). */
 .filter-bar .ph-lanes.is-inline-bar {
   padding: 0 0 var(--sp-8);
 }
@@ -4034,7 +4022,6 @@ button:disabled {
   color: var(--muted);
   font-size: var(--fs-ui);
 }
-/* Player switcher dropdown (header). */
 .ps-switch {
   position: relative;
 }
@@ -4128,7 +4115,6 @@ button:disabled {
   color: var(--text);
   font-weight: 600;
 }
-/* Gear: two columns of rows on desktop (WCL reference density), stacking to one when narrow. */
 .ps-gear {
   width: 100%;
   border-collapse: collapse;
@@ -4659,7 +4645,6 @@ button.ph-identity {
 }
 
 /* ---- Keystone Compare (docs/SPEC-MPLUS-COMPARE.md §6) ---------------------- */
-/* Grayscale chrome, sharp surfaces; color is reserved for data (added with the rows in step 8). */
 
 .topbar-link,
 .more-sheet-link {
@@ -4823,7 +4808,6 @@ button.ph-identity {
   font-size: var(--fs-ui);
 }
 
-/* Compare board: result chip in the row label, ranking-order caption. */
 .compare-result {
   font-size: var(--fs-label);
   white-space: nowrap;

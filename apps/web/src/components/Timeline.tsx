@@ -649,7 +649,6 @@ export function Timeline({
   /** Axis-space time as a label: pull-relative m:ss, or signed anchor-relative when aligned. */
   const fmtT = (ms: number) => (anchorMs != null ? relMmss(ms - anchorMs) : mmss(ms));
 
-  // ---- Segment hover card (M+ ruler): the pull's full mob roster ------------------------------
   // Fine pointers only (coarse has no hover; a tap keeps toggling segment focus). The card is
   // non-interactive (pointer-events: none in CSS) so it can never steal the band's click, and it
   // closes on any scroll/wheel/pointerdown — the band moves under pan/zoom, stranding the anchor.
@@ -682,7 +681,6 @@ export function Timeline({
   // Inert on coarse pointers; there, a tap opens the same card in the inspect sheet below.
   const { anchorProps, tooltip } = useSpellTooltip();
 
-  // ---- Touch: tap-to-inspect + long-press filter ops (RESPONSIVE.md #5.2, #4.6) ----------------
   const [damage, setDamage] = useState<DamageSelection | null>(null);
   // History can change the player or pull underneath an open sheet, even when row IDs coincide.
   useLayoutEffect(() => {
@@ -948,7 +946,6 @@ export function Timeline({
         onPointerCancel={endDrag}
         onClickCapture={onClickCapture}
       >
-      {/* Axis */}
       <div className="tl-row tl-axis">
         <div className="tl-label">
           {progress && (
@@ -1018,9 +1015,7 @@ export function Timeline({
         )}
       </div>
 
-      {/* Rows */}
       {rows.map((row, idx) => {
-        // Role/group header when the group changes (by-pull view).
         const showGroup = row.group != null && row.group !== rows[idx - 1]?.group;
         // Matches `.tl-dense .tl-cast-time, .tl-row-dense .tl-cast-time { display: none }` exactly,
         // so skipping the node changes node count and nothing else.
@@ -1066,7 +1061,6 @@ export function Timeline({
             {row.labelSub != null && <span className="tl-label-sub">{row.labelSub}</span>}
           </div>
           <div className="tl-track">
-            {/* Gridlines are painted by .tl-track's background, not rendered per row. */}
             {/* marquee bands (dungeon segments): a light wash under everything else — green for
                 bosses, neutral for trash packs; the unshaded gaps between bands are downtime */}
             {row.bands?.map((b) => (
@@ -1093,7 +1087,6 @@ export function Timeline({
                 title={`Ended at ${fmtT(row.durationMs)}`}
               />
             )}
-            {/* phase lines */}
             {row.phases?.map((ph, i) => (
               <div
                 key={`ph-${i}`}
@@ -1102,7 +1095,6 @@ export function Timeline({
                 title={`${ph.name} — ${fmtT(ph.offsetMs)}`}
               />
             ))}
-            {/* duration windows (faint neutral bars behind icons) */}
             {row.uses.map((u, wi) =>
               u.durationMs ? (
                 <div
@@ -1136,7 +1128,6 @@ export function Timeline({
                 </div>
               ),
             )}
-            {/* markers — cooldown casts (M1) or damage-taken hits (M3.1) */}
             {row.uses.map((u, i) =>
               isDamageMark(u)
                 ? renderDamage(row, u, i, hideTime, damageKey(u, row.startMs ?? 0, seenHits))
