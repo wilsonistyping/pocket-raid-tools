@@ -10,9 +10,11 @@ import dungeonReport from './fixtures/wcl/report-query.json';
 
 const { requestMock } = vi.hoisted(() => ({ requestMock: vi.fn() }));
 vi.mock('graphql-request', () => ({ GraphQLClient: class { request = requestMock; } }));
-vi.mock('../src/wcl/auth.js', () => ({ getAccessToken: vi.fn(async () => 'test-token') }));
+vi.mock('../src/wcl/auth.js', () => ({ getAccessToken: vi.fn(async () => 'test-token'), verifyAuth: vi.fn() }));
 
-const { clearCache } = await import('../src/cache/db.js');
+const cache = await import('../src/cache/db.js');
+const { clearCache } = cache;
+const { app } = await import('../src/index.js');
 const { getDamageMechanics, getDamageTimeline } = await import('../src/services/damageTaken.js');
 const { getReportSnapshot } = await import('../src/services/report.js');
 
@@ -38,6 +40,8 @@ let tableName: string | undefined;
 let reportOverride: Record<string, unknown> | undefined;
 /** When set, enemy-cast responses wait for it, so a test can hold the boss query open. */
 let holdCasts: Promise<void> | undefined;
+/** The same for the selected mechanics' hits. */
+let holdHits: Promise<void> | undefined;
 
 const scopedFilter = (f: string) =>
   f.includes("target.type = 'player'") && f.includes("source.disposition = 'enemy'") && f.includes("source.name = 'Environment'");
@@ -110,11 +114,13 @@ beforeEach(() => {
   tableName = undefined;
   reportOverride = undefined;
   holdCasts = undefined;
+  holdHits = undefined;
   requestMock.mockReset();
   requestMock.mockImplementation(async (query: string, vars: Record<string, any>) => {
     const kind = kindOf(query, vars);
     calls.push({ kind, query, vars });
     if (kind === 'EnemyCasts') await holdCasts;
+    if (kind === 'DamageHits') await holdHits;
     return respond(kind, query, vars);
   });
 });
@@ -434,5 +440,57 @@ describe('dungeon groups', () => {
     expect(callsOf('EnemyCasts')).toEqual([]);
     expect(t.pulls.length).toBeGreaterThan(1);
     expect(t.pulls.every((p) => p.bossUses.length === 0)).toBe(true);
+  });
+});
+
+describe('building a cold mechanic in turns', () => {
+  const url = (id: number) => `http://localhost/api/reports/${CODE}/encounters/${ENCOUNTER}/damage-taken?abilities=${id}`;
+  const open = async (id: number, init?: RequestInit) => {
+    const response = await app.request(new Request(url(id), init));
+    return { status: response.status, body: await response.text() };
+  };
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 60));
+
+  it('answers simultaneous first views and the stored view alike, reading each page from WCL once', async () => {
+    const [a, b, c] = await Promise.all([open(SHATTERED_SKY), open(SHATTERED_SKY), open(HEAVENS_GLAIVES)]);
+    expect(callsOf('DamageHits')).toHaveLength(2);
+    expect(JSON.parse(a.body)).toEqual(await getDamageTimeline(CODE, ENCOUNTER, [SHATTERED_SKY]).then((t) => JSON.parse(JSON.stringify(t))));
+    expect(b).toEqual(a);
+    drain();
+    expect(await open(SHATTERED_SKY)).toEqual(a);
+    expect(await open(HEAVENS_GLAIVES)).toEqual(c);
+    expect(drain()).toEqual([]);
+  });
+
+  it('serves a stored mechanic while another still waits on WCL, even if that caller leaves', async () => {
+    const stored = await open(SHATTERED_SKY);
+    let answer!: () => void;
+    holdHits = new Promise((resolve) => { answer = resolve; });
+    const caller = new AbortController();
+    const waiting = open(HEAVENS_GLAIVES);
+    const leaving = open(HEAVENS_GLAIVES, { signal: caller.signal });
+    await settle();
+    expect(await open(SHATTERED_SKY)).toEqual(stored);
+    caller.abort();
+    expect((await leaving).status).toBe(499);
+    expect(await open(SHATTERED_SKY)).toEqual(stored);
+    answer();
+    expect((await waiting).status).toBe(200);
+  });
+
+  it('keeps hits the cache could not store instead of paying for them twice', async () => {
+    const setCache = cache.setCache;
+    const full = vi.spyOn(cache, 'setCache').mockImplementation((key, value, version) => {
+      if (!value.includes('"maxHitPoints"')) setCache(key, value, version);
+    });
+    try {
+      const unstored = await open(HEAVENS_GLAIVES);
+      expect(callsOf('DamageHits')).toHaveLength(1);
+      full.mockRestore();
+      expect(await open(HEAVENS_GLAIVES)).toEqual(unstored);
+      expect(callsOf('DamageHits')).toHaveLength(2);
+    } finally {
+      full.mockRestore();
+    }
   });
 });

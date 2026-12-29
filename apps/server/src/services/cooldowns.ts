@@ -75,6 +75,7 @@ export function eventsPageProblem(
 
 const MAX_EVENT_PAGES = 200;
 type EventProjection = (event: WclEvent) => WclEvent;
+type DropPage = (query: string, vars: Record<string, unknown>) => boolean;
 
 /**
  * Follow one events stream across pages. `vars` builds each page's variables in their cache-key
@@ -82,7 +83,8 @@ type EventProjection = (event: WclEvent) => WclEvent;
  * the page cap, so a WCL fault fails this read and a plain retry refetches only the bad page,
  * instead of every later read drawing a cut-off timeline. Dungeon death details validate only the
  * page envelope and cursor ('pageOnly'). Other dungeon and Compare reads remain lenient. `validRow`
- * is the row check a strict read applies.
+ * is the row check a strict read applies. `drop` runs after each page. Once it answers true, the
+ * caller has to read the stream again, so nothing read so far is kept.
  */
 export async function followEventPages(
   query: string,
@@ -93,6 +95,7 @@ export async function followEventPages(
   validRow: (event: WclEvent) => boolean = validEvent,
   version?: CacheVersion,
   project?: EventProjection,
+  drop?: DropPage,
 ): Promise<WclEvent[]> {
   const all: WclEvent[] = [];
   let cursor = start;
@@ -111,7 +114,9 @@ export async function followEventPages(
     const events = data.reportData.report?.events;
     if (!events) return all;
     // Keep validation, the raw cache and other readers of the same in-flight page untouched.
-    if (project) {
+    if (drop?.(query, vars(at))) {
+      all.length = 0;
+    } else if (project) {
       for (const event of events.data) all.push(project(event));
     } else {
       all.push(...events.data);
@@ -151,6 +156,8 @@ export async function fetchEvents(
     strict?: boolean;
     version?: CacheVersion;
     project?: EventProjection;
+    /** See {@link followEventPages}. */
+    drop?: DropPage;
   } = {},
 ): Promise<WclEvent[]> {
   const { sourceID, strict = false } = opts;
@@ -176,6 +183,7 @@ export async function fetchEvents(
       : dataType === 'Deaths' ? validDeath : validEvent,
     opts.version,
     opts.project,
+    opts.drop,
   );
 }
 

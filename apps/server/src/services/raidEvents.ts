@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { EncounterGroup, Fight, ReportMeta, WclEvent } from '@raid/core';
+import { leaveBuildSlot } from '../buildSlot.js';
 import { getCache, setCacheBatch, type CacheVersion } from '../cache/db.js';
 import { cacheKey, wclRequest } from '../wcl/client.js';
 import { RAID_EVENTS_QUERY } from '../wcl/queries.js';
@@ -208,6 +209,7 @@ export async function getRaidEvents(
   async function join(flight: Flight) {
     // Each viewer can stop waiting independently. Only the last one to leave can
     // stop the shared read from starting more ranges or continuation pages.
+    leaveBuildSlot();
     flight.viewers++;
     try {
       const early = flight.first;
