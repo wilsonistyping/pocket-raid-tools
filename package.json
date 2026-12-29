@@ -11,6 +11,7 @@
     "dev": "pnpm -r --parallel dev",
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
+    "typecheck:watch": "pnpm -r --parallel --stream run typecheck --watch --preserveWatchOutput",
     "test": "pnpm -r test",
     "dev:server": "pnpm --filter @raid/server dev",
     "dev:web": "pnpm --filter @raid/web dev",
