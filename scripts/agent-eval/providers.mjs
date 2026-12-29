@@ -1,6 +1,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { createInterface } from 'node:readline';
 import { diagnostics } from '../check-output.mjs';
 
 const windows = process.platform === 'win32';
@@ -94,11 +95,24 @@ export function argumentsFor(client, { system, systemFile, tools, plugin }) {
     '--append-system-prompt-file', systemFile, ...(plugin ? ['--plugin-dir', plugin] : [])];
 }
 
+// Keep the first limit signal even if the CLI later emits a generic failed result.
+function checkUsage(event) {
+  if (event.type !== 'rate_limit_event' || !event.rate_limit_info) return;
+  const { status, resetsAt, errorCode, isUsingOverage, overageEnabled } = event.rate_limit_info;
+  if (status === 'rejected' || errorCode === 'credits_required' || isUsingOverage ||
+      (status === 'allowed_warning' && overageEnabled !== false)) {
+    const err = new Error('Provider usage limit or overage warning. Batch stopped.');
+    err.limit = { status, resetsAt, errorCode, isUsingOverage, overageEnabled };
+    throw err;
+  }
+}
+
 // Save actions and the delivered answer. Never log reasoning blocks or raw tool output.
 export function interpret(events, providerName) {
   const calls = [], pending = new Map();
   let answer, usage, model, complete = false, error, limit;
   for (const e of events) {
+    checkUsage(e);
     if (providerName === 'astra') {
       if (e.type === 'item.completed') {
         const i = e.item;
@@ -149,15 +163,35 @@ export function interpret(events, providerName) {
 }
 
 export async function invoke(client, cwd, settings, prompt, timeoutMs) {
+  client.batch?.signal.throwIfAborted();
   const child = spawn(client.bin, argumentsFor(client, settings),
     { cwd, env: client.env, windowsHide: true, stdio: 'pipe' });
-  let output = '', stderr = '', timedOut = false;
-  const timer = setTimeout(() => {
-    timedOut = true;
-    if (windows && child.pid) spawnSync('taskkill.exe', ['/T', '/F', '/PID', String(child.pid)], { windowsHide: true });
+  return collect(child, client, prompt, timeoutMs);
+}
+
+export async function collect(child, client, prompt, timeoutMs) {
+  const signal = client.batch?.signal;
+  const events = [];
+  let stderr = '', timedOut = false, streamError;
+  const stop = () => {
+    if (!child.pid || child.exitCode !== null || child.signalCode !== null) return;
+    if (windows) spawnSync('taskkill.exe', ['/T', '/F', '/PID', String(child.pid)], { windowsHide: true });
     else child.kill('SIGKILL');
-  }, timeoutMs);
-  child.stdout.setEncoding('utf8').on('data', data => { output += data; });
+  };
+  signal?.addEventListener('abort', stop, { once: true });
+  const timer = setTimeout(() => { timedOut = true; stop(); }, timeoutMs);
+  createInterface({ input: child.stdout, crlfDelay: Infinity }).on('line', line => {
+    if (!line.trim() || streamError) return;
+    try {
+      const event = JSON.parse(line);
+      checkUsage(event);
+      events.push(event);
+    } catch (err) {
+      streamError = err.limit ? err : new Error('CLI emitted invalid JSON');
+      if (err.limit && client.batch) client.batch.abort(err);
+      else stop();
+    }
+  });
   child.stderr.setEncoding('utf8').on('data', data => { stderr = (stderr + data).slice(-4000); });
   child.stdin.on('error', () => {}); // A rejected CLI may close its input before reading.
   child.stdin.end(prompt);
@@ -166,10 +200,16 @@ export async function invoke(client, cwd, settings, prompt, timeoutMs) {
       child.once('error', reject);
       child.once('close', resolve);
     });
+    signal?.throwIfAborted();
     if (timedOut) throw new Error('Trial timed out');
+    if (streamError) throw streamError;
     if (/blocked by policy|sandbox setup failed/i.test(stderr)) throw new Error('Sandbox blocked the trial');
-    const parsed = interpret(output.split(/\r?\n/).filter(Boolean).map(line => JSON.parse(line)), client.name);
+    if (exit !== 0 && /usage limit|rate.limit|quota|credits.required/i.test(stderr)) throw new Error('Provider usage limit');
+    const parsed = interpret(events, client.name);
     if (exit !== 0) throw new Error(`CLI exited ${exit}`);
     return parsed;
-  } finally { clearTimeout(timer); }
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', stop);
+  }
 }

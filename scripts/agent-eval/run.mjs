@@ -53,7 +53,8 @@ async function trial(client, task, profile, ms) {
     const scoped = localTools(client, cwd, task.windowsShell);
     const before = readTree(cwd);
     const run = await invoke(scoped, cwd, settings, task.prompt, ms);
-    if (task.windowsShell && run.calls.some(c => c.missing)) throw new Error('Check sandbox tool availability');
+    const required = task.windowsShell || (task.requiresShell ? 'node' : null);
+    if (required && run.calls.some(c => c.missing === required)) throw new Error('Missing sandbox command: ' + required);
     const after = readTree(cwd);
     const result = grade(task, before, after, run);
     return { ...run, ...result, edits: Object.fromEntries(result.changed.map(f => [f, after[f] ?? null])) };
@@ -71,7 +72,7 @@ async function run() {
   const repeat = Number(opt.repeat ?? 1), jobs = Number(opt.jobs ?? 2), timeout = Number(opt.timeout ?? 180);
   const end = opt.until ? Date.parse(opt.until) : Infinity;
   if (![jobs, repeat, timeout].every(n => Number.isSafeInteger(n) && n > 0) || !(end > Date.now())) throw new Error('Check limits');
-  const client = provider(opt.live);
+  const client = { ...provider(opt.live), batch: new AbortController() };
   const path = join(root, '.cache/agent-eval', new Date().toISOString().replaceAll(':', '-'));
   mkdirSync(path, { recursive: true });
   const save = (name, data) => writeFileSync(join(path, name + '.json'), JSON.stringify(data, null, 2) + '\n');
@@ -91,21 +92,21 @@ async function run() {
   save('manifest', metadata);
   console.log(path);
   const results = [];
-  let stop = false;
   async function work() {
-    while (!stop && queue.length && Date.now() < end) {
+    while (!client.batch.signal.aborted && queue.length && Date.now() < end) {
       const { task, profile, r } = queue.shift();
       const start = Date.now();
       let record;
       try {
         record = await trial(client, task, prepared[profile], Math.min(timeout * 1000, end - start));
-        if (record.limit?.status === 'rejected' || record.limit?.isUsingOverage) stop = true;
       } catch (err) {
-        record = { error: String(err.message).slice(0, 500) };
-        if (/usage limit|rate.limit|quota|sign.in|not logged in|authentication|sandbox blocked/i.test(record.error)) stop = true;
+        record = { error: String(err.message).slice(0, 500), limit: err.limit };
+        if (err.limit || /usage limit|rate.limit|quota|sign.in|not logged in|authentication|sandbox blocked/i.test(record.error))
+          client.batch.abort(err);
       }
       const status = record.error ? 'error' : record.passed ? 'pass' : record.reproduced ? 'recurrence' : 'other';
       const row = { id: task.id, profile, r, status, ms: Date.now() - start,
+        outcomePassed: record.outcomePassed, toolsPassed: record.toolsPassed, actions: record.calls?.length,
         failed: record.failed, recovered: record.recovered, error: record.error };
       save(`${profile}-${task.id}-${r}`, { ...record, ...row });
       results.push(row);
