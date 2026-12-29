@@ -10,8 +10,6 @@ vi.mock('../src/api.js', () => ({
     encounterCooldowns: vi.fn(),
     abilities: async () => [],
     playerSummary: () => new Promise(() => {}),
-    guildReports: vi.fn(),
-    lookupGuild: vi.fn(),
   },
   UNAUTHORIZED_EVENT: 'prt:unauthorized',
 }));

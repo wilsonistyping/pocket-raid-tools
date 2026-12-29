@@ -41,11 +41,6 @@ vi.mock('../src/api.js', () => ({
     mplusPinnedRun: vi.fn(),
     abilities: vi.fn(),
     report: vi.fn(),
-    // Present but unused on this path.
-    mplusOwnRuns: vi.fn(),
-    mplusOwnRunPlayers: vi.fn(),
-    guildReports: vi.fn(),
-    lookupGuild: vi.fn(),
   },
   UNAUTHORIZED_EVENT: 'prt:unauthorized',
 }));

@@ -35,7 +35,6 @@ vi.mock('../src/components/Timeline.js', () => ({
 vi.mock('../src/api.js', () => ({
   api: {
     mplusSeason: vi.fn(), mplusCompare: vi.fn(), mplusPinnedRun: vi.fn(), abilities: vi.fn(), report: vi.fn(),
-    mplusOwnRuns: vi.fn(), mplusOwnRunPlayers: vi.fn(), guildReports: vi.fn(), lookupGuild: vi.fn(),
   },
   UNAUTHORIZED_EVENT: 'prt:unauthorized',
 }));
