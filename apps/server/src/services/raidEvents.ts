@@ -115,8 +115,7 @@ export function analysisVersion(
   };
 }
 
-function previousBatches(key: string, meta: ReportMeta): Batch[] {
-  const raw = getCache(key);
+function previousBatches(raw: string | undefined, meta: ReportMeta): Batch[] {
   if (!raw || meta.revision == null || meta.segments == null) return [];
   try {
     const prior: RaidIndex = JSON.parse(raw);
@@ -142,20 +141,26 @@ const flights = new Map<string, Flight>();
 const indexKey = (code: string, { encounterID, difficulty }: EncounterGroup) =>
   cacheKey('raid-events-v1', { code, encounterID, difficulty });
 
-/** Analysis opened on its own should only fetch the streams that view needs. */
-export function hasRaidTimeline(code: string, encounter: EncounterGroup) {
+/** A flight can be joined before its first index is published. During a refresh,
+ * ordinary readers can still replay the previously verified pages. */
+export function findRaidTimeline(code: string, encounter: EncounterGroup, fresh: boolean) {
   const key = indexKey(code, encounter);
-  return flights.has(key) || getCache(key) != null;
+  const active = flights.has(key);
+  const raw = fresh && active ? undefined : getCache(key);
+  return active || raw != null ? { key, raw } : undefined;
 }
 
 export async function getRaidEvents(
   meta: ReportMeta, encounter: EncounterGroup, castFilter: string | null, bossFilter: string | null, fresh: boolean,
-  priorityPullId?: number,
-  onPreview?: (ids: number[], events: RaidStreams) => Promise<void>,
+  { timeline, priorityPullId, onPreview }: {
+    timeline?: { key: string; raw: string | undefined };
+    priorityPullId?: number;
+    onPreview?: (ids: number[], events: RaidStreams) => Promise<void>;
+  } = {},
 ): Promise<RaidStreams> {
   const { code } = meta;
   const { pulls } = encounter;
-  const key = indexKey(code, encounter);
+  const key = timeline?.key ?? indexKey(code, encounter);
   const tag = cacheKey(RAID_EVENTS_QUERY, [meta.snapshot, pulls, castFilter, bossFilter]);
   const completed = new Map<number, string>();
   for (const fight of pulls) {
@@ -165,7 +170,8 @@ export async function getRaidEvents(
   const batches: Batch[] = [];
   const covered = new Set<number>();
   const result: RaidStreams = [[], [], []];
-  for (const prior of fresh ? [] : previousBatches(key, meta)) {
+  const raw = fresh ? undefined : timeline ? timeline.raw : getCache(key);
+  for (const prior of previousBatches(raw, meta)) {
     // Replay the exact original range with today's filters. Replaced, evicted, or differently
     // filtered pages invalidate their entire batch, never just one stream or continuation.
     if (!prior?.complete || !prior.version || prior.range?.code !== code) continue;

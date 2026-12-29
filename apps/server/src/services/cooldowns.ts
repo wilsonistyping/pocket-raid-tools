@@ -33,7 +33,7 @@ import { loadAbilityMap, type CacheVersion } from '../cache/db.js';
 import { getDungeonDisplayIds, normalizeName } from './mdt.js';
 import { getPlayers, getEncounterSnapshot } from './report.js';
 import { currentRequestGate } from '../wcl/requestContext.js';
-import { analysisVersion, getRaidEvents, hasRaidTimeline, type RaidStreams } from './raidEvents.js';
+import { analysisVersion, findRaidTimeline, getRaidEvents, type RaidStreams } from './raidEvents.js';
 import { validDeath, validEvent, validSpellRow } from './eventPages.js';
 
 export { validEvent };
@@ -367,10 +367,11 @@ function buildRaidBossRow(
 export function getAnalysisStreams(
   meta: ReportMeta, encounter: EncounterGroup, fresh: boolean, abilities?: Map<number, AbilityDef>,
 ) {
-  if (encounter.kind !== 'raid' || meta.snapshot == null || meta.segments == null ||
-      !hasRaidTimeline(meta.code, encounter)) return undefined;
+  if (encounter.kind !== 'raid' || meta.snapshot == null || meta.segments == null) return null;
+  const timeline = findRaidTimeline(meta.code, encounter, fresh);
+  if (!timeline) return null;
   return getRaidEvents(meta, encounter, trackedCastFilter(abilities ?? loadAbilityMap()),
-    raidBossFilter(bossAbilitiesFor(encounter.encounterID)), fresh);
+    raidBossFilter(bossAbilitiesFor(encounter.encounterID)), fresh, { timeline });
 }
 
 export async function getRaidBossRow(
@@ -378,6 +379,7 @@ export async function getRaidBossRow(
   encounter: EncounterGroup,
   meta: ReportMeta,
   fresh: boolean,
+  // An explicit null is a known miss. Only callers without a lookup need one here.
   streams = getAnalysisStreams(meta, encounter, fresh),
 ): Promise<RaidBossRow> {
   const seed = bossAbilitiesFor(encounter.encounterID);
@@ -636,11 +638,13 @@ export async function buildCooldowns(
     pulls.length === encounter.pulls.length;
   const preview = opts.onPreview;
   const events = fullRaid
-    ? getRaidEvents(meta, scoped, filter, bossFilter, fresh, opts.priorityPullId,
-        preview && (async (readyPullIds, streams) => {
+    ? getRaidEvents(meta, scoped, filter, bossFilter, fresh, {
+        priorityPullId: opts.priorityPullId,
+        onPreview: preview && (async (readyPullIds, streams) => {
           const [roles, report] = await players;
           preview({ ...assemble(streams, roles, report, true), readyPullIds });
-        }))
+        }),
+      })
     : Promise.all([
         fetchEvents(code, fightIDs, start, end, 'Casts', filter, fresh, { sourceID: sourceActorId, strict: !isDungeon }),
         includeDeaths
@@ -743,7 +747,7 @@ export async function getDeathsByPull(
    * the DYING actor even though the event's own `sourceID` is -1 and the victim is in `targetID`
    * (verified: scripts/phase0b-deaths-and-spec.ts). Omitted = every death, as before.
    */
-  opts: { sourceActorId?: number; streams?: Promise<RaidStreams>; version?: CacheVersion } = {},
+  opts: { sourceActorId?: number; streams?: Promise<RaidStreams> | null; version?: CacheVersion } = {},
 ): Promise<Map<number, DeathRecord[]>> {
   if (opts.streams && opts.sourceActorId == null) return groupDeaths(encounter, (await opts.streams)[1]);
   const fightIDs = encounter.pulls.map((f) => f.id);
