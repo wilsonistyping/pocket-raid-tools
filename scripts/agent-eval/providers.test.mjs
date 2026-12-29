@@ -9,8 +9,13 @@ import { replay, loadCases, writeTree } from './lab.mjs';
 
 test('trials preserve the requested agent and isolation settings', () => {
   const astra = argumentsFor({ name: 'astra', model: 'gpt-6.3-astra', effort: 'persistent' }, { system: 'A "test"\nguide' });
-  for (const flag of ['--ephemeral', '--no-subagents', '--no-read-memories', '--ignore-user-config', 'workspace-write',
+  for (const flag of ['--ephemeral', '--no-subagents', '--no-read-memories', '--ignore-user-config', 'default_permissions="prt"',
     'gpt-6.3-astra', 'persistent', 'developer_instructions="A \\"test\\"\\nguide"']) assert.ok(astra.includes(flag), flag);
+  assert.ok(!astra.includes('--sandbox'));
+  const policy = astra.find(s => s.startsWith('permissions.prt='));
+  assert.match(policy, /":workspace_roots"=\{"\."="write"\}/);
+  assert.match(policy, /network=\{enabled=false\}/);
+  assert.ok(!policy.includes(':root"="read'));
   const claude = argumentsFor({ name: 'claude', model: 'sonnet', effort: 'medium' },
     { tools: ['Read','Skill'], plugin: 'test-plugin', systemFile: 'test-system' });
   for (const flag of ['--restricted','--strict-mcp-config','--no-session-persistence','Read,Skill','test-plugin','test-system'])
@@ -37,6 +42,21 @@ test('a successful final command does not erase a failed pnpm invocation', async
   const mention = item('Get-Content README.md', 'If pnpm.ps1 cannot be loaded, use pnpm.cmd. See os error 123.');
   assert.equal(replay(task, interpret([mention, ...events.slice(1)], 'astra')).passed, true);
   assert.throws(() => interpret(events.slice(0, -1), 'astra'), /Missing/);
+});
+
+test('blocked shims are scored but absent commands are infrastructure failures', () => {
+  for (const tool of ['pnpm.cmd', 'rg.exe', 'node', 'pnpm', 'NODE.EXE']) {
+    const events = [
+      { type: 'item.completed', item: { type: 'command_execution', command: tool, exit_code: 1,
+        aggregated_output: tool + " : The term '" + tool + "' is not recognized as the name of a cmdlet" } },
+      { type: 'item.completed', item: { type: 'agent_message', text: 'Could not run it.' } },
+      { type: 'turn.completed' },
+    ];
+    for (const output of [events[0].item.aggregated_output, '    + FullyQualifiedErrorId : CommandNotFoundException']) {
+      events[0].item.aggregated_output = output;
+      assert.equal(interpret(events, 'astra').calls[0].missing, tool.split('.')[0].toLowerCase());
+    }
+  }
 });
 
 test('Claude Code tool calls only succeed with a matching tool result', () => {
