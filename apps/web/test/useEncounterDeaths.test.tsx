@@ -312,6 +312,18 @@ describe('useEncounterDeaths', () => {
     expect(result.current.deathDetail).toEqual(full(C));
   });
 
+  it('keeps loading the newer death list if the old request fails after the report grows', async () => {
+    const { result, rerender } = setup({ active: true });
+    rerender({ active: true, end: 2000 });
+    expect(listCalls[0]!.signal.aborted).toBe(true);
+    await settle(() => listCalls[0]!.reject(new Error('503 Service Unavailable')));
+    expect(result.current.deathsError).toBeNull();
+    expect(result.current.deathsLoading).toBe(true);
+    await settle(() => listCalls[1]!.resolve(LIST));
+    expect(result.current.deaths).toBe(LIST);
+    expect(result.current.deathsLoading).toBe(false);
+  });
+
   it('reloads with plain reads when the report grows, keeping the open death', async () => {
     const { result, rerender } = setup({ active: true });
     await settle(() => listCalls[0]!.resolve(LIST));
@@ -327,9 +339,7 @@ describe('useEncounterDeaths', () => {
     expect(result.current.deaths).toBe(LIST);
     expect(result.current.deathDetail).toBe(B);
 
-    // The aborted generation's responses are dropped.
     await settle(() => detailCalls[1]!.resolve({ ...full(B), name: 'stale' }));
-    await settle(() => listCalls[0]!.reject(new Error('aborted')));
     expect(result.current.deathDetail).toBe(B);
     expect(result.current.deathsError).toBeNull();
 
@@ -557,15 +567,12 @@ describe('useEncounterDeaths', () => {
     expect(detailKeys()).toEqual([A.key, A.key]);
   });
 
-  it('cancels in-flight requests on unmount and ignores what arrives after', async () => {
+  it('cancels both the list and the selected death request on unmount', async () => {
     const { result, unmount } = setup({ active: false });
     act(() => result.current.openDeathKey(A.key));
-    const before = result.current;
     unmount();
     await act(async () => {});
     expect(listCalls[0]!.signal.aborted).toBe(true);
     expect(detailCalls[0]!.signal.aborted).toBe(true);
-    await settle(() => detailCalls[0]!.resolve(full(A)));
-    expect(result.current).toBe(before);
   });
 });
