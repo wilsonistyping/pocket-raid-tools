@@ -34,10 +34,11 @@ Then rewrite my prompt to ask for exactly that, and work from the rewritten prom
 - Typecheck everything: `pnpm typecheck` (per-package: `pnpm --filter @raid/web typecheck`)
 - Web production build: `pnpm --filter @raid/web build` checks types and bundles the app.
   If `pnpm typecheck` already passed on the same source, use `pnpm --filter @raid/web exec vite build`.
-- Tests: `pnpm test` (vitest; per-package `pnpm --filter @raid/server test` / `@raid/web`, watch with
-  `test:watch`). Tests live in each package's **`test/`**, not `src/` — `tsconfig` scopes
-  `include`/`rootDir` to `src` so `pnpm typecheck` covers production source only; vitest transpiles
-  via esbuild and is unaffected. Server: node env, sanitized WCL captures in
+- Tests: `pnpm test` (Vitest, watch with `test:watch`). Server and core tests live in
+  `apps/server/test/`. Web tests live in `apps/web/test/`. Check search roots from handoffs
+  before passing them to `rg`. Run one suite with `pnpm --filter @raid/server test` or
+  `pnpm --filter @raid/web test`. Type checks cover production source only.
+  Server tests use Node and sanitized WCL captures in
   `apps/server/test/fixtures/wcl/` (read its README before regenerating — several shapes are
   load-bearing). Web: jsdom + @testing-library/react for component + routing state machines.
   For UI changes, also run the app, screenshot :5173 with Playwright and check the console for errors.
