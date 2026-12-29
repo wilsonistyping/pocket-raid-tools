@@ -1,6 +1,7 @@
 import { resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { hash, text } from './lab.mjs';
+import { describeCase, grade, hash, lab, loadCases, text } from './lab.mjs';
+import { workspace } from './environment.mjs';
 
 // Pair only within a single frozen run. Repeated samples of a case share the same task.
 export function compare(manifest, rows) {
@@ -62,15 +63,53 @@ export function compare(manifest, rows) {
   };
 }
 
+// Reuse the original project files and recorded calls. Never execute an edit or command.
+export function regrade(manifest, rows, tasks, read) {
+  const changes = [];
+  const available = new Map(tasks.map(t => [t.id, t]));
+  const cases = manifest.cases.map(frozen => {
+    const task = available.get(frozen.id);
+    const current = task && describeCase(task);
+    if (!current || !frozen.inputs || current.inputs !== frozen.inputs || current.split !== frozen.split)
+      throw new Error('Case input changed or missing fingerprint: ' + frozen.id);
+    return current;
+  });
+  compare(manifest, rows);
+  const results = rows.map(row => {
+    if (row.status === 'error') return row;
+    const { id, profile, r } = row;
+    if (![id, profile].every(s => /^[a-z][a-z0-9-]*$/.test(s))) throw new Error('Invalid trial name');
+    const record = read(`${profile}-${id}-${r}`);
+    if (record.id !== id || record.profile !== profile || record.r !== r || record.status !== row.status ||
+        !record.edits || !Array.isArray(record.calls)) throw new Error('Missing or inconsistent trial record');
+    const task = available.get(id);
+    const before = workspace(task, manifest.profiles[profile]);
+    const after = { ...before, ...record.edits };
+    for (const [key, value] of Object.entries(record.edits)) {
+      if (key.startsWith('.tools/')) throw new Error('Cannot reconstruct a modified CLI shim');
+      if (value === null) delete after[key];
+    }
+    const result = grade(task, before, after, record);
+    const status = result.passed ? 'pass' : result.reproduced ? 'recurrence' : 'other';
+    if (status !== row.status || result.recovered !== row.recovered)
+      changes.push({ id, profile, r, from: row.status, to: status, recovered: result.recovered });
+    return { ...row, ...result, status, actions: record.calls.length };
+  });
+  return { ...compare({ ...manifest, cases }, results), changes, grader: hash(text(join(lab, 'lab.mjs'))) };
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const [, , dir, format] = process.argv;
-  if (!dir || format && format !== '--json') throw new Error('Usage: node scripts/agent-eval/report.mjs RUN_DIRECTORY [--json]');
+  const [, , dir, ...options] = process.argv;
+  if (!dir || options.some(s => !['--json', '--regrade'].includes(s)))
+    throw new Error('Usage: node scripts/agent-eval/report.mjs RUN_DIRECTORY [--regrade] [--json]');
   const read = name => JSON.parse(text(join(dir, name + '.json')));
-  const report = compare(read('manifest'), read('summary').results);
-  if (format) console.log(JSON.stringify(report, null, 2));
+  const manifest = read('manifest'), rows = read('summary').results;
+  const report = options.includes('--regrade') ? regrade(manifest, rows, await loadCases(), read) : compare(manifest, rows);
+  if (options.includes('--json')) console.log(JSON.stringify(report, null, 2));
   else {
     const [left, right] = report.profiles;
     console.log(report.model, report.effort, report.version);
+    if (report.changes) console.log('Regraded. Changed verdicts:', report.changes.length);
     console.table([...report.cases, ...['dev', 'holdout', 'total'].map(id => ({ id, ...report[id] }))]
       .map(({ id, pairs, planned, first, second, wins, losses }) => ({
         case: id, pairs, excluded: planned - pairs, [left.name]: first.pass, [right.name]: second.pass,

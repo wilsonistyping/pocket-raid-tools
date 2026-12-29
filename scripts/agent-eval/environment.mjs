@@ -14,17 +14,21 @@ export function prepare(profile) {
   return { content, skills, system, tools: profile.claudeTools };
 }
 
-export function stage(dir, task, profile, provider) {
-  if (!['astra', 'claude'].includes(provider)) throw new Error('Choose astra or claude');
-  const { content, skills, tools } = profile;
-  const cwd = join(dir, 'workspace');
+export function workspace(task, { content, skills }) {
   const initial = { ...content };
   for (const [path, body] of Object.entries(skills)) initial['.claude/skills/' + path] = body;
   for (const [path, body] of Object.entries(materialize(task.files))) {
     if (Object.hasOwn(initial, path)) throw new Error('Fixture would overwrite project instructions: ' + path);
     initial[path] = body;
   }
-  writeTree(cwd, initial);
+  return initial;
+}
+
+export function stage(dir, task, profile, provider) {
+  if (!['astra', 'claude'].includes(provider)) throw new Error('Choose astra or claude');
+  const { content, skills, tools } = profile;
+  const cwd = join(dir, 'workspace');
+  writeTree(cwd, workspace(task, profile));
 
   // Both guides are present. Codex loads AGENTS.md itself. Restricted Claude needs its
   // own guide, applicable project rules and plugin skills supplied explicitly.

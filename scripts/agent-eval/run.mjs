@@ -2,7 +2,7 @@ import { parseArgs } from 'node:util';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { grade, hash, lab, loadCases, materialize, readTree, replay, root, text } from './lab.mjs';
+import { describeCase, grade, hash, lab, loadCases, readTree, replay, root, text } from './lab.mjs';
 import { prepare, stage } from './environment.mjs';
 import { invoke, localTools, provider } from './providers.mjs';
 
@@ -87,8 +87,7 @@ async function run() {
     platform: process.platform, node: process.version,
     unavailable: selected.filter(t => !tasks.includes(t)).map(t => t.id),
     runner: hash(['run.mjs', 'lab.mjs', 'environment.mjs', 'providers.mjs', '../check-output.mjs'].map(f => text(join(lab, f)))),
-    cases: tasks.map(t => ({ id: t.id, split: t.split, prompt: t.prompt, source: t.source,
-      fingerprint: hash([t.definition, t.prompt, materialize(t.files), t.bad, t.good]) })) };
+    cases: tasks.map(describeCase) };
   save('manifest', metadata);
   console.log(path);
   const results = [];
