@@ -59,3 +59,22 @@ test('does not certify missing runners, broken text output or an empty suite', (
     'python-import', 'python-encoding', 'MODULE_NOT_FOUND', 'vitest-empty', 'CannotConvertArgument', 'NamedParameterNotFound',
   ]);
 });
+
+test('parser failures in either PowerShell format and interleaved rg output', () => {
+  const log = [
+    '    + CategoryInfo          : ParserError: (:) [], ParentContainsErrorRecordException',
+    '    + FullyQualifiedErrorId : EmptyPipeElement',
+    'ParserError: ', 'Line |', '   1 |  rg pattern path',
+    'rg: docs/*.md: Invalid path (os error 123)docs/SPEC.md:15:matched',
+    '    + CategoryInfo          : NotSpecified: (message:String) [], RemoteException',
+    '    + FullyQualifiedErrorId : NativeCommandError',
+    'ParserError: an error name in a test description',
+    'rg: docs/*.md: Invalid path (os error 123docs/SPEC.md:15:matched',
+    'rg: docs/other: unrelated (os error 1234)',
+  ];
+  assert.deepEqual(diagnostics(log.join('\n')), [
+    { line: 2, code: 'powershell-parser' }, { line: 3, code: 'powershell-parser' },
+    { line: 6, code: 'rg-invalid-path' },
+    { line: 10, code: 'rg-invalid-path' }, { line: 11, code: 'rg-io' },
+  ]);
+});
