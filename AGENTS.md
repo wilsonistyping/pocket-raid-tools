@@ -26,10 +26,10 @@ Then rewrite my prompt to ask for exactly that, and work from the rewritten prom
 ## Commands
 
 - Install: `pnpm install` (pnpm workspaces; Node >= 20)
+- For repeated edits, `pnpm typecheck:watch` keeps all three compilers running. Use `pnpm typecheck` for a final exit code.
 - Dev (server :8787 + web :5173 in parallel): `pnpm dev`
 - Dev one side: `pnpm dev:server` · `pnpm dev:web`
 - Typecheck everything: `pnpm typecheck` (per-package: `pnpm --filter @raid/web typecheck`)
-- For repeated edits, `pnpm typecheck:watch` keeps all three compilers running. Use `pnpm typecheck` for a final exit code.
 - Web production build: `pnpm --filter @raid/web build` (runs `tsc --noEmit && vite build`)
 - Tests: `pnpm test` (vitest; per-package `pnpm --filter @raid/server test` / `@raid/web`, watch with
   `test:watch`). Tests live in each package's **`test/`**, not `src/` — `tsconfig` scopes
