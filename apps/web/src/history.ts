@@ -58,13 +58,6 @@ export function recordReport(meta: ReportMeta): void {
   if (meta.guild) upsertGuild(meta.guild);
 }
 
-export function deleteRecent(code: string): void {
-  write(
-    RECENTS_KEY,
-    listRecents().filter((r) => r.code !== code),
-  );
-}
-
 /** Wipe the whole report history (saved guilds are kept). */
 export function clearRecents(): void {
   write(RECENTS_KEY, []);
