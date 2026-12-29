@@ -48,7 +48,7 @@ Add a case to a module in [cases](cases/). Start with the smallest inputs that s
 
 - `prompt` and `files` are visible to the agent. `bad` and `good` are offline controls.
 - `grade` checks the answer and files. Optional `actions` checks the tool record. `symptom` identifies the specific old failure. An unrelated error should fail without matching that signature.
-- [Full seed edits](cases/source.mjs) use the original TypeScript and reference generator. The host compares the syntax of saved edits to the pinned fix. A different implementation may need review. Only trusted fixtures run in the offline tests.
+- [Full seed edits](cases/source.mjs) use the original TypeScript and reference generator. The host compares the seed, other exports and generated reference separately against the pinned fix. A different implementation may need review. Only trusted fixtures run in the offline tests.
 - `processCheck` marks a recoverable tool error. A recovered run satisfied every other check.
 - Use `dev` to tune and reserve `holdout` for the final comparison. Once a case informs a change, use a fresh case to check transfer.
 

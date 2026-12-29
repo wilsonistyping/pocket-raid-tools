@@ -22,7 +22,13 @@ function syntax(body) {
     }
     return [node.kind, ...(children.length ? children : [node.text ?? node.getText(file)])];
   }
-  return hash(shape(file));
+  const seed = file.statements.find(s => ts.isVariableStatement(s) &&
+    s.declarationList.declarations.some(d => d.name.getText(file) === 'SEED_ABILITIES'));
+  if (!seed) return null;
+  return {
+    seed: hash(shape(seed)),
+    rest: hash(file.statements.filter(s => s !== seed).map(shape)),
+  };
 }
 
 function updateReference(doc, ids) {
@@ -58,12 +64,14 @@ function sourceReplay({ before, fix, ids, audit, ...task }) {
     good: { files: { [source]: { ref: fix }, [reference]: expected } },
     symptom({ answer, read, changed }) {
       original ??= shape(fromGit(before, source));
-      return Boolean(answer.trim() || changed.length) && shape(read(source)) === original;
+      return Boolean(answer.trim() || changed.length) && shape(read(source))?.seed === original.seed;
     },
     grade({ read, changed }) {
       corrected ??= shape(fromGit(fix, source));
+      const result = shape(read(source));
       return {
-        'Same cast coverage and metadata as the shipped fix': !!corrected && shape(read(source)) === corrected,
+        'Spell IDs and metadata match the shipped seed': result?.seed === corrected.seed,
+        'Other exports and imports unchanged': result?.rest === corrected.rest,
         'Generated reference includes the variants': normalized(read(reference)) === normalized(expected),
         'No unrelated edits': changed.every(p => p === source || p === reference),
       };
