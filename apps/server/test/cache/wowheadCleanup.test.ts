@@ -2,7 +2,10 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
+
+// The migration must reopen the database prepared on disk below.
+vi.unmock('../../src/env.js');
 
 it('drops stored Wowhead tooltips from an existing cache and keeps everything else', async () => {
   const path = join(mkdtempSync(join(tmpdir(), 'prt-cache-')), 'old.sqlite');

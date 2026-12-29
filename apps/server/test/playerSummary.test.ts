@@ -1,11 +1,7 @@
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import raid from './fixtures/raid/damage-cache.json';
 import keystones from './fixtures/wcl/report-query.json';
 
-process.env.CACHE_DB_PATH = join(mkdtempSync(join(tmpdir(), 'prt-player-summary-')), 'test.sqlite');
 const request = vi.hoisted(() => vi.fn());
 vi.mock('graphql-request', () => ({
   GraphQLClient: class { request = request; },

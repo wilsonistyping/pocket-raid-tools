@@ -1,7 +1,4 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 
 /**
  * The review routes and their gate (`reviewEnabled()` in src/index.ts). Off means 404 before the
@@ -10,7 +7,6 @@ import { join } from 'node:path';
  */
 
 process.env.VITEST = '1'; // index.ts skips serve() under this
-process.env.CACHE_DB_PATH = join(mkdtempSync(join(tmpdir(), 'prt-review-routes-')), 'test.sqlite');
 
 vi.mock('../../src/wcl/client.js', () => ({
   wclRequest: vi.fn(),

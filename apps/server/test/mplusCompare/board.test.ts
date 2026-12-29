@@ -1,7 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { readFileSync, mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 /**
@@ -10,8 +8,6 @@ import { fileURLToPath } from 'node:url';
  * The contracts that fail QUIETLY are the ones tested hardest: a board that silently truncates, a
  * skip that is not backfilled, a duplicate UI key, and cost spent before it was reserved.
  */
-
-process.env.CACHE_DB_PATH = join(mkdtempSync(join(tmpdir(), 'prt-board-')), 'test.sqlite');
 
 vi.mock('../../src/wcl/client.js', () => ({
   wclRequest: vi.fn(),

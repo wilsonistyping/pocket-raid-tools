@@ -1,7 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { readFileSync, mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 /**
@@ -21,8 +19,6 @@ import { fileURLToPath } from 'node:url';
  * A future intentional optimisation (e.g. collapsing the two playerDetails calls) should update
  * these deliberately; that is the point of pinning them.
  */
-
-process.env.CACHE_DB_PATH = join(mkdtempSync(join(tmpdir(), 'prt-cd-')), 'test.sqlite');
 
 vi.mock('../../src/wcl/client.js', () => ({
   wclRequest: vi.fn(),

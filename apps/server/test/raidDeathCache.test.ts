@@ -1,12 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import fatalHits from './fixtures/raid/fatal-hits.json';
 
 // Real wclRequest + real SQLite cache + the real services; only the network edge is replaced.
-// db.ts opens CACHE_DB_PATH at import, so it is pointed at a throwaway file first.
-process.env.CACHE_DB_PATH = join(mkdtempSync(join(tmpdir(), 'prt-raid-death-cache-')), 'test.sqlite');
 
 const { requestMock } = vi.hoisted(() => ({ requestMock: vi.fn() }));
 vi.mock('graphql-request', () => ({

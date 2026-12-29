@@ -1,9 +1,5 @@
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 
-process.env.CACHE_DB_PATH = join(mkdtempSync(join(tmpdir(), 'prt-talents-')), 'test.sqlite');
 const { getPlayerTalents } = await import('../src/services/talents.js');
 
 afterEach(() => vi.unstubAllGlobals());

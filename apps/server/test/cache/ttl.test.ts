@@ -1,7 +1,4 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 
 /**
  * Cache TTL (docs/SPEC-MPLUS-COMPARE.md §5).
@@ -13,9 +10,6 @@ import { join } from 'node:path';
  * No migration was needed: `cache.created_at` already existed and getCache simply ignored it.
  */
 
-// db.ts opens env.CACHE_DB_PATH at module load, so point it at a throwaway file BEFORE importing it.
-// env.ts loads the repo .env through dotenv, which does not override already-set process.env vars.
-process.env.CACHE_DB_PATH = join(mkdtempSync(join(tmpdir(), 'prt-cache-')), 'test.sqlite');
 const { getCache, setCache } = await import('../../src/cache/db.js');
 
 const MINUTE = 60_000;

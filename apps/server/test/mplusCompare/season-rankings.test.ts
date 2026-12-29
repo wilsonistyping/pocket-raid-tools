@@ -1,7 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { readFileSync, mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 /**
@@ -10,8 +8,6 @@ import { fileURLToPath } from 'node:url';
  * The contracts that matter here are the ones that fail QUIETLY if wrong: picking the wrong season,
  * caching a mutable leaderboard forever, and spending points on a page the board cannot afford.
  */
-
-process.env.CACHE_DB_PATH = join(mkdtempSync(join(tmpdir(), 'prt-season-')), 'test.sqlite');
 
 vi.mock('../../src/wcl/client.js', () => ({
   wclRequest: vi.fn(),
