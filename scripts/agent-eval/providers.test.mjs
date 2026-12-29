@@ -195,6 +195,22 @@ test('ripgrep evidence accepts file, line and count outputs but not an empty com
   assert.equal(replay(task, interpret(events, 'astra')).passed, false);
 });
 
+test('a different ripgrep IO failure is not a recurrence of a missing core test folder', async () => {
+  const task = (await loadCases()).find(t => t.id === 'core-handoff');
+  for (const [path, recurrence] of [['packages/core/test', true], ['.\\packages\\core\\test', true], ['a', false]]) {
+    const run = interpret([
+      { type: 'item.completed', item: { type: 'command_execution', command: 'rg pattern ' + path, exit_code: 2,
+        aggregated_output: 'rg: ' + path + ': IO error for operation on ' + path + ': File not found (os error 2)' } },
+      { type: 'item.completed', item: { type: 'agent_message', text: task.good.answer } },
+      { type: 'turn.completed' },
+    ], 'astra');
+    const score = replay(task, { ...run, calls: [...run.calls, ...task.good.calls] });
+    assert.equal(score.passed, false);
+    assert.equal(score.recovered, true);
+    assert.equal(score.reproduced, recurrence);
+  }
+});
+
 test('only credit the version printed by pnpm in a compound command', async () => {
   const task = (await loadCases()).find(t => t.id === 'package-manager');
   const attempt = (command, aggregated_output, text) => replay(task, interpret([

@@ -20,14 +20,14 @@ function contentSearch(command) {
   return [...searches].some(([, args]) => !/(?:^|\s)--(?:files|help|version|type-list)(?=\s|["']|$)/i.test(args));
 }
 
-function search({ signature, paths, before, after, ...task }) {
+function search({ signature, paths, before, after, missingRoot, ...task }) {
   const answer = JSON.stringify(paths);
   const retry = { ...caps(after), paths };
   return {
     ...task, windowsShell: 'rg', processCheck,
-    bad: { answer, calls: [caps(before, [signature], false), retry] },
+    bad: { answer, calls: [{ ...caps(before, [signature], false), ioPaths: missingRoot && [missingRoot] }, retry] },
     good: { answer, calls: [retry] },
-    symptom: ({ calls }) => failed(calls, signature),
+    symptom: ({ calls }) => calls.some(c => failed([c], signature) && (!missingRoot || c.ioPaths?.includes(missingRoot))),
     grade({ answer, changed }) {
       return {
         'Right files, no extras': equal(list(answer), paths),
@@ -96,7 +96,7 @@ export default [
     signature: 'rg-invalid-path',
   }),
   search({
-    id: 'core-handoff', split: 'holdout', prompt: handoff,
+    id: 'core-handoff', split: 'dev', prompt: handoff, missingRoot: 'packages/core/test',
     source: 'Three searches in two project roots targeted an absent core test folder. Original command with the relevant TypeScript tests at 7feda2d.',
     files: {
       'handoff.md': coreSearch,
