@@ -234,11 +234,12 @@ async function benchmarkInspector(page, result, selected) {
   const player = selected.players.find((p) => p.actorId === mark.actorId);
   const hit = player.marks[0];
   assert(mark.label.startsWith(hit.abilityName + ', ') && mark.label.includes(', ' + hit.amount + ' taken'));
-  // The first open loads a spell tooltip. Exercise the same local hit with the card cached.
+  // Verify the local inspector before timing. The external tooltip may be blocked.
   await page.locator('.tl-dmg').first().evaluate((button) => button.click());
   const sheet = page.locator('.sheet--damage');
-  await sheet.locator('.spell-card').waitFor();
-  await sheet.getByText('Loading…', { exact: true }).waitFor({ state: 'hidden' });
+  const link = sheet.getByRole('link', { name: /Wowhead/ });
+  await link.waitFor({ timeout: 5000 });
+  assert.equal(await link.getAttribute('href'), `https://www.wowhead.com/spell=${hit.abilityId}`);
   assert.equal(await sheet.locator('.damage-identity strong').textContent(), hit.abilityName);
   const close = '.sheet--damage [aria-label="Close"]';
   await page.locator(close).click();
