@@ -4,6 +4,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { api } from '../src/api.js';
 import { EncounterView } from '../src/components/EncounterView.js';
 
+// The jsdom VM exposes Response but omits the Web Streams constructor.
+const { ReadableStream } = await vi.importActual<Pick<typeof globalThis, 'ReadableStream'>>('node:stream/web');
+
 // Synthetic, deliberately small stream. Pull 1 is the longest and has the boss reference.
 const ref = { encounterID: 3183, difficulty: 5 };
 const report: ReportMeta = {

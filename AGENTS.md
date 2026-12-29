@@ -131,6 +131,8 @@ The essentials:
 
 ## Gotchas
 
+- For repeated local web runs, `pnpm --filter @raid/web test:vm` reuses worker threads to save
+  CPU and memory. VM globals can differ. Keep `pnpm test` for final verification.
 - The dev server runs SQLite migrations at module load — **restart the server** after editing
   `cache/db.ts`, and to be safe after `packages/core` changes.
 - For repeated server tests, `pnpm --filter @raid/server test:vm` reuses two processes.
