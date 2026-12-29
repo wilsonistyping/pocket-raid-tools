@@ -268,14 +268,6 @@ input {
   color: var(--muted);
   font-weight: 600;
 }
-.tag {
-  color: var(--muted);
-  font-size: var(--fs-label);
-  padding: var(--sp-2) 7px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  font-weight: 600;
-}
 .topbar-actions {
   margin-left: auto;
   display: flex;
@@ -1190,13 +1182,6 @@ button:disabled {
   align-items: center;
   gap: 7px;
   color: var(--muted);
-}
-.picker select {
-  background: var(--bg-elev2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: var(--sp-6) 9px;
-  max-width: 260px;
 }
 
 /* Icon-aware select (deaths "Killed by"): a trigger button + popover list, since a native <option>
@@ -2836,45 +2821,6 @@ button:disabled {
   color: var(--muted);
   padding: var(--sp-4) var(--sp-8);
 }
-.drawer-head {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-12);
-  margin-bottom: 14px;
-}
-.drawer-head .spell-icon {
-  border-radius: var(--radius);
-}
-.drawer-title {
-  font-size: var(--fs-title);
-  font-weight: 700;
-  margin-bottom: 6px;
-}
-.pill {
-  font-size: var(--fs-label);
-  padding: 3px var(--sp-8);
-  border: 1px solid var(--border-strong);
-  color: var(--muted);
-  font-weight: 600;
-}
-.drawer-meta {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 7px var(--sp-14);
-  margin: 0;
-  font-size: var(--fs-ui);
-}
-.drawer-meta dt {
-  color: var(--muted);
-  font-size: var(--fs-label);
-  align-self: center;
-  font-weight: 600;
-}
-.drawer-meta dd {
-  margin: 0;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
 
 /* ---- M2 Deaths view -------------------------------------------------- */
 /* Preventability — only the curated no-fault verdict is surfaced for now (comments.md #47).
@@ -3433,10 +3379,6 @@ button:disabled {
   gap: var(--sp-10);
   padding: var(--sp-2) var(--sp-12) var(--sp-10);
 }
-.ph-lanes.is-sheet .ph-lane-controls {
-  flex-wrap: wrap;
-  gap: var(--sp-10);
-}
 /* Dense hairline rows (the timeline's rhythm, not a form's): the class column is fixed so the
    icon grids align into a scannable table. Touch targets come from the invisible 40px hit
    expansion on each icon, not from row padding. */
@@ -3477,9 +3419,6 @@ button:disabled {
   }
   .filter-bar .ph-inline {
     gap: var(--sp-8) var(--sp-18);
-  }
-  .filter-bar .ph-inline-group {
-    gap: var(--sp-8);
   }
   .sheet-body .ph-ability,
   .filter-bar .ph-ability {
@@ -4766,42 +4705,6 @@ button.ph-identity {
   flex-direction: column;
   gap: var(--sp-10);
 }
-.compare-rows {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  background: var(--border-soft);
-  border: 1px solid var(--border);
-}
-.compare-row {
-  display: flex;
-  align-items: baseline;
-  gap: var(--sp-12);
-  padding: var(--sp-8) var(--sp-12);
-  background: var(--bg-elev);
-}
-.compare-row-rank {
-  color: var(--muted-dim);
-  font-variant-numeric: tabular-nums;
-  min-width: 3ch;
-}
-.compare-row-name {
-  color: var(--text);
-  flex: 1;
-  min-width: 0;
-}
-.compare-row-key {
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-.compare-row-amount {
-  color: var(--muted-dim);
-  font-size: var(--fs-base);
-  font-variant-numeric: tabular-nums;
-}
 .compare-scan {
   margin: 0;
   color: var(--muted-dim);
@@ -5337,9 +5240,6 @@ button.ph-identity {
   display: inline-flex;
   align-items: center;
   gap: var(--sp-6);
-}
-.review-legend .legend-hit rect {
-  stroke: var(--muted);
 }
 .review-sub {
   display: flex;
