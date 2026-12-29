@@ -9,7 +9,7 @@
     "preview": "vite preview --port 5173",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:vm": "vitest run --pool=vmThreads --maxWorkers=25% --vmMemoryLimit=128MB",
+    "test:vm": "vitest run --pool=vmThreads --maxWorkers=4 --vmMemoryLimit=128MB",
     "test:watch": "vitest"
   },
   "dependencies": {

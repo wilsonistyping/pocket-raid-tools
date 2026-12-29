@@ -122,8 +122,9 @@ The essentials:
 
 ## Gotchas
 
-- For repeated local web runs, `pnpm --filter @raid/web test:vm` reuses worker threads to save
-  CPU and memory. VM globals can differ. Keep `pnpm test` for final verification.
+- For repeated web runs, `pnpm --filter @raid/web test:vm` reuses four workers to save CPU and memory.
+  Vitest can share module state between files with a single VM worker. Use the standard `test`
+  command for one worker and for final verification.
 - The dev server runs SQLite migrations at module load — **restart the server** after editing
   `cache/db.ts`, and to be safe after `packages/core` changes.
 - The server's `dev` script is `node --watch --import tsx`, **not `tsx watch`**. `pnpm dev` (pnpm
