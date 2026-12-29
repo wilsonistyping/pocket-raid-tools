@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../src/api.js', () => ({
   api: {
     report: vi.fn(),
+    pollReport: vi.fn(),
     encounterCooldowns: vi.fn(),
     abilities: async () => [],
     playerSummary: () => new Promise(() => {}),
@@ -28,6 +29,7 @@ import { App } from '../src/App.js';
 const CODE = 'LIVEFIXTURE00';
 const NOW = Date.parse('2026-07-17T20:00:00Z');
 const reportMock = vi.mocked(api.report);
+const pollMock = vi.mocked(api.pollReport);
 
 function fight(id: number): Fight {
   return {
@@ -66,6 +68,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(NOW);
   reportMock.mockReset();
+  pollMock.mockReset();
   vi.mocked(api.encounterCooldowns).mockReset();
   window.history.replaceState(null, '', `/${CODE}`);
 });
@@ -138,11 +141,12 @@ describe('deferred player data', () => {
 
   it('discards a late Overview poll after the encounter has supplied players', async () => {
     let release!: (r: ReportMeta) => void;
-    reportMock.mockResolvedValueOnce({ ...report(1, NOW - 4000), playersDeferred: true })
+    reportMock.mockResolvedValueOnce({ ...report(1, NOW - 4000), playersDeferred: true, snapshot: 'upload-1' })
       .mockImplementationOnce(() => new Promise((resolve) => { release = resolve; }));
     vi.mocked(api.encounterCooldowns).mockResolvedValue(timeline(full()));
     await act(async () => { render(<App />); });
     await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(pollMock).not.toHaveBeenCalled();
     await visit('/encounter/3183');
     await act(async () => { release({ ...report(2, NOW), playersDeferred: true }); });
     await visit('/player/7');
@@ -175,18 +179,38 @@ afterEach(() => {
 });
 
 describe('live report polling', () => {
-  it('reloads a changed upload with the same end time, then leaves an identical poll alone', async () => {
+  it('discards a late full report poll after a manual timeline refresh', async () => {
+    const first = { ...full(), snapshot: 'upload-1' };
+    let release!: (meta: ReportMeta) => void;
+    reportMock.mockResolvedValueOnce({ ...first, playersDeferred: true });
+    pollMock.mockImplementationOnce(() => new Promise((resolve) => { release = resolve; }));
+    vi.mocked(api.encounterCooldowns).mockResolvedValueOnce(timeline(first))
+      .mockResolvedValueOnce(timeline({ ...full(3), snapshot: 'upload-3' }));
+    window.history.replaceState(null, '', '/' + CODE + '/encounter/3183');
+    await act(async () => { render(<App />); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    await act(async () => { fireEvent.click(screen.getByTitle(/Re-fetch this encounter/)); });
+    await act(async () => { release({ ...full(2), snapshot: 'upload-2' }); });
+    await visit('');
+    expect(screen.getByTestId('pull-count').textContent).toBe('3');
+    expect(api.encounterCooldowns).toHaveBeenCalledTimes(2);
+  });
+
+  it('reloads a corrected upload at the same end time and keeps it on a 204 or identical JSON', async () => {
     const first = { ...full(), snapshot: 'upload-1' };
     const corrected = { ...full(), snapshot: 'upload-2' };
-    reportMock.mockResolvedValueOnce({ ...first, playersDeferred: true }).mockResolvedValue(corrected);
+    reportMock.mockResolvedValueOnce({ ...first, playersDeferred: true });
+    pollMock.mockResolvedValueOnce(corrected).mockResolvedValueOnce(null).mockResolvedValueOnce(corrected);
     vi.mocked(api.encounterCooldowns).mockResolvedValueOnce(timeline(first)).mockResolvedValue(timeline(corrected));
     window.history.replaceState(null, '', '/' + CODE + '/encounter/3183');
     await act(async () => { render(<App />); });
     await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(pollMock).toHaveBeenCalledWith(CODE, first.snapshot);
     expect(api.encounterCooldowns).toHaveBeenCalledTimes(2);
-    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(120_000); });
+    expect(pollMock.mock.calls.slice(1)).toEqual([[CODE, corrected.snapshot], [CODE, corrected.snapshot]]);
     expect(api.encounterCooldowns).toHaveBeenCalledTimes(2);
-    expect(reportMock).toHaveBeenCalledTimes(3);
+    expect(reportMock).toHaveBeenCalledTimes(1);
   });
 
   it('revalidates an ordinary open and updates its pull list after one minute', async () => {

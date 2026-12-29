@@ -222,11 +222,14 @@ export function App() {
     const current = reportRef.current;
     if (current?.code !== code) return;
     try {
-      const meta = visibleMeta(await api.report(code, { overview: current.playersDeferred }));
+      const raw = current.snapshot && !current.playersDeferred
+        ? await api.pollReport(code, current.snapshot)
+        : await api.report(code, { overview: current.playersDeferred });
       // A timeline may have supplied the full report while this lightweight poll was in flight.
-      if (seq !== loadSeqRef.current || reportRef.current !== current) return;
+      if (seq !== loadSeqRef.current || reportRef.current !== current || raw === null) return;
       // A fight can finish or be re-exported without moving the last event timestamp.
-      if ((current.snapshot ?? current.endTime) === (meta.snapshot ?? meta.endTime)) return;
+      if ((current.snapshot ?? current.endTime) === (raw.snapshot ?? raw.endTime)) return;
+      const meta = visibleMeta(raw);
       setReport(meta);
       setError(null);
       recordReport(meta);
