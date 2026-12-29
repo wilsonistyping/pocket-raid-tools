@@ -53,6 +53,13 @@ export function materialize(files) {
     [relative(path), typeof v === 'string' ? v : fromGit(v.ref, v.path ?? path)]));
 }
 
+export function describeCase(task) {
+  const { id, prompt, source, split } = task;
+  const inputs = [prompt, materialize(task.files)];
+  return { id, prompt, source, split, inputs: hash(inputs),
+    fingerprint: hash([task.definition, ...inputs, task.bad, task.good]) };
+}
+
 export function writeTree(dir, files) {
   for (const [name, content] of Object.entries(files)) {
     const file = join(dir, relative(name));
