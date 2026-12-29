@@ -2,10 +2,12 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Duplex } from 'node:stream';
-import { brotliDecompressSync, createBrotliDecompress, createGunzip, gunzipSync } from 'node:zlib';
+import { brotliDecompressSync, createBrotliDecompress, createGunzip, gunzipSync, gzipSync } from 'node:zlib';
+import { Hono } from 'hono';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { GraphQLError } from 'graphql';
 import type { EncounterCooldownTimeline } from '@raid/core';
+import { compressAnalysis } from '../src/timelineCompression.js';
 
 // Exercise Hono, the WCL request guard and SQLite. Only the network is stubbed.
 process.env.CACHE_DB_PATH = join(mkdtempSync(join(tmpdir(), 'prt-raid-')), 'test.sqlite');
@@ -40,6 +42,22 @@ async function json(url: string) {
   const body = await res.json();
   expect(res.status, JSON.stringify(body.error)).toBe(200);
   return body;
+}
+
+async function expectEncoding(url: string, accept: string, encoding: string | null) {
+  const response = await get(url, accept);
+  expect(response.status).toBe(200);
+  expect(response.headers.get('content-type')).toContain('application/json');
+  expect(response.headers.get('content-encoding')).toBe(encoding);
+  const vary = response.headers.get('vary')!.toLowerCase().split(/, */);
+  expect(vary).toEqual(expect.arrayContaining(['accept-encoding', 'origin']));
+  if (encoding) expect(response.headers.has('content-length')).toBe(false);
+  const bytes = Buffer.from(await response.arrayBuffer());
+  const data = encoding === 'br' ? brotliDecompressSync(bytes) : encoding === 'gzip' ? gunzipSync(bytes) : bytes;
+  const plain = await get(url);
+  expect(plain.status).toBe(200);
+  expect(plain.headers.has('content-encoding')).toBe(false);
+  expect(data).toEqual(Buffer.from(await plain.arrayBuffer()));
 }
 
 function fight(id: number, encounterID = 3492) {
@@ -165,6 +183,35 @@ describe('raid analysis during streamed uploads', () => {
       expect(request).not.toHaveBeenCalled();
     } finally {
       reads.mockRestore();
+    }
+  });
+
+  it.each([deaths, damage + '&abilities=1298367'])('negotiates compression for %s', async (url) => {
+    request.mockImplementation(async (q, v) => analysisAnswer(q, v));
+    expect((await get(url, '*;q=0')).status).toBe(406);
+    expect(request).not.toHaveBeenCalled();
+    await expectEncoding(url, 'br, gzip', 'br');
+    await expectEncoding(url, 'br;q=0, *;q=0.5', 'gzip');
+    await expectEncoding(url, 'br;q=0, gzip;q=0', null);
+  });
+
+  it.each([deaths, damage])('leaves HEAD and validation errors uncompressed for %s', async (url) => {
+    request.mockImplementation(async (q, v) => analysisAnswer(q, v));
+    const head = await app.request(url, { method: 'HEAD', headers: { 'Accept-Encoding': 'br' } });
+    expect(head.status).toBe(200);
+    expect(head.body).toBeNull();
+    expect(head.headers.has('content-encoding')).toBe(false);
+    const error = await get(url.replace('/3492/', '/invalid/'), 'gzip');
+    expect(error.status).toBe(400);
+    expect(error.headers.has('content-encoding')).toBe(false);
+  });
+
+  it('leaves individual death details and the mechanic picker uncompressed', async () => {
+    request.mockImplementation(async (q, v) => analysisAnswer(q, v));
+    for (const url of [deaths.replace('?', '/2:7:1002?'), damage.replace('?', '/mechanics?')]) {
+      const response = await get(url, 'br');
+      expect(response.status).toBe(200);
+      expect(response.headers.has('content-encoding')).toBe(false);
     }
   });
 
@@ -558,7 +605,18 @@ describe('progressive raid timeline', () => {
   });
 });
 
-describe('timeline compression', () => {
+describe('encounter compression', () => {
+  it('keeps an already encoded response intact', async () => {
+    const bytes = gzipSync('{}');
+    const route = new Hono().get('/', compressAnalysis, (c) => c.body(bytes, 200, {
+      'Content-Encoding': 'gzip', 'Content-Length': String(bytes.length),
+    }));
+    const response = await route.request('/', { headers: { 'Accept-Encoding': 'br, gzip' } });
+    expect(response.headers.get('content-encoding')).toBe('gzip');
+    expect(response.headers.get('content-length')).toBe(String(bytes.length));
+    expect(Buffer.from(await response.arrayBuffer())).toEqual(bytes);
+  });
+
   it.each([
     ['gzip, deflate, br', 'br'],
     ['BR', 'br'],
@@ -568,15 +626,7 @@ describe('timeline compression', () => {
     ['identity, gzip;q=0.2', null],
     ['deflate', null],
   ])('negotiates %s without changing the timeline', async (accept, encoding) => {
-    const response = await get(encounter, accept!);
-    expect(response.status).toBe(200);
-    expect(response.headers.get('content-encoding')).toBe(encoding);
-    const vary = response.headers.get('vary')!.toLowerCase().split(/, */);
-    expect(vary).toEqual(expect.arrayContaining(['accept-encoding', 'origin']));
-    const bytes = Buffer.from(await response.arrayBuffer());
-    if (encoding) expect(response.headers.has('content-length')).toBe(false);
-    const data = encoding === 'br' ? brotliDecompressSync(bytes) : encoding === 'gzip' ? gunzipSync(bytes) : bytes;
-    expect(data.toString()).toBe(JSON.stringify(await json(encounter)));
+    await expectEncoding(encounter, accept!, encoding);
   });
 
   it('skips upstream work if no encoding is acceptable and leaves unrelated routes alone', async () => {
