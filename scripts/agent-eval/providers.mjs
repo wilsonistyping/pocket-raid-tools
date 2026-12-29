@@ -130,23 +130,35 @@ function searchPaths(command, output) {
   return [...paths];
 }
 
+function missingCommand(command, output, faults) {
+  const diagnostic = output.match(/^\s*([^\r\n:]+?)\s*:\s*The term .+is not recognized/im);
+  if (diagnostic) return diagnostic[1].match(/^(?:[.\\/]*)?(pnpm|rg|node)(?:\.(?:cmd|ps1|exe))?$/i)?.[1]?.toLowerCase();
+  if (!faults.includes('CommandNotFoundException')) return;
+  // A truncated diagnostic for a compound command doesn't identify which executable failed.
+  const simple = command.replace(/^.*?\s-Command\s+/i, '').trim();
+  if (!/[;|\n&]/.test(simple)) return simple.match(/^['"]?(pnpm|rg|node)(?:\.(?:cmd|ps1|exe))?(?:\s|['"]|$)/i)?.[1]?.toLowerCase();
+}
+
 // Save actions and the delivered answer. Never log reasoning blocks or raw tool output.
 export function interpret(events, providerName) {
-  const calls = [], pending = new Map();
+  const calls = [], pending = new Map(), started = new Set();
   let answer, usage, model, complete = false, error, limit;
   for (const e of events) {
     checkUsage(e);
     if (providerName === 'astra') {
+      if (e.type === 'item.started' && ['command_execution', 'file_change'].includes(e.item.type) && e.item.id) started.add(e.item.id);
       if (e.type === 'item.completed') {
         const i = e.item;
+        started.delete(i.id);
+        if (['declined', 'denied', 'permission_denied', 'cancelled', 'interrupted'].includes(i.status))
+          throw new Error('Trial tool was denied or interrupted');
         if (i.type === 'agent_message' && i.phase !== 'commentary') answer = i.text;
         if (i.type === 'command_execution') {
           const output = i.aggregated_output ?? '';
           const faults = diagnostics(output).map(hit => hit.code);
           const version = pnpmVersion(i.command, output);
           const number = output.match(/^\s*(\d+)\s*$/m)?.[1];
-          const missing = output.match(/^(?:[.\\/]*)?(pnpm|rg|node)(?:\.(?:cmd|ps1|exe))?\s*:\s*The term .+is not recognized/im)?.[1]?.toLowerCase() ??
-            (faults.includes('CommandNotFoundException') ? i.command.match(/\b(pnpm|rg|node)\b/i)?.[1]?.toLowerCase() : undefined);
+          const missing = missingCommand(i.command, output, faults);
           const paths = searchPaths(i.command, output);
           const flags = [...new Set(output.match(/(?:^|\s)--[a-z][\w-]*/gm)?.map(f => f.trim()))];
           const tests = output.match(/^(?:#|ℹ)\s+tests\s+(\d+)/m)?.[1];
@@ -168,11 +180,15 @@ export function interpret(events, providerName) {
             calls.push(call);
             pending.set(b.id, call);
           }
-          if (b.type === 'tool_result' && pending.has(b.tool_use_id)) pending.get(b.tool_use_id).ok = !b.is_error;
+          if (b.type === 'tool_result' && pending.has(b.tool_use_id)) {
+            pending.get(b.tool_use_id).ok = !b.is_error;
+            pending.delete(b.tool_use_id);
+          }
         }
       }
       if (e.type === 'rate_limit_event') limit = e.rate_limit_info;
       if (e.type === 'result') {
+        if (e.permission_denials?.length) throw new Error('Trial tool permission denied');
         complete = e.subtype === 'success' && !e.is_error;
         if (!complete) error = e.result || e.subtype;
         else answer = e.result;
@@ -181,6 +197,7 @@ export function interpret(events, providerName) {
     }
   }
   if (!complete || !answer?.trim() || error) throw new Error(error || 'Missing final answer or completed turn');
+  if (pending.size || started.size) throw new Error('Incomplete trial tool call');
   return { calls, answer, usage, model, limit };
 }
 

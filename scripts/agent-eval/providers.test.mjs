@@ -69,10 +69,29 @@ test('Claude Code tool calls only succeed with a matching tool result', () => {
     ] } },
     { type: 'result', subtype: 'success', result: 'answer' },
   ];
+  assert.throws(() => interpret(events, 'claude'), /Incomplete/);
+  events[0].message.content.pop();
   const run = interpret(events, 'claude');
-  assert.deepEqual(run.calls.map(c => c.ok), [true, false, false]);
+  assert.deepEqual(run.calls.map(c => c.ok), [true, false]);
+  events[2].permission_denials = [{ tool_name: 'Glob' }];
+  assert.throws(() => interpret(events, 'claude'), /permission denied/);
   assert.ok(!JSON.stringify(run).includes('private output'));
   assert.throws(() => interpret([{ type: 'result', subtype: 'error_max_turns' }], 'claude'), /max_turns/);
+});
+
+test('denied and unfinished actions are excluded but unrelated command errors count', () => {
+  const item = { id: '1', type: 'command_execution', command: 'node --version; which node', exit_code: 1 };
+  const end = [{ type: 'item.completed', item: { type: 'agent_message', text: 'Done' } }, { type: 'turn.completed' }];
+  const read = extra => interpret([{ type: 'item.completed', item: { ...item, ...extra } }, ...end], 'astra');
+  assert.throws(() => read({ status: 'declined' }), /denied/);
+  assert.throws(() => interpret([{ type: 'item.started', item }, ...end], 'astra'), /Incomplete/);
+  const id = '+ FullyQualifiedErrorId : CommandNotFoundException';
+  for (const aggregated_output of [id, "v22.0.0\nwhich : The term 'which' is not recognized\n" + id]) {
+    const call = read({ aggregated_output }).calls[0];
+    assert.equal(call.missing, undefined);
+    assert.equal(call.ok, false);
+    assert.ok(call.faults.includes('CommandNotFoundException'));
+  }
 });
 
 test('structured limit events supersede later errors and successful-looking results', () => {
