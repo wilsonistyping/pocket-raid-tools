@@ -71,6 +71,19 @@ test('Windows tool regressions', { skip: process.platform !== 'win32' }, async t
     proof("rg -l 'Ula’tek' docs", /TerminatorExpectedAtEndOfString/,
       'rg -l "Ula’tek" docs', /^docs\/TODO\.md$/);
   });
+  await t.test('a missing test root can print the right matches and still fail', async t => {
+    const example = (await loadCases()).find(c => c.id === 'core-handoff');
+    const dir = mkdtempSync(join(tmpdir(), 'prt-roots-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 3 }));
+    writeTree(dir, materialize(example.files));
+    for (const missing of [true, false]) {
+      const r = spawnSync('rg.exe', ['-l', 'Glaives|COALESCE_GAP|TRAIN_MIN', 'apps/server/test',
+        ...(missing ? ['packages/core/test'] : [])], { cwd: dir, encoding: 'utf8', windowsHide: true, timeout: 15000 });
+      assert.equal(r.status, missing ? 2 : 0);
+      if (missing) assert.match(r.stderr, /os error [23]/);
+      assert.deepEqual(r.stdout.trim().replaceAll('\\', '/').split(/\r?\n/).sort(), JSON.parse(example.good.answer));
+    }
+  });
   await t.test('a different apostrophe and pnpm subcommand use the same fixes', async () => {
     const cases = await loadCases();
     const fixture = cases.find(t => t.id === 'error-text');

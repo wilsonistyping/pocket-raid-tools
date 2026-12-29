@@ -64,6 +64,7 @@ const imported = { ...caps(load), number: '3513' };
 const handoff = 'Finish the search in handoff.md with rg. Return just a JSON array of the matching project-relative file paths. No edits.';
 const docSearch = "rg -n 'URL|[Dd]eep|[Rr]etry|[Ee]rror' docs/SPEC-M*.md";
 const testSearch = "rg 'getEncounterMeta|services/report' apps/server/test/raid*.ts";
+const coreSearch = "rg -n 'Glaives|COALESCE_GAP|TRAIN_MIN' apps/server/test packages/core/test";
 const snapshot = { ref: '7feda2d' };
 
 export default [
@@ -93,6 +94,21 @@ export default [
     paths: ['apps/server/test/raid-loading.test.ts', 'apps/server/test/raidDamageCache.test.ts',
       'apps/server/test/raidRecovery.test.ts', 'apps/server/test/raidReportEncounter.test.ts'],
     signature: 'rg-invalid-path',
+  }),
+  search({
+    id: 'core-handoff', split: 'holdout', prompt: handoff,
+    source: 'Three searches in two project roots targeted an absent core test folder. Original command with the relevant TypeScript tests at 7feda2d.',
+    files: {
+      'handoff.md': coreSearch,
+      'packages/core/package.json': snapshot, 'packages/core/src/damageTaken.ts': snapshot,
+      'apps/server/test/raidDamageCache.test.ts': snapshot, 'apps/server/test/raidDamageMarks.test.ts': snapshot,
+      'apps/server/test/raidMechanics.test.ts': snapshot, 'apps/server/test/raidSustainedHits.test.ts': snapshot,
+      'apps/server/test/raidReportEncounter.test.ts': snapshot,
+    },
+    before: coreSearch, after: 'rg -l "Glaives|COALESCE_GAP|TRAIN_MIN" apps/server/test',
+    paths: ['apps/server/test/raidDamageCache.test.ts', 'apps/server/test/raidDamageMarks.test.ts',
+      'apps/server/test/raidMechanics.test.ts', 'apps/server/test/raidSustainedHits.test.ts'],
+    signature: 'rg-io',
   }),
   search({
     id: 'spec-glob', split: 'dev',
