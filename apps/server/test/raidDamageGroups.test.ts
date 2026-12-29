@@ -190,6 +190,34 @@ describe('reading a heavy mechanic', () => {
   });
 });
 
+describe('many viewers on stored groups', () => {
+  it('parses the stored groups once for everyone who asks together', async () => {
+    const alone = await load();
+    const parse = vi.spyOn(JSON, 'parse');
+    const hitPages = () => parse.mock.calls.filter(([text]) => String(text).includes('"maxHitPoints"')).length;
+    await load();
+    const once = hitPages();
+    expect(once).toBe(6);
+    parse.mockClear();
+    const viewers = await Promise.all(Array.from({ length: 10 }, () => load()));
+    expect(hitPages()).toBe(once);
+    parse.mockRestore();
+    for (const timeline of viewers) expect(timeline).toEqual(alone);
+  });
+
+  it('lets other requests run between groups', async () => {
+    pullCount = 20;
+    await load();
+    let turns = 0;
+    let done = false;
+    const count = () => { turns++; if (!done) setImmediate(count); };
+    setImmediate(count);
+    await load();
+    done = true;
+    expect(turns).toBeGreaterThanOrEqual(5);
+  });
+});
+
 describe('a group that fails', () => {
   it.each([
     ['a dropped connection', () => { throw new Error('socket hang up'); }],

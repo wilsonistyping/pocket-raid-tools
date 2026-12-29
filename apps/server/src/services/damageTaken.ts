@@ -1,3 +1,4 @@
+import { setImmediate } from 'node:timers/promises';
 import {
   buildDamageMechanics,
   findEncounterGroup,
@@ -14,7 +15,7 @@ import type {
   DamageTakenMark,
   EncounterDamageTimeline,
 } from '@raid/core';
-import { cachedAgeMs, wclRequest } from '../wcl/client.js';
+import { cacheKey, cachedAgeMs, wclRequest } from '../wcl/client.js';
 import { DAMAGE_ABILITIES_QUERY, REVIEW_EVENTS_QUERY } from '../wcl/queries.js';
 import { getEncounterMeta, getReportSnapshot } from './report.js';
 import { analysisVersion } from './raidEvents.js';
@@ -91,8 +92,7 @@ export function groupPullsByHits(pulls: Fight[], hits: number): Fight[][] {
   return groups;
 }
 
-/** Every hit of the selected mechanics in a raid encounter. */
-async function loadRaidHits(
+async function readRaidHits(
   meta: ReportMeta, encounter: EncounterGroup, filter: string, hits: number, fresh: boolean,
 ): Promise<WclEvent[]> {
   const { code } = meta;
@@ -101,13 +101,33 @@ async function loadRaidHits(
   const all = rangeOf(pulls);
   const stored = cachedAgeMs(REVIEW_EVENTS_QUERY, damagePageVars(code, all.fightIDs, all.start, all.end, filter)) != null;
   const groups = stored ? [pulls] : groupPullsByHits(pulls, hits);
-  const events = await mapLimit(groups, GROUPS_AT_ONCE, (group) => {
+  const events = await mapLimit(groups, GROUPS_AT_ONCE, async (group) => {
+    // Stored groups parse without ever waiting on the network. Let other requests in between them.
+    await setImmediate();
     const { fightIDs, start, end } = rangeOf(group);
     return fetchEvents(code, fightIDs, start, end, 'DamageTaken', filter, fresh, {
       strict: true, version: analysisVersion(meta, { ...encounter, pulls: group }), project: timelineHit,
     });
   });
   return events.flat();
+}
+
+const hitReads = new Map<string, Promise<WclEvent[]>>();
+
+/**
+ * Every hit of the selected mechanics in a raid encounter. Viewers of a live report all ask when a pull
+ * lands, so they share one read rather than each parsing the stored groups. Don't change the events.
+ */
+function loadRaidHits(
+  meta: ReportMeta, encounter: EncounterGroup, filter: string, hits: number, fresh: boolean,
+): Promise<WclEvent[]> {
+  const key = cacheKey('damage-hits', [meta.code, meta.snapshot, encounter.pulls, filter, fresh]);
+  let read = hitReads.get(key);
+  if (!read) {
+    read = readRaidHits(meta, encounter, filter, hits, fresh).finally(() => hitReads.delete(key));
+    hitReads.set(key, read);
+  }
+  return read;
 }
 
 /**
