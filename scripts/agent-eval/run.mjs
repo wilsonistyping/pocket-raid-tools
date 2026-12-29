@@ -9,8 +9,9 @@ import { invoke, localTools, provider } from './providers.mjs';
 const string = { type: 'string' };
 const { values: opt } = parseArgs({ options: {
   live: string, stage: string, profiles: string, cases: string, split: string, repeat: string, jobs: string,
-  until: string, timeout: string, list: { type: 'boolean' },
+  config: string, until: string, timeout: string, list: { type: 'boolean' },
 } });
+const readProfiles = () => JSON.parse(text(opt.config ?? join(lab, 'profiles.json')));
 if ([opt.live, opt.stage, opt.list].filter(Boolean).length > 1) throw new Error('Choose one of --live, --stage or --list');
 const all = await loadCases();
 const chosen = opt.cases?.split(',') ?? all.map(t => t.id);
@@ -24,7 +25,7 @@ if (opt.list) {
   for (const t of tasks) console.log(t.split, t.id, t.source);
 } else if (opt.stage) {
   const name = opt.profiles ?? 'project';
-  const profiles = JSON.parse(text(join(lab, 'profiles.json')));
+  const profiles = readProfiles();
   if (tasks.length !== 1 || !Object.hasOwn(profiles, name)) throw new Error('Stage one profile and one case');
   const cache = join(root, '.cache/agent-eval');
   mkdirSync(cache, { recursive: true });
@@ -64,7 +65,7 @@ async function trial(client, task, profile, ms) {
 }
 
 async function run() {
-  const configs = JSON.parse(text(join(lab, 'profiles.json')));
+  const configs = readProfiles();
   const names = (opt.profiles ?? 'baseline,project').split(',');
   if (!names.every(k => /^[a-z][a-z0-9-]*$/.test(k) && Object.hasOwn(configs, k)) ||
       names.length !== new Set(names).size) throw new Error('Check profile selection');

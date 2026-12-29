@@ -1,9 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { lab, loadCases, readTree, text } from './lab.mjs';
+import { lab, loadCases, readTree, text, writeTree } from './lab.mjs';
 import { prepare, stage } from './environment.mjs';
 
 const profiles = JSON.parse(text(join(lab, 'profiles.json')));
@@ -38,6 +39,18 @@ test('the staged workspace excludes answers, histories and the grading code', as
   assert.deepEqual(Object.keys(files).sort(), [...Object.keys(project.content), '.claude/' + path, 'pull-36.csv'].sort());
   assert.equal(trial.system.includes(task.good.answer), false);
   assert.equal(trial.system.includes(project.content['.claude/rules/frontend.md']), false);
+});
+
+test('a local profile file can pin a previous candidate without changing the defaults', t => {
+  const dir = scratch(t);
+  writeTree(dir, { 'profiles.json': JSON.stringify({ prior: profiles.baseline }) });
+  const r = spawnSync(process.execPath, [join(lab, 'run.mjs'), '--stage', 'astra', '--config', join(dir, 'profiles.json'),
+    '--cases', 'infusion-targets', '--profiles', 'prior'], { encoding: 'utf8', timeout: 15000 });
+  assert.equal(r.status, 0, r.stderr);
+  const staged = r.stdout.trim();
+  assert.ok(staged.startsWith(join(lab, '../../.cache/agent-eval/example-')));
+  t.after(() => rmSync(staged, { recursive: true, force: true, maxRetries: 3 }));
+  assert.equal(text(join(staged, 'workspace/AGENTS.md')), prepare(profiles.baseline).content['AGENTS.md']);
 });
 
 test('rejects paths outside the profile and fixtures shadowing project rules', t => {
