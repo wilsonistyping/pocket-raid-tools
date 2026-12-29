@@ -161,11 +161,7 @@ describe('a stored report that is still public', () => {
 
 describe('a phone catching up after it was locked or offline', () => {
   const upstreamReads = () => requestMock.mock.calls.length;
-  const check = async (query = '') => {
-    const { snapshot } = await (await get(REPORT)).json() as { snapshot?: string };
-    requestMock.mockClear();
-    return get(`${REPORT}?pollSnapshot=${snapshot ?? 'none'}${query}`);
-  };
+  const check = (query = '') => get(`${REPORT}?pollSnapshot=old${query}`);
 
   it('gets a copy at most 20 seconds old, while ordinary polls keep sharing one for a minute', async () => {
     await store(REPORT);
@@ -176,6 +172,13 @@ describe('a phone catching up after it was locked or offline', () => {
     await check();
     expect(upstreamReads()).toBe(0);
     await check('&catchUp=1');
+    expect(upstreamReads()).toBeGreaterThan(0);
+  });
+
+  it('gets the same when the browser dropped the page and opens it again', async () => {
+    await store(REPORT);
+    wait(20_001);
+    await get(`${REPORT}?overview=1`);
     expect(upstreamReads()).toBeGreaterThan(0);
   });
 

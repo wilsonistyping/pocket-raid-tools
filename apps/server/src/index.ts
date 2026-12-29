@@ -403,7 +403,9 @@ app.get('/api/reports/:code', async (c) => {
     const pollSnapshot = fresh ? undefined : c.req.query(overview ? 'pollOverviewSnapshot' : 'pollSnapshot');
     if (pollSnapshot) c.header('Cache-Control', 'private, no-store');
     const { meta, hydrate } = await getReportSnapshot(c.req.param('code'), {
-      fresh, revalidate: true, catchUp: c.req.query('catchUp') === '1',
+      fresh, revalidate: true,
+      // Opening a report counts too: a phone often drops a locked page and reloads it on return.
+      catchUp: !pollSnapshot || c.req.query('catchUp') === '1',
     });
     // Only skip the body after the usual report validation and upload check.
     if (pollSnapshot && pollSnapshot === meta.snapshot) return c.body(null, 204);
