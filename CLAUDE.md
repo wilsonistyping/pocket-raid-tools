@@ -145,6 +145,8 @@ The essentials:
 - For repeated web runs, `pnpm --filter @raid/web test:vm` reuses four workers to save CPU and memory.
   Vitest can share module state between files with a single VM worker. Use the standard `test`
   command for one worker and for final verification.
+- For screenshots in ignored QA runs, use
+  `rg --files --hidden --no-ignore --iglob '*.{png,jpg,webp}' -g '!node_modules' .cache`.
 - The dev server runs SQLite migrations at module load — **restart the server** after editing
   `cache/db.ts`, and to be safe after `packages/core` changes.
 - For repeated server tests, `pnpm --filter @raid/server test:vm` reuses two processes.
