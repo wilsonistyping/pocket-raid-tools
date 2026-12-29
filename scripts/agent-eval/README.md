@@ -12,6 +12,8 @@ The first command lists cases and their sources. The second checks known failure
 
 `pnpm test` includes the log checker and paired scoring tests, which work in a shallow checkout. `pnpm test:agents` runs the full local suite, including historical project code, grader checks and tool probes. Windows probes need ripgrep, Corepack and a cached pnpm installation. They leave the execution policy alone.
 
+To check the Back and phone review answers against the original tests, run `node scripts/agent-eval/route-replay.mjs`. It needs `tar` and the pinned dependencies in the local pnpm store. It extracts three revisions into temporary directories, runs the untouched app first, then breaks one behavior at a time. A timeout or unrelated failure fails the replay.
+
 ## Live comparison
 
 Live runs send the selected inputs to the provider and use its allowance. Use trusted cases without secrets. The default comparison uses the original guides and the current project files. It leaves out held-back cases until you select them.
