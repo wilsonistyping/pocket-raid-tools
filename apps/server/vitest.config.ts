@@ -7,6 +7,8 @@ import { defineConfig } from 'vitest/config';
  */
 export default defineConfig({
   test: {
+    // pnpm test runs both packages at once. Leave half the CPUs for the other pool.
+    maxWorkers: '50%',
     include: ['test/**/*.test.ts'],
     environment: 'node',
   },
