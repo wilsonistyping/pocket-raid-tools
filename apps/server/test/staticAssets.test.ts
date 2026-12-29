@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { brotliCompressSync, brotliDecompressSync, gzipSync, gunzipSync } from 'node:zlib';
 import { afterAll, expect, it, vi } from 'vitest';
-import { LANDING_SPLASH_URL } from '@raid/core';
+import { LANDING_SPLASH_PHONE_URL, LANDING_SPLASH_URL } from '@raid/core';
 
 // CI runs tests before the web build. Give the real static handler its own dist.
 const repoRoot = mkdtempSync(join(tmpdir(), 'prt-static-'));
@@ -37,13 +37,14 @@ vi.doMock('../src/env.js', async (importOriginal) => {
 });
 const { app } = await import('../src/index.js');
 
-const splash = join(dist, LANDING_SPLASH_URL);
+const splashes = [[LANDING_SPLASH_URL, 'image/jpeg'], [LANDING_SPLASH_PHONE_URL, 'image/avif']] as const;
 
-it('revalidates the landing art on GET and HEAD without resending its bytes', async () => {
+it.each(splashes)('revalidates %s on GET and HEAD without resending its bytes', async (url, type) => {
+  const splash = join(dist, url);
   writeFileSync(splash, 'artwork');
-  const first = await app.request(LANDING_SPLASH_URL);
+  const first = await app.request(url);
   expect(first.status).toBe(200);
-  expect(first.headers.get('content-type')).toBe('image/jpeg');
+  expect(first.headers.get('content-type')).toBe(type);
   expect(first.headers.get('cache-control')).toBe('no-cache');
   expect(await first.text()).toBe('artwork');
   const etag = first.headers.get('etag')!;
@@ -51,34 +52,36 @@ it('revalidates the landing art on GET and HEAD without resending its bytes', as
 
   for (const method of ['GET', 'HEAD']) {
     for (const match of [etag, `"other", W/${etag}`, '*']) {
-      const response = await app.request(LANDING_SPLASH_URL, { method, headers: { 'If-None-Match': match } });
+      const response = await app.request(url, { method, headers: { 'If-None-Match': match } });
       expect(response.status).toBe(304);
       expect(response.headers.get('etag')).toBe(etag);
-      expect(response.headers.get('content-type')).toBe('image/jpeg');
+      expect(response.headers.get('content-type')).toBe(type);
       expect(response.headers.get('cache-control')).toBe('no-cache');
       expect(response.body).toBeNull();
     }
   }
 });
 
-it('keeps byte ranges and POST requests on the existing static path', async () => {
+it.each(splashes)('keeps byte ranges and POST requests for %s on the existing static path', async (url) => {
+  const splash = join(dist, url);
   writeFileSync(splash, 'artwork');
-  const part = await app.request(LANDING_SPLASH_URL, { headers: { Range: 'bytes=1-3' } });
+  const part = await app.request(url, { headers: { Range: 'bytes=1-3' } });
   expect(part.status).toBe(206);
   expect(part.headers.get('content-range')).toBe('bytes 1-3/7');
   expect(part.headers.has('etag')).toBe(false);
   expect(await part.text()).toBe('rtw');
 
-  const post = await app.request(LANDING_SPLASH_URL, { method: 'POST', headers: { 'If-None-Match': '*' } });
+  const post = await app.request(url, { method: 'POST', headers: { 'If-None-Match': '*' } });
   expect(post.headers.has('etag')).toBe(false);
   expect(post.headers.has('cache-control')).toBe(false);
   expect(post.status).not.toBe(304);
   await post.arrayBuffer();
 });
 
-it('sends new bytes after a same-size replacement and leaves missing art to the SPA', async () => {
+it.each(splashes)('sends new bytes after a same-size replacement of %s and leaves missing art to the SPA', async (url) => {
+  const splash = join(dist, url);
   writeFileSync(splash, 'first');
-  const first = await app.request(LANDING_SPLASH_URL, { method: 'HEAD' });
+  const first = await app.request(url, { method: 'HEAD' });
   const etag = first.headers.get('etag')!;
   expect(etag).toBeTruthy();
   expect(first.headers.get('content-length')).toBe('5');
@@ -86,14 +89,14 @@ it('sends new bytes after a same-size replacement and leaves missing art to the 
   const replacement = join(dist, 'replacement.jpg');
   writeFileSync(replacement, 'other');
   renameSync(replacement, splash);
-  const changed = await app.request(LANDING_SPLASH_URL, { headers: { 'If-None-Match': etag } });
+  const changed = await app.request(url, { headers: { 'If-None-Match': etag } });
   expect(changed.status).toBe(200);
   expect(changed.headers.get('etag')).toBeTruthy();
   expect(changed.headers.get('etag')).not.toBe(etag);
   expect(await changed.text()).toBe('other');
 
   rmSync(splash);
-  const missing = await app.request(LANDING_SPLASH_URL, { headers: { 'If-None-Match': '*' } });
+  const missing = await app.request(url, { headers: { 'If-None-Match': '*' } });
   expect(missing.status).toBe(200);
   expect(missing.headers.has('cache-control')).toBe(false);
   expect(missing.headers.has('etag')).toBe(false);

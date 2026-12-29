@@ -169,7 +169,7 @@ export function atlasUrl(name: string): string {
  * web app's public assets. A missing asset just leaves the plain --bg surface — the landing must
  * stay fully usable without it.
  */
-export { LANDING_SPLASH_URL } from '@raid/core';
+export { LANDING_SPLASH_PHONE_URL, LANDING_SPLASH_URL } from '@raid/core';
 
 /**
  * Atlas name of a spec's talent-panel background art (the wide class|spec splash), from WCL

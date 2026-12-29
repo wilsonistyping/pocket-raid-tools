@@ -2514,9 +2514,19 @@ button:disabled {
      a 404 or unset var degrades to the plain --bg surface. */
   background-image:
     linear-gradient(180deg, rgba(6, 7, 9, 0.78), rgba(6, 7, 9, 0.5) 45%, rgba(6, 7, 9, 0.88)),
-    var(--landing-splash, none);
+    var(--landing-art);
+  --landing-art: var(--landing-splash, none);
   background-size: cover;
   background-position: center 30%;
+}
+/* The phone file is a center crop, 4:5. Below 5:7 the viewport minus the top bar is narrower than
+   the crop, so `cover` paints the same pixels from either file. Browsers without AVIF keep the JPG. */
+@supports (background-image: image-set(url('a.avif') type('image/avif'))) {
+  @media (max-width: 639px) and (max-aspect-ratio: 5/7) {
+    .landing {
+      --landing-art: var(--landing-splash-phone, none);
+    }
+  }
 }
 /* ---- Attribution / legal footer (landing + overview scroll bottoms) ---- */
 .site-footer {

@@ -4,7 +4,7 @@ import { api } from '../api.js';
 import { clearRecents, listLinkedGuilds, listRecents } from '../history.js';
 import { relativeTime } from '../format.js';
 import { usePointerKind } from '../responsive.js';
-import { LANDING_SPLASH_URL } from '../wow.js';
+import { LANDING_SPLASH_PHONE_URL, LANDING_SPLASH_URL } from '../wow.js';
 import { ConfirmDialog } from './ConfirmDialog.js';
 import { GuildBrowser } from './GuildBrowser.js';
 import { SiteFooter } from './SiteFooter.js';
@@ -145,10 +145,11 @@ export function Landing({ isHome, code, onCode, onSubmit, loading, onPick, onSit
   }, [pointerKind]);
 
   // A report link mounts this page while its report loads. Leave the art out until Home, so it
-  // doesn't compete with that report for bandwidth.
+  // doesn't compete with that report for bandwidth. The stylesheet picks one file; only it downloads.
   const splash = loadLinked
     ? ({
         '--landing-splash': `url(${LANDING_SPLASH_URL})`,
+        '--landing-splash-phone': `url(${LANDING_SPLASH_PHONE_URL})`,
       } as React.CSSProperties)
     : undefined;
 
