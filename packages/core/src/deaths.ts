@@ -93,10 +93,10 @@ function compareImpacts(a: Impact, b: Impact) {
  */
 function impactEvidence<T extends Impact>(
   hits: T[], trigger?: number,
-): T | 'ambiguous' | undefined {
+): { hit: T | undefined; tied: boolean } {
   if (trigger != null) {
     const matches = hits.filter((h) => h.offsetMs === trigger && h.amount > 0);
-    return matches.length > 1 ? 'ambiguous' : matches[0];
+    return { hit: matches[0], tied: matches.length > 1 };
   }
   let last: T | undefined;
   let tied = false;
@@ -110,14 +110,14 @@ function impactEvidence<T extends Impact>(
       tied = true;
     }
   }
-  return tied ? 'ambiguous' : last;
+  return { hit: last, tied };
 }
 
 export function fatalImpact<T extends Impact>(
   hits: T[], trigger?: number,
 ): T | undefined {
-  const hit = impactEvidence(hits, trigger);
-  return hit === 'ambiguous' ? undefined : hit;
+  const { hit, tied } = impactEvidence(hits, trigger);
+  return tied ? undefined : hit;
 }
 
 function blowCandidates(hits: DamageTakenEntry[], kb: KillingBlow) {
@@ -126,8 +126,21 @@ function blowCandidates(hits: DamageTakenEntry[], kb: KillingBlow) {
     (kb.sourceInstance == null || h.sourceInstance == null || h.sourceInstance === kb.sourceInstance));
 }
 
-function fatalHit(hits: DamageTakenEntry[], kb: KillingBlow) {
-  return impactEvidence(blowCandidates(hits, kb), kb.deathSave ? kb.offsetMs : undefined);
+function fatalHit(hits: DamageTakenEntry[], kb: KillingBlow, recap?: DamageTakenEntry[]) {
+  const trigger = kb.deathSave ? kb.offsetMs : undefined;
+  const scoped = impactEvidence(blowCandidates(hits, kb), trigger);
+  if (!recap) return scoped;
+  const embedded = impactEvidence(blowCandidates(recap, kb), trigger);
+  if (!scoped.hit) return embedded;
+  if (!embedded.hit) return scoped;
+
+  // Only a tie at the winning rank matters. A death save fixes the rank at its trigger.
+  const rank = trigger == null ? compareImpacts(scoped.hit, embedded.hit) : 0;
+  if (rank !== 0) return rank > 0 ? scoped : embedded;
+  return {
+    hit: scoped.hit,
+    tied: scoped.tied || embedded.tied || conflictingHits(scoped.hit, embedded.hit),
+  };
 }
 
 /** Instant kills have a timestamp but no damage payload. A death save names the original impact. */
@@ -210,9 +223,9 @@ function resolveKillingBlow(
     actorId: entry.id, pullId: entry.fight, offsetMs: entry.timestamp - fightStart, previousDeathMs,
   }, blow);
   if (instant != null) return { ...blow, offsetMs: instant };
-  const lethal = fatalHit(hits, blow);
+  const { hit, tied } = fatalHit(hits, blow);
   // Only the marker may narrow the source before detail checks for competing hits.
-  return lethal && lethal !== 'ambiguous' ? withHit(blow, lethal, true) : blow;
+  return hit && !tied ? withHit(blow, hit, true) : blow;
 }
 
 /** Both streams can contain non-damage events and damage to other units. */
@@ -461,18 +474,13 @@ export function buildDeathDetail(args: {
   if (kb && instant != null) {
     killingBlow = { ...kb, offsetMs: instant };
   } else if (kb) {
-    const scoped = fatalHit(windowed, kb);
-    const embedded = fatalHit(death.recentDamage, kb);
-    if (scoped === 'ambiguous' || embedded === 'ambiguous' ||
-        (scoped && embedded && (kb.deathSave || compareImpacts(scoped, embedded) === 0) &&
-          conflictingHits(scoped, embedded))) {
+    const { hit, tied } = fatalHit(windowed, kb, death.recentDamage);
+    if (tied) {
       killingBlow = withoutHit(kb);
-    } else if (scoped) {
-      fatal = scoped;
-      killingBlow = withHit(kb, scoped);
-    } else if (embedded) {
-      killingBlow = withHit(kb, embedded);
-      if (windowed.length) hits.push(embedded);
+    } else if (hit) {
+      killingBlow = withHit(kb, hit);
+      if (windowed.includes(hit)) fatal = hit;
+      else if (windowed.length) hits.push(hit);
     }
   }
   const before = killingBlow?.deathSave ? hits.filter((h) => h.offsetMs <= killingBlow.offsetMs!) : hits;

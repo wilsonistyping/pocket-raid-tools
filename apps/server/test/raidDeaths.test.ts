@@ -109,6 +109,27 @@ describe('WCL death attribution', () => {
     expect(replay(4).death.killingBlow).toMatchObject({ amount: 33287, absorbed: 44000, overkill: 326390 });
   });
 
+  it.each([
+    ['an earlier hit with more overkill', 1000, 34850],
+    ['a simultaneous hit with less overkill', 0, 1],
+  ] as const)('ranks the lethal hit above %s regardless of which stream reports it', (_, earlierBy, overkill) => {
+    const { ability, ...event } = fatalHits[0]!.entry.events[0]!;
+    const lethal = { ...event, abilityGameID: ability.guid };
+    const other = { ...lethal, timestamp: event.timestamp - earlierBy, overkill, amount: 40000, buffs: '97463.' };
+    const aura = { ...lethal, type: 'applybuff', abilityGameID: 102342, sourceID: 9, timestamp: event.timestamp - 500 };
+    const tied = [other, { ...other, amount: 41000 }];
+    for (const report of [
+      replay(0, [], false, [lethal]).detail([other], [aura]),
+      replay(0, [], false, [other]).detail([lethal], [aura]),
+      replay(0, [], false, [lethal]).detail(tied, [aura]),
+      replay(0, [], false, tied).detail([lethal], [aura]),
+    ]) {
+      expect(report.killingBlow).toMatchObject({ offsetMs: 168250, amount: 37387, overkill: 34849 });
+      expect(report.defenses).toMatchObject([{ abilityId: 102342, state: 'active', fromActorId: 9 }]);
+      expect(report.recentDamage.filter((h) => h.overkill === 34849)).toHaveLength(1);
+    }
+  });
+
   it('leaves exact overkill ties unresolved in either order and across both streams', () => {
     const { ability, ...event } = fatalHits[0]!.entry.events[0]!;
     const first = { ...event, abilityGameID: ability.guid, buffs: '97463.' };
