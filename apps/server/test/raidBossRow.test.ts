@@ -45,6 +45,7 @@ vi.mock('graphql-request', () => ({
 }));
 vi.mock('../src/wcl/auth.js', () => ({ getAccessToken: async () => 'test-token' }));
 
+const { clearCache } = await import('../src/cache/db.js');
 const { DAMAGE_ABILITIES_QUERY, ENEMY_CASTS_QUERY, EVENTS_QUERY, PLAYER_DETAILS_QUERY, REPORT_QUERY } =
   await import('../src/wcl/queries.js');
 const { buildCooldowns, getBossUsesByPull, getRaidBossRow, getRaidBossAbilities } = await import(
@@ -65,6 +66,7 @@ function capturedVariables(c: Pick<Case, 'meta' | 'filter'>) {
 }
 
 beforeEach(() => {
+  clearCache();
   upstream.mockReset();
   upstream.mockImplementation((query, variables) => {
     if (variables.code === dimensius.meta.code) {
