@@ -155,12 +155,12 @@ async function getLoadout(
     const latest = mine.reduce((a, b) => (b.timestamp >= a.timestamp ? b : a));
     const pullIndex = encounter.pulls.findIndex((f) => f.id === latest.fight);
     const loadout = toLoadout(latest, pullIndex >= 0 ? pullIndex + 1 : 1, encounter.encounterID, encounter.name);
-    // Talent trees: WCL node ids joined against the community dataset (best-effort; see talents.ts).
-    loadout.talents = await getPlayerTalents(latest.specID, latest.talentTree, abilities);
-    // Enchant display names, joined from the community enchantments dataset (best-effort).
-    const enchantNames = await getEnchantNames(
-      loadout.gear.map((g) => g.enchantId).filter((id): id is number => id != null),
-    );
+    const enchantIds = loadout.gear.map((g) => g.enchantId).filter((id): id is number => id != null);
+    const [talents, enchantNames] = await Promise.all([
+      getPlayerTalents(latest.specID, latest.talentTree, abilities),
+      getEnchantNames(enchantIds),
+    ]);
+    loadout.talents = talents;
     for (const g of loadout.gear) {
       if (g.enchantId != null) g.enchantName = enchantNames.get(g.enchantId);
     }
