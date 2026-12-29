@@ -69,9 +69,12 @@ export function grade(task, before, after, { calls = [], answer = '' } = {}) {
   const changed = [...new Set([...Object.keys(before), ...Object.keys(after)])]
     .filter(k => before[k] !== after[k]).sort();
   const read = path => Object.hasOwn(after, path) ? after[path] : undefined;
-  const context = { read, changed, answer, calls };
-  const checks = task.grade(context);
-  if (!checks || !Object.keys(checks).length || Object.values(checks).some(x => typeof x !== 'boolean')) {
+  const context = { read, original: path => before[path], changed, answer, calls };
+  const outcomes = task.grade(context);
+  const actions = task.actions?.(context) ?? {};
+  const checks = { ...outcomes, ...actions };
+  if (!outcomes || !Object.keys(outcomes).length || Object.values(checks).some(x => typeof x !== 'boolean') ||
+      Object.keys(actions).some(key => Object.hasOwn(outcomes, key))) {
     throw new Error(`${task.id} requires a nonempty set of boolean checks`);
   }
   const failed = Object.keys(checks).filter(k => !checks[k]);
@@ -81,7 +84,9 @@ export function grade(task, before, after, { calls = [], answer = '' } = {}) {
   }
   if (task.processCheck && !Object.hasOwn(checks, task.processCheck)) throw new Error('Unknown process check');
   const recovered = failed.length === 1 && failed[0] === task.processCheck;
-  return { passed: !failed.length, reproduced, recovered, checks, failed, changed };
+  const outcomePassed = Object.values(outcomes).every(Boolean);
+  const toolsPassed = Object.keys(actions).length ? Object.values(actions).every(Boolean) : null;
+  return { passed: !failed.length, outcomePassed, toolsPassed, reproduced, recovered, checks, failed, changed };
 }
 
 export function replay(task, example) {

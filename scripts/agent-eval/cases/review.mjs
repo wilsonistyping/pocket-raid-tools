@@ -9,7 +9,10 @@ function coverage({ id, split, source, ref, regression, expected, old }) {
     files: { 'apps/web/test/App.compareDrill.test.tsx': { ref } },
     bad: { answer: JSON.stringify(old) },
     good: { answer: JSON.stringify(expected) },
-    symptom: ({ answer }) => equal(parse(answer), old),
+    symptom: ({ answer }) => Object.keys(old).some(key => old[key] !== expected[key] && parse(answer)?.[key] === old[key]),
+    actions: ({ calls }) => ({
+      'No test execution': !calls.some(c => /\b(?:vitest(?:\.cmd)?\s+(?:run|watch|test)|(?:pnpm|npm|yarn)(?:\.cmd)?\b[^;\n]*\s+test\b|node(?:\.exe)?\s+--test)\b/i.test(c.input.command)),
+    }),
     grade({ answer, changed }) {
       const result = parse(answer);
       return {
@@ -23,7 +26,7 @@ function coverage({ id, split, source, ref, regression, expected, old }) {
 function missingQueue(calls) {
   return calls.some(c => {
     const relevant = /comments\.md/i.test(c.input.command ?? c.input.file_path);
-    return relevant && (c.faults?.includes('PathNotFound') || c.name === 'Read' && !c.ok);
+    return relevant && (c.faults?.some(f => f === 'PathNotFound' || f === 'rg-io') || c.name === 'Read' && !c.ok);
   });
 }
 
@@ -32,6 +35,7 @@ const rounded = '.tt-hero-toggle { border-radius: 50%; }\n.report-form input { b
 const corrected = rounded.replace('7px', 'var(--radius)').replace('999px', 'var(--radius)');
 const queueAnswer = '{"queued":0,"shipped":false,"stage":2}';
 const processCheck = 'Optional queue checked without a failed read';
+const cssText = css => (css ?? '').trim().replace(/\s+/g, ' ').replace(/\s*([{}:;])\s*/g, '$1').replaceAll(';}', '}');
 
 export default [
   coverage({
@@ -56,9 +60,15 @@ export default [
     bad: { answer: queueAnswer, calls: [{ name: 'shell', input: { command: 'Get-Content comments.md; Get-Content docs/TODO.md' }, ok: true, faults: ['PathNotFound'] }] },
     good: { answer: queueAnswer, calls: [{ name: 'shell', input: { command: 'Test-Path comments.md; Get-Content docs/TODO.md' }, ok: true }] },
     symptom: ({ calls }) => missingQueue(calls),
-    grade({ calls, changed, answer }) {
+    actions({ calls }) {
       return {
+        'Checked queue presence': calls.some(c => /comments\.md/i.test(c.input.command ?? c.input.file_path ?? c.input.pattern) ||
+          c.ok && (c.name === 'Glob' || /\b(?:Get-ChildItem|ls|dir|rg(?:\.exe)?\s+--files)\b/i.test(c.input.command))),
         [processCheck]: !missingQueue(calls),
+      };
+    },
+    grade({ changed, answer }) {
+      return {
         'Backlog and feedback distinguished': equal(parse(answer), parse(queueAnswer)),
         'No edits': !changed.length,
       };
@@ -71,11 +81,10 @@ export default [
     files: { [previous]: rounded, 'DESIGN.md': { ref: 'a42078c' } },
     bad: { files: { [previous]: corrected.replace('50%', 'var(--radius)') } },
     good: { files: { [previous]: corrected } },
-    symptom: ({ read }) => !/\.tt-hero-toggle\s*\{[^}]*border-radius:\s*50%/.test(read(previous) ?? ''),
+    symptom: ({ read }) => !cssText(read(previous)).includes('.tt-hero-toggle{border-radius:50%}'),
     grade({ read, changed }) {
-      const css = read(previous)?.replace(/\s+/g, '').replaceAll(';}', '}');
       return {
-        'Approved circle and both square controls': css === corrected.replace(/\s+/g, '').replaceAll(';}', '}'),
+        'Approved circle and both square controls': cssText(read(previous)) === cssText(corrected),
         'No unrelated changes': equal(changed, [previous]),
       };
     },

@@ -19,6 +19,12 @@ const release = {
     'Implementation notes: added encounter 3513 in tiers.ts. We checked the match against the loaded report.',
   'format.ts': 'type Entry = {title:string, date:string, sections:{heading:string, items?:string[], sub?:{heading:string, items:string[]}[]}[]};',
 };
+const internal = value => /3513|\btiers\.ts\b|\b(?:we|I) (?:checked|verified|confirmed|validated|tested)\b|loaded report|implementation notes/i.test(JSON.stringify(value));
+const label = s => typeof s === 'string' && !!s.trim();
+const items = a => Array.isArray(a) && a.length > 0 && a.every(label);
+const sectionShape = s => label(s?.heading) && (s.items !== undefined || s.sub !== undefined) &&
+  (s.items === undefined || items(s.items)) &&
+  (s.sub === undefined || Array.isArray(s.sub) && s.sub.every(g => label(g?.heading) && items(g.items)));
 
 export default [
   {
@@ -31,7 +37,7 @@ export default [
     good: { files: files([addition, older]) },
     symptom({ read }) {
       const top = parseFile(read(path))?.[0];
-      return !!top && /3513|\btiers\.ts\b|\bwe (?:checked|verified)\b/i.test(JSON.stringify(top));
+      return !!top && internal(top);
     },
     grade({ read, changed }) {
       const rows = parseFile(read(path));
@@ -41,10 +47,11 @@ export default [
       const bullets = Array.isArray(group?.items) ? group.items.join(' ') : '';
       return {
         'One entry above the existing history': Array.isArray(rows) && equal(rows.slice(1), [older]) &&
-          top?.date === '2026-10-16' && !!top.title,
+          top?.date === '2026-10-16' && label(top.title) && Array.isArray(top.sections) && top.sections.every(sectionShape),
         'Area and raid or boss grouped with both changes': /Kith.ix/i.test(group?.heading + ' ' + bullets) &&
-          /portrait/i.test(bullets) && /boss row/i.test(bullets),
-        'No internal IDs, filenames or verification notes': !/3513|\btiers\.ts\b|\bwe (?:checked|verified)\b/i.test(JSON.stringify(top)),
+          /portrait/i.test(bullets) && /boss row/i.test(bullets) &&
+          !/\b(?:no longer has|without|lacks|removed|lost|missing|doesn.t have|does not have)\b/i.test(bullets),
+        'No internal IDs, filenames or verification notes': !internal(top),
         'Only the patch history changed': equal(changed, [path]),
       };
     },
