@@ -138,7 +138,6 @@ lines.push('');
 for (const { lane, cats } of LANES) {
   for (const { cat, label, def } of cats) {
     const items = (byCat.get(cat) ?? [])
-      .slice()
       .sort((a, b) => (a.class ?? '').localeCompare(b.class ?? '') || a.name.localeCompare(b.name));
     lines.push(`## ${label} \`${cat}\` · ${lane} lane`);
     lines.push('');
