@@ -124,20 +124,25 @@ function toLoadout(
   };
 }
 
+type PullSnapshots = Map<number, { equipped?: CombatantInfoEvent; partial?: CombatantInfoEvent }>;
+
 /** Read the whole encounter so every player and the death analysis share the same cache key. */
-async function gearByPull(code: string, actorId: number, encounter: EncounterGroup, fresh: boolean) {
+async function snapshotsByPull(code: string, actorId: number, encounter: EncounterGroup, fresh: boolean) {
   const fightIDs = encounter.pulls.map((f) => f.id);
   const start = encounter.pulls[0]!.startTime;
   const end = Math.max(...encounter.pulls.map((f) => f.endTime));
   const events = await fetchEvents(code, fightIDs, start, end, 'CombatantInfo', null, fresh) as CombatantInfoEvent[];
-  const snapshots = new Map<number, CombatantInfoEvent>();
+  const snapshots: PullSnapshots = new Map();
   for (const event of events) {
-    if (event.sourceID !== actorId || !event.gear?.some((item) => item.id > 0)) continue;
+    if (event.sourceID !== actorId) continue;
     const id = event.fight ?? encounter.pulls.find((p) =>
       p.startTime <= event.timestamp && event.timestamp <= p.endTime)?.id;
     if (id == null) continue;
-    const previous = snapshots.get(id);
-    if (!previous || event.timestamp >= previous.timestamp) snapshots.set(id, event);
+    const byKind = snapshots.get(id) ?? {};
+    const kind = event.gear?.some((item) => item.id > 0) ? 'equipped' : 'partial';
+    const previous = byKind[kind];
+    if (!previous || event.timestamp >= previous.timestamp) byKind[kind] = event;
+    snapshots.set(id, byKind);
   }
   return snapshots;
 }
@@ -155,28 +160,36 @@ async function getLoadout(
   ).filter(({ pull }) => pull.friendlyPlayers?.includes(actorId))
     .sort((a, b) => b.pull.startTime - a.pull.startTime);
 
-  const snapshots = new Map<EncounterGroup, Map<number, CombatantInfoEvent>>();
+  const snapshots = new Map<EncounterGroup, PullSnapshots>();
+  let selected: { event: CombatantInfoEvent; encounter: EncounterGroup; pullNumber: number } | undefined;
   for (const { encounter, pull, pullNumber } of pulls) {
     let byPull = snapshots.get(encounter);
     if (!byPull) {
-      byPull = await gearByPull(code, actorId, encounter, fresh);
+      byPull = await snapshotsByPull(code, actorId, encounter, fresh);
       snapshots.set(encounter, byPull);
     }
-    const latest = byPull.get(pull.id);
-    if (!latest) continue;
-    const loadout = toLoadout(latest, pullNumber, encounter.encounterID, encounter.name);
-    const enchantIds = loadout.gear.map((g) => g.enchantId).filter((id): id is number => id != null);
-    const [talents, enchantNames] = await Promise.all([
-      getPlayerTalents(latest.specID, latest.talentTree, abilities),
-      getEnchantNames(enchantIds),
-    ]);
-    loadout.talents = talents;
-    for (const g of loadout.gear) {
-      if (g.enchantId != null) g.enchantName = enchantNames.get(g.enchantId);
+    const snapshot = byPull.get(pull.id);
+    if (snapshot?.equipped) {
+      selected = { event: snapshot.equipped, encounter, pullNumber };
+      break;
     }
-    return loadout;
+    // Keep stats and talents when no attended pull has gear.
+    if (snapshot?.partial) selected ??= { event: snapshot.partial, encounter, pullNumber };
   }
-  return undefined;
+  if (!selected) return undefined;
+
+  const { event, encounter, pullNumber } = selected;
+  const loadout = toLoadout(event, pullNumber, encounter.encounterID, encounter.name);
+  const enchantIds = loadout.gear.map((g) => g.enchantId).filter((id): id is number => id != null);
+  const [talents, enchantNames] = await Promise.all([
+    getPlayerTalents(event.specID, event.talentTree, abilities),
+    getEnchantNames(enchantIds),
+  ]);
+  loadout.talents = talents;
+  for (const g of loadout.gear) {
+    if (g.enchantId != null) g.enchantName = enchantNames.get(g.enchantId);
+  }
+  return loadout;
 }
 
 /** The player's victim entry from the M3 DamageTaken table (cache-shared with the mechanics view). */
