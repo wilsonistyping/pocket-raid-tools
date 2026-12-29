@@ -13,8 +13,11 @@ export function diagnostics(log) {
     const id = /^\s*\+\s*FullyQualifiedErrorId\s*:\s*([\w.]+)/i.exec(line)?.[1];
     // Windows PowerShell also labels benign writes to stderr NativeCommandError.
     if (id && /^(MissingArgument|TerminatorExpectedAtEndOfString|PathNotFound|CommandNotFoundException|AmbiguousParameter|UnexpectedToken|MissingExpressionAfterToken|ParameterBindingFailed|CannotConvertArgument|NamedParameterNotFound)$/.test(id)) emit(id);
-    else if (/^rg(?:\.exe)?: .+\(os error 123\)\s*$/i.test(line)) emit('rg-invalid-path');
-    else if (/^rg(?:\.exe)?: .+\(os error [0-9]+\)\s*$/i.test(line)) emit('rg-io');
+    else if (id && lines.slice(Math.max(0, index - 3), index).some(s => /^\s*\+\s*CategoryInfo\s*:\s*ParserError\b/i.test(s))) emit('powershell-parser');
+    else if (/^ParserError:\s*$/.test(line) && /^Line\s+\|/.test(lines[index + 1] ?? '')) emit('powershell-parser');
+    // A combined capture can interleave the next stdout line immediately after the diagnostic.
+    else if (/^rg(?:\.exe)?: .+\(os error 123(?!\d)/i.test(line)) emit('rg-invalid-path');
+    else if (/^rg(?:\.exe)?: .+\(os error [0-9]+\)/i.test(line)) emit('rg-io');
     else if (/^pnpm\s*:\s*File\s/i.test(line) &&
       /pnpm\.ps1 cannot be loaded/i.test(lines.slice(index, index + 4).join(' ').replace(/\s+/g, ' '))) emit('pnpm-policy');
     else if (/^.+\(\d+,\d+\): error TS\d+:/.test(line)) emit('typescript');

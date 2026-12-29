@@ -160,7 +160,7 @@ export function interpret(events, providerName) {
           const number = output.match(/^\s*(\d+)\s*$/m)?.[1];
           const missing = missingCommand(i.command, output, faults);
           const paths = searchPaths(i.command, output);
-          const ioPaths = [...output.matchAll(/^rg(?:\.exe)?: ([^:\r\n]+): .*\(os error \d+\)\s*$/gmi)]
+          const ioPaths = [...output.matchAll(/^rg(?:\.exe)?: ([^:\r\n]+): .*\(os error \d+\)/gmi)]
             .map(m => m[1].replaceAll('\\', '/').replace(/^\.\//, ''));
           const flags = [...new Set(output.match(/(?:^|\s)--[a-z][\w-]*/gm)?.map(f => f.trim()))];
           const tests = output.match(/^(?:#|ℹ)\s+tests\s+(\d+)/m)?.[1];
