@@ -606,10 +606,10 @@ export async function buildCooldowns(
   const start = Math.min(...pulls.map((f) => f.startTime));
   const end = Math.max(...pulls.map((f) => f.endTime));
 
-  const affixMap = new Map((meta.affixes ?? []).map((a) => [a.id, a]));
   function assemble(
     [casts, deaths, enemies]: RaidStreams, roleMap: Map<number, Role>, hydrated: ReportMeta, partial: boolean,
   ) {
+    const affixMap = new Map((hydrated.affixes ?? []).map((a) => [a.id, a]));
     // Derivation uses the whole encounter's cast rates. Never infer a mechanic from two pulls.
     const bossRow = !isDungeon && includeEnemies && !(deriveRow && partial)
       ? buildRaidBossRow(enemies, pulls, meta, seedAbilities)
@@ -707,7 +707,9 @@ export async function getEncounterCooldowns(
 ): Promise<EncounterCooldownResponse> {
   // For an in-progress (live) report, `fresh` bypasses cached reads so newly-uploaded pulls show.
   const fresh = opts.fresh ?? false;
-  const { meta, encounter, roles, hydratedReport } = await getEncounterSnapshot(code, encounterID, opts);
+  const { meta, encounter, roles, hydratedReport } = await getEncounterSnapshot(code, encounterID, {
+    ...opts, includeAffixes: 'hydrate',
+  });
   // Without upload counters we can only recover exact pages, never infer completed pull coverage.
   // Keep the sequential, cancellable report read for those requests.
   if (meta.snapshot == null || meta.segments == null) await hydratedReport;

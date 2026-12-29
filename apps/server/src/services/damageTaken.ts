@@ -104,7 +104,7 @@ export async function getDamageMechanics(
 ): Promise<{ encounterID: number; encounterName: string; mechanics: DamageMechanic[] }> {
   const fresh = opts.fresh ?? false;
   // Only the timeline needs player roles and specs. Keep report validation for the picker.
-  const { meta } = await getReportSnapshot(code, opts);
+  const { meta } = await getReportSnapshot(code, { ...opts, includeAffixes: false });
   const encounter = findEncounterGroup(meta.encounters, encounterID, opts.difficulty);
   if (!encounter) throw new Error(`Encounter ${encounterID} not found in report ${code}`);
   const mechanics = await loadMechanics(
@@ -128,7 +128,7 @@ export async function getDamageTimeline(
   opts: { fresh?: boolean; difficulty?: number } = {},
 ): Promise<EncounterDamageTimeline> {
   const fresh = opts.fresh ?? false;
-  const { meta, encounter, roles } = await getEncounterMeta(code, encounterID, opts);
+  const { meta, encounter, roles } = await getEncounterMeta(code, encounterID, { ...opts, includeAffixes: false });
 
   const fightIDs = encounter.pulls.map((f) => f.id);
   const start = Math.min(...encounter.pulls.map((f) => f.startTime));

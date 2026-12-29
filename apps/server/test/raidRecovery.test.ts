@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import type { WclEvent } from '@raid/core';
 import fatalHits from './fixtures/raid/fatal-hits.json';
 import damage from './fixtures/raid/damage-cache.json';
+import keystones from './fixtures/wcl/report-query.json';
 
 // WCL sometimes answers 200 with `report: null`, a table of null, a page without its events list or
 // cursor, or a cursor that does not advance. Raid reads must fail on those without caching them, so
@@ -38,14 +39,17 @@ const MARKERS: Record<number, typeof p37.marker> = { 37: p37.marker, 39: p39.mar
 const FIGHT_IDS = [37, 39];
 const START = Math.min(p37.fight.startTime, p39.fight.startTime);
 const END = Math.max(p37.fight.endTime, p39.fight.endTime);
-const deathWorld = {
+const deathReport = {
+  title: 'Sanitized', startTime: 0, endTime: 8_000_000, zone: null, guild: null, phases: [],
   fights: [p37, p39].map(({ fight }) => ({
     ...fight, bossPercentage: fight.fightPercentage, friendlyPlayers: fight.id === 37 ? [138] : [9],
   })),
-  actors: [...p37.actors, ...p39.actors],
-  abilities: [p37, p39].flatMap((p) => p.entry.events.map((e) => ({
-    gameID: e.ability.guid, name: e.ability.name, icon: e.ability.abilityIcon,
-  }))),
+  masterData: {
+    actors: [...p37.actors, ...p39.actors],
+    abilities: [p37, p39].flatMap((p) => p.entry.events.map((e) => ({
+      gameID: e.ability.guid, name: e.ability.name, icon: e.ability.abilityIcon,
+    }))),
+  },
 };
 
 // Midnight Falls pulls 4 and 5, for Damage taken.
@@ -72,11 +76,7 @@ const on = (label: string, response: unknown | Fault): Fault => (c) =>
 function respondDeathWorld(op: string, v: Record<string, any>): unknown {
   switch (op) {
     case 'Report':
-      return { reportData: { report: {
-        code: v.code, title: 'Sanitized', startTime: 0, endTime: 8_000_000, zone: null, guild: null,
-        masterData: { actors: deathWorld.actors, abilities: deathWorld.abilities }, phases: [],
-        fights: deathWorld.fights,
-      } } };
+      return { reportData: { report: { code: v.code, ...deathReport } } };
     case 'PlayerDetails':
       return { reportData: { report: { playerDetails: { data: { playerDetails: {} } } } } };
     case 'Events':
@@ -186,6 +186,47 @@ describe('raid report metadata', () => {
     fault = none;
     expect((await getDamageMechanics(damage.code, damage.encounterID)).mechanics.length).toBeGreaterThan(0);
     expect(count(drain(), 'Report')).toBe(1);
+  });
+});
+
+describe('reports with both raid pulls and a keystone run', () => {
+  const run = keystones.fights.find((f) => f.id === 2)!;
+  const affix = { id: 9, name: 'Tyrannical', icon: 'affix' };
+  beforeEach(() => {
+    fault = ({ label, vars }) => {
+      if (label === 'Affixes') return { gameData: { affixes: [{ ...affix, icon: 'affix.jpg' }] } };
+      if (label !== 'Report') return;
+      const raid = vars.code === damage.code ? damage.report : deathReport;
+      return { reportData: { report: {
+        ...raid, code: vars.code, revision: 1, segments: 1, fights: [run, ...raid.fights],
+      } } };
+    };
+  });
+
+  it('skips affixes for damage and deaths while keeping report and encounter player scopes', async () => {
+    await getDamageMechanics(damage.code, damage.encounterID);
+    expect(drain()).toEqual(['DamageAbilities', 'Report']);
+    await getDamageTimeline(damage.code, damage.encounterID, [HEAVENS_GLAIVES]);
+    await getEncounterDeaths(CODE, ENCOUNTER);
+    await getDeathDetail(CODE, ENCOUNTER, KEY_37);
+    expect(calls.filter((c) => c.label === 'PlayerDetails').map((c) => c.vars.fightIDs))
+      .toEqual([[run.id, 4, 5], [4, 5], [run.id, 37, 39], [37, 39]]);
+    expect(drain()).not.toContain('Affixes');
+    // The full report can reuse the same snapshot and player details.
+    expect((await getReportMeta(CODE)).affixes).toEqual([affix]);
+    expect(drain()).toEqual(['Affixes']);
+  });
+
+  it('keeps affix names and icons on the overview, full report and embedded cooldown report', async () => {
+    const overview = await (await app.request(`/api/reports/${CODE}?overview=1`)).json();
+    expect(overview.affixes).toEqual([affix]);
+    expect(drain()).toEqual(['Affixes', 'Report']);
+    const report = await (await app.request(`/api/reports/${CODE}`)).json();
+    expect(report.affixes).toEqual([affix]);
+    expect(report.snapshot).toEqual(expect.any(String));
+    expect(report.snapshot).toEqual(overview.snapshot);
+    const cooldowns = await getEncounterCooldowns(CODE, ENCOUNTER, { includeReport: true });
+    expect(cooldowns.report).toEqual(report);
   });
 });
 
