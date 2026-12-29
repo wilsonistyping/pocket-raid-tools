@@ -30,3 +30,4 @@ jobs:
       - run: pnpm test
       # The workspace typecheck already covered the web app.
       - run: pnpm --filter @raid/web exec vite build
+      - run: pnpm --filter @raid/server build
