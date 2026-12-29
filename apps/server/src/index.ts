@@ -6,8 +6,8 @@ import type { StatusCode } from 'hono/utils/http-status';
 import { ClientError } from 'graphql-request';
 import { cors } from 'hono/cors';
 import { stream } from 'hono/streaming';
-import { timingSafeEqual } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { createHash, timingSafeEqual } from 'node:crypto';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { env, hasWclCredentials, repoRoot } from './env.js';
 import { rateLimit } from './rateLimit.js';
@@ -39,7 +39,13 @@ import {
   ReviewNotImplementedError,
   ReviewUnavailableError,
 } from './services/review.js';
-import { MYTHIC_DIFFICULTY, reviewToolsFor, type CooldownFrame, type EncounterCooldownPreview } from '@raid/core';
+import {
+  LANDING_SPLASH_URL,
+  MYTHIC_DIFFICULTY,
+  reviewToolsFor,
+  type CooldownFrame,
+  type EncounterCooldownPreview,
+} from '@raid/core';
 
 export const app = new Hono();
 
@@ -658,6 +664,30 @@ app.get(REVIEW_WINDOW_PATH, async (c) => {
 // making this a no-op. Registered after the API routes, so they always win.
 const webDist = resolve(repoRoot, 'apps/web/dist');
 if (existsSync(join(webDist, 'index.html'))) {
+  // The splash URL stays the same across releases. Revalidate before serveStatic opens a stream,
+  // hashing the file only on first use or replacement. Missing art still falls through to the SPA.
+  const splash = join(webDist, LANDING_SPLASH_URL);
+  let cachedSplash: { version: string; etag: string } | undefined;
+  app.get(LANDING_SPLASH_URL, async (c, next) => {
+    if (c.req.header('Range')) return next();
+    const file = statSync(splash, { bigint: true, throwIfNoEntry: false });
+    if (!file?.isFile()) return next();
+    const version = `${file.ino}:${file.size}:${file.mtimeNs}:${file.ctimeNs}`;
+    if (cachedSplash?.version !== version) {
+      const hash = createHash('sha256').update(readFileSync(splash)).digest('base64url');
+      cachedSplash = { version, etag: `"${hash}"` };
+    }
+    const { etag } = cachedSplash;
+    c.header('Cache-Control', 'no-cache');
+    c.header('ETag', etag);
+    const match = c.req.header('If-None-Match');
+    if (match === '*' || match?.split(',').some((tag) => tag.trim().replace(/^W\//, '') === etag)) {
+      // Hono's Node adapter otherwise sends text/plain, which can update the cached type.
+      return c.body(null, 304, { 'Content-Type': 'image/jpeg' });
+    }
+    return next();
+  });
+
   // serveStatic wants a cwd-relative, forward-slash root.
   const staticRoot = relative(process.cwd(), webDist).split(sep).join('/');
   app.get('/assets/:file', serveBundles(join(webDist, 'assets')));
