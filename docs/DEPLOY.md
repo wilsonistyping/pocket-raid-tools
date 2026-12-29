@@ -1,12 +1,12 @@
 # Deploying Pocket Raid Tools (Railway)
 
-Production shape: **one Railway service** built from the repo `Dockerfile`. The Node server
-(Hono, run via tsx) serves both the REST API and the built web app from the same origin, so
-the browser makes relative `/api/...` calls and no CORS or `VITE_API_BASE` configuration is
-needed. SQLite lives on a Railway **volume** so the cache and report history survive deploys.
+The root `Dockerfile` builds **one Railway service**. It starts
+`node --enable-source-maps dist/index.js` from `apps/server`. Hono serves the REST API and
+web app from the same origin, so the browser can use relative `/api/...` calls without CORS
+or `VITE_API_BASE` configuration. A Railway **volume** keeps the SQLite cache across deploys.
 
-Local dev is unchanged: `pnpm dev` still runs Vite on :5173 against the tsx server on :8787.
-The server only serves static files when `apps/web/dist` exists (i.e. inside the image).
+Locally, `pnpm dev` runs Vite on :5173 and the tsx server on :8787. Static routes
+are available from the server when `apps/web/dist/index.html` exists.
 
 ## One-time setup
 
@@ -17,7 +17,7 @@ The server only serves static files when `apps/web/dist` exists (i.e. inside the
    - Build and deploy settings (Dockerfile builder, `/health` check, restart policy, app
      sleeping, the `/data` volume) live in `.railway/railway.ts` (Railway Infrastructure as
      Code). Preview with `railway config plan`, apply with `railway config apply`. The first
-     build takes a few minutes (pnpm install + Vite build).
+     build installs dependencies and runs `pnpm build` for both apps.
    - On Windows, run those from PowerShell with `$env:_` set to the real `railway.exe`
      (`$env:APPDATA\npm\node_modules\@railway\cli\bin\railway.exe`); the `railway/iac` SDK
      checks the CLI version through that variable and fails from Git Bash.
@@ -77,7 +77,7 @@ automated is draining the 3,600 pts/hr quota — check Railway logs, then consid
 
 - `.dockerignore` excludes `.env` on purpose. If the production bundle ever points at
   localhost, a local `VITE_API_BASE` leaked into the image build; that exclusion is the fix.
-- `tsx` and other dev deps are installed in the image intentionally: `packages/core` ships
-  raw TS and the server runs through tsx. Do not add `--prod` to the Docker `pnpm install`.
+- Keep dev dependencies installed during the build. Vite builds the web app and esbuild
+  bundles the server with `@raid/core`. Node loads third-party packages from `node_modules`.
 - `better-sqlite3` needs its build script approved; that lives in `pnpm-workspace.yaml`
   (`allowBuilds`) and already covers the Docker build.

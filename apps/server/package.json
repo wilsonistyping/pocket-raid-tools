@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "node --watch --import tsx src/index.ts",
     "start": "tsx src/index.ts",
+    "build": "esbuild src/index.ts --bundle --platform=node --target=node22 --format=esm --packages=external --alias:@raid/core=../../packages/core --sourcemap --outfile=dist/index.js",
     "gen:taxonomy": "tsx ../../scripts/gen-taxonomy-doc.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
@@ -24,6 +25,7 @@
   "devDependencies": {
     "@types/better-sqlite3": "^7.6.12",
     "@types/node": "^22.10.2",
+    "esbuild": "0.28.1",
     "tsx": "^4.19.2",
     "vitest": "^4.1.10"
   }
