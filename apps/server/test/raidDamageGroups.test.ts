@@ -144,13 +144,21 @@ describe('reading a heavy mechanic', () => {
     expect(grown.pulls).toHaveLength(7);
   });
 
-  it('rereads only the unfinished pull after an upload that adds no pull', async () => {
+  it('never keeps an unfinished pull as finished', async () => {
     lastInProgress = true;
     await load();
     reads();
     await uploadMore();
     await load();
     expect(reads()).toEqual([[10]]);
+    // It ends without a longer time window, then counts as finished.
+    lastInProgress = false;
+    await uploadMore();
+    await load();
+    expect(reads()).toEqual([[10]]);
+    await uploadMore();
+    await load();
+    expect(reads()).toEqual([]);
   });
 
   it('rereads every group after a corrected upload', async () => {
