@@ -11,6 +11,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { env, hasWclCredentials, repoRoot } from './env.js';
 import { rateLimit } from './rateLimit.js';
+import { serveBundles } from './staticBundles.js';
 import { compressTimeline } from './timelineCompression.js';
 import { allAbilities, pruneCache } from './cache/db.js';
 import { verifyAuth } from './wcl/auth.js';
@@ -659,17 +660,8 @@ const webDist = resolve(repoRoot, 'apps/web/dist');
 if (existsSync(join(webDist, 'index.html'))) {
   // serveStatic wants a cwd-relative, forward-slash root.
   const staticRoot = relative(process.cwd(), webDist).split(sep).join('/');
-  const assetsDir = join(webDist, 'assets');
-  app.use('*', serveStatic({
-    root: staticRoot,
-    // A missing bundle also returns 200 (the SPA fallback). Match Vite's [name]-[hash] on disk.
-    onFound(file, c) {
-      if (c.req.method !== 'GET' && c.req.method !== 'HEAD') return;
-      if (/^[\w.-]+-[\w-]{8}\.(?:js|css)$/.test(relative(assetsDir, file))) {
-        c.res.headers.set('Cache-Control', 'public, max-age=31536000, immutable');
-      }
-    },
-  }));
+  app.get('/assets/:file', serveBundles(join(webDist, 'assets')));
+  app.use('*', serveStatic({ root: staticRoot }));
   // SPA fallback: any non-API, non-file GET gets index.html (client-side routing / deep links).
   const indexHtml = readFileSync(join(webDist, 'index.html'), 'utf8');
   app.get('*', (c) => {
