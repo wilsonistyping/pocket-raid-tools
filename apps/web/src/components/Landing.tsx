@@ -11,6 +11,8 @@ import { SiteFooter } from './SiteFooter.js';
 import type { SitePage } from '../sitePages.js';
 
 interface Props {
+  /** Also true after a failed report load, even if the URL still names the report. */
+  isHome: boolean;
   code: string;
   onCode: (value: string) => void;
   onSubmit: (e: React.FormEvent) => void;
@@ -87,22 +89,27 @@ function LinkedGuildSection({
  * one — the top bar is the wordmark alone (2026-08-16), so everything that was duplicated up there
  * lives here.
  */
-export function Landing({ code, onCode, onSubmit, loading, onPick, onSitePage }: Props) {
+export function Landing({ isHome, code, onCode, onSubmit, loading, onPick, onSitePage }: Props) {
   const pointerKind = usePointerKind();
   const inputRef = useRef<HTMLInputElement>(null);
   // Read on mount — the list otherwise only changes by loading a report, which unmounts the landing.
   const [recents, setRecents] = useState<RecentReport[]>(() => listRecents());
   const [confirmClear, setConfirmClear] = useState(false);
   // Linked guilds: seed with pending entries so the sections render immediately, then fill each
-  // from WCL (uncached server-side — the list must reflect last night's upload).
+  // from the guild reports endpoint once the user reaches Home.
   const [linked, setLinked] = useState<LinkedGuildReports[]>(() =>
     listLinkedGuilds().map((guild) => ({ guild, reports: null })),
   );
   // Bumped when the guild browser links/unlinks/forgets: the sections below re-read and refetch,
   // so linking a guild fills its section immediately instead of on the next visit.
   const [linkedRev, setLinkedRev] = useState(0);
+  // A submission from Home keeps this visit's lists and in-flight requests through a retry.
+  const [started, setStarted] = useState(false);
+  const loadLinked = isHome || started;
 
   useEffect(() => {
+    if (!loadLinked) return;
+    setStarted(true);
     let cancelled = false;
     const guilds = listLinkedGuilds();
     // Reset to pending on every pass (not just mount) so a re-run can't leave a stale section
@@ -130,7 +137,7 @@ export function Landing({ code, onCode, onSubmit, loading, onPick, onSitePage }:
     return () => {
       cancelled = true;
     };
-  }, [linkedRev]);
+  }, [loadLinked, linkedRev]);
 
   // Focus the input so a paste is all it takes — but not on touch (would pop the keyboard).
   useEffect(() => {
