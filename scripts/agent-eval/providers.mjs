@@ -44,7 +44,7 @@ export function provider(name) {
 }
 
 // The Windows sandbox cannot read the user's npm directory even when it's on PATH.
-// Stage only the needed commands. Keep the real ps1 so the policy failure is observable.
+// Keep both entry points. The installed ps1 uses paths relative to its original location.
 export function localTools(client, cwd, shellTask) {
   if (!windows || client.name !== 'astra') return client;
   const dir = join(cwd, '.tools');
@@ -54,26 +54,37 @@ export function localTools(client, cwd, shellTask) {
   if (!rg && shellTask === 'rg') throw new Error('Install ripgrep for Windows command replays');
   mkdirSync(dir);
   if (rg) copyFileSync(rg, join(dir, 'rg.exe'));
+  const env = { ...client.env, COREPACK_ENABLE_NETWORK: '0', COREPACK_ENABLE_AUTO_PIN: '0' };
+  let cache;
   if (shellTask === 'pnpm') {
-    const shim = find('pnpm.ps1');
-    if (!shim || !find('corepack.cmd')) throw new Error('Missing Corepack or pnpm shim');
-    copyFileSync(shim, join(dir, 'pnpm.ps1'));
+    if (!find('corepack.cmd')) throw new Error('Missing Corepack');
+    cache = env.COREPACK_HOME || join(env.LOCALAPPDATA, 'node', 'corepack');
+    if (!existsSync(join(cache, 'v1/pnpm'))) throw new Error('Cache pnpm with Corepack before running this case');
+    env.COREPACK_HOME = cache;
+    writeFileSync(join(dir, 'pnpm.ps1'), '& corepack.cmd pnpm @args\r\nexit $LASTEXITCODE\r\n');
     writeFileSync(join(dir, 'pnpm.cmd'), '@corepack.cmd pnpm %*\r\n');
   }
-  const env = { ...client.env, COREPACK_ENABLE_NETWORK: '0', COREPACK_ENABLE_AUTO_PIN: '0' };
   const key = Object.keys(env).find(k => k.toLowerCase() === 'path');
   env[key] = dir + ';' + env[key];
-  return { ...client, env };
+  return { ...client, env, cache };
+}
+
+// A named permission profile and --sandbox are mutually exclusive. Legacy Windows
+// elevated mode needs drive-wide read access, so require the MXC backend on Windows.
+export function permissionConfig(cache) {
+  const extra = cache ? JSON.stringify(cache.replaceAll('\\', '/')) + '="read",' : '';
+  return 'permissions.prt={filesystem={":minimal"="read",' + extra +
+    '":workspace_roots"={"."="write"}},network={enabled=false}}';
 }
 
 export function argumentsFor(client, { system, systemFile, tools, plugin }) {
   if (client.name === 'astra') {
     return ['exec', '--ephemeral', '--ignore-user-config', '--skip-git-repo-check', '--no-read-memories',
-      '--no-subagents', '--web-search', 'disabled', '--sandbox', 'workspace-write',
+      '--no-subagents', '--web-search', 'disabled',
       '--model', client.model, '--effort', client.effort,
-      ...(windows ? ['-c', 'windows.sandbox="elevated"'] : []),
+      ...(windows ? ['-c', 'windows.sandbox="mxc"'] : []),
+      '-c', 'default_permissions="prt"', '-c', permissionConfig(client.cache),
       '-c', 'features.apps=false', '-c', 'features.plugins=false', '-c', 'approval_policy="never"',
-      '-c', 'sandbox_workspace_write.exclude_tmpdir_env_var=true', '-c', 'sandbox_workspace_write.exclude_slash_tmp=true',
       '-c', 'developer_instructions=' + JSON.stringify(system), '--json', '-'];
   }
   if (!tools.every(t => ['Read','Grep','Glob','Skill','Edit','Write'].includes(t))) throw new Error('Unsupported tool');
@@ -97,7 +108,8 @@ export function interpret(events, providerName) {
           const faults = diagnostics(output).map(hit => hit.code);
           const version = output.match(/^\s*(\d+\.\d+\.\d+)\s*$/m)?.[1];
           const number = output.match(/^\s*(\d+)\s*$/m)?.[1];
-          const missing = output.match(/^(pnpm|rg)\s*:\s*The term .+is not recognized/im)?.[1];
+          const missing = output.match(/^(?:[.\\/]*)?(pnpm|rg|node)(?:\.(?:cmd|ps1|exe))?\s*:\s*The term .+is not recognized/im)?.[1]?.toLowerCase() ??
+            (faults.includes('CommandNotFoundException') ? i.command.match(/\b(pnpm|rg|node)\b/i)?.[1]?.toLowerCase() : undefined);
           const paths = [...output.replaceAll('\\', '/').matchAll(/(?:^|["\s/])((?:docs|apps)\/[\w./-]+\.(?:md|tsx?))(?=[:\s"]|$)/gm)]
             .map(m => m[1]);
           const flags = [...new Set(output.match(/(?:^|\s)--[a-z][\w-]*/gm)?.map(f => f.trim()))];
