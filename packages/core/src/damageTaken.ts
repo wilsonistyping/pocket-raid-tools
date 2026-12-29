@@ -10,21 +10,13 @@
  * the table's embedded values, overridable by WCL `masterData` — never from model memory.
  */
 import type {
-  Actor,
-  Role,
   WclEvent,
-  EncounterGroup,
-  CooldownUse,
   DamageTakenMark,
   DamageMechanic,
-  PlayerPullDamage,
-  PullDamageTimeline,
-  EncounterDamageTimeline,
 } from './types.js';
 import type { DeathRecord } from './normalize.js';
-import { pullLabel } from './normalize.js';
 import { deathSaveInLife, fatalImpact, iconSlug, PRE_DEATH_WINDOW_MS } from './deaths.js';
-import { phaseLabel } from './phases.js';
+export { buildEncounterDamageTimeline } from './normalize.js';
 
 /** Default upper gap for consecutive pulses. */
 export const COALESCE_GAP_MS = 1500;
@@ -326,108 +318,4 @@ export function normalizeDamageTaken(
 
   out.sort((a, b) => a.offsetMs - b.offsetMs);
   return out;
-}
-
-// ---------------------------------------------------------------------------
-// Assembly
-// ---------------------------------------------------------------------------
-
-/**
- * Build per-player damage rows for a pull. The roster is the union of the fight's friendly players,
- * anyone with a mark, and anyone who died — so a player who avoided every selected mechanic still gets
- * a (revealing-by-its-emptiness) row. Pets/NPCs are excluded.
- */
-function buildPlayerDamage(args: {
-  friendlyPlayers: number[];
-  marks: DamageTakenMark[];
-  deaths: DeathRecord[];
-  actors: Map<number, Actor>;
-  roleMap?: Map<number, Role>;
-}): PlayerPullDamage[] {
-  const marksByActor = new Map<number, DamageTakenMark[]>();
-  for (const m of args.marks) {
-    const list = marksByActor.get(m.actorId);
-    if (list) list.push(m);
-    else marksByActor.set(m.actorId, [m]);
-  }
-
-  const deathsByActor = new Map<number, number[]>();
-  for (const d of args.deaths) {
-    const list = deathsByActor.get(d.actorId);
-    if (list) list.push(d.offsetMs);
-    else deathsByActor.set(d.actorId, [d.offsetMs]);
-  }
-
-  const rosterIds = new Set<number>(args.friendlyPlayers);
-  for (const id of marksByActor.keys()) rosterIds.add(id);
-  for (const id of deathsByActor.keys()) rosterIds.add(id);
-
-  const rows: PlayerPullDamage[] = [];
-  for (const actorId of rosterIds) {
-    const actor = args.actors.get(actorId);
-    if (actor && actor.type !== 'Player') continue;
-    const deaths = deathsByActor.get(actorId);
-    rows.push({
-      actorId,
-      name: actor?.name ?? `#${actorId}`,
-      class: actor?.subType,
-      spec: actor?.spec,
-      heroSpec: actor?.heroSpec,
-      role: args.roleMap?.get(actorId),
-      marks: marksByActor.get(actorId) ?? [],
-      deaths: deaths ? deaths.sort((a, b) => a - b) : undefined,
-    });
-  }
-  rows.sort((a, b) => a.name.localeCompare(b.name));
-  return rows;
-}
-
-/**
- * Assemble the M3.1 payload: the mechanic list + per-pull player marks, reusing the cooldown
- * timeline's boss-cast row, phases (from `fight.phaseTransitions`), and deaths for context.
- */
-export function buildEncounterDamageTimeline(args: {
-  encounter: EncounterGroup;
-  actors: Actor[];
-  mechanics: DamageMechanic[];
-  /** Normalized, coalesced marks per pull (empty when no mechanics were requested). */
-  marksByPull: Map<number, DamageTakenMark[]>;
-  bossUsesByPull?: Map<number, CooldownUse[]>;
-  deathsByPull?: Map<number, DeathRecord[]>;
-  roleMap?: Map<number, Role>;
-}): EncounterDamageTimeline {
-  const actorMap = new Map(args.actors.map((a) => [a.id, a]));
-  const pulls: PullDamageTimeline[] = args.encounter.pulls.map((fight, i) => {
-    const phases = (fight.phaseTransitions ?? [])
-      .filter((pt) => pt.startTime > fight.startTime)
-      .map((pt) => ({
-        id: pt.id,
-        name: phaseLabel(args.encounter.encounterID, pt.id),
-        offsetMs: pt.startTime - fight.startTime,
-      }));
-    return {
-      pullId: fight.id,
-      pullNumber: i + 1,
-      label: pullLabel(fight, i + 1),
-      kill: fight.kill,
-      fightPercentage: fight.fightPercentage,
-      bossPercentage: fight.bossPercentage ?? null,
-      durationMs: fight.endTime - fight.startTime,
-      phases,
-      players: buildPlayerDamage({
-        friendlyPlayers: fight.friendlyPlayers ?? [],
-        marks: args.marksByPull.get(fight.id) ?? [],
-        deaths: args.deathsByPull?.get(fight.id) ?? [],
-        actors: actorMap,
-        roleMap: args.roleMap,
-      }),
-      bossUses: args.bossUsesByPull?.get(fight.id) ?? [],
-    };
-  });
-  return {
-    encounterID: args.encounter.encounterID,
-    encounterName: args.encounter.name,
-    mechanics: args.mechanics,
-    pulls,
-  };
 }
