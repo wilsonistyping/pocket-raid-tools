@@ -191,7 +191,6 @@ describe('ReviewView waves (synthetic payload)', () => {
         pulls={PULLS}
         players={PLAYERS}
         abilityIcons={ABILITY_ICONS}
-      abilityIcons={ABILITY_ICONS}
       />,
     );
     expect(screen.getByText('Ended before the window')).toBeTruthy();
