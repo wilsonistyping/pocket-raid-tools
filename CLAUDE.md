@@ -25,7 +25,8 @@ Then rewrite my prompt to ask for exactly that, and work from the rewritten prom
 ## Commands
 
 - In Windows PowerShell use `pnpm.cmd`. Give `rg` separate roots and pass globs with `-g`,
-  e.g. `rg -g "*.ts" "Ula’tek" apps/server/src apps/web/src`. Double quotes preserve apostrophes.
+  e.g. `rg -g "*.tsx" "isn’t" apps/web/src apps/web/test`. Double quotes preserve apostrophes.
+  Pass filtered folders as `$roots`. Splatting `@roots` splits a lone path into characters.
 - Install: `pnpm install` (pnpm workspaces; Node >= 22.15)
 - For repeated edits, `pnpm typecheck:watch` keeps all three compilers running. Use `pnpm typecheck` for a final exit code.
 - Dev (server :8787 + web :5173 in parallel): `pnpm dev`

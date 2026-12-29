@@ -71,6 +71,12 @@ test('Windows tool regressions', { skip: process.platform !== 'win32' }, async t
     proof("rg -l 'Ula’tek' docs", /TerminatorExpectedAtEndOfString/,
       'rg -l "Ula’tek" docs', /^docs\/TODO\.md$/);
   });
+  await t.test('a filtered list may collapse to one PowerShell string', () => {
+    // Use a single folder name. A split slash would be interpreted as a drive root.
+    const where = "$roots = @('docs', 'missing') | Where-Object { Test-Path -LiteralPath $_ -PathType Container }; ";
+    proof(where + 'rg -l Timeline @roots', /rg: [docs]: .+os error 2/,
+      where + 'rg -l Timeline $roots', /^docs\/SPEC\.md$/);
+  });
   await t.test('a missing test root can print the right matches and still fail', async t => {
     const example = (await loadCases()).find(c => c.id === 'core-handoff');
     const dir = mkdtempSync(join(tmpdir(), 'prt-roots-'));
