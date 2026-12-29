@@ -45,16 +45,6 @@ class Semaphore {
     if (next) next();
   }
 
-  setMax(max: number): void {
-    this.max = max;
-    // Wake anyone who now fits.
-    while (this.active < this.max && this.waiters.length) {
-      const next = this.waiters.shift();
-      if (next) next();
-      else break;
-    }
-  }
-
   get inFlight(): number {
     return this.active;
   }

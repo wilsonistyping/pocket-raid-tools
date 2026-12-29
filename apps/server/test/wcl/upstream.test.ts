@@ -223,7 +223,6 @@ describe('cache:false opts out of coalescing', () => {
 describe('global concurrency semaphore', () => {
   it('caps concurrent upstream work across ALL callers, not per caller', async () => {
     // A per-request cap multiplies under concurrent callers; a global one does not.
-    setup({ maxConcurrent: 2 });
     const gates = Array.from({ length: 5 }, () => deferred<string>());
     let started = 0;
 
