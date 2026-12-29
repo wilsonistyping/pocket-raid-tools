@@ -41,6 +41,16 @@ Then rewrite my prompt to ask for exactly that, and work from the rewritten prom
 - Deploy: one Railway service from the root `Dockerfile` — in production the server also serves
   `apps/web/dist` same-origin (relative API base). Runbook: `docs/DEPLOY.md`.
 
+## Shared verification
+
+When agents work in parallel, run the affected suites during edits. For example,
+`pnpm --filter @raid/web test test/EncounterView.raidAnalysis.test.tsx test/Timeline.damage.test.tsx --maxWorkers=2`.
+
+Run the full checks once per integrated revision. Each PR still gets its own checks.
+Reuse a result only when source (including local edits), config and dependencies match.
+Hand off the revision, command, result and any failing case. For long logs, share a path in
+the gitignored `data/` directory.
+
 ## Architecture (pnpm monorepo)
 
 - `apps/web` — Vite + React + TS. Talks **only** to the server, never to WCL. Entry `src/App.tsx`;
