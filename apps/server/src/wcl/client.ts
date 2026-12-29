@@ -1,6 +1,7 @@
 import { GraphQLClient } from 'graphql-request';
 import { createHash } from 'node:crypto';
 import { env } from '../env.js';
+import { leaveBuildSlot } from '../buildSlot.js';
 import { getAccessToken } from './auth.js';
 import { deleteCache, getCache, getCacheAgeMs, setCache, type CacheVersion } from '../cache/db.js';
 import { coalesce, weightOf } from './upstream.js';
@@ -159,6 +160,7 @@ export async function wclRequest<T>(
   const reqGate = currentRequestGate();
   reqGate?.throwIfStopped();
 
+  leaveBuildSlot();
   const weight = Math.max(weightOf(query), opts.minimumWeight ?? 0);
   const version = typeof opts.version === 'string' ? opts.version : opts.version?.value;
   const flightKey = version == null ? key : key + ':' + version;

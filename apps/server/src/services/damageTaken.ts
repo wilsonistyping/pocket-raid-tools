@@ -13,7 +13,8 @@ import type {
   DamageTakenMark,
   EncounterDamageTimeline,
 } from '@raid/core';
-import { wclRequest } from '../wcl/client.js';
+import { leftBuildSlot, reenterBuildSlot } from '../buildSlot.js';
+import { cachedAgeMs, wclRequest } from '../wcl/client.js';
 import { DAMAGE_ABILITIES_QUERY } from '../wcl/queries.js';
 import { getEncounterMeta, getReportSnapshot } from './report.js';
 import { analysisVersion } from './raidEvents.js';
@@ -149,24 +150,39 @@ export async function getDamageTimeline(
   const mechanicsRequest = loadMechanics(table, meta, boss);
   // Which ids exist comes from the table alone, so the hits query starts on its response rather than
   // waiting for the independent boss query.
-  const damageRequest = table.then((entries) => {
+  const damageRequest = table.then(async (entries) => {
     const requested = new Set(abilityIds);
     const ids = buildDamageMechanics({ entries, resolve: masterResolve }).map((m) => m.abilityId)
       .filter((id) => requested.has(id)).sort((a, b) => a - b);
-    if (!ids.length) return [] as WclEvent[];
+    if (!ids.length) return async () => [] as WclEvent[];
     const filter = `${DAMAGE_SCOPE} and ability.id in (${ids.join(', ')})`;
-    return fetchEvents(code, fightIDs, start, end, 'DamageTaken', filter, fresh, {
-      strict: encounter.kind === 'raid', version,
-      project: encounter.kind === 'raid' ? timelineHit : undefined,
-    });
+    const read = (refresh: boolean, drop?: typeof dropStored) =>
+      fetchEvents(code, fightIDs, start, end, 'DamageTaken', filter, refresh, {
+        strict: encounter.kind === 'raid', version, drop,
+        project: encounter.kind === 'raid' ? timelineHit : undefined,
+      });
+    // The hits are by far the largest stream. While pages come from Warcraft Logs this build has no
+    // slot, so it lets go of each stored page and reads them all back when its turn comes. A page
+    // the cache could not store, such as on a full disk, is kept rather than paid for twice.
+    const since = Date.now();
+    let dropped = false;
+    const dropStored = (query: string, vars: Record<string, unknown>) => {
+      if (dropped || !leftBuildSlot()) return dropped;
+      const age = cachedAgeMs(query, vars);
+      return (dropped = age != null && (!fresh || age <= Date.now() - since));
+    };
+    const hits = await read(fresh, dropStored);
+    return dropped ? () => read(false) : async () => hits;
   });
-  const [mechanics, { usesByPull: bossUsesByPull }, deathsByPull, roleMap, damageEvents] = await Promise.all([
+  const [mechanics, { usesByPull: bossUsesByPull }, deathsByPull, roleMap, readHits] = await Promise.all([
     mechanicsRequest,
     boss,
     getDeathsByPull(code, encounter, fresh, { streams, version }),
     roles ?? getRoleMap(code, fightIDs, fresh, encounter.kind === 'raid', meta.snapshot),
     damageRequest,
   ]);
+  await reenterBuildSlot();
+  const damageEvents = await readHits();
 
   // Marks resolve name/icon from masterData, falling back to the mechanic list (guaranteed to carry
   // them from the table) so a mark never renders nameless even if masterData lacks the id.
