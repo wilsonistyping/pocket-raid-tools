@@ -42,6 +42,18 @@ function makeDamageResolver(meta: ReportMeta): (id: number) => { name?: string; 
 // would drop e.g. Radiance and Deadly Venom, which WCL assigns to the Environment.
 const DAMAGE_SCOPE = "target.type = 'player' and (source.disposition = 'enemy' or source.name = 'Environment')";
 
+// Keep only the fields groupByFight and normalizeDamageTaken read. The resource query also
+// brings back class resources, position and stats for each hit, often across dozens of pages.
+function timelineHit(e: WclEvent): WclEvent {
+  return {
+    timestamp: e.timestamp, type: e.type, fight: e.fight,
+    sourceID: e.sourceID, sourceInstance: e.sourceInstance, targetID: e.targetID,
+    abilityGameID: e.abilityGameID, tick: e.tick,
+    amount: e.amount, unmitigatedAmount: e.unmitigatedAmount, absorbed: e.absorbed, overkill: e.overkill,
+    resourceActor: e.resourceActor, maxHitPoints: e.maxHitPoints,
+  };
+}
+
 /**
  * Boss discovery is a raid concept: it may issue an unfiltered enemy-cast query. A dungeon group has
  * no Boss row, so it answers empty without any request (as it did before the raid Boss row existed).
@@ -145,6 +157,7 @@ export async function getDamageTimeline(
     const filter = `${DAMAGE_SCOPE} and ability.id in (${ids.join(', ')})`;
     return fetchEvents(code, fightIDs, start, end, 'DamageTaken', filter, fresh, {
       strict: encounter.kind === 'raid', version,
+      project: encounter.kind === 'raid' ? timelineHit : undefined,
     });
   });
   const [mechanics, { usesByPull: bossUsesByPull }, deathsByPull, roleMap, damageEvents] = await Promise.all([

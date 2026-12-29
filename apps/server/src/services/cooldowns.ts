@@ -74,6 +74,7 @@ export function eventsPageProblem(
 }
 
 const MAX_EVENT_PAGES = 200;
+type EventProjection = (event: WclEvent) => WclEvent;
 
 /**
  * Follow one events stream across pages. `vars` builds each page's variables in their cache-key
@@ -91,6 +92,7 @@ export async function followEventPages(
   strict: boolean | 'pageOnly',
   validRow: (event: WclEvent) => boolean = validEvent,
   version?: CacheVersion,
+  project?: EventProjection,
 ): Promise<WclEvent[]> {
   const all: WclEvent[] = [];
   let cursor = start;
@@ -108,7 +110,12 @@ export async function followEventPages(
     );
     const events = data.reportData.report?.events;
     if (!events) return all;
-    all.push(...events.data);
+    // Keep validation, the raw cache and other readers of the same in-flight page untouched.
+    if (project) {
+      for (const event of events.data) all.push(project(event));
+    } else {
+      all.push(...events.data);
+    }
     if (events.nextPageTimestamp == null) return all;
     cursor = events.nextPageTimestamp;
   }
@@ -143,6 +150,7 @@ export async function fetchEvents(
      */
     strict?: boolean;
     version?: CacheVersion;
+    project?: EventProjection;
   } = {},
 ): Promise<WclEvent[]> {
   const { sourceID, strict = false } = opts;
@@ -167,6 +175,7 @@ export async function fetchEvents(
     strict && (dataType === 'Casts' || dataType === 'DamageTaken') ? validSpellRow(fightIDs, dataType)
       : dataType === 'Deaths' ? validDeath : validEvent,
     opts.version,
+    opts.project,
   );
 }
 
