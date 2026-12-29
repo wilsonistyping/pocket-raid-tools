@@ -144,11 +144,16 @@ export function Landing({ isHome, code, onCode, onSubmit, loading, onPick, onSit
     if (pointerKind === 'fine') inputRef.current?.focus();
   }, [pointerKind]);
 
+  // A report link mounts this page while its report loads. Leave the art out until Home, so it
+  // doesn't compete with that report for bandwidth.
+  const splash = loadLinked
+    ? ({
+        '--landing-splash': `url(${LANDING_SPLASH_URL})`,
+      } as React.CSSProperties)
+    : undefined;
+
   return (
-    <div
-      className="landing"
-      style={{ '--landing-splash': `url(${LANDING_SPLASH_URL})` } as React.CSSProperties}
-    >
+    <div className="landing" style={splash}>
       <div className="landing-box">
         <div className="landing-label">Load a report</div>
         <form className="report-form landing-form" onSubmit={onSubmit}>

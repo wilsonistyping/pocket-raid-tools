@@ -15,6 +15,7 @@ const report: ReportMeta = {
   code, title: 'Fixture report', startTime: 0, endTime: 100, actors: [], abilities: [],
   encounters: [{ encounterID: 3492, difficulty: 5, kind: 'raid', name: "Ula'tek", pulls: [] }],
 };
+const splash = () => document.querySelector<HTMLElement>('.landing')!.style.getPropertyValue('--landing-splash');
 const input = () => screen.getByPlaceholderText<HTMLInputElement>('WCL report code or URL');
 
 beforeEach(() => {
@@ -109,4 +110,26 @@ it('keeps Home logs across a failed submission and updates them when the linked 
   fireEvent.click(await screen.findByText('Latest log'));
   await screen.findByText(code);
   expect(api.guildReports).toHaveBeenCalledTimes(2);
+});
+
+it('leaves the landing art out of a pending report link until Home', async () => {
+  vi.mocked(api.report).mockReturnValue(new Promise(() => {}));
+  window.history.replaceState(null, '', '/' + code + '/encounter/3492/mythic');
+  render(<App />);
+  expect(splash()).toBe('');
+  fireEvent.click(screen.getByRole('button', { name: 'Home' }));
+  await screen.findByText('Latest log');
+  expect(splash()).toContain('.jpg');
+});
+
+it('shows the landing art after a rejected report link and keeps it through a retry', async () => {
+  vi.mocked(api.report).mockRejectedValueOnce(new Error('Report unavailable'));
+  window.history.replaceState(null, '', '/' + code);
+  render(<App />);
+  await screen.findByText('Report unavailable');
+  expect(splash()).toContain('.jpg');
+  vi.mocked(api.report).mockReturnValue(new Promise(() => {}));
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Loading…' }).disabled).toBe(true);
+  expect(splash()).toContain('.jpg');
 });
