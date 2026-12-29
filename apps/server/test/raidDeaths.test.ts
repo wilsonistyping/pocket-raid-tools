@@ -254,6 +254,27 @@ describe('Survival evidence', () => {
     expect(providers([...applications, early])).toEqual([['active', 'personal', 13]]);
   });
 
+  it('keeps a recent Ironbark cast when only the other caster’s aura remains active', () => {
+    const { fight, casts, hits, buffs } = defenseWindows[0]!;
+    const first = normalizeCasts(casts, { pullId: fight.id, pullStart: fight.startTime, resolve })
+      .find((c) => c.abilityId === 102342)!;
+    const second = { ...first, actorId: 10, offsetMs: first.offsetMs + 1000 };
+    const [apply, remove] = buffs.filter((e) => e.abilityGameID === first.abilityId);
+    const impact = hits.at(-1)!.timestamp - fight.startTime;
+    const { detail } = replay(fatalHits.length, [
+      first, second, { ...first, actorId: -1 }, { ...first, pullId: fight.id + 1 },
+      { ...first, offsetMs: impact - 10001 }, { ...first, offsetMs: impact + 1 },
+    ]);
+    const report = detail(hits, [
+      apply!, { ...apply!, sourceID: second.actorId, timestamp: apply!.timestamp + 1000 },
+      { ...remove!, timestamp: remove!.timestamp - 2 },
+    ]);
+    expect(report.defenses.filter((d) => d.abilityId === first.abilityId)).toMatchObject([
+      { state: 'active', kind: 'external', fromActorId: 10 },
+      { state: 'cast', kind: 'external', fromActorId: 9, fromActorName: 'Player9', sinceLastUseMs: 7309 },
+    ]);
+  });
+
   // Real aura applications, cleanup, fatal damage snapshots and nearest matching casts. The
   // Obsidian Scales cast nearest in time is from player 7, but the aura came from player 10.
   it.each([
@@ -302,9 +323,9 @@ describe('Survival evidence', () => {
     const uses = normalizeCasts(casts, { pullId: fight.id, pullStart: fight.startTime, resolve });
     const { detail } = replay(fatalHits.length, uses);
     for (const events of [[], buffs.map((e) => ({ ...e, sourceID: -1 }))]) {
-      expect(detail(hits, events).defenses.find((d) => d.abilityId === 102342)).toMatchObject({
+      expect(detail(hits, events).defenses.filter((d) => d.abilityId === 102342)).toMatchObject([{
         kind: 'unknown', state: 'active', fromActorId: undefined, fromActorName: undefined,
-      });
+      }]);
     }
   });
 
