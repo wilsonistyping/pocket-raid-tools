@@ -1,0 +1,163 @@
+import { spawn, spawnSync } from 'node:child_process';
+import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { diagnostics } from '../check-output.mjs';
+
+const windows = process.platform === 'win32';
+const model = 'gpt-6.3-astra';
+const effort = 'persistent';
+
+// Never pass prompts or command-line parameters through cmd.exe.
+function codex() {
+  if (!windows) return 'codex';
+  const paths = spawnSync('where.exe', ['codex'], { encoding: 'utf8' }).stdout.trim().split(/\r?\n/);
+  const exe = paths.find(p => p.endsWith('.exe'));
+  if (exe) return exe;
+  const arch = process.arch === 'arm64' ? 'aarch64' : 'x86_64';
+  for (const p of paths) {
+    const dir = join(dirname(p), 'node_modules/@openai/codex/node_modules/@openai');
+    const bin = join(dir, 'codex-win32-' + process.arch, 'vendor', arch + '-pc-windows-msvc/bin/codex.exe');
+    if (existsSync(bin)) return bin;
+  }
+  throw new Error('Codex CLI not found on PATH');
+}
+
+export function provider(name) {
+  if (!['astra', 'claude'].includes(name)) throw new Error('Choose astra or claude');
+  const astra = name === 'astra';
+  const bin = astra ? codex() : 'claude';
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) =>
+    !/^(?:OPENAI_|ANTHROPIC_|CLAUDE_|CODEX_|AWS_|AZURE_|WCL_|PRT_|GITHUB_|GH_|.*(?:TOKEN|SECRET|PASSWORD|API_KEY)$)/i.test(k)));
+  const query = args => {
+    const result = spawnSync(bin, args, { env, encoding: 'utf8', windowsHide: true, timeout: 15000 });
+    if (result.status !== 0) throw new Error(`Check ${name} CLI and sign-in`);
+    return (result.stdout || result.stderr).trim();
+  };
+  if (astra) {
+    if (!/logged in using chatgpt/i.test(query(['login', 'status']))) throw new Error('ChatGPT login required');
+  } else {
+    const a = JSON.parse(query(['auth', 'status']));
+    if (!a.loggedIn || a.apiProvider !== 'firstParty' || a.authMethod !== 'claude.ai' || a.subscriptionType !== 'max')
+      throw new Error('Claude Code Max login required');
+  }
+  return { bin, env, name, version: query(['--version']), model: astra ? model : 'sonnet', effort: astra ? effort : 'medium' };
+}
+
+// The Windows sandbox cannot read the user's npm directory even when it's on PATH.
+// Stage only the needed commands. Keep the real ps1 so the policy failure is observable.
+export function localTools(client, cwd, shellTask) {
+  if (!windows || client.name !== 'astra') return client;
+  const dir = join(cwd, '.tools');
+  const find = file => spawnSync('where.exe', [file], { encoding: 'utf8', windowsHide: true })
+    .stdout.trim().split(/\r?\n/).find(p => /[\\/]/.test(p));
+  const rg = find('rg.exe');
+  if (!rg && shellTask === 'rg') throw new Error('Install ripgrep for Windows command replays');
+  mkdirSync(dir);
+  if (rg) copyFileSync(rg, join(dir, 'rg.exe'));
+  if (shellTask === 'pnpm') {
+    const shim = find('pnpm.ps1');
+    if (!shim || !find('corepack.cmd')) throw new Error('Missing Corepack or pnpm shim');
+    copyFileSync(shim, join(dir, 'pnpm.ps1'));
+    writeFileSync(join(dir, 'pnpm.cmd'), '@corepack.cmd pnpm %*\r\n');
+  }
+  const env = { ...client.env, COREPACK_ENABLE_NETWORK: '0', COREPACK_ENABLE_AUTO_PIN: '0' };
+  const key = Object.keys(env).find(k => k.toLowerCase() === 'path');
+  env[key] = dir + ';' + env[key];
+  return { ...client, env };
+}
+
+export function argumentsFor(client, { system, systemFile, tools, plugin }) {
+  if (client.name === 'astra') {
+    return ['exec', '--ephemeral', '--ignore-user-config', '--skip-git-repo-check', '--no-read-memories',
+      '--no-subagents', '--web-search', 'disabled', '--sandbox', 'workspace-write',
+      '--model', client.model, '--effort', client.effort,
+      ...(windows ? ['-c', 'windows.sandbox="elevated"'] : []),
+      '-c', 'features.apps=false', '-c', 'features.plugins=false', '-c', 'approval_policy="never"',
+      '-c', 'sandbox_workspace_write.exclude_tmpdir_env_var=true', '-c', 'sandbox_workspace_write.exclude_slash_tmp=true',
+      '-c', 'developer_instructions=' + JSON.stringify(system), '--json', '-'];
+  }
+  if (!tools.every(t => ['Read','Grep','Glob','Skill','Edit','Write'].includes(t))) throw new Error('Unsupported tool');
+  return ['-p', '--restricted', '--strict-mcp-config', '--no-session-persistence', '--permission-mode', 'dontAsk',
+    '--model', client.model, '--effort', client.effort, '--tools', tools.join(','), '--allowedTools', tools.join(','),
+    '--max-turns', '15', '--verbose', '--output-format', 'stream-json',
+    '--append-system-prompt-file', systemFile, ...(plugin ? ['--plugin-dir', plugin] : [])];
+}
+
+// Save actions and the delivered answer. Never log reasoning blocks or raw tool output.
+export function interpret(events, providerName) {
+  const calls = [], pending = new Map();
+  let answer, usage, model, complete = false, error, limit;
+  for (const e of events) {
+    if (providerName === 'astra') {
+      if (e.type === 'item.completed') {
+        const i = e.item;
+        if (i.type === 'agent_message' && i.phase !== 'commentary') answer = i.text;
+        if (i.type === 'command_execution') {
+          const output = i.aggregated_output ?? '';
+          const faults = diagnostics(output).map(hit => hit.code);
+          const version = output.match(/^\s*(\d+\.\d+\.\d+)\s*$/m)?.[1];
+          const number = output.match(/^\s*(\d+)\s*$/m)?.[1];
+          const missing = output.match(/^(pnpm|rg)\s*:\s*The term .+is not recognized/im)?.[1];
+          const paths = [...output.replaceAll('\\', '/').matchAll(/(?:^|["\s/])((?:docs|apps)\/[\w./-]+\.(?:md|tsx?))(?=[:\s"]|$)/gm)]
+            .map(m => m[1]);
+          const flags = [...new Set(output.match(/(?:^|\s)--[a-z][\w-]*/gm)?.map(f => f.trim()))];
+          const tests = output.match(/^(?:#|ℹ)\s+tests\s+(\d+)/m)?.[1];
+          const failures = output.match(/^(?:#|ℹ)\s+fail\s+(\d+)/m)?.[1];
+          calls.push({ name: 'shell', input: { command: i.command }, ok: i.exit_code === 0, faults,
+            version, number, missing, paths, flags, tests: tests && Number(tests), failures: failures && Number(failures) });
+        } else if (i.type === 'file_change') {
+          calls.push({ name: 'patch', input: { files: i.changes?.map(change => change.path) }, ok: i.status === 'completed' });
+        }
+      }
+      if (e.type === 'turn.completed') { usage = e.usage; complete = true; }
+      if (e.type === 'turn.failed') error = e.error?.message || 'Astra turn failed';
+    } else {
+      if (e.type === 'system' && e.subtype === 'init') model = e.model;
+      if (e.type === 'assistant' || e.type === 'user') {
+        for (const b of e.message?.content ?? []) {
+          if (b.type === 'tool_use') {
+            const call = { name: b.name, input: b.input, ok: false };
+            calls.push(call);
+            pending.set(b.id, call);
+          }
+          if (b.type === 'tool_result' && pending.has(b.tool_use_id)) pending.get(b.tool_use_id).ok = !b.is_error;
+        }
+      }
+      if (e.type === 'rate_limit_event') limit = e.rate_limit_info;
+      if (e.type === 'result') {
+        complete = e.subtype === 'success' && !e.is_error;
+        if (!complete) error = e.result || e.subtype;
+        else answer = e.result;
+        usage = e.usage;
+      }
+    }
+  }
+  if (!complete || !answer?.trim() || error) throw new Error(error || 'Missing final answer or completed turn');
+  return { calls, answer, usage, model, limit };
+}
+
+export async function invoke(client, cwd, settings, prompt, timeoutMs) {
+  const child = spawn(client.bin, argumentsFor(client, settings),
+    { cwd, env: client.env, windowsHide: true, stdio: 'pipe' });
+  let output = '', stderr = '', timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    if (windows && child.pid) spawnSync('taskkill.exe', ['/T', '/F', '/PID', String(child.pid)], { windowsHide: true });
+    else child.kill('SIGKILL');
+  }, timeoutMs);
+  child.stdout.setEncoding('utf8').on('data', data => { output += data; });
+  child.stderr.setEncoding('utf8').on('data', data => { stderr = (stderr + data).slice(-4000); });
+  child.stdin.on('error', () => {}); // A rejected CLI may close its input before reading.
+  child.stdin.end(prompt);
+  try {
+    const exit = await new Promise((resolve, reject) => {
+      child.once('error', reject);
+      child.once('close', resolve);
+    });
+    if (timedOut) throw new Error('Trial timed out');
+    if (/blocked by policy|sandbox setup failed/i.test(stderr)) throw new Error('Sandbox blocked the trial');
+    const parsed = interpret(output.split(/\r?\n/).filter(Boolean).map(line => JSON.parse(line)), client.name);
+    if (exit !== 0) throw new Error(`CLI exited ${exit}`);
+    return parsed;
+  } finally { clearTimeout(timer); }
+}

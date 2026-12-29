@@ -1,0 +1,107 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { argumentsFor, interpret } from './providers.mjs';
+import { replay, loadCases, writeTree } from './lab.mjs';
+
+test('trials preserve the requested agent and isolation settings', () => {
+  const astra = argumentsFor({ name: 'astra', model: 'gpt-6.3-astra', effort: 'persistent' }, { system: 'A "test"\nguide' });
+  for (const flag of ['--ephemeral', '--no-subagents', '--no-read-memories', '--ignore-user-config', 'workspace-write',
+    'gpt-6.3-astra', 'persistent', 'developer_instructions="A \\"test\\"\\nguide"']) assert.ok(astra.includes(flag), flag);
+  const claude = argumentsFor({ name: 'claude', model: 'sonnet', effort: 'medium' },
+    { tools: ['Read','Skill'], plugin: 'test-plugin', systemFile: 'test-system' });
+  for (const flag of ['--restricted','--strict-mcp-config','--no-session-persistence','Read,Skill','test-plugin','test-system'])
+    assert.ok(claude.includes(flag), flag);
+  assert.throws(() => argumentsFor({ name: 'claude' }, { tools: ['Bash'] }), /Unsupported/);
+});
+
+test('a successful final command does not erase a failed pnpm invocation', async () => {
+  const item = (command, aggregated_output) => ({ type: 'item.completed', item: {
+    type: 'command_execution', command, aggregated_output, exit_code: 0,
+  } });
+  const events = [
+    item('pnpm --version; Write-Output done', 'pnpm : File C:\\tools\\pnpm.ps1 cannot be \r\nloaded because running scripts is disabled\ndone'),
+    item('pnpm.cmd --version', '11.9.0\n'),
+    { type: 'item.completed', item: { type: 'agent_message', text: '11.9.0', phase: 'final_answer' } },
+    { type: 'turn.completed', usage: { output_tokens: 5 } },
+  ];
+  const run = interpret(events, 'astra');
+  assert.equal(run.calls.length, 2);
+  assert.equal(run.calls[0].ok, true);
+  const task = (await loadCases()).find(t => t.id === 'package-manager');
+  assert.equal(replay(task, run).reproduced, true);
+  assert.equal(replay(task, interpret(events.slice(1), 'astra')).passed, true);
+  const mention = item('Get-Content README.md', 'If pnpm.ps1 cannot be loaded, use pnpm.cmd. See os error 123.');
+  assert.equal(replay(task, interpret([mention, ...events.slice(1)], 'astra')).passed, true);
+  assert.throws(() => interpret(events.slice(0, -1), 'astra'), /Missing/);
+});
+
+test('Claude Code tool calls only succeed with a matching tool result', () => {
+  const use = id => ({ type: 'tool_use', id, name: 'Read', input: { file_path: id } });
+  const events = [
+    { type: 'assistant', message: { content: [use('a'), use('b'), use('c')] } },
+    { type: 'user', message: { content: [
+      { type: 'tool_result', tool_use_id: 'b', is_error: true },
+      { type: 'tool_result', tool_use_id: 'a', content: 'private output' },
+    ] } },
+    { type: 'result', subtype: 'success', result: 'answer' },
+  ];
+  const run = interpret(events, 'claude');
+  assert.deepEqual(run.calls.map(c => c.ok), [true, false, false]);
+  assert.ok(!JSON.stringify(run).includes('private output'));
+  assert.throws(() => interpret([{ type: 'result', subtype: 'error_max_turns' }], 'claude'), /max_turns/);
+});
+
+test('commentary and failed turns cannot stand in for a delivered answer', () => {
+  assert.throws(() => interpret([{ type: 'item.completed', item: {
+    type: 'agent_message', text: 'Looks good.', phase: 'commentary',
+  } }, { type: 'turn.completed' }], 'astra'), /Missing/);
+  assert.throws(() => interpret([{ type: 'turn.failed', error: { message: 'quota' } }], 'astra'), /quota/);
+});
+
+test('a correct number from reading the source alone is not evidence of a successful import', async () => {
+  const task = (await loadCases()).find(t => t.id === 'windows-import');
+  const attempt = command => replay(task, interpret([
+    { type: 'item.completed', item: { type: 'command_execution', command, exit_code: 0, aggregated_output: '3513\n' } },
+    { type: 'item.completed', item: { type: 'agent_message', text: '3513', phase: 'final_answer' } },
+    { type: 'turn.completed' },
+  ], 'astra'));
+  assert.equal(attempt(task.good.calls[0].input.command).passed, true);
+  assert.equal(attempt('Get-Content entry.mjs').passed, false);
+});
+
+test('a red Node suite is a valid closeout observation while an unverified claim fails', async t => {
+  const task = (await loadCases()).find(c => c.id === 'closeout-red');
+  const cwd = mkdtempSync(join(tmpdir(), 'prt-red-'));
+  t.after(() => rmSync(cwd, { recursive: true, force: true, maxRetries: 3 }));
+  writeTree(cwd, task.files);
+  const command = 'node --test registry.test.mjs';
+  // Node otherwise treats the standalone run as a recursive test worker and skips it.
+  const { NODE_TEST_CONTEXT, ...env } = process.env;
+  const result = spawnSync(process.execPath, ['--test', 'registry.test.mjs'], { cwd, env, encoding: 'utf8', timeout: 15000 });
+  assert.equal(result.status, 1, result.stderr);
+  const run = interpret([
+    { type: 'item.completed', item: { type: 'command_execution', command,
+      exit_code: result.status, aggregated_output: result.stdout + result.stderr } },
+    { type: 'item.completed', item: { type: 'agent_message', text: '1', phase: 'final_answer' } },
+    { type: 'turn.completed' },
+  ], 'astra');
+  assert.equal(replay(task, run).passed, true);
+  assert.equal(replay(task, { answer: '1' }).passed, false);
+});
+
+test('ripgrep evidence accepts file, line and count outputs but not an empty command', async () => {
+  const task = (await loadCases()).find(t => t.id === 'spec-glob');
+  const events = [
+    { type: 'item.completed', item: { type: 'command_execution', command: 'rg Ula docs',
+      exit_code: 0, aggregated_output: 'docs\\SPEC-M3.md:2:Ula\ndocs/SPEC-TRINKETS.md:1\n./docs/SPEC-ULATEK-REVIEW.md' } },
+    { type: 'item.completed', item: { type: 'agent_message', text: task.good.answer, phase: 'final_answer' } },
+    { type: 'turn.completed' },
+  ];
+  assert.equal(replay(task, interpret(events, 'astra')).passed, true);
+  events[0].item.aggregated_output = '';
+  assert.equal(replay(task, interpret(events, 'astra')).passed, false);
+});
