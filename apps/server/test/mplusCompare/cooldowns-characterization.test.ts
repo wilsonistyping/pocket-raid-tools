@@ -24,6 +24,12 @@ vi.mock('../../src/wcl/client.js', () => ({
   wclRequest: vi.fn(),
 }));
 
+// Enemy portraits come from GitHub and are outside the WCL contract under test.
+vi.mock('../../src/services/mdt.js', async (original) => ({
+  ...(await original<typeof import('../../src/services/mdt.js')>()),
+  getDungeonDisplayIds: async () => undefined,
+}));
+
 const { wclRequest } = await import('../../src/wcl/client.js');
 const { getEncounterCooldowns } = await import('../../src/services/cooldowns.js');
 const { REPORT_QUERY, PLAYER_DETAILS_QUERY, AFFIXES_QUERY, EVENTS_QUERY, ENEMY_CASTS_QUERY } =
