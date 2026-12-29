@@ -250,7 +250,8 @@ export function EncounterView({
   // boss/lieutenant cast row. Null = the full run. Reset when the run or section changes.
   const [focusSegId, setFocusSegId] = useState<number | null>(null);
   useEffect(() => setFocusSegId(null), [selectedPullIdx, section]);
-  const [selectedActorId, setSelectedActorId] = useState<number | null>(initialActorId ?? null);
+  // The player someone chose, or the default once it is settled. `selectedActorId` adds an open default.
+  const [settledActorId, setSelectedActorId] = useState<number | null>(initialActorId ?? null);
   // Across-pulls phase alignment (comments.md #10): null = align to pull start (the default),
   // otherwise the phase and visit every visible pull is shifted to share.
   const [alignPhase, setAlignPhase] = useState<string | null>(null);
@@ -321,9 +322,9 @@ export function EncounterView({
   // Compare reveals the lethal hit once. Returning to a previous selection is ordinary browsing.
   useEffect(() => {
     if (!comparedDeath) return;
-    if (section !== 'damage' || dmgMode !== 'byPlayer' || selectedActorId !== comparedDeath.actorId ||
+    if (section !== 'damage' || dmgMode !== 'byPlayer' || settledActorId !== comparedDeath.actorId ||
         selectedDmg.size !== 1 || !selectedDmg.has(comparedDeath.abilityId)) setComparedDeath(undefined);
-  }, [section, dmgMode, selectedActorId, selectedDmg, comparedDeath]);
+  }, [section, dmgMode, settledActorId, selectedDmg, comparedDeath]);
 
   // ---- Review tools state (docs/SPEC-ULATEK-REVIEW.md) --------------------
   // Only encounters with registered tools ask the server at all; the section is listed only once
@@ -337,10 +338,10 @@ export function EncounterView({
 
   // The player we last applied the category tab for; lets per-ability filter toggles persist while
   // on the same player, and re-derives the tab's hidden set when a different player is selected.
-  const defaultedFor = useRef<number | null>(null);
+  const [defaultedFor, setDefaultedFor] = useState<number | null>(null);
   // Seed the by-pull filter's lane defaults exactly once (the first time pull abilities are known),
   // so manual toggles persist across pull switches thereafter.
-  const pullDefaulted = useRef(false);
+  const [pullDefaulted, setPullDefaulted] = useState(false);
   // The scrolling content column; we publish the sticky player-header's height as --tl-axis-top on
   // it so the (also sticky) timeline ruler pins flush *below* the header rather than under it.
   const mainRef = useRef<HTMLElement>(null);
@@ -520,17 +521,23 @@ export function EncounterView({
   }, [timeline]);
 
   // Default selected player: the most-active healer (richest timeline), else most-active overall.
-  useEffect(() => {
-    if (roster.length === 0 || (replay?.actorId != null && !linkError)) return;
+  // Null while an explicit choice, a link or an earlier default stands.
+  const defaultActorId = useMemo(() => {
+    if (roster.length === 0 || (replay?.actorId != null && !linkError)) return null;
     // A partial roster cannot invalidate the explicit victim of a comparison or link.
-    if (selectedActorId != null && (analyzingRaid || readyPullIds || roster.some((m) => m.actorId === selectedActorId))) return;
+    if (settledActorId != null && (analyzingRaid || readyPullIds || roster.some((m) => m.actorId === settledActorId))) return null;
     const healers = roster.filter((m) => m.role === 'healer');
     const pool = healers.length ? healers : roster;
-    const best = [...pool].sort(
+    return [...pool].sort(
       (a, b) => (useCountByActor.get(b.actorId) ?? 0) - (useCountByActor.get(a.actorId) ?? 0),
-    )[0]!;
-    setSelectedActorId(best.actorId);
-  }, [roster, selectedActorId, useCountByActor, analyzingRaid, readyPullIds, replay, linkError]);
+    )[0]!.actorId;
+  }, [roster, settledActorId, useCountByActor, analyzingRaid, readyPullIds, replay, linkError]);
+  const selectedActorId = defaultActorId ?? settledActorId;
+  // Settled during render, so the first commit already draws this player. Analysis can open before
+  // the cast counts that rank players: a default nobody sees yet stays open until they load or fail.
+  const playerOnScreen = section === 'byPlayer' || (section === 'damage' && dmgMode === 'byPlayer');
+  const countsPending = !error && loaded?.partial !== false;
+  if (defaultActorId != null && (playerOnScreen || !analyzingRaid || !countsPending)) setSelectedActorId(defaultActorId);
 
   const selectedMember = useMemo(
     () => roster.find((m) => m.actorId === selectedActorId) ?? null,
@@ -743,12 +750,11 @@ export function EncounterView({
   // Apply the active category tab each time a new player is selected (after the kit is loaded, so
   // the new player's ability ids derive a fresh hidden set). The tab is the sticky choice (#user):
   // seeded once from the first player's role, then carried across players. Re-runs only on player
-  // change (the ref guard), so per-ability filter toggles within a player aren't disturbed. Falls
-  // back to the first category the player actually has when the sticky one is empty for them.
-  useEffect(() => {
-    if (!taxReady || selectedActorId == null || playerAbilities.length === 0) return;
-    if (defaultedFor.current === selectedActorId) return;
-    defaultedFor.current = selectedActorId;
+  // change (the `defaultedFor` guard), so per-ability filter toggles within a player aren't
+  // disturbed. Falls back to the first category the player has when the sticky one is empty for them.
+  // Set during render, so no commit draws a player through an empty or a previous player's filter.
+  if (taxReady && selectedActorId != null && playerAbilities.length > 0 && defaultedFor !== selectedActorId) {
+    setDefaultedFor(selectedActorId);
     const wanted = activePlayerTab ?? defaultTabForRole(selectedMember?.role);
     const present = new Set(playerAbilities.map((a) => a.lane));
     const tab =
@@ -756,7 +762,7 @@ export function EncounterView({
       PULL_TABS.find((t) => t.lanes.some((l) => present.has(l)))?.key ??
       wanted;
     selectPlayerTab(tab);
-  }, [taxReady, selectedActorId, playerAbilities, selectedMember, activePlayerTab]);
+  }
 
   // Publish the sticky filter chrome's height to --tl-axis-top so the sticky timeline ruler pins
   // just below it. On touch tiers the collapsed .filter-bar is the sticky element (the full header
@@ -1138,9 +1144,8 @@ export function EncounterView({
   // By-pull default: open on the Defensives tab (the raid-wide read most analysts want first),
   // falling back to Cooldowns (Healer + DPS CDs) then whatever tab has casts. Seeded once when the
   // kit is known.
-  useEffect(() => {
-    if (!taxReady || pullAbilities.length === 0 || pullDefaulted.current) return;
-    pullDefaulted.current = true;
+  if (taxReady && pullAbilities.length > 0 && !pullDefaulted) {
+    setPullDefaulted(true);
     const present = new Set(pullAbilities.map((a) => a.lane));
     const tab: PullTab = present.has('defensive')
       ? 'defensive'
@@ -1148,7 +1153,7 @@ export function EncounterView({
         ? 'cooldowns'
         : (PULL_TABS.find((t) => t.lanes.some((l) => present.has(l)))?.key ?? 'defensive');
     selectPullTab(tab);
-  }, [taxReady, pullAbilities]);
+  }
 
   /** Pick the active by-pull category tab: show that tab's lane(s), hide every other (single-select).
    *  Entering a multi-lane tab (Cooldowns, Externals & DR, Misc) shows all its lanes — the group
