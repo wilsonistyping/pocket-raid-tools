@@ -35,6 +35,10 @@ type Section = NonNullable<EncounterRouteSub['section']>;
 // poll rides the server's shared one-minute revalidation TTL, so multiple viewers remain cheap.
 const LIVE_REPORT_POLL_MS = 60_000;
 const MAX_LIVE_SESSION_MS = 24 * 60 * 60 * 1000;
+// Any response keeps the Railway site awake, so a page nobody is using has to stop asking. Raids
+// rarely pause this long, and a touch, key or wake starts the time over.
+const QUIET_MS = 30 * 60_000;
+const PRESENCE_EVENTS = ['pointerdown', 'keydown', 'wheel'] as const;
 
 function isPotentiallyLive(report: ReportMeta, now = Date.now()): boolean {
   const age = now - report.startTime;
@@ -449,16 +453,29 @@ export function App() {
     let nextPollAt = Date.now() + LIVE_REPORT_POLL_MS;
     let timer: number | undefined;
     let hiddenWhileLive = false;
+    let version = report.snapshot ?? report.endTime;
+    let quietAt = Date.now() + QUIET_MS;
+    let quietReconnect = false;
+
+    function restartQuiet() {
+      quietAt = Date.now() + QUIET_MS;
+      quietReconnect = false;
+    }
 
     function schedule() {
       window.clearTimeout(timer);
       const current = reportRef.current;
       if (current?.code !== code) return;
+      if (version !== (current.snapshot ?? current.endTime)) {
+        version = current.snapshot ?? current.endTime;
+        restartQuiet();
+      }
       const now = Date.now();
       const live = isPotentiallyLive(current, now);
       // Only a tab that crossed the 24-hour cutoff while hidden gets one final check.
       if (live) hiddenWhileLive = document.hidden;
       if (document.hidden || pollRequest.current || (!live && !hiddenWhileLive)) return;
+      if (now >= quietAt) return;
       if (now < nextPollAt) {
         timer = window.setTimeout(schedule, nextPollAt - now);
         return;
@@ -475,11 +492,32 @@ export function App() {
       });
     }
 
+    function onPresence() {
+      restartQuiet();
+      schedule();
+    }
+    function onVisibility() {
+      if (!document.hidden) restartQuiet();
+      schedule();
+    }
+    function onOnline() {
+      // Flaky Wi-Fi can reconnect all night with nobody there. A quiet page checks once, not every time.
+      if (Date.now() >= quietAt && !quietReconnect) {
+        quietReconnect = true;
+        quietAt = Date.now() + LIVE_REPORT_POLL_MS;
+      }
+      schedule();
+    }
+
     schedule();
-    document.addEventListener('visibilitychange', schedule);
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('online', onOnline);
+    for (const type of PRESENCE_EVENTS) window.addEventListener(type, onPresence, { capture: true, passive: true });
     return () => {
       window.clearTimeout(timer);
-      document.removeEventListener('visibilitychange', schedule);
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('online', onOnline);
+      for (const type of PRESENCE_EVENTS) window.removeEventListener(type, onPresence, { capture: true });
       pollRequest.current?.abort();
       pollRequest.current = null;
     };
