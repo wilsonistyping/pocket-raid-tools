@@ -222,8 +222,9 @@ export function App() {
     const current = reportRef.current;
     if (current?.code !== code) return;
     try {
-      const raw = current.snapshot && !current.playersDeferred
-        ? await api.pollReport(code, current.snapshot)
+      const poll = current.playersDeferred ? api.pollOverview : api.pollReport;
+      const raw = current.snapshot
+        ? await poll(code, current.snapshot)
         : await api.report(code, { overview: current.playersDeferred });
       // A timeline may have supplied the full report while this lightweight poll was in flight.
       if (seq !== loadSeqRef.current || reportRef.current !== current || raw === null) return;

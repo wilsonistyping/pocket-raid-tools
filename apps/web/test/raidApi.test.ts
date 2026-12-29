@@ -7,25 +7,30 @@ const code = 'QxhvCpGFWrPL64Rg';
 const encounter = { encounterID: 3429, difficulty: 3 };
 const key = '37:138:168260';
 
-it('sends the snapshot only for polls and accepts an empty 204 or the usual report JSON', async () => {
-  const report = { code, snapshot: 'revision-2' };
+it.each([
+  { poll: api.pollReport, overview: false, key: 'pollSnapshot' },
+  { poll: api.pollOverview, overview: true, key: 'pollOverviewSnapshot' },
+])('sends $key only for polls and accepts an empty 204 or the usual JSON', async ({ poll, overview, key }) => {
+  const report = { code, snapshot: 'revision-2', playersDeferred: overview || undefined };
   const fetch = vi.fn().mockResolvedValueOnce(new Response(null, { status: 204 }))
     .mockResolvedValueOnce(Response.json(report)).mockResolvedValueOnce(Response.json(report));
   vi.stubGlobal('fetch', fetch);
-  await expect(api.pollReport(code, 'one&two')).resolves.toBeNull();
-  expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\?pollSnapshot=one%26two$/),
-    expect.objectContaining({ cache: 'no-store' }));
-  await expect(api.pollReport(code, 'revision-1')).resolves.toEqual(report);
-  await expect(api.report(code, { fresh: true })).resolves.toEqual(report);
-  expect(fetch.mock.calls[2]![0]).toMatch(/\?fresh=1$/);
+  const query = (i: number) => Object.fromEntries(new URL(fetch.mock.calls[i]![0], 'http://localhost').searchParams);
+  const view = overview ? { overview: '1' } : {};
+  await expect(poll(code, 'one&two')).resolves.toBeNull();
+  expect(query(0)).toEqual({ ...view, [key]: 'one&two' });
+  expect(fetch.mock.calls[0]![1].cache).toBe('no-store');
+  await expect(poll(code, 'revision-1')).resolves.toEqual(report);
+  await expect(api.report(code, { fresh: true, overview })).resolves.toEqual(report);
+  expect(query(2)).toEqual({ ...view, fresh: '1' });
 });
 
-it('lets a caller abandon a report poll', async () => {
+it.each([api.pollReport, api.pollOverview])('lets a caller abandon a report poll %#', async (poll) => {
   const controller = new AbortController();
   vi.stubGlobal('fetch', (_url: string, { signal }: RequestInit) => new Promise((_resolve, reject) => {
     signal!.addEventListener('abort', () => reject(signal!.reason), { once: true });
   }));
-  const pending = api.pollReport(code, 'revision-1', controller.signal);
+  const pending = poll(code, 'revision-1', controller.signal);
   controller.abort();
   await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
 });

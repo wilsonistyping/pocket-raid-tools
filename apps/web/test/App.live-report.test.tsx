@@ -6,6 +6,7 @@ vi.mock('../src/api.js', () => ({
   api: {
     report: vi.fn(),
     pollReport: vi.fn(),
+    pollOverview: vi.fn(),
     encounterCooldowns: vi.fn(),
     abilities: async () => [],
     playerSummary: () => new Promise(() => {}),
@@ -30,6 +31,7 @@ const CODE = 'LIVEFIXTURE00';
 const NOW = Date.parse('2026-07-17T20:00:00Z');
 const reportMock = vi.mocked(api.report);
 const pollMock = vi.mocked(api.pollReport);
+const overviewPoll = vi.mocked(api.pollOverview);
 
 function fight(id: number): Fight {
   return {
@@ -69,6 +71,7 @@ beforeEach(() => {
   vi.setSystemTime(NOW);
   reportMock.mockReset();
   pollMock.mockReset();
+  overviewPoll.mockReset();
   vi.mocked(api.encounterCooldowns).mockReset();
   window.history.replaceState(null, '', `/${CODE}`);
 });
@@ -141,17 +144,17 @@ describe('deferred player data', () => {
 
   it('discards a late Overview poll after the encounter has supplied players', async () => {
     let release!: (r: ReportMeta) => void;
-    reportMock.mockResolvedValueOnce({ ...report(1, NOW - 4000), playersDeferred: true, snapshot: 'upload-1' })
-      .mockImplementationOnce(() => new Promise((resolve) => { release = resolve; }));
-    vi.mocked(api.encounterCooldowns).mockResolvedValue(timeline(full()));
+    reportMock.mockResolvedValueOnce({ ...report(1, NOW - 4000), playersDeferred: true, snapshot: 'upload-1' });
+    overviewPoll.mockImplementationOnce(() => new Promise((resolve) => { release = resolve; }));
+    vi.mocked(api.encounterCooldowns).mockResolvedValue(timeline({ ...full(), snapshot: 'upload-1' }));
     await act(async () => { render(<App />); });
     await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
-    expect(pollMock).not.toHaveBeenCalled();
+    expect(overviewPoll).toHaveBeenCalledWith(CODE, 'upload-1');
     await visit('/encounter/3183');
-    await act(async () => { release({ ...report(2, NOW), playersDeferred: true }); });
+    await act(async () => { release({ ...report(2, NOW), playersDeferred: true, snapshot: 'upload-2' }); });
     await visit('/player/7');
     expect(screen.getByTitle('Switch player').querySelector('img')?.src).toContain('spell_nature_starfall');
-    expect(reportMock).toHaveBeenCalledTimes(2);
+    expect(reportMock).toHaveBeenCalledTimes(1);
     expect(api.encounterCooldowns).toHaveBeenCalledTimes(1);
   });
 
@@ -179,6 +182,22 @@ afterEach(() => {
 });
 
 describe('live report polling', () => {
+  it('keeps the overview on a 204 and follows a corrected upload at the same end time', async () => {
+    const first = { ...report(1, NOW), playersDeferred: true, snapshot: 'upload-1' };
+    const corrected = { ...report(2, NOW), playersDeferred: true, snapshot: 'upload-2' };
+    reportMock.mockResolvedValueOnce(first);
+    overviewPoll.mockResolvedValueOnce(null).mockResolvedValueOnce(corrected).mockResolvedValueOnce(null);
+    await act(async () => { render(<App />); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(screen.getByTestId('pull-count').textContent).toBe('1');
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(screen.getByTestId('pull-count').textContent).toBe('2');
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(overviewPoll.mock.calls.map(([, snapshot]) => snapshot)).toEqual(['upload-1', 'upload-1', 'upload-2']);
+    expect(reportMock).toHaveBeenCalledTimes(1);
+    expect(pollMock).not.toHaveBeenCalled();
+  });
+
   it('discards a late full report poll after a manual timeline refresh', async () => {
     const first = { ...full(), snapshot: 'upload-1' };
     let release!: (meta: ReportMeta) => void;

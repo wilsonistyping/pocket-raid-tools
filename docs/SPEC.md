@@ -312,9 +312,10 @@ deferred to deploy time. Full rationale + deploy checklist: `docs/DEPLOYMENT.md`
 - `GET /health`, `GET /api/abilities` (taxonomy)
 - `GET /api/reports/:code` returns encounters, actors and abilities. Overview passes `?overview=1`
   to skip player details and receive empty actor and ability lists with `playersDeferred: true`.
-  Background polls of a full report can pass `?pollSnapshot=<snapshot>`. After revalidation, an
-  exact nonempty match returns `204` with `Cache-Control: private, no-store`. Overview and manual
-  refresh ignore this parameter. A missing or changed snapshot returns the usual report.
+  Background polls use `?pollSnapshot=<snapshot>` for full reports or
+  `?overview=1&pollOverviewSnapshot=<snapshot>` for overviews. Each ignores the other's parameter.
+  After revalidation, an exact nonempty match returns `204` with `Cache-Control: private, no-store`.
+  Manual refresh and missing or changed snapshots return the usual JSON for the requested view.
 - `GET /api/reports/:code/encounters/:id/cooldowns` returns the timeline. The first encounter
   requests `includeReport=1` to get the full report with it. Report-wide specs load alongside
   encounter roles and events. Manual Refresh also sets `fresh=1` to bypass cached reads.
