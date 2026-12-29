@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { load } from './fixtures.js';
 
 /**
  * Locks the invariants that `test/fixtures/wcl/README.md` documents as "preserved on purpose".
@@ -11,8 +10,6 @@ import { fileURLToPath } from 'node:url';
  * those shapes, the tests that depend on it would still pass while testing nothing. So the
  * fixtures themselves are asserted first.
  */
-const dir = fileURLToPath(new URL('../fixtures/wcl/', import.meta.url));
-const load = <T>(name: string): T => JSON.parse(readFileSync(`${dir}${name}.json`, 'utf8')) as T;
 
 interface RankRow {
   name: string;

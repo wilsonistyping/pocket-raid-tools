@@ -1,6 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { load } from './fixtures.js';
 
 /**
  * CHARACTERIZATION of the CURRENT cooldown/metadata path, written BEFORE the step-3 refactor
@@ -34,9 +33,6 @@ const { wclRequest } = await import('../../src/wcl/client.js');
 const { getEncounterCooldowns } = await import('../../src/services/cooldowns.js');
 const { REPORT_QUERY, PLAYER_DETAILS_QUERY, AFFIXES_QUERY, EVENTS_QUERY, ENEMY_CASTS_QUERY } =
   await import('../../src/wcl/queries.js');
-
-const fixtures = fileURLToPath(new URL('../fixtures/wcl/', import.meta.url));
-const load = <T>(n: string): T => JSON.parse(readFileSync(`${fixtures}${n}.json`, 'utf8')) as T;
 
 const report = load<{ fights: Array<{ id: number; startTime: number; endTime: number }> }>('report-query');
 const castEvents = load<Array<{ sourceID: number; fight: number }>>('casts-fight-scoped');

@@ -1,6 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { load } from './fixtures.js';
 
 /**
  * The compare board end to end, with a stubbed wclRequest (docs/SPEC-MPLUS-COMPARE.md §5).
@@ -19,9 +18,6 @@ const { buildCompareBoard, candidateCap, resolveActorFast, MAX_N } = await impor
 );
 const { MPLUS_SEASON_QUERY, MPLUS_CLASSES_QUERY, DUNGEON_RANKINGS_QUERY, REPORT_QUERY, AFFIXES_QUERY, PLAYER_DETAILS_QUERY, EVENTS_BY_ACTOR_QUERY } =
   await import('../../src/wcl/queries.js');
-
-const fixtures = fileURLToPath(new URL('../fixtures/wcl/', import.meta.url));
-const load = <T>(n: string): T => JSON.parse(readFileSync(`${fixtures}${n}.json`, 'utf8')) as T;
 
 const seasonZones = load<{ zones: unknown[] }>('season-zones');
 const classes = load<{ classes: unknown[] }>('classes');

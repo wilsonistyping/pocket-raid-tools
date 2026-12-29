@@ -1,6 +1,4 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import {
   parseRankingPage,
   dedupeRankings,
@@ -11,6 +9,7 @@ import {
   dedupeEntries,
 } from '@raid/core';
 import type { RankingMeta, CharacterRef, CompareEntry } from '@raid/core';
+import { load } from './fixtures.js';
 
 /**
  * Ranking parsing and identity (docs/SPEC-MPLUS-COMPARE.md §3).
@@ -24,8 +23,8 @@ import type { RankingMeta, CharacterRef, CompareEntry } from '@raid/core';
  * sharing one run.
  */
 
-const fixtures = fileURLToPath(new URL('../fixtures/wcl/', import.meta.url));
-const raw = JSON.parse(readFileSync(`${fixtures}rankings-havoc-pitofsaron.json`, 'utf8'));
+type RawRanking = { hidden?: boolean; rank?: number; report: { code: string; fightID: number } };
+const raw = load<{ rankings: RawRanking[] }>('rankings-havoc-pitofsaron');
 
 const parse = (r: unknown = raw, rankOffset = 0) =>
   parseRankingPage(r, { rankOffset, metric: 'dps' });
@@ -52,8 +51,8 @@ const row = (o: Partial<RankingMeta> = {}): RankingMeta => ({
 describe('parseRankingPage: the real captured payload', () => {
   it('parses every named row and skips the hidden ones', () => {
     const out = parse();
-    const hidden = raw.rankings.filter((r: { hidden?: boolean }) => r.hidden);
-    const named = raw.rankings.filter((r: { hidden?: boolean }) => !r.hidden);
+    const hidden = raw.rankings.filter((r) => r.hidden);
+    const named = raw.rankings.filter((r) => !r.hidden);
 
     expect(out.scanned).toBe(raw.rankings.length);
     expect(out.rows).toHaveLength(named.length);
@@ -64,7 +63,7 @@ describe('parseRankingPage: the real captured payload', () => {
 
   it('computes rank POSITIONALLY, because named rows carry no rank field', () => {
     // Only hidden rows have `rank`; reading it would produce holes and wrong numbers.
-    expect(raw.rankings.filter((r: { hidden?: boolean; rank?: number }) => !r.hidden && r.rank !== undefined)).toHaveLength(0);
+    expect(raw.rankings.filter((r) => !r.hidden && r.rank !== undefined)).toHaveLength(0);
     const out = parse();
     expect(out.rows[0].rank).toBe(1);
     // Hidden rows still consume a position: rank is the position in WCL's list, not in our output.
@@ -82,7 +81,7 @@ describe('parseRankingPage: the real captured payload', () => {
     // Rank must be COMPUTED, not trusted. Asserting only that today's fixture lacks the field is
     // not the same contract: a parser that reads `row.rank ?? positional` passes that assertion
     // unchanged, because the fallback hides it. So feed a rank in and require it be ignored.
-    const base = raw.rankings.find((r: { hidden?: boolean }) => !r.hidden);
+    const base = raw.rankings.find((r) => !r.hidden);
     const out = parse({ rankings: [{ ...base, rank: 999 }] });
     expect(out.rows[0].rank).toBe(1);
   });
@@ -90,8 +89,8 @@ describe('parseRankingPage: the real captured payload', () => {
   it('numbers ranks by POSITION IN WCL\'S LIST, counting rows we skip', () => {
     // A hidden row still occupies a leaderboard position. If rank were the index into our OWN
     // output, every row after a hidden one would be misnumbered.
-    const named = raw.rankings.find((r: { hidden?: boolean }) => !r.hidden);
-    const hiddenRow = raw.rankings.find((r: { hidden?: boolean }) => r.hidden);
+    const named = raw.rankings.find((r) => !r.hidden);
+    const hiddenRow = raw.rankings.find((r) => r.hidden);
     const out = parse({ rankings: [hiddenRow, named] });
     expect(out.rows).toHaveLength(1);
     expect(out.rows[0].rank).toBe(2); // second in WCL's list, first in ours
@@ -142,7 +141,7 @@ describe('parseRankingPage: hostile and mutable payloads', () => {
   });
 
   it('skips a row missing anything essential, naming what was missing', () => {
-    const base = raw.rankings.find((r: { hidden?: boolean }) => !r.hidden);
+    const base = raw.rankings.find((r) => !r.hidden);
     for (const drop of ['name', 'class', 'spec', 'amount']) {
       const mutated = { ...base, [drop]: undefined };
       const out = parse({ rankings: [mutated] });
@@ -155,7 +154,7 @@ describe('parseRankingPage: hostile and mutable payloads', () => {
   });
 
   it('falls back to hardModeLevel when bracketData is absent (both carry the key level)', () => {
-    const base = raw.rankings.find((r: { hidden?: boolean }) => !r.hidden);
+    const base = raw.rankings.find((r) => !r.hidden);
     const out = parse({ rankings: [{ ...base, bracketData: undefined, hardModeLevel: 21 }] });
     expect(out.rows[0].keyLevel).toBe(21);
   });
@@ -163,7 +162,7 @@ describe('parseRankingPage: hostile and mutable payloads', () => {
   it('rejects impossible values, not merely non-numbers', () => {
     // "Finite number" is not validation. Each of these is finite and impossible, and accepting one
     // turns a malformed row into a real, PAID report resolution that can only fail.
-    const base = raw.rankings.find((r: { hidden?: boolean }) => !r.hidden);
+    const base = raw.rankings.find((r) => !r.hidden)!;
     const bad = [
       ['fightID 0', { report: { ...base.report, fightID: 0 } }],
       ['fightID negative', { report: { ...base.report, fightID: -3 } }],
@@ -184,14 +183,14 @@ describe('parseRankingPage: hostile and mutable payloads', () => {
   });
 
   it('accepts 0 throughput, which is legitimate', () => {
-    const base = raw.rankings.find((r: { hidden?: boolean }) => !r.hidden);
+    const base = raw.rankings.find((r) => !r.hidden);
     expect(parse({ rankings: [{ ...base, amount: 0 }] }).rows).toHaveLength(1);
   });
 
   it('drops nonsensical timing rather than displaying it, but keeps the row', () => {
     // A run cannot start at 0 or last -5 minutes. These are display-only, so a bad value is
     // omitted while the row survives.
-    const base = raw.rankings.find((r: { hidden?: boolean }) => !r.hidden);
+    const base = raw.rankings.find((r) => !r.hidden);
     const out = parse({ rankings: [{ ...base, startTime: 0, duration: -1 }] });
     expect(out.rows).toHaveLength(1);
     expect(out.rows[0].startTime).toBeUndefined();
@@ -201,14 +200,14 @@ describe('parseRankingPage: hostile and mutable payloads', () => {
   it('keeps a row whose display-only fields are missing', () => {
     // startTime/duration are for disambiguating attempts in the UI. Dropping a good row over a
     // cosmetic field would be the wrong trade against an opaque, mutable payload.
-    const base = raw.rankings.find((r: { hidden?: boolean }) => !r.hidden);
+    const base = raw.rankings.find((r) => !r.hidden);
     const out = parse({ rankings: [{ ...base, startTime: undefined, duration: undefined }] });
     expect(out.rows).toHaveLength(1);
     expect(out.rows[0].startTime).toBeUndefined();
   });
 
   it('still catches an anonymised row if the hidden flag ever disappears', () => {
-    const base = raw.rankings.find((r: { hidden?: boolean }) => r.hidden);
+    const base = raw.rankings.find((r) => r.hidden);
     const out = parse({ rankings: [{ ...base, hidden: undefined }] });
     expect(out.rows).toHaveLength(0);
     expect(out.skipped[0].reason).toBe('hidden'); // caught by the `a:` code shape instead

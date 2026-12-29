@@ -1,6 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { loadOwnRunFixtures } from './fixtures.js';
 
 /**
  * The REQUEST gate for the single-shot own-run / pinned-run endpoints (docs/SPEC-MPLUS-COMPARE.md §9
@@ -22,13 +21,7 @@ const { clearCache } = await import('../../src/cache/db.js');
 const { MPLUS_SEASON_QUERY, MPLUS_CLASSES_QUERY, REPORT_QUERY, AFFIXES_QUERY, PLAYER_DETAILS_QUERY, EVENTS_BY_ACTOR_QUERY } =
   await import('../../src/wcl/queries.js');
 
-const fixtures = fileURLToPath(new URL('../fixtures/wcl/', import.meta.url));
-const load = <T>(n: string): T => JSON.parse(readFileSync(`${fixtures}${n}.json`, 'utf8')) as T;
-const seasonZones = load<{ zones: unknown[] }>('season-zones');
-const classes = load<{ classes: unknown[] }>('classes');
-const report = load<Record<string, unknown>>('report-query');
-const playerDetails = load<Record<string, unknown>>('playerDetails-combatantInfo');
-const casts = load<Array<{ sourceID: number }>>('casts-fight-scoped');
+const { seasonZones, classes, report, playerDetails, casts } = loadOwnRunFixtures();
 
 const CODE = 'FIXTURECODE00';
 const DUNGEON = 10658;
