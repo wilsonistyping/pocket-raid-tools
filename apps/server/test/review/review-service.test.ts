@@ -1,6 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { parse, print, visit } from 'graphql';
 import { resolveWavesWindow, soakMark, ULATEK_REVIEW } from '@raid/core';
 import type { ReviewEggLoss, ReviewPullSummary } from '@raid/core';
 
@@ -517,14 +516,21 @@ describe('stage two window', () => {
 
 describe('query shape', () => {
   it('asks for resources in the review query and nowhere else', () => {
-    const source = readFileSync(fileURLToPath(new URL('../../src/wcl/queries.ts', import.meta.url)), 'utf8');
-    expect(source.match(/includeResources/g)?.length).toBeGreaterThan(0);
-    for (const [name, value] of Object.entries(queries)) {
-      if (typeof value !== 'string') continue;
-      expect(value.includes('includeResources'), name).toBe(name === 'REVIEW_EVENTS_QUERY');
+    const requests: unknown[] = [];
+    for (const [name, query] of Object.entries(queries)) {
+      if (typeof query !== 'string') continue;
+      visit(parse(query), {
+        Field(field) {
+          const args = Object.fromEntries((field.arguments ?? []).map((arg) => [arg.name.value, print(arg.value)]));
+          if ('includeResources' in args) requests.push({ name, field: field.name.value, args });
+        },
+      });
     }
-    expect(REVIEW_EVENTS_QUERY).toMatch(/filterExpression: \$filter/);
-    expect(REVIEW_EVENTS_QUERY).toMatch(/startTime: \$start/);
+    expect(requests).toEqual([{
+      name: 'REVIEW_EVENTS_QUERY',
+      field: 'events',
+      args: expect.objectContaining({ includeResources: 'true', filterExpression: '$filter', startTime: '$start' }),
+    }]);
   });
 
   it('charges the measured weight for the review query', () => {
