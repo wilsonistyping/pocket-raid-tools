@@ -1,7 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import type { WclEvent } from '@raid/core';
 import fixture from './fixtures/raid/damage-cache.json';
 import dungeonReport from './fixtures/wcl/report-query.json';
@@ -10,8 +7,6 @@ import dungeonReport from './fixtures/wcl/report-query.json';
 // (pulls 4 and 5). Only the network edge is replaced. The fake answers like WCL: it applies the
 // ability and source/target scope in the filterExpression and strips per-hit resources unless the
 // query asks for them, so a service that drops a clause or a flag gets different data back.
-// db.ts opens CACHE_DB_PATH at import, so it is pointed at a throwaway file first.
-process.env.CACHE_DB_PATH = join(mkdtempSync(join(tmpdir(), 'prt-raid-damage-cache-')), 'test.sqlite');
 
 const { requestMock } = vi.hoisted(() => ({ requestMock: vi.fn() }));
 vi.mock('graphql-request', () => ({ GraphQLClient: class { request = requestMock; } }));

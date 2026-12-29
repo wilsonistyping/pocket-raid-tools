@@ -1,7 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { mkdtempSync, readFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { resolveWavesWindow, soakMark, ULATEK_REVIEW } from '@raid/core';
 import type { ReviewEggLoss, ReviewPullSummary } from '@raid/core';
@@ -11,8 +9,6 @@ import type { ReviewEggLoss, ReviewPullSummary } from '@raid/core';
  * docs/SPEC-ULATEK-REVIEW.md "Build slices" acceptance). WCL is replaced by a stand-in that answers
  * from the fixtures and paginates like the real API. Times in comments are seconds from pull start.
  */
-
-process.env.CACHE_DB_PATH = join(mkdtempSync(join(tmpdir(), 'prt-review-')), 'test.sqlite');
 
 vi.mock('../../src/wcl/client.js', () => ({
   wclRequest: vi.fn(),

@@ -1,7 +1,4 @@
 import { describe, it, expect, afterEach } from 'vitest';
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 
 /**
  * The M+ feature gate on the server (`mplusEnabled()` in src/index.ts).
@@ -13,7 +10,6 @@ import { join } from 'node:path';
  */
 
 process.env.VITEST = '1'; // index.ts skips serve() under this
-process.env.CACHE_DB_PATH = join(mkdtempSync(join(tmpdir(), 'prt-mplus-gate-')), 'test.sqlite');
 
 const { app } = await import('../../src/index.js');
 

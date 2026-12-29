@@ -1,7 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { readFileSync, mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { BossAbilityDef, CooldownUse, ReportMeta, WclDamageByAbility, WclEvent } from '@raid/core';
 
@@ -11,8 +9,6 @@ import type { BossAbilityDef, CooldownUse, ReportMeta, WclDamageByAbility, WclEv
  * SQLite cache; only the network (graphql-request) is faked, and it answers ENEMY_CASTS_QUERY
  * only for the exact variables the capture was taken with, so a drifted cache key fails loudly.
  */
-
-process.env.CACHE_DB_PATH = join(mkdtempSync(join(tmpdir(), 'prt-bossrow-')), 'test.sqlite');
 
 interface Case {
   label: string;

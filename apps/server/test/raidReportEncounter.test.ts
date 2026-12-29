@@ -1,15 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import details from './fixtures/wcl/playerDetails-combatantInfo.json';
 import fatalHits from './fixtures/raid/fatal-hits.json';
 import keystoneReport from './fixtures/wcl/report-query.json';
 
 // A report whose fights come back without `encounterID` groups every pull under an unknown
-// encounter, so the boss reads as absent. Cached, that answer would stick. db.ts opens
-// CACHE_DB_PATH at import, so it is set first.
-process.env.CACHE_DB_PATH = join(mkdtempSync(join(tmpdir(), 'prt-raid-encounter-')), 'test.sqlite');
+// encounter, so the boss reads as absent. Cached, that answer would stick.
 
 const { requestMock } = vi.hoisted(() => ({ requestMock: vi.fn() }));
 vi.mock('graphql-request', () => ({ GraphQLClient: class { request = requestMock; } }));

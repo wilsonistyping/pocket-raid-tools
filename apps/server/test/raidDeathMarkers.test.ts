@@ -1,13 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import fatalHits from './fixtures/raid/fatal-hits.json';
 
 // A raid death marker without its pull or victim cannot be placed, so the timeline would drop that
-// death, and cached, every later read would too. db.ts opens CACHE_DB_PATH at import, so it is set
-// first.
-process.env.CACHE_DB_PATH = join(mkdtempSync(join(tmpdir(), 'prt-raid-markers-')), 'test.sqlite');
+// death, and cached, every later read would too.
 
 const { requestMock } = vi.hoisted(() => ({ requestMock: vi.fn() }));
 vi.mock('graphql-request', () => ({ GraphQLClient: class { request = requestMock; } }));

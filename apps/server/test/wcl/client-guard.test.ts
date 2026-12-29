@@ -1,7 +1,4 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 
 /**
  * The guard as PRODUCTION uses it: through the public `wclRequest`, not through `coalesce`.
@@ -10,8 +7,6 @@ import { join } from 'node:path';
  * calling it entirely — a perfect helper alongside a production path that bypasses it. These tests
  * close that gap by asserting the wiring itself, counting real GraphQLClient.request calls.
  */
-
-process.env.CACHE_DB_PATH = join(mkdtempSync(join(tmpdir(), 'prt-guard-')), 'test.sqlite');
 
 const { requestMock } = vi.hoisted(() => ({ requestMock: vi.fn() }));
 

@@ -1,6 +1,3 @@
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { Duplex } from 'node:stream';
 import { brotliDecompressSync, createBrotliDecompress, createGunzip, gunzipSync } from 'node:zlib';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,7 +5,6 @@ import { GraphQLError } from 'graphql';
 import type { EncounterCooldownTimeline } from '@raid/core';
 
 // Exercise Hono, the WCL request guard and SQLite. Only the network is stubbed.
-process.env.CACHE_DB_PATH = join(mkdtempSync(join(tmpdir(), 'prt-raid-')), 'test.sqlite');
 process.env.PRT_ACCESS_KEY = '';
 const { request } = vi.hoisted(() => ({ request: vi.fn() }));
 vi.mock('graphql-request', async (original) => ({

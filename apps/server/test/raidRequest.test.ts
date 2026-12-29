@@ -1,10 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import fatalHits from './fixtures/raid/fatal-hits.json';
 
-process.env.CACHE_DB_PATH = join(mkdtempSync(join(tmpdir(), 'prt-raid-abort-')), 'cache.sqlite');
 const { request } = vi.hoisted(() => ({ request: vi.fn() }));
 vi.mock('graphql-request', () => ({ GraphQLClient: class { request = request; } }));
 vi.mock('../src/wcl/auth.js', () => ({ getAccessToken: async () => 'test', verifyAuth: vi.fn() }));

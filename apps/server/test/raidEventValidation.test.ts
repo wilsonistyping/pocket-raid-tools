@@ -1,12 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import casts from './fixtures/wcl/casts-fight-scoped.json';
 import report from './fixtures/wcl/report-query.json';
 
 // Exercise real SQLite and wclRequest. Only replace the network edge.
-process.env.CACHE_DB_PATH = join(mkdtempSync(join(tmpdir(), 'prt-raid-events-')), 'test.sqlite');
 const request = vi.hoisted(() => vi.fn());
 vi.mock('graphql-request', () => ({ GraphQLClient: class { request = request; } }));
 vi.mock('../src/wcl/auth.js', () => ({ getAccessToken: async () => 'test' }));

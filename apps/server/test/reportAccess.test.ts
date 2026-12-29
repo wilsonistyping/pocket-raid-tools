@@ -1,12 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import fatalHits from './fixtures/raid/fatal-hits.json';
 
 // The real app, wclRequest and SQLite cache; only the network edge is replaced. ClientError stays
 // real, because telling "private" from "rate limited" is what is under test.
-process.env.CACHE_DB_PATH = join(mkdtempSync(join(tmpdir(), 'prt-report-access-')), 'test.sqlite');
 
 const { requestMock } = vi.hoisted(() => ({ requestMock: vi.fn() }));
 vi.mock('graphql-request', async (original) => ({

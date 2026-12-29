@@ -1,7 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import type { WclEvent } from '@raid/core';
 import fatalHits from './fixtures/raid/fatal-hits.json';
 import damage from './fixtures/raid/damage-cache.json';
@@ -9,8 +6,7 @@ import damage from './fixtures/raid/damage-cache.json';
 // WCL sometimes answers 200 with `report: null`, a table of null, a page without its events list or
 // cursor, or a cursor that does not advance. Raid reads must fail on those without caching them, so
 // a plain retry recovers and pays only for what failed. Real wclRequest, SQLite cache and services;
-// only the network edge is replaced. db.ts opens CACHE_DB_PATH at import, so it is set first.
-process.env.CACHE_DB_PATH = join(mkdtempSync(join(tmpdir(), 'prt-raid-recovery-')), 'test.sqlite');
+// only the network edge is replaced.
 
 const { requestMock } = vi.hoisted(() => ({ requestMock: vi.fn() }));
 vi.mock('graphql-request', () => ({
