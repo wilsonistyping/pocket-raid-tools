@@ -94,8 +94,10 @@ function defenseOrigin(
   return { kind, fromActorId, fromActorName: fromActorId != null && !self ? actorName(fromActorId) : undefined };
 }
 
-function activeDefenses({ death, kit, auras, actorName }: AuditArgs): DefenseUse[] {
-  if (!auras) return [];
+function activeDefenses({ death, kit, auras, actorName }: AuditArgs) {
+  const active = new Map<number, Set<number>>();
+  const defenses: DefenseUse[] = [];
+  if (!auras) return { active, defenses };
   const ts = auras.fightStart + (death.killingBlow?.offsetMs ?? death.offsetMs);
   const since = auras.fightStart + (death.previousDeathMs ?? -1);
   const byId = new Map<number, AbilityDef>();
@@ -131,7 +133,6 @@ function activeDefenses({ death, kit, auras, actorName }: AuditArgs): DefenseUse
     }
   }
   // Aliases and refreshes describe the same defense, but different casters are distinct.
-  const active = new Map<number, Set<number>>();
   for (const id of snapshot) active.set(id, new Set());
   for (const e of live.values()) {
     const id = byId.get(e.abilityGameID!)!.id;
@@ -139,7 +140,6 @@ function activeDefenses({ death, kit, auras, actorName }: AuditArgs): DefenseUse
     if (!sources) active.set(id, sources = new Set());
     if (e.sourceID != null && e.sourceID > 0) sources.add(e.sourceID);
   }
-  const defenses: DefenseUse[] = [];
   for (const [id, sources] of [...active].sort(([a], [b]) => a - b)) {
     const def = byId.get(id)!;
     for (const source of sources.size ? [...sources].sort((a, b) => a - b) : [undefined]) {
@@ -149,7 +149,7 @@ function activeDefenses({ death, kit, auras, actorName }: AuditArgs): DefenseUse
       });
     }
   }
-  return defenses;
+  return { active, defenses };
 }
 
 /** Only eligibility is shared. The kit includes names and icons from this report. */
@@ -179,8 +179,7 @@ function audit(
 ): Pick<DeathReport, 'defenses' | 'signals'> {
   const { death, victimCasts, externalsOnVictim, actorName } = opts;
   const impact = death.killingBlow?.offsetMs ?? death.offsetMs;
-  const defenses = activeDefenses(opts);
-  const active = new Set(defenses.map((d) => d.abilityId));
+  const { active, defenses } = activeDefenses(opts);
   const spec = death.spec ?? '';
   const lastUse = new Map<number, number>();
   for (const c of victimCasts) {
@@ -217,7 +216,10 @@ function audit(
   for (const c of externalsOnVictim) {
     if (c.category !== 'defensive_external' || c.targetId !== death.actorId || c.pullId !== death.pullId ||
         c.offsetMs <= (death.previousDeathMs ?? -1) || c.offsetMs > impact ||
-        impact - c.offsetMs > PRE_DEATH_WINDOW_MS || active.has(c.abilityId)) continue;
+        impact - c.offsetMs > PRE_DEATH_WINDOW_MS) continue;
+    // Only two known, distinct sources prove this cast is separate from the active aura.
+    const sources = active.get(c.abilityId);
+    if (sources && (sources.size === 0 || c.actorId <= 0 || sources.has(c.actorId))) continue;
     defenses.push({
       abilityId: c.abilityId, name: c.abilityName, icon: c.icon, state: 'cast',
       ...defenseOrigin('external', c.actorId, death.actorId, actorName),
