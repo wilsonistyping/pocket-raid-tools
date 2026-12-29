@@ -47,7 +47,7 @@ Database.prototype.prepare = function (this: unknown, sql: string) {
   return stmt;
 } as typeof prepare;
 
-const { getEncounterMeta } = await import('../src/services/report.js');
+const { findEncounterGroup } = await import('@raid/core');
 const { getEncounterCooldowns } = await import('../src/services/cooldowns.js');
 const { getDamageMechanics, getDamageTimeline } = await import('../src/services/damageTaken.js');
 const { getEncounterDeaths, getDeathDetail } = await import('../src/services/deaths.js');
@@ -113,7 +113,6 @@ const deathChecks: Record<string, Record<string, (v: DeathReport, detail: boolea
   },
 };
 
-const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 const opts = (r: Raid) => ({ difficulty: r.difficulty });
 /** Cache keys a call looked up, plus how many were misses. */
 async function tracked<T>(fn: () => Promise<T>) {
@@ -125,15 +124,17 @@ async function tracked<T>(fn: () => Promise<T>) {
 
 async function verify(r: Raid) {
   const code = r.code!;
-  const { encounter } = await getEncounterMeta(code, r.encounterID, opts(r));
   const [cd, picker] = await Promise.all([
-    getEncounterCooldowns(code, r.encounterID, opts(r)),
+    getEncounterCooldowns(code, r.encounterID, { ...opts(r), includeReport: true }),
     getDamageMechanics(code, r.encounterID, opts(r)),
   ]);
   assert.equal(cd.bossRowSource, r.boss, 'boss row source');
   const ids = picker.mechanics.filter((m) => m.marquee).map((m) => m.abilityId);
 
   // Raw WCL scoped table, with the exact variables the service sends so it is the same cache row.
+  assert(cd.report, 'missing cooldown report');
+  const encounter = findEncounterGroup(cd.report.encounters, r.encounterID, r.difficulty);
+  assert(encounter, 'missing encounter in cooldown report');
   const { pulls } = encounter;
   type Entry = WclDamageByAbility & { hitCount?: number; tickCount?: number; totalReduced: number };
   type Table = { reportData: { report: { table: { data: { entries: Entry[] } } } } };
@@ -151,21 +152,31 @@ async function verify(r: Raid) {
   assert(first.keys.size > 0, 'No cache reads recorded');
   assert.equal(second.misses, 0);
 
+  const totals = new Map<number, { hits: number; reduced: number }>();
+  let marks = 0;
+  let hits = 0;
   for (const p of data.pulls) {
     const c = cd.pulls.find((x) => x.pullId === p.pullId)!;
     assert.deepEqual(p.bossUses, c.bossUses, `boss row, pull ${p.pullId}`);
     assert.deepEqual(p.phases, c.phases, `phases, pull ${p.pullId}`);
     for (const a of p.players) {
       assert.deepEqual(a.deaths ?? [], c.players.find((x) => x.actorId === a.actorId)?.deaths ?? [], `deaths, pull ${p.pullId} actor ${a.actorId}`);
+      for (const m of a.marks) {
+        let total = totals.get(m.abilityId);
+        if (!total) totals.set(m.abilityId, (total = { hits: 0, reduced: 0 }));
+        total.hits += m.hitCount;
+        total.reduced += m.amount + (m.overkill ?? 0);
+        marks++;
+        hits += m.hitCount;
+      }
     }
   }
 
-  const marks = data.pulls.flatMap((p) => p.players.flatMap((a) => a.marks));
   for (const id of ids) {
     const row = table.find((e) => e.guid === id)!;
-    const mine = marks.filter((m) => m.abilityId === id);
-    assert.equal(sum(mine.map((m) => m.hitCount)), (row.hitCount ?? 0) + (row.tickCount ?? 0), `hit count, ${row.name}`);
-    assert.equal(sum(mine.map((m) => m.amount + (m.overkill ?? 0))), row.totalReduced, `totalReduced, ${row.name}`);
+    const total = totals.get(id);
+    assert.equal(total?.hits ?? 0, (row.hitCount ?? 0) + (row.tickCount ?? 0), `hit count, ${row.name}`);
+    assert.equal(total?.reduced ?? 0, row.totalReduced, `totalReduced, ${row.name}`);
   }
 
   if (r.id === 'l') {
@@ -173,7 +184,7 @@ async function verify(r: Raid) {
     assert.deepEqual([lethal.offsetMs, lethal.amount, lethal.absorbed, lethal.overkill, lethal.deathOffsetMs], [56626, 108013, 15521, 31679, 56643]);
   }
 
-  const summary = `${r.id} boss=${cd.bossRowSource} pulls=${pulls.length} mechanics=${picker.mechanics.length} selected=${ids.length} marks=${marks.length} hits=${sum(marks.map((m) => m.hitCount))} keys=${first.keys.size}`;
+  const summary = `${r.id} boss=${cd.bossRowSource} pulls=${pulls.length} mechanics=${picker.mechanics.length} selected=${ids.length} marks=${marks} hits=${hits} keys=${first.keys.size}`;
   if (r.deaths == null) return summary; // no Deaths capture for this raid
 
   const deaths = await getEncounterDeaths(code, r.encounterID, opts(r));
