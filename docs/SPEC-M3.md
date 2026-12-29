@@ -211,10 +211,10 @@ death) is **not** lethal.
   `phaseLabel`). **Deaths** come from `getDeathsByPull`. **Roles** come from `getEncounterMeta`
   when the report and encounter cover identical fights in the same order, otherwise from
   `getRoleMap`. Missing player details leave roles unknown and preserve attendance.
-- **Request set (cache cold).** The picker costs one Report, one PlayerDetails and one DamageAbilities
-  request, plus one unfiltered EnemyCasts request when the encounter has no boss seed. A timeline
-  adds the Deaths stream, seed-filtered EnemyCasts for a curated boss, encounter PlayerDetails if
-  the report scope differs and ReviewEvents for listed selections. A derived row reuses the picker’s
+- **Request set (cache cold).** The picker requests Report and DamageAbilities, plus unfiltered
+  EnemyCasts when the encounter has no boss seed. The timeline adds report-wide PlayerDetails,
+  encounter PlayerDetails if the fight lists differ, Deaths, seed-filtered EnemyCasts for a curated
+  boss and ReviewEvents for listed selections. A derived row reuses the picker’s
   EnemyCasts query. Streams can span multiple pages. On versioned raids, Damage taken can join
   a running cooldown request or read its cached batches for boss casts and deaths.
   `?fresh=1` re-requests the queries the response uses and updates the cache (parent §5).

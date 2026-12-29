@@ -49,7 +49,7 @@ vi.mock('graphql-request', () => ({
 }));
 vi.mock('../src/wcl/auth.js', () => ({ getAccessToken: async () => 'test-token' }));
 
-const { DAMAGE_ABILITIES_QUERY, ENEMY_CASTS_QUERY, EVENTS_QUERY, PLAYER_DETAILS_QUERY } =
+const { DAMAGE_ABILITIES_QUERY, ENEMY_CASTS_QUERY, EVENTS_QUERY, PLAYER_DETAILS_QUERY, REPORT_QUERY } =
   await import('../src/wcl/queries.js');
 const { buildCooldowns, getBossUsesByPull, getRaidBossRow, getRaidBossAbilities } = await import(
   '../src/services/cooldowns.js'
@@ -72,6 +72,12 @@ beforeEach(() => {
   upstream.mockReset();
   upstream.mockImplementation((query, variables) => {
     if (variables.code === dimensius.meta.code) {
+      if (query === REPORT_QUERY) {
+        const { code, title, startTime, endTime, actors, abilities, encounters } = dimensius.meta;
+        return { reportData: { report: {
+          code, title, startTime, endTime, masterData: { actors, abilities }, fights: encounters[0]!.pulls,
+        } } };
+      }
       if (query === ENEMY_CASTS_QUERY) {
         expect(variables).toEqual(capturedVariables({ meta: dimensius.meta, filter: null }));
         return page(dimensius.events);
@@ -88,7 +94,7 @@ beforeEach(() => {
       return page(c.events);
     }
     if (query === EVENTS_QUERY) return page([]);
-    if (query === PLAYER_DETAILS_QUERY) return { reportData: { report: { playerDetails: { data: {} } } } };
+    if (query === PLAYER_DETAILS_QUERY) return { reportData: { report: { playerDetails: { data: { playerDetails: {} } } } } };
     throw new Error(`unstubbed query: ${query.slice(0, 60)}`);
   });
 });
@@ -139,18 +145,17 @@ describe.each([
   });
 });
 
-it('matches Dimensius marks and discovers damage effects by cast name outside the tier registry', async (ctx) => {
+it('matches Dimensius marks and discovers damage effects by cast name outside the tier registry', async () => {
   const { tierForEncounter } = await import('@raid/core');
-  const report = await import('../src/services/report.js');
   const { getDamageMechanics, getDamageTimeline } = await import('../src/services/damageTaken.js');
   const { meta } = dimensius;
   const encounter = meta.encounters[0]!;
   const { encounterID } = encounter;
   expect(tierForEncounter(encounterID)).toBeUndefined();
-  const lookup = vi.spyOn(report, 'getEncounterMeta').mockResolvedValue({ meta, encounter, roles: undefined });
-  ctx.onTestFinished(() => lookup.mockRestore());
 
   const picker = await getDamageMechanics(meta.code, encounterID);
+  expect(upstream.mock.calls.map(([q]) => q).sort())
+    .toEqual([REPORT_QUERY, DAMAGE_ABILITIES_QUERY, ENEMY_CASTS_QUERY].sort());
   const damage = await getDamageTimeline(meta.code, encounterID, []);
   const cooldowns = await buildCooldowns(meta.code, meta, encounter, { fightIDs: [73, 74] });
   expect(cooldowns.bossRowSource).toBe('derived');

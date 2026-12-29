@@ -19,6 +19,7 @@ vi.mock('../src/wcl/auth.js', () => ({ getAccessToken: vi.fn(async () => 'test-t
 
 const { clearCache } = await import('../src/cache/db.js');
 const { getDamageMechanics, getDamageTimeline } = await import('../src/services/damageTaken.js');
+const { getReportSnapshot } = await import('../src/services/report.js');
 
 const CODE = fixture.code;
 const ENCOUNTER = fixture.encounterID;
@@ -38,7 +39,7 @@ const calls: Call[] = [];
 let tableTotal = 0;
 /** Replaces the table's own name for Heaven's Glaives; masterData still carries the current one. */
 let tableName: string | undefined;
-/** When set, replaces the whole Report response (a keystone report for the dungeon-group tests). */
+/** Replaces the captured report for tests with different fights or revisions. */
 let reportOverride: Record<string, unknown> | undefined;
 /** When set, enemy-cast responses wait for it, so a test can hold the boss query open. */
 let holdCasts: Promise<void> | undefined;
@@ -132,8 +133,8 @@ function drain(): string[] {
 const families = (names: string[]) => [...new Set(names)];
 const callsOf = (kind: string) => calls.filter((c) => c.kind === kind);
 
-const COLD_MECHANICS = ['DamageTable', 'PlayerDetails', 'Report'];
-const NEW_FOR_TIMELINE = ['DamageHits', 'Deaths', 'EnemyCasts'];
+const COLD_MECHANICS = ['DamageTable', 'Report'];
+const NEW_FOR_TIMELINE = ['DamageHits', 'Deaths', 'EnemyCasts', 'PlayerDetails'];
 const COLD_TIMELINE = [...COLD_MECHANICS, ...NEW_FOR_TIMELINE].sort();
 
 const marksOf = (t: Awaited<ReturnType<typeof getDamageTimeline>>, pullId: number, actorId: number, abilityId: number) =>
@@ -196,8 +197,20 @@ describe('mechanic discovery', () => {
   });
 
   it('rejects an unknown encounter before spending points on players or damage', async () => {
-    await expect(getDamageMechanics(CODE, 999999)).rejects.toThrow('not found');
+    await expect(getDamageMechanics(CODE, 999999)).rejects.toThrow(`Encounter 999999 not found in report ${CODE}`);
     expect(drain()).toEqual(['Report']);
+  });
+
+  it('scopes the picker to the requested difficulty, defaulting to the highest', async () => {
+    const [first, second] = fixture.report.fights;
+    reportOverride = { ...fixture.report, fights: [{ ...first, difficulty: 4 }, second] };
+    await getDamageMechanics(CODE, ENCOUNTER);
+    await getDamageMechanics(CODE, ENCOUNTER, { difficulty: 4 });
+    expect(callsOf('DamageTable').map((c) => c.vars.fightIDs)).toEqual([[5], [4]]);
+    expect(drain()).toEqual(['DamageTable', 'DamageTable', 'Report']);
+    await expect(getDamageMechanics(CODE, ENCOUNTER, { difficulty: 3 }))
+      .rejects.toThrow(`Encounter ${ENCOUNTER} not found in report ${CODE}`);
+    expect(drain()).toEqual([]);
   });
 });
 
@@ -276,13 +289,29 @@ describe('marks for a selected mechanic', () => {
 });
 
 describe('query reuse', () => {
-  it('pays for the table once across the picker and the timeline', async () => {
-    await getDamageMechanics(CODE, ENCOUNTER);
+  it('reuses the picker table and loads player details only for the timeline', async () => {
+    const picker = await getDamageMechanics(CODE, ENCOUNTER);
     expect(drain()).toEqual(COLD_MECHANICS);
-    await getDamageTimeline(CODE, ENCOUNTER, [HEAVENS_GLAIVES]);
+    const timeline = await getDamageTimeline(CODE, ENCOUNTER, [HEAVENS_GLAIVES]);
     expect(drain()).toEqual(NEW_FOR_TIMELINE);
+    expect(timeline.mechanics.map(({ victimCount, ...m }) => m)).toEqual(picker.mechanics);
+    expect(timeline.pulls.find((p) => p.pullId === 5)!.players.find((p) => p.actorId === 15))
+      .toMatchObject({ role: 'dps', spec: 'Demonology' });
     await getDamageMechanics(CODE, ENCOUNTER);
     expect(drain()).toEqual([]);
+  });
+
+  it('reloads the picker table after a corrected report with unchanged pull IDs and times', async () => {
+    reportOverride = { ...fixture.report, revision: 1, segments: 1 };
+    await getDamageMechanics(CODE, ENCOUNTER);
+    reportOverride = { ...reportOverride, revision: 2 };
+    await getReportSnapshot(CODE, { fresh: true });
+    drain();
+
+    tableTotal = 42;
+    const picker = await getDamageMechanics(CODE, ENCOUNTER);
+    expect(drain()).toEqual(['DamageTable']);
+    expect(picker.mechanics.find((m) => m.abilityId === HEAVENS_GLAIVES)?.total).toBe(42);
   });
 
   it('serves repeat reads from SQLite with no upstream call and identical payloads', async () => {
@@ -369,7 +398,7 @@ describe('fresh=1 bypass', () => {
 
     tableTotal = 42;
     const fresh = await getDamageMechanics(CODE, ENCOUNTER, { fresh: true });
-    expect(families(drain())).toEqual(COLD_MECHANICS);
+    expect(drain()).toEqual(COLD_MECHANICS);
     expect(fresh.mechanics.find((m) => m.abilityId === HEAVENS_GLAIVES)?.total).toBe(42);
 
     await getDamageMechanics(CODE, ENCOUNTER);
@@ -398,10 +427,10 @@ describe('dungeon groups', () => {
     };
   });
 
-  it('opens the picker from the table alone, with no enemy-cast request', async () => {
+  it('opens the dungeon picker with only the report and damage table', async () => {
     const { mechanics } = await getDamageMechanics(CODE, DUNGEON);
     expect(mechanics.length).toBeGreaterThan(0);
-    expect(callsOf('EnemyCasts')).toEqual([]);
+    expect(drain()).toEqual(COLD_MECHANICS);
   });
 
   it('plots a selection with an empty boss row and no enemy-cast request', async () => {

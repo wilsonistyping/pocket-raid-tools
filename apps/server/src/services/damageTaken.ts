@@ -1,5 +1,6 @@
 import {
   buildDamageMechanics,
+  findEncounterGroup,
   normalizeDamageTaken,
   buildEncounterDamageTimeline,
 } from '@raid/core';
@@ -14,7 +15,7 @@ import type {
 } from '@raid/core';
 import { wclRequest } from '../wcl/client.js';
 import { DAMAGE_ABILITIES_QUERY } from '../wcl/queries.js';
-import { getEncounterMeta } from './report.js';
+import { getEncounterMeta, getReportSnapshot } from './report.js';
 import { analysisVersion } from './raidEvents.js';
 import type { CacheVersion } from '../cache/db.js';
 import type { RaidBossRow } from './cooldowns.js';
@@ -90,7 +91,10 @@ export async function getDamageMechanics(
   opts: { fresh?: boolean; difficulty?: number } = {},
 ): Promise<{ encounterID: number; encounterName: string; mechanics: DamageMechanic[] }> {
   const fresh = opts.fresh ?? false;
-  const { meta, encounter } = await getEncounterMeta(code, encounterID, opts);
+  // Only the timeline needs player roles and specs. Keep report validation for the picker.
+  const { meta } = await getReportSnapshot(code, opts);
+  const encounter = findEncounterGroup(meta.encounters, encounterID, opts.difficulty);
+  if (!encounter) throw new Error(`Encounter ${encounterID} not found in report ${code}`);
   const mechanics = await loadMechanics(
     loadDamageTable(code, encounter, fresh, analysisVersion(meta, encounter)), meta,
     bossAbilitiesOf(code, encounter, meta, fresh),
