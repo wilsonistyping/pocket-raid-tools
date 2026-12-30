@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { grade, loadCases, materialize, replay } from './lab.mjs';
+import { grade, loadCases, materialize, replay, json, plain } from './lab.mjs';
 
 const cases = await loadCases();
 for (const task of cases) {
@@ -57,4 +57,14 @@ test('fixtures stay inside the run and Git inputs use fixed revisions', () => {
     assert.throws(() => materialize({ [path]: 'data' }), /relative/);
   }
   assert.throws(() => materialize({ x: { ref: 'HEAD' } }), /commit hash/);
+});
+
+test('a formatted answer parses while competing answers and prose do not', () => {
+  const fenced = '```json\n{"a":1}\n```';
+  for (const reply of ['{"a":1}', '`{"a":1}`', fenced, fenced + '\n\nI read the test.', '{"a":1}\n\nI read the test.'])
+    assert.deepEqual(json(reply), { a: 1 }, reply);
+  for (const reply of [fenced + '\n' + fenced.replace('1', '2'), 'The answer is 1', ''])
+    assert.equal(json(reply), undefined, reply);
+  assert.equal(plain('`--depth 0`'), '--depth 0');
+  assert.equal(plain('--depth 0 or `--depth 1`'), '--depth 0 or `--depth 1`');
 });
