@@ -7,8 +7,10 @@ Object.assign(process.env, { WCL_CLIENT_ID: '', WCL_CLIENT_SECRET: '', PRT_ACCES
 
 const originalFetch = globalThis.fetch;
 const blocked = new Set<string>();
-globalThis.fetch = async (input) => {
+globalThis.fetch = async (input, init) => {
   const host = new URL(input instanceof Request ? input.url : input).hostname;
+  // A test may run its own server.
+  if (host === '127.0.0.1' || host === 'localhost') return originalFetch(input, init);
   blocked.add(host);
   throw new Error('Unmocked request to ' + host);
 };
