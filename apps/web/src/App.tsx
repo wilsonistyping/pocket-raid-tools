@@ -5,6 +5,7 @@ import { SHOW_MPLUS } from './flags.js';
 import { analysisDiagnostic, lostConnection } from './analysisError.js';
 import { api, UNAUTHORIZED_EVENT, type EncounterRef } from './api.js';
 import { recordReport } from './history.js';
+import { reuse } from './reuse.js';
 import { lastTapCheck, REPORT_CHECK_EVENT, type ReportCheck } from './reportMemory.js';
 import { AccessGate } from './components/AccessGate.js';
 import { EncounterView, type EncounterRouteNav, type EncounterRouteSub } from './components/EncounterView.js';
@@ -128,7 +129,7 @@ export function App() {
         setReport(null);
         setError({ message: detail.refused, code: detail.code, route });
       } else if (detail.report.snapshot !== current.snapshot) {
-        const meta = visibleMeta(detail.report);
+        const meta = reuse(current, visibleMeta(detail.report));
         setReport(meta);
         recordReport(meta);
       }
@@ -265,7 +266,7 @@ export function App() {
       if (signal.aborted || seq !== loadSeqRef.current || reportRef.current !== current) return;
       // A fight can finish or be re-exported without moving the last event timestamp.
       if (raw === null || (current.snapshot ?? current.endTime) === (raw.snapshot ?? raw.endTime)) return 'unchanged';
-      const meta = visibleMeta(raw);
+      const meta = reuse(current, visibleMeta(raw));
       // An overdue catch-up can start in finally before React renders this update.
       reportRef.current = meta;
       setReport(meta);
@@ -723,7 +724,7 @@ export function App() {
           encounter={selectedEncounter!}
           onReport={(next) => {
             if (reportRef.current !== report || next.code !== report?.code) return;
-            const meta = visibleMeta(next);
+            const meta = reuse(report, visibleMeta(next));
             setReport(meta);
             if (meta.endTime !== report.endTime) recordReport(meta);
           }}
