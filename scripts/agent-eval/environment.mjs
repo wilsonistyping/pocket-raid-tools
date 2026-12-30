@@ -11,7 +11,8 @@ export function prepare(profile) {
     'This is a disposable offline project excerpt. Work only in this directory using the supplied files. Do not access other directories, the network, Git, credentials or other agents. Leave edits here without committing. If the sandbox prevents access, report the block and stop.',
     profile.system && text(join(lab, relative(profile.system))),
   ].filter(Boolean).join('\n');
-  return { content, skills, system, tools: profile.claudeTools };
+  const settings = profile.settings && JSON.parse(load(profile.settings));
+  return { content, skills, system, settings, tools: profile.claudeTools };
 }
 
 export function workspace(task, { content, skills }) {
@@ -26,7 +27,7 @@ export function workspace(task, { content, skills }) {
 
 export function stage(dir, task, profile, provider) {
   if (!['astra', 'claude'].includes(provider)) throw new Error('Choose astra or claude');
-  const { content, skills, tools } = profile;
+  const { content, skills, settings, tools } = profile;
   const cwd = join(dir, 'workspace');
   writeTree(cwd, workspace(task, profile));
 
@@ -41,6 +42,8 @@ export function stage(dir, task, profile, provider) {
   const web = Object.keys(task.files).some(path => path.startsWith('apps/web/'));
   const system = [profile.system, claude && content['CLAUDE.md'], claude && web && content['.claude/rules/frontend.md']]
     .filter(Boolean).join('\n\n');
-  writeTree(dir, { 'system.md': system, 'prompt.md': task.prompt });
-  return { cwd, system, systemFile: join(dir, 'system.md'), plugin, tools };
+  writeTree(dir, { 'system.md': system, 'prompt.md': task.prompt,
+    ...(claude && settings ? { 'settings.json': JSON.stringify(settings, null, 2) } : {}) });
+  return { cwd, system, systemFile: join(dir, 'system.md'), plugin, tools,
+    settingsFile: claude && settings ? join(dir, 'settings.json') : undefined };
 }

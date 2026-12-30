@@ -13,12 +13,14 @@
   "project": {
     "files": [".claude/rules/frontend.md", "scripts/check-output.mjs"],
     "skills": ["prt-evidence"],
+    "settings": ".claude/settings.json",
     "claudeTools": ["Read", "Glob", "Grep", "Edit", "Write", "Skill"]
   },
   "working": {
     "system": "system.md",
     "files": [".claude/rules/frontend.md", "scripts/check-output.mjs"],
     "skills": ["prt-evidence"],
+    "settings": ".claude/settings.json",
     "claudeTools": ["Read", "Glob", "Grep", "Edit", "Write", "Skill"]
   }
 }
