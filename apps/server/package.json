@@ -7,7 +7,7 @@
     "dev": "node --watch --import tsx src/index.ts",
     "wait:api": "node --import tsx scripts/wait-for-api.ts",
     "start": "tsx src/index.ts",
-    "build": "esbuild src/index.ts --bundle --platform=node --target=node22 --format=esm --packages=external --alias:@raid/core=../../packages/core --sourcemap --outfile=dist/index.js",
+    "build": "esbuild src/index.ts --bundle --platform=node --target=node22 --format=esm --external:better-sqlite3 --external:dotenv --main-fields=module,main --alias:@raid/core=../../packages/core --sourcemap --outfile=dist/index.js",
     "gen:taxonomy": "tsx ../../scripts/gen-taxonomy-doc.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

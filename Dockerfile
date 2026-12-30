@@ -15,8 +15,8 @@ RUN pnpm install --frozen-lockfile
 
 COPY . .
 
-# Vite uses same-origin API calls. esbuild bundles the server and @raid/core,
-# leaving packages such as better-sqlite3 for Node to load at runtime.
+# Vite uses same-origin API calls. esbuild bundles the server, @raid/core and packages,
+# leaving only better-sqlite3 and dotenv for Node to load at runtime.
 RUN pnpm build
 
 ENV NODE_ENV=production
