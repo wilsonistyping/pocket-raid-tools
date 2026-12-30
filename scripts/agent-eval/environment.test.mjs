@@ -59,3 +59,12 @@ test('rejects paths outside the profile and fixtures shadowing project rules', t
   const profile = prepare(profiles.project);
   assert.throws(() => stage(scratch(t), { files: { 'AGENTS.md': 'new' } }, profile, 'astra'), /overwrite/);
 });
+
+test('project settings reach Claude Code only for profiles that name them', async t => {
+  const task = (await loadCases()).find(c => c.id === 'python-arrows');
+  const dir = scratch(t);
+  const staged = stage(dir, task, prepare(profiles.project), 'claude');
+  assert.equal(JSON.parse(text(staged.settingsFile)).env.PYTHONUTF8, '1');
+  assert.equal(stage(scratch(t), task, prepare(profiles.baseline), 'claude').settingsFile, undefined);
+  assert.equal(stage(scratch(t), task, prepare(profiles.project), 'astra').settingsFile, undefined);
+});
