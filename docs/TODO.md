@@ -62,6 +62,14 @@ Open work, in suggested order. `comments.md` stays the feedback queue.
     2026-12-29). `useLongPress` only swallows clicks inside the timeline. Try it on a real phone first.
 18. **A longer pull resets the timeline view.** When a live update raises the longest pull's length,
     zoom and pan return to the default, even with a finger down.
+19. **First tap after a quick sideways swipe can do nothing.** In emulated Chromium on a zoomed phone
+    timeline, 0 of 12 first taps opened the cast and every second tap did (2026-12-29). Confirm it on a
+    real phone first: the likely fix is a touch listener that blocks the browser's own gesture.
+20. **Speedups measured in prototypes and never built** (replay lab, 2026-12-29):
+    - Send a live page only the new pull: about 177 to 12 KB per phone per pull, 4.7 to 2.3 s on a slow
+      connection
+    - Read a player's loadout from the last pull they attended: 981 to 703 ms
+    - Stop a failing Deaths load after 6 Warcraft Logs requests instead of 41
 
 ## Not started
 
