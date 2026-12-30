@@ -21,6 +21,7 @@ Live runs send the selected inputs to the provider and use its allowance. Use tr
 ~~~sh
 node scripts/agent-eval/run.mjs --live astra --cases package-manager --repeat 3
 node scripts/agent-eval/run.mjs --live claude --cases roar-forms,infusion-targets
+node scripts/agent-eval/run.mjs --live claude --host-shell --cases isolated-pillow --repeat 5 --jobs 5
 node scripts/agent-eval/run.mjs --live astra --split holdout --repeat 5 --jobs 3 --timeout 420
 node scripts/agent-eval/report.mjs RUN_DIRECTORY
 node scripts/agent-eval/report.mjs RUN_DIRECTORY --regrade --json
@@ -29,13 +30,14 @@ node scripts/agent-eval/report.mjs RUN_DIRECTORY --regrade --json
 Replace `RUN_DIRECTORY` with the path printed at launch. `--json` exports paired scores without answers, prompts or tool arguments. `--regrade` applies the current checks to saved edits and tool evidence offline. It keeps the original scores and refuses changed prompts, fixtures or splits. A change to how the CLI captures evidence needs a new run.
 
 - `astra` runs Codex CLI with `gpt-6.3-astra` and persistent effort. It requires ChatGPT sign-in and a CLI with [permission profiles](https://developers.openai.com/codex/permissions/). Windows requires the MXC sandbox. The agent can write to the trial directory. Commands get minimal runtime reads, read-only access to the Corepack cache on pnpm cases, and no network.
-- `claude` runs Claude Code directly with Sonnet and medium effort. It requires a first-party Max login. Restricted mode allows the file tools and skills in the profile. Shell cases are excluded. For a hard spending cap, disable [usage credits](https://support.claude.com/en/articles/12429409-manage-usage-credits-for-paid-claude-plans) before launch. The runner stops concurrent trials on a rejection or [overage warning](https://code.claude.com/docs/en/agent-sdk/typescript#sdkratelimitevent). Requests already sent can count.
+- `claude` runs Claude Code directly with Opus and medium effort. `--model` and `--effort` change that. It requires a first-party Max login. Restricted mode allows the file tools and skills in the profile and skips personal settings. For a hard spending cap, disable [usage credits](https://support.claude.com/en/articles/12429409-manage-usage-credits-for-paid-claude-plans) before launch. The runner stops concurrent trials on a rejection or [overage warning](https://code.claude.com/docs/en/agent-sdk/typescript#sdkratelimitevent). Requests already sent can count.
+- `--host-shell` adds Bash and PowerShell to `claude` trials and includes the shell cases. These commands run as you, with no sandbox. Tokens are removed from the environment and commands such as `git push`, `gh` and `curl` are denied, which excludes the trial.
 - Both guides are present. Codex discovers `AGENTS.md`. Restricted Claude gets `CLAUDE.md`, matching frontend rules and a local skill plugin explicitly. The profile adds to the CLI's built-in instructions.
 - Use `--split all` for the full suite. `--timeout` limits each trial in seconds, with a default of 180. Allow more time for full source edits. `--until` takes an ISO timestamp with the time zone for a batch cutoff.
 
 ## Changes
 
-[Profiles](profiles.json) select a Git revision or the working tree, extra project files, skills, Claude tools and an optional [system prompt](system.md). Prompt paths are relative to this directory. The agent sees project files from the chosen revision and the current prompt file.
+[Profiles](profiles.json) select a Git revision or the working tree, extra project files, skills, Claude tools, Claude settings and an optional [system prompt](system.md). Prompt paths are relative to this directory. The agent sees project files from the chosen revision and the current prompt file.
 
 To compare drafts, copy the profiles to `.cache/profiles.json`. Duplicate `project` as `previous` and set its `ref` to a commit hash. Pass `--config .cache/profiles.json --profiles previous,project`. Change one input at a time to isolate its effect.
 
