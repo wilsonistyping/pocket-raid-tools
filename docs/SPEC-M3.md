@@ -278,12 +278,14 @@ interface EncounterDamageTimeline {
   encounterID: number; encounterName: string;
   mechanics: DamageMechanic[];     // the full ranked list, always present
   pulls: PullDamageTimeline[];     // marks populated only for the requested mechanic ids
+  readyPullIds?: number[];         // set when only some pulls were read; hits elsewhere are unknown
 }
 ```
 
 **`victimCount`.** The Tier 1 list leaves it undefined. The timeline response sets it, for each
 mechanic whose marks it loaded, to the distinct players with a mark in any pull. Mechanics not
-requested stay undefined, and the client keeps a count an earlier response supplied.
+requested stay undefined, and the client keeps a count an earlier response supplied. A response that
+did not read every pull sets no counts.
 
 **Roster.** A pull's rows are the fight's friendly players, anyone with a mark, and anyone who died,
 so a player who avoided every selected mechanic still gets an (empty) row. Pets and NPCs are
@@ -376,7 +378,9 @@ absent or malformed falls back to the highest difficulty, as for every encounter
   the `EncounterDamageTimeline` with `pulls[].players[].marks` populated **only** for the requested
   ability ids that the mechanic list contains. Non-numeric and non-positive ids are ignored. With no
   `abilities`, it returns the mechanic list, the pulls and rosters, the boss row and deaths, and empty
-  marks, with no events query. `?fresh=1` honored.
+  marks, with no events query. `?fresh=1` honored. `?forPull=<fight id>` reads only the group of pulls
+  that holds that fight, and `readyPullIds` names the pulls it covers. A mechanic light enough for one
+  read answers for every pull.
 
 `[DECIDED]` (owner, 2026-06-29) **ship the two-endpoint split** (not a single merged endpoint): it
 mirrors the deaths list/detail split and keeps the picker query trivially cacheable.

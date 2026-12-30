@@ -824,6 +824,8 @@ export interface EncounterDamageTimeline {
   mechanics: DamageMechanic[];
   /** Per-pull timelines; `players[].marks` populated only for the requested ability ids. */
   pulls: PullDamageTimeline[];
+  /** Set when only some pulls were read. The hits of every other pull are unknown, not zero. */
+  readyPullIds?: number[];
 }
 
 // ---------------------------------------------------------------------------

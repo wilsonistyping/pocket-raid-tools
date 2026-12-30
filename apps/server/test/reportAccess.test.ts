@@ -25,6 +25,7 @@ const ROUTES = [
   `${ENCOUNTER}/deaths/${encodeURIComponent(`${fight.id}:${entry.id}:${marker.timestamp - fight.startTime}`)}`,
   `${ENCOUNTER}/damage-taken/mechanics`,
   `${ENCOUNTER}/damage-taken?abilities=1254076`,
+  `${ENCOUNTER}/damage-taken?abilities=1254076&forPull=${fight.id}`,
   `${REPORT}/players/${entry.id}/summary`,
   '/api/mplus/own-run?code=ACCESSFIXTURE',
 ];

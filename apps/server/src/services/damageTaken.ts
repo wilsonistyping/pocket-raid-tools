@@ -94,14 +94,9 @@ export function groupPullsByHits(pulls: Fight[], hits: number): Fight[][] {
 }
 
 async function readRaidHits(
-  meta: ReportMeta, encounter: EncounterGroup, filter: string, hits: number, fresh: boolean,
+  meta: ReportMeta, encounter: EncounterGroup, groups: Fight[][], filter: string, fresh: boolean,
 ): Promise<WclEvent[]> {
   const { code } = meta;
-  const { pulls } = encounter;
-  // Mechanics cached before pulls were grouped are stored as one range. Keep reading those.
-  const all = rangeOf(pulls);
-  const stored = cachedAgeMs(REVIEW_EVENTS_QUERY, damagePageVars(code, all.fightIDs, all.start, all.end, filter)) != null;
-  const groups = stored ? [pulls] : groupPullsByHits(pulls, hits);
   const events = await mapLimit(groups, GROUPS_AT_ONCE, async (group) => {
     // Stored groups parse without ever waiting on the network. Let other requests in between them.
     await setImmediate();
@@ -121,19 +116,26 @@ interface HitRead {
 const hitReads = new Map<string, HitRead>();
 
 /**
- * Every hit of the selected mechanics in a raid encounter. Viewers of a live report all ask when a pull
- * lands, so they share one read rather than each parsing the stored groups. Don't change the events.
+ * Hits of the selected mechanics in a raid encounter: every pull, or only the group that holds `forPull`.
+ * `pulls` names what was read. Viewers of a live report all ask when a pull lands, so they share one read
+ * rather than each parsing the stored groups. Don't change the events.
  *
  * The read belongs to all of them: one viewer leaving can't stop it, and the last one leaving does.
  */
 async function loadRaidHits(
-  meta: ReportMeta, encounter: EncounterGroup, filter: string, hits: number, fresh: boolean,
-): Promise<WclEvent[]> {
-  const key = cacheKey('damage-hits', [meta.code, meta.snapshot, encounter.pulls, filter, fresh]);
+  meta: ReportMeta, encounter: EncounterGroup, filter: string, hits: number, fresh: boolean, forPull?: number,
+): Promise<{ events: WclEvent[]; pulls: Fight[] }> {
+  // Mechanics cached before pulls were grouped are stored as one range. Keep reading those.
+  const all = rangeOf(encounter.pulls);
+  const stored = cachedAgeMs(REVIEW_EVENTS_QUERY, damagePageVars(meta.code, all.fightIDs, all.start, all.end, filter)) != null;
+  const groups = (stored ? [encounter.pulls] : groupPullsByHits(encounter.pulls, hits))
+    .filter((group) => forPull == null || group.some((f) => f.id === forPull));
+  const pulls = groups.flat();
+  const key = cacheKey('damage-hits', [meta.code, meta.snapshot, groups, filter, fresh]);
   let read = hitReads.get(key);
   if (!read) {
     const stop = new AbortController();
-    const events = runInRequest(stop.signal, () => readRaidHits(meta, encounter, filter, hits, fresh))
+    const events = runInRequest(stop.signal, () => readRaidHits(meta, encounter, groups, filter, fresh))
       .finally(() => { if (hitReads.get(key)?.stop === stop) hitReads.delete(key); });
     // A viewer who has already left never awaits it.
     events.catch(() => {});
@@ -142,7 +144,7 @@ async function loadRaidHits(
   }
   read.viewers++;
   try {
-    return await (currentRequestGate()?.raceAwait(read.events) ?? read.events);
+    return { events: await (currentRequestGate()?.raceAwait(read.events) ?? read.events), pulls };
   } finally {
     // Everyone left before it finished. Whoever asks next starts over from the stored groups.
     if (--read.viewers === 0 && hitReads.get(key) === read) {
@@ -216,12 +218,15 @@ export async function getDamageMechanics(
  * marks. The DamageTaken events are filtered to the requested ids under the Friendlies perspective
  * (verified — the boss is an NPC, so `Enemies` returns nothing; SPEC-M3 §3); DoT ticks are coalesced
  * in core. The boss-cast reference row + deaths reuse the cooldown view's cached streams.
+ *
+ * `forPull` reads only the hits that one pull needs. When that leaves other pulls unread, the answer
+ * names the pulls that are complete in `readyPullIds` and carries no victim counts.
  */
 export async function getDamageTimeline(
   code: string,
   encounterID: number,
   abilityIds: number[],
-  opts: { fresh?: boolean; difficulty?: number } = {},
+  opts: { fresh?: boolean; difficulty?: number; forPull?: number } = {},
 ): Promise<EncounterDamageTimeline> {
   const fresh = opts.fresh ?? false;
   const { meta, encounter, roles } = await getEncounterMeta(code, encounterID, { ...opts, includeAffixes: false });
@@ -243,17 +248,19 @@ export async function getDamageTimeline(
   const mechanicsRequest = loadMechanics(table, meta, boss);
   // Which ids exist comes from the table alone, so the hits query starts on its response rather than
   // waiting for the independent boss query.
-  const damageRequest = table.then((entries) => {
+  const damageRequest = table.then(async (entries) => {
     const requested = new Set(abilityIds);
     const ids = buildDamageMechanics({ entries, resolve: masterResolve }).map((m) => m.abilityId)
       .filter((id) => requested.has(id)).sort((a, b) => a - b);
-    if (!ids.length) return [] as WclEvent[];
+    if (!ids.length) return { events: [], pulls: encounter.pulls };
     const filter = `${DAMAGE_SCOPE} and ability.id in (${ids.join(', ')})`;
-    if (encounter.kind !== 'raid') return fetchEvents(code, fightIDs, start, end, 'DamageTaken', filter, fresh);
+    if (encounter.kind !== 'raid') {
+      return { events: await fetchEvents(code, fightIDs, start, end, 'DamageTaken', filter, fresh), pulls: encounter.pulls };
+    }
     const hits = entries.filter((a) => ids.includes(a.guid)).reduce((n, a) => n + (a.hitCount ?? 0) + (a.tickCount ?? 0), 0);
-    return loadRaidHits(meta, encounter, filter, hits, fresh);
+    return loadRaidHits(meta, encounter, filter, hits, fresh, opts.forPull);
   });
-  const [mechanics, { usesByPull: bossUsesByPull }, deathsByPull, roleMap, damageEvents] = await Promise.all([
+  const [mechanics, { usesByPull: bossUsesByPull }, deathsByPull, roleMap, hits] = await Promise.all([
     mechanicsRequest,
     boss,
     getDeathsByPull(code, encounter, fresh, { streams, version }),
@@ -266,10 +273,10 @@ export async function getDamageTimeline(
   const mechById = new Map(mechanics.map((m) => [m.abilityId, { name: m.name, icon: m.icon }]));
   const resolve = (id: number) => mechById.get(id) ?? masterResolve(id);
 
-  const eventsByPull = groupByFight(damageEvents);
+  const eventsByPull = groupByFight(hits.events);
   const marksByPull = new Map<number, DamageTakenMark[]>();
   const victims = new Map<number, Set<number>>();
-  for (const fight of encounter.pulls) {
+  for (const fight of hits.pulls) {
     const marks = normalizeDamageTaken(eventsByPull.get(fight.id) ?? [], {
       pullId: fight.id,
       pullStart: fight.startTime,
@@ -286,9 +293,10 @@ export async function getDamageTimeline(
     }
   }
   // Ability tables list only the top five targets. Only the events can establish a full headcount.
-  for (const m of mechanics) m.victimCount = victims.get(m.abilityId)?.size;
+  const complete = hits.pulls.length === encounter.pulls.length;
+  if (complete) for (const m of mechanics) m.victimCount = victims.get(m.abilityId)?.size;
 
-  return buildEncounterDamageTimeline({
+  const timeline = buildEncounterDamageTimeline({
     encounter,
     actors: meta.actors,
     mechanics,
@@ -297,4 +305,5 @@ export async function getDamageTimeline(
     deathsByPull,
     roleMap,
   });
+  return complete ? timeline : { ...timeline, readyPullIds: hits.pulls.map((f) => f.id) };
 }

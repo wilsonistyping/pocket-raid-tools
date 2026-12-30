@@ -51,4 +51,11 @@ describe('leaving the cooldown timeline', () => {
     expect(ops).toEqual(op === 'Report' ? ['Report'] : ['Report', 'PlayerDetails']);
     (await import('../src/cache/db.js')).clearCache();
   });
+
+  it.each(['', 'abc', '9.5', '-1'])('refuses forPull=%s without asking Warcraft Logs', async (forPull) => {
+    request.mockClear();
+    const res = await app.request(`/api/reports/ABCDEFGH12345678/encounters/3429/damage-taken?abilities=1&forPull=${forPull}`);
+    expect(res.status).toBe(400);
+    expect(request).not.toHaveBeenCalled();
+  });
 });

@@ -329,7 +329,7 @@ deferred to deploy time. Full rationale + deploy checklist: `docs/DEPLOYMENT.md`
   The timeline supports Brotli (quality 5), gzip and uncompressed responses. At equal
   preference it chooses Brotli first. Compression flushes each line as soon as it is ready.
 - `GET …/deaths`, `GET …/deaths/:deathKey` *(M2)*
-- `GET …/damage-taken/mechanics`, `GET …/damage-taken?abilities=<ids>` *(M3.1)*
+- `GET …/damage-taken/mechanics`, `GET …/damage-taken?abilities=<ids>&forPull=<fightId>` *(M3.1)*
 - *(planned)* tables/events (M4), `PUT /api/abilities/:id`
 - *(to retire)* `GET /api/demo/cooldowns` — removed once M0 lands
 

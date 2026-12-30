@@ -75,7 +75,7 @@ beforeEach(() => {
   });
 });
 
-const load = (fresh = false) => getDamageTimeline(CODE, ENCOUNTER, [SHATTERED_SKY], { fresh });
+const load = (fresh = false, forPull?: number) => getDamageTimeline(CODE, ENCOUNTER, [SHATTERED_SKY], { fresh, forPull });
 const reads = () => hitReads.splice(0).sort((a, b) => a[0]! - b[0]!);
 const eachPull = () => pullIds().map((id) => [id]);
 const uploadMore = async () => {
@@ -188,6 +188,73 @@ describe('reading a heavy mechanic', () => {
     await getDamageMechanics(CODE, ENCOUNTER, { fresh: true });
     expect(await load()).toEqual(stored);
     expect(reads()).toEqual([]);
+  });
+});
+
+describe('reading only the pull on screen', () => {
+  it.each([5, 7, 10])('reads the group of pull %i and names it as the only complete one', async (id) => {
+    const one = await load(false, id);
+    expect(reads()).toEqual([[id]]);
+    expect(one.readyPullIds).toEqual([id]);
+
+    const all = await load();
+    expect(all.readyPullIds).toBeUndefined();
+    // What was read is not read again, and matches the full answer.
+    expect(reads()).toEqual(eachPull().filter(([other]) => other !== id));
+    expect(one.pulls.find((p) => p.pullId === id)).toEqual(all.pulls.find((p) => p.pullId === id));
+    for (const [i, pull] of one.pulls.entries()) {
+      const { players, ...rest } = all.pulls[i]!;
+      expect(pull).toMatchObject(rest);
+      expect(pull.players.map((p) => p.deaths)).toEqual(players.map((p) => p.deaths));
+      if (pull.pullId !== id) expect(pull.players.every((p) => p.marks.length === 0)).toBe(true);
+    }
+  });
+
+  it('counts victims only once every pull is read', async () => {
+    const victims = async (forPull?: number) =>
+      (await load(false, forPull)).mechanics.find((m) => m.abilityId === SHATTERED_SKY)!.victimCount;
+    expect(await victims(7)).toBeUndefined();
+    expect(await victims()).toBeGreaterThan(0);
+  });
+
+  it('answers for every pull when they share one read', async () => {
+    hitsPerPull = 10;
+    const one = await load(false, 7);
+    expect(reads()).toEqual([pullIds()]);
+    expect(one).toEqual(await load());
+    expect(one.readyPullIds).toBeUndefined();
+  });
+
+  it('shares one read between viewers on two pulls of a group', async () => {
+    hitsPerPull = 4_000;
+    const [one, two] = await Promise.all([load(false, 5), load(false, 6)]);
+    expect(reads()).toEqual([[5, 6]]);
+    expect(one.readyPullIds).toEqual([5, 6]);
+    expect(two).toEqual(one);
+  });
+
+  it('reads nothing for a pull the report does not have', async () => {
+    const none = await load(false, 99);
+    expect(reads()).toEqual([]);
+    expect(none.readyPullIds).toEqual([]);
+  });
+
+  it('refreshes only that pull', async () => {
+    const all = await load();
+    reads();
+    expect((await load(true, 7)).pulls[2]).toEqual(all.pulls[2]);
+    expect(reads()).toEqual([[7]]);
+  });
+
+  it('keeps an older pull stored while the report grows', async () => {
+    await load(false, 7);
+    pullCount++;
+    await uploadMore();
+    reads();
+    expect((await load(false, 7)).pulls).toHaveLength(7);
+    expect(reads()).toEqual([]);
+    await load(false, 11);
+    expect(reads()).toEqual([[11]]);
   });
 });
 

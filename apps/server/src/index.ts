@@ -593,9 +593,15 @@ app.get('/api/reports/:code/encounters/:encounterID/damage-taken', compressAnaly
     .filter((n) => Number.isFinite(n) && n > 0);
   const freshParam = c.req.query('fresh');
   const fresh = freshParam === '1' || freshParam === 'true';
+  // Reads only the hits this pull needs. It changes the answer, so a cache keyed on the URL must keep it.
+  const pullParam = c.req.query('forPull');
+  if (pullParam != null && !/^\d+$/.test(pullParam)) {
+    return c.json({ error: 'forPull must be a fight id' }, 400);
+  }
+  const forPull = pullParam == null ? undefined : Number(pullParam);
   try {
     return c.json(await runInRequest(c.req.raw.signal, () =>
-      getDamageTimeline(code, encounterID, abilityIds, { fresh, difficulty: difficultyParam(c) }),
+      getDamageTimeline(code, encounterID, abilityIds, { fresh, difficulty: difficultyParam(c), forPull }),
     ));
   } catch (err) {
     return abortOr(c, err);
