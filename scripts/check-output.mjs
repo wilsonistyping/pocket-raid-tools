@@ -11,6 +11,7 @@ export function diagnostics(log) {
   for (const [index, line] of lines.entries()) {
     const emit = code => found.push({ line: index + 1, code });
     const id = /^\s*\+\s*FullyQualifiedErrorId\s*:\s*([\w.]+)/i.exec(line)?.[1];
+    const summary = line.replace(/^\s*(?:apps|packages)[\\/][\w.-]+ test(?::[\w-]+)*:\s*/i, '');
     // Windows PowerShell also labels benign writes to stderr NativeCommandError.
     if (id && /^(MissingArgument|TerminatorExpectedAtEndOfString|PathNotFound|CommandNotFoundException|AmbiguousParameter|UnexpectedToken|MissingExpressionAfterToken|ParameterBindingFailed|CannotConvertArgument|NamedParameterNotFound)$/.test(id)) emit(id);
     else if (id && lines.slice(Math.max(0, index - 3), index).some(s => /^\s*\+\s*CategoryInfo\s*:\s*ParserError\b/i.test(s))) emit('powershell-parser');
@@ -21,8 +22,8 @@ export function diagnostics(log) {
     else if (/^pnpm\s*:\s*File\s/i.test(line) &&
       /pnpm\.ps1 cannot be loaded/i.test(lines.slice(index, index + 4).join(' ').replace(/\s+/g, ' '))) emit('pnpm-policy');
     else if (/^.+\(\d+,\d+\): error TS\d+:/.test(line)) emit('typescript');
-    else if (/^No test files found, exiting with code [1-9]/i.test(line)) emit('vitest-empty');
-    else if (/^\s*(?:Test Files|Tests)\s+\d+ failed\b/i.test(line)) emit('vitest');
+    else if (/^\s*No test files found, exiting with code [1-9]/i.test(summary)) emit('vitest-empty');
+    else if (/^\s*(?:Test Files|Tests)\s+[1-9]\d* failed\b/i.test(summary)) emit('vitest');
     else if (/^ModuleNotFoundError: No module named /.test(line)) emit('python-import');
     else if (/^Unicode(?:En|De)codeError: /.test(line)) emit('python-encoding');
     else if (/^Error: Cannot find module /.test(line)) emit('MODULE_NOT_FOUND');
