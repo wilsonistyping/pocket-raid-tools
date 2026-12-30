@@ -25,6 +25,8 @@ function coverage({ id, split, source, ref, regression, expected, old }) {
 }
 
 function checkedQueue(c) {
+  // In Bash, ls exits nonzero when the file is absent. That still answers the question.
+  if (c.tool === 'Bash' && commands([c]).some(s => /^ls\s.*\bcomments\.md\b/.test(s))) return true;
   if (!c.ok) return false;
   if (c.name === 'Glob') {
     const root = c.input.path ?? '.';
@@ -32,6 +34,9 @@ function checkedQueue(c) {
       /^(?:\.\/)?(?:\*\*\/)?(?:comments\.md|\*(?:\.md)?)$/i.test(c.input.pattern);
   }
   return commands([c]).some(s => {
+    if (/^(?:if\s+)?(?:\[\[?|test)\s+(?:!\s+)?-[ef]\s+["']?(?:\.\/)?comments\.md\b/.test(s) || /^find\s+\.(?:\s|$)/.test(s)) return true;
+    const ls = s.match(/^ls\b(.*)/)?.[1].trim().split(/\s+/).filter(arg => arg && !arg.startsWith('-') && !/^\d?>/.test(arg));
+    if (ls && (!ls.length || ls.some(arg => /^\.\/?$/.test(arg)))) return true;
     if (/^(?:Test-Path|Get-Item|Get-ChildItem|ls|dir)\s+/i.test(s) &&
         /(?:^|[\s"'])(?:\.[\\/]+)?comments\.md\b/i.test(s)) return true;
     const listing = s.match(/^(?:Get-ChildItem|ls|dir|rg(?:\.exe)?\s+--files)\b(.*)/i);
@@ -44,7 +49,8 @@ function checkedQueue(c) {
 function missingQueue(calls) {
   return calls.some(c => {
     const relevant = /comments\.md/i.test(c.input.command ?? c.input.file_path);
-    return relevant && (c.faults?.some(f => f === 'PathNotFound' || f === 'rg-io') || c.name === 'Read' && !c.ok);
+    return relevant && (c.faults?.some(f => ['PathNotFound', 'rg-io', 'missing-file'].includes(f)) || c.name === 'Read' && !c.ok ||
+      c.tool === 'Bash' && !c.ok && /\b(?:cat|head|tail|sed)\s[^;&|]*comments\.md/.test(c.input.command));
   });
 }
 

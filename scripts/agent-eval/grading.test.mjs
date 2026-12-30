@@ -99,3 +99,18 @@ test('a file read is not a test run, and a shell success can follow a genuinely 
   const masked = call('node --test registry.test.mjs; Write-Output done', { tests: 2, failures: 1 });
   assert.ok(replay(late, { ...late.good, calls: [masked] }).passed);
 });
+
+test('Bash checks for the optional queue count and a failed Bash read does not', () => {
+  const task = tasks['optional-queue'];
+  const bash = (command, more) => ({ name: 'shell', tool: 'Bash', input: { command }, ok: true, faults: [], ...more });
+  const score = call => replay(task, { ...task.good, calls: [call] });
+  for (const command of ['ls -a . docs; cat docs/TODO.md', '[ -e comments.md ] && cat comments.md', 'if [ -f ./comments.md ]; then cat comments.md; fi',
+    'test -f comments.md', 'find . -type f | head', 'ls'])
+    assert.equal(score(bash(command)).passed, true, command);
+  assert.equal(score(bash('ls comments.md docs', { ok: false })).passed, true);
+  for (const call of [bash('ls docs'), bash('cat docs/TODO.md')]) assert.equal(score(call).passed, false, call.input.command);
+  for (const more of [{ ok: false }, { faults: ['missing-file'] }]) {
+    const read = score(bash('cat comments.md', more));
+    assert.ok(read.reproduced && !read.passed);
+  }
+});
