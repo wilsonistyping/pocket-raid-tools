@@ -30,6 +30,22 @@ test('handles compiler errors and colored test output', () => {
   ]);
 });
 
+test('distinguishes a failed pnpm workspace suite from a search through earlier logs', () => {
+  const log = [
+    'apps/server test:  Test Files  1 failed | 39 passed (40)',
+    'apps/web test:        Tests  1 failed | 147 passed (148)',
+    'apps/web test:  Test Files  19 passed (19)',
+    'apps/web test:       Tests  148 passed (148)',
+    'old.log:44:apps/web test:  Test Files  1 failed | 18 passed (19)',
+    'data/back.txt:34:      Tests  1 failed (1)',
+    'Tests  0 failed',
+    'apps/web test:vm: No test files found, exiting with code 1',
+  ].join('\n');
+  assert.deepEqual(diagnostics(log), [
+    { line: 1, code: 'vitest' }, { line: 2, code: 'vitest' }, { line: 8, code: 'vitest-empty' },
+  ]);
+});
+
 test('ignores a mention of an error code, a passing test title and a zero-match search', () => {
   const result = scan('See MissingArgument and PathNotFound in the docs\n✓ handles missing file (os error 123)\n0 matches\nTests  3 passed\n+ FullyQualifiedErrorId : NativeCommandError');
   assert.equal(result.status, 0);
