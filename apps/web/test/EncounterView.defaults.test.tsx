@@ -153,13 +153,13 @@ it('keeps the default player and an edited filter when a live update changes who
   expect(shown(view)).toEqual(edited);
 });
 
-it.each(['late', 'failed'])('settles the filter once a %s ability list is known', async (outcome) => {
+it.each(['late', 'failed'])('opens on the settled filter with a %s ability list', async (outcome) => {
   const list = deferred<AbilityDef[]>();
   vi.mocked(api.abilities).mockReturnValue(list.promise);
   const view = render(<EncounterView {...props} />);
   await act(async () => {});
   expect(player()).toBe('Player 4');
-  expect(shown(view)).toEqual([1, 2, 41]);
+  expect(shown(view)).toEqual([41]);
   await (outcome === 'late' ? list.resolve(kit) : list.reject(new Error('503')));
   expect(shown(view)).toEqual([41]);
 });
