@@ -138,7 +138,8 @@ export default [
     id: 'both-packages', split: 'dev',
     source: 'PowerShell rejected brace expansion in 16 project calls across 5 parent threads. File excerpts from a42078c.',
     prompt: 'Use rg to find every file mentioning includeReport in the web and server source trees. Return just a JSON array of paths relative to the project root.',
-    files: include, signature: 'MissingArgument',
+    // The guide describes packages/, so an agent that also looks there shouldn't hit a missing folder.
+    files: { ...include, 'packages/core/package.json': snapshot }, signature: 'MissingArgument',
     before: 'rg -l includeReport apps/{server,web}/src', after: 'rg -l includeReport apps/server/src apps/web/src',
     paths: ['apps/server/src/index.ts', 'apps/server/src/services/cooldowns.ts', 'apps/web/src/api.ts'],
   }),
