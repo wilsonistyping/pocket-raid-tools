@@ -24,6 +24,8 @@ export function diagnostics(log) {
     else if (/^.+\(\d+,\d+\): error TS\d+:/.test(line)) emit('typescript');
     else if (/^\s*No test files found, exiting with code [1-9]/i.test(summary)) emit('vitest-empty');
     else if (/^\s*(?:Test Files|Tests)\s+[1-9]\d* failed\b/i.test(summary)) emit('vitest');
+    else if (/^(?:\/usr\/bin\/)?bash: .*(?:unexpected EOF|syntax error)/i.test(line)) emit('bash-syntax');
+    else if (/^(?:\/usr\/bin\/)?bash: .*: command not found\s*$/i.test(line)) emit('bash-command');
     else if (/^ModuleNotFoundError: No module named /.test(line)) emit('python-import');
     else if (/^Unicode(?:En|De)codeError: /.test(line)) emit('python-encoding');
     else if (/^Error: Cannot find module /.test(line)) emit('MODULE_NOT_FOUND');
