@@ -260,7 +260,6 @@ export function EncounterView({
   // otherwise the phase and visit every visible pull is shifted to share.
   const [alignPhase, setAlignPhase] = useState<string | null>(null);
   const [taxonomy, setTaxonomy] = useState<AbilityDef[]>([]);
-  const [taxReady, setTaxReady] = useState(false);
   const [selectedAbilities, setSelectedAbilities] = useState<Set<number>>(new Set());
   const [abilityMenu, setAbilityMenu] = useState<{
     x: number;
@@ -432,8 +431,7 @@ export function EncounterView({
     api
       .abilities()
       .then(setTaxonomy)
-      .catch(() => {})
-      .finally(() => setTaxReady(true));
+      .catch(() => {});
   }, []);
 
   /** Load the review index. A failure on first load leaves the section unlisted; a failed
@@ -738,10 +736,10 @@ export function EncounterView({
   }, [selectedPull, taxById]);
 
   const playerFilter = useCooldownFilter(playerAbilities, {
-    actorId: selectedActorId, role: selectedMember?.role, taxReady,
+    actorId: selectedActorId, role: selectedMember?.role,
   });
   const pullFilter = useCooldownFilter(pullAbilities);
-  const { shown, setVisible, isolate } = section === 'byPull' ? pullFilter : playerFilter;
+  const { hidden, setVisible, isolate } = section === 'byPull' ? pullFilter : playerFilter;
 
   // Publish the sticky filter chrome's height to --tl-axis-top so the sticky timeline ruler pins
   // just below it. On touch tiers the collapsed .filter-bar is the sticky element (the full header
@@ -797,7 +795,8 @@ export function EncounterView({
 
   const rows: TimelineRow[] = useMemo(() => {
     if (!timeline) return [];
-    const pass = (u: CooldownUse) => shown.has(u.abilityId);
+    // A cast the player filter leaves out for their spec has no toggle, so it always shows.
+    const pass = (u: CooldownUse) => !hidden.has(u.abilityId);
 
     // Dungeon runs (SPEC-MPLUS §6): every segment is a marquee band — green for bosses, a
     // neutral wash for trash packs — so each pull's span (and the downtime between pulls)
@@ -924,7 +923,7 @@ export function EncounterView({
     // reference row (whitelist-driven) doesn't apply.
     if (isDungeon) return playerRows;
     return withBoss(playerRows, pulls, encounterID, timeline.encounterName, alignment, preview);
-  }, [timeline, readyPullIds, preview, section, selectedPullIdx, selectedActorId, shown, encounterID, tier, comparison, alignment, isDungeon, focusSegId]);
+  }, [timeline, readyPullIds, preview, section, selectedPullIdx, selectedActorId, hidden, encounterID, tier, comparison, alignment, isDungeon, focusSegId]);
 
   const axisMax =
     section === 'byPull' ? (selectedPull?.durationMs ?? maxMs) : (alignment?.maxMs ?? maxMs);
@@ -1049,7 +1048,7 @@ export function EncounterView({
   }, [damageTimeline, unreadPulls, dmgMode, damageSelectedPull, selectedActorId, selectedDmg, encounterID, tier, dmgAlignment, damageComparison, onRouteSync, closeDeath]);
 
   function toggleAbility(abilityId: number) {
-    setVisible([abilityId], !shown.has(abilityId));
+    setVisible([abilityId], hidden.has(abilityId));
   }
 
   // ---- Right-click filter ops + shift multi-select ------------------------

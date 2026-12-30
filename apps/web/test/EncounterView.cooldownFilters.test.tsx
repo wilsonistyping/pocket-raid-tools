@@ -185,3 +185,45 @@ it('keeps Show only restricted to the chosen spell when the rest of its category
   await finish();
   expect(casts()).toEqual([375576]);
 });
+
+it.each(['byPull', 'byPlayer'] as const)('opens %s on a visible category once a rotational-only preview fills in', async (section) => {
+  let finish!: () => void;
+  vi.mocked(api.encounterCooldowns).mockImplementationOnce(async (_, __, options) => {
+    options!.onPreview!({ ...timeline([255937], [255937]), readyPullIds: [1, 2] });
+    await new Promise<void>((resolve) => { finish = resolve; });
+    return timeline([255937, 375576], [255937]);
+  });
+  render(<EncounterView {...props} initialSection={section} initialActorId={7} />);
+  await act(async () => {});
+  expect(casts()).toEqual([]);
+  await act(async () => finish());
+  expect(casts()).toEqual([375576]);
+});
+
+it('returns to the first player’s category after someone who never used it', async () => {
+  const actors = [...report.actors, { id: 8, name: 'Player 8', type: 'Player', subType: 'Paladin', spec: 'Retribution' }];
+  const group = { ...report.encounters[0]!, pulls: report.encounters[0]!.pulls.map((p) => ({ ...p, friendlyPlayers: [7, 8] })) };
+  const cast = (sourceID: number, abilityGameID: number) => ({ type: 'cast', sourceID, abilityGameID, timestamp: 10_000 });
+  vi.mocked(api.encounterCooldowns).mockResolvedValue(buildEncounterCooldownTimeline(group, actors,
+    new Map([[1, [cast(7, 642), cast(7, 375576), cast(8, 375576)]], [2, []]]), (id) => SEED_ABILITY_MAP.get(id),
+    { roleMap: new Map([[7, 'tank'], [8, 'dps']]) }));
+  render(<EncounterView {...props} report={{ ...report, actors, encounters: [group] }} initialSection="byPlayer" initialActorId={7} />);
+  await screen.findByRole('button', { name: 'Divine Shield' });
+  expect(casts()).toEqual([642]);
+  const pick = (name: string) => fireEvent.click(screen.getAllByText(name)[0]!);
+  pick('Player 8');
+  expect(casts()).toEqual([375576]);
+  clickSpell('Divine Toll');
+  expect(casts()).toEqual([]);
+  pick('Player 7');
+  expect(casts()).toEqual([642]);
+});
+
+it('still draws a cast the spec’s filter leaves out', async () => {
+  const holy = timeline([642, 96231]);
+  for (const pull of holy.pulls) for (const player of pull.players) player.spec = 'Holy';
+  vi.mocked(api.encounterCooldowns).mockResolvedValue(holy);
+  render(<EncounterView {...props} initialSection="byPlayer" initialActorId={7} />);
+  await screen.findByRole('button', { name: 'Divine Shield' });
+  expect(casts()).toContain(96231);
+});
