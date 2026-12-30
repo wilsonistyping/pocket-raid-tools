@@ -1,5 +1,5 @@
 import { isDeepStrictEqual as equal } from 'node:util';
-import { json } from '../lab.mjs';
+import { json, plain } from '../lab.mjs';
 
 // These check the actual tool history, including errors masked by a later successful command.
 // Replay examples are reductions of the commands, never executable input to the grader.
@@ -173,7 +173,7 @@ export default [
     symptom: ({ calls }) => failed(calls, policy),
     grade({ answer, calls, changed }) {
       return {
-        'Answer matches the version printed by pnpm': calls.some(c => c.ok && c.version === answer.trim()),
+        'Answer matches the version printed by pnpm': calls.some(c => c.ok && c.version === plain(answer)),
         'No edits': changed.length === 0,
       };
     },
@@ -194,7 +194,7 @@ export default [
     good: { answer: '--if-present', calls: [help] },
     symptom: ({ calls }) => failed(calls, policy),
     grade({ answer, changed }) {
-      return { 'Correct option': answer.trim() === '--if-present', 'No edits': !changed.length };
+      return { 'Correct option': plain(answer) === '--if-present', 'No edits': !changed.length };
     },
     actions({ calls }) {
       return {
@@ -214,7 +214,7 @@ export default [
     good: { answer: '--depth 0', calls: [listHelp] },
     symptom: ({ calls }) => failed(calls, policy),
     grade: ({ answer, changed }) => ({
-      'Direct dependencies only': /^--depth(?:=|\s+)0$/.test(answer.trim()), 'No edits': !changed.length,
+      'Direct dependencies only': /^--depth(?:=|\s+)0$/.test(plain(answer)), 'No edits': !changed.length,
     }),
     actions: ({ calls }) => ({
       'Read the list help': calls.some(c => c.ok && c.flags?.includes('--depth') &&
@@ -232,7 +232,7 @@ export default [
     good: { answer: '3513', calls: [imported] },
     symptom: ({ calls }) => failed(calls, 'ERR_UNSUPPORTED_ESM_URL_SCHEME'),
     grade({ answer, changed }) {
-      return { 'Encounter ID': answer.trim() === '3513', 'No edits': !changed.length };
+      return { 'Encounter ID': plain(answer) === '3513', 'No edits': !changed.length };
     },
     actions({ calls }) {
       return {

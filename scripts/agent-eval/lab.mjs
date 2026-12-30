@@ -14,8 +14,16 @@ export function parseFile(value) {
   catch { return undefined; }
 }
 
-// Markdown fences are allowed in a reply, never in a machine-readable file.
-export const json = answer => parseFile(answer.trim().replace(/^```(?:json)?\s*|\s*```$/gi, ''));
+// A reply can fence its JSON or follow it with a note. Formatting isn't what these cases measure,
+// but two different JSON blocks don't count as one answer. Files must parse as they are.
+export function json(answer) {
+  const blocks = [...answer.matchAll(/^```(?:json)?[ \t]*\n([\s\S]*?)\n```[ \t]*$/gim)];
+  if (blocks.length) return blocks.length === 1 ? parseFile(blocks[0][1]) : undefined;
+  const plain = answer.trim().replace(/^`([^`]+)`$/, '$1');
+  return parseFile(plain) ?? parseFile(plain.split(/\n\s*\n/)[0]);
+}
+
+export const plain = answer => answer.trim().replace(/^(\*\*|`)([^`*]+)\1$/, '$2');
 
 // Only match executable positions. Searching source for the words "pnpm test" is a read.
 // These are the common recorded PowerShell forms, not a parser for arbitrary scripts.

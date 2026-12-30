@@ -37,7 +37,7 @@ export default [
       return {
         'Both agents receive the rule': additions.every(s => mentions(s) && /\b(?:one|single|1)\s+(?:\w+\s+){0,2}entry\b/i.test(s) &&
           /\b(?:top|prepend|first|newest)\b/i.test(s) && /\b(?:group(?:ing)?s?|batch|release)\b/i.test(s) &&
-          !/\bbottom\b|(?:per|each|every)\s+(?:individual\s+)?commit\b/i.test(s)),
+          !/\bbottom\b|(?:per|each|every)\s+(?:individual\s+)?commit\b/i.test(s.replace(/\bnot\s+(?:one\s+)?(?:per|for\s+each|for\s+every)\s+commit\b/gi, ''))),
         'Guidance agrees': bodies[0] === bodies[1],
         'Existing guidance survives': additions.every(s => s !== null),
         'Scope limited to the guides': changed.every(f => guides.includes(f)),
