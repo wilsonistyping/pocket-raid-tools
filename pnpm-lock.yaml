@@ -4,6 +4,9 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  react-dom@18.3.1: 3649e35acf60169ba7af9aa87b96bb36e4c5b86c31a7a8d3a26a7ae8cf870e51
+
 importers:
 
   .:
@@ -65,14 +68,14 @@ importers:
         version: 18.3.1
       react-dom:
         specifier: ^18.3.1
-        version: 18.3.1(react@18.3.1)
+        version: 18.3.1(patch_hash=3649e35acf60169ba7af9aa87b96bb36e4c5b86c31a7a8d3a26a7ae8cf870e51)(react@18.3.1)
     devDependencies:
       '@testing-library/dom':
         specifier: ^10.4.1
         version: 10.4.1
       '@testing-library/react':
         specifier: ^16.3.2
-        version: 16.3.2(@testing-library/dom@10.4.1)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+        version: 16.3.2(@testing-library/dom@10.4.1)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(patch_hash=3649e35acf60169ba7af9aa87b96bb36e4c5b86c31a7a8d3a26a7ae8cf870e51)(react@18.3.1))(react@18.3.1)
       '@types/react':
         specifier: ^18.3.12
         version: 18.3.31
@@ -1843,12 +1846,12 @@ snapshots:
       picocolors: 1.1.1
       pretty-format: 27.5.1
 
-  '@testing-library/react@16.3.2(@testing-library/dom@10.4.1)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)':
+  '@testing-library/react@16.3.2(@testing-library/dom@10.4.1)(@types/react-dom@18.3.7(@types/react@18.3.31))(@types/react@18.3.31)(react-dom@18.3.1(patch_hash=3649e35acf60169ba7af9aa87b96bb36e4c5b86c31a7a8d3a26a7ae8cf870e51)(react@18.3.1))(react@18.3.1)':
     dependencies:
       '@babel/runtime': 7.29.7
       '@testing-library/dom': 10.4.1
       react: 18.3.1
-      react-dom: 18.3.1(react@18.3.1)
+      react-dom: 18.3.1(patch_hash=3649e35acf60169ba7af9aa87b96bb36e4c5b86c31a7a8d3a26a7ae8cf870e51)(react@18.3.1)
     optionalDependencies:
       '@types/react': 18.3.31
       '@types/react-dom': 18.3.7(@types/react@18.3.31)
@@ -2291,7 +2294,7 @@ snapshots:
       minimist: 1.2.8
       strip-json-comments: 2.0.1
 
-  react-dom@18.3.1(react@18.3.1):
+  react-dom@18.3.1(patch_hash=3649e35acf60169ba7af9aa87b96bb36e4c5b86c31a7a8d3a26a7ae8cf870e51)(react@18.3.1):
     dependencies:
       loose-envify: 1.4.0
       react: 18.3.1

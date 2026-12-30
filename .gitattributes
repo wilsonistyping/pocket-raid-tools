@@ -1,0 +1,2 @@
+# pnpm applies patches byte for byte, so Windows checkouts keep LF.
+patches/*.patch text eol=lf
