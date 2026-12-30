@@ -332,7 +332,18 @@ async function run(page, result) {
   await page.locator('.timeline').waitFor({ timeout: 180_000 });
   await benchmarkDeaths(page, result, await load(/^Deaths$/, 'deaths'), group.pulls.at(-1).id);
 
-  const { pulls, mechanics } = await load(/^Damage( taken)?$/i, 'damage-taken');
+  const { mechanics } = await load(/^Damage( taken)?$/i, 'damage-taken');
+  // Damage opens with only the pull on screen. By player reads the rest, so do that before timing.
+  await page.locator('.tl-dmg').first().waitFor();
+  const player = '.dmg-modeseg button:last-child';
+  const pull = '.dmg-modeseg button:first-child';
+  const [everyPull] = await Promise.all([
+    page.waitForResponse((r) => r.ok() && /\/damage-taken\?.*abilities=/.test(r.url()) && !r.url().includes('forPull')),
+    page.locator(player).click(),
+  ]);
+  const { pulls } = await everyPull.json();
+  await page.getByText('Loading damage…').waitFor({ state: 'detached' });
+  await page.locator(pull).click();
   assert(pulls.length >= 30, 'Need at least 30 pulls');
   assert.equal(new Set(pulls.map((p) => p.pullId)).size, pulls.length, 'Duplicate pull IDs');
   await page.locator('.tl-dmg').first().waitFor();
@@ -357,8 +368,6 @@ async function run(page, result) {
     pullChoices.find((p) => p.id === pullId), pullChoices);
   await benchmarkInspector(page, result, selected);
 
-  const player = '.dmg-modeseg button:last-child';
-  const pull = '.dmg-modeseg button:first-child';
   await page.locator(player).click();
   const actorId = Number(await page.locator('.dmg-playerhead').getAttribute('data-actor-id'));
   const attended = pulls.filter((p) => p.players.some((a) => a.actorId === actorId));
