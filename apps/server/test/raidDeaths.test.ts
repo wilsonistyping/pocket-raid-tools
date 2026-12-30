@@ -23,6 +23,7 @@ function replay(index: number, casts: CooldownUse[] = [], omitTable = false, rec
     markersByFight: new Map([[fight.id, [{
       actorId: marker.targetID, offsetMs: marker.timestamp - fight.startTime,
       killerId: marker.killerID, abilityId: marker.killingAbilityGameID,
+      killerInstance: 'killerInstance' in marker ? marker.killerInstance : undefined,
     }]]]),
   });
   const death = result.deaths[0]!;
@@ -235,6 +236,19 @@ describe('Survival evidence', () => {
     expect(check(death)).toEqual([]);
     expect(check({ ...death, spec: 'Discipline' }, 'Required')).toEqual([]);
     expect(check({ ...death, class: undefined }, 'Required')).toEqual([]);
+  });
+
+  it('uses the resolved hit’s own snapshot when only the death marker identifies the source instance', () => {
+    const { hits } = defenseWindows[0]!;
+    const { sourceInstance, ...partial } = hits.at(-1)!;
+    const { detail } = replay(fatalHits.length);
+    const other = { ...partial, sourceInstance: sourceInstance! + 1, buffs: '97463.' };
+    for (const events of [[partial], [other, partial], [partial, other]]) {
+      const report = detail(events);
+      expect(report.killingBlow).toMatchObject({ amount: 355581, sourceInstance: 1 });
+      expect(report.defenses.map((d) => d.abilityId)).toEqual([22812, 102342]);
+    }
+    expect(detail([other]).defenses).toEqual([]);
   });
 
   it('preserves each confirmed Ironbark caster through refreshes and simultaneous cleanup in either order', () => {
