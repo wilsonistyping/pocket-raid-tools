@@ -14,7 +14,7 @@ import type {
 import { wclRequest } from '../wcl/client.js';
 import { DEATHS_TABLE_QUERY, TARGET_EVENTS_QUERY } from '../wcl/queries.js';
 import { loadAbilityMap, type CacheVersion } from '../cache/db.js';
-import { getEncounterMeta } from './report.js';
+import { getEncounterMeta, notFinal } from './report.js';
 import { analysisVersion } from './raidEvents.js';
 import {
   fetchEvents, followEventPages, getAnalysisStreams, getDeathsByPull, getRoleMap, groupByFight, makeAbilityResolver, trackedCastFilter, validEvent,
@@ -116,7 +116,7 @@ async function loadDeaths(code: string, encounterID: number, opts: DeathOptions,
     getDeathsByPull(code, encounter, fresh, { streams, version }),
     // Missing build data only removes cross-pull evidence. Casts on this pull still stand.
     encounter.kind === 'raid'
-      ? fetchEvents(code, fightIDs, start, end, 'CombatantInfo', null, fresh, { strict, version }).catch(() => [])
+      ? fetchEvents(code, fightIDs, start, end, 'CombatantInfo', null, fresh, { strict, version }).catch(() => { notFinal(); return []; })
       : Promise.resolve([]),
     mapLimit(pulls, 6, async (fight) => {
       const res = await wclRequest<DeathsTableResult>(

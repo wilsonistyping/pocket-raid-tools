@@ -31,7 +31,7 @@ import {
 } from '../wcl/queries.js';
 import { loadAbilityMap, type CacheVersion } from '../cache/db.js';
 import { getDungeonDisplayIds, normalizeName } from './mdt.js';
-import { getPlayers, getEncounterSnapshot } from './report.js';
+import { getPlayers, getEncounterSnapshot, notFinal } from './report.js';
 import { currentRequestGate } from '../wcl/requestContext.js';
 import { analysisVersion, findRaidTimeline, getRaidEvents, type RaidStreams } from './raidEvents.js';
 import { validDeath, validEvent, validSpellRow } from './eventPages.js';
@@ -461,6 +461,7 @@ export async function getRoleMap(
     const players = await getPlayers(code, fightIDs, fresh, raid, version);
     for (const [id, { role }] of players) map.set(id, role);
   } catch {
+    notFinal();
     // roles are best-effort; timeline still renders without them
   }
   return map;

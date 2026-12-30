@@ -2,11 +2,13 @@ import type {
   CooldownFrame,
   EncounterCooldownPreview,
   EncounterCooldownResponse,
+  EncounterCooldownTimeline,
   EncounterDeaths,
   DeathReport,
   EncounterDamageTimeline,
   DamageMechanic,
   ReportMeta,
+  ReportView,
   Guild,
   GuildReportsPage,
   AbilityDef,
@@ -22,6 +24,7 @@ import type {
   ReviewWindow,
 } from '@raid/core';
 import { getAccessKey } from './accessKey.js';
+import { forgetReport, readReport, remember, ReportRefusedError, seeReport, type Sized } from './reportMemory.js';
 
 /** A dungeon+spec selection, the shared shape for the compare and rankings endpoints. */
 export interface CompareQuery {
@@ -115,7 +118,7 @@ async function request(path: string, init?: RequestInit): Promise<Response> {
     // Locked deployment and our key is missing/wrong: raise the gate, keep the thrown error terse
     // (the gate overlays whatever error banner this lands in).
     window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
-    throw new Error('This deployment requires an access key.');
+    throw withStatus('This deployment requires an access key.', res);
   }
   if (!res.ok) {
     let message = `${res.status} ${res.statusText}`;
@@ -125,23 +128,49 @@ async function request(path: string, init?: RequestInit): Promise<Response> {
     } catch {
       /* non-JSON error body */
     }
-    throw new Error(message);
+    throw withStatus(message, res);
   }
   return res;
 }
 
 /** The connection can also drop partway through the body. */
-async function readJson<T>(res: Response, signal?: AbortSignal): Promise<T> {
+async function readBody<T>(read: () => Promise<T>, signal?: AbortSignal): Promise<T> {
   try {
-    return (await res.json()) as T;
+    return await read();
   } catch (err) {
     if (signal?.aborted) throw signal.reason ?? err;
     throw err instanceof SyntaxError ? err : unreachable();
   }
 }
 
+const readJson = <T>(res: Response, signal?: AbortSignal) => readBody<T>(() => res.json(), signal);
+
 async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
   return readJson(await request(path, signal ? { signal } : undefined), signal);
+}
+
+async function sized<T>(res: Response, signal?: AbortSignal): Promise<Sized<T>> {
+  const text = await readBody(() => res.text(), signal);
+  const value = JSON.parse(text) as T & ReportView;
+  return { value, size: text.length, snapshot: value.snapshot };
+}
+
+/** An answer this tab can use again when the reader comes back to the boss. */
+function reusable<T>(code: string | undefined, path: string, opts: AnalysisRequest = {}): Promise<T> {
+  return remember(plainPath(path), {
+    code, fresh: opts.fresh, poll: checkReport,
+    load: async () => sized<T>(await request(path, opts.signal ? { signal: opts.signal } : undefined), opts.signal),
+  });
+}
+
+/** The parts of an address that change how an answer is delivered, not what it says. */
+function plainPath(path: string): string {
+  const [base, query] = path.split('?');
+  const params = new URLSearchParams(query);
+  // `pullId` only picks what a stream sends first.
+  if (params.has('stream')) params.delete('pullId');
+  for (const name of ['fresh', 'includeReport', 'stream']) params.delete(name);
+  return `${base}?${params}`;
 }
 
 /**
@@ -187,8 +216,23 @@ interface CooldownOptions extends AnalysisRequest {
 
 async function encounterCooldowns(code: string, enc: EncounterRef, opts: CooldownOptions = {}): Promise<EncounterCooldownResponse> {
   const path = encounterPath(code, enc, 'cooldowns', { ...opts, stream: !!opts.onPreview && !opts.fresh });
+  let report: ReportMeta | undefined;
+  const timeline = await remember<EncounterCooldownTimeline>(plainPath(path), {
+    code, fresh: opts.fresh, skip: opts.includeReport, poll: checkReport,
+    load: async () => {
+      const { value, ...held } = await loadCooldowns(path, enc, opts);
+      const { report: full, ...rest } = value;
+      report = full;
+      if (full) seeReport(full);
+      return { value: rest, ...held };
+    },
+  });
+  return report ? { ...timeline, report } : timeline;
+}
+
+async function loadCooldowns(path: string, enc: EncounterRef, opts: CooldownOptions): Promise<Sized<EncounterCooldownResponse>> {
   const res = await request(path, { signal: opts.signal });
-  if (!res.headers.get('content-type')?.startsWith('application/x-ndjson')) return readJson(res, opts.signal);
+  if (!res.headers.get('content-type')?.startsWith('application/x-ndjson')) return sized(res, opts.signal);
 
   // A fetch chunk may split a UTF-8 character or contain both frames. A preview alone,
   // even a correctly terminated one, must never count as the finished timeline.
@@ -198,7 +242,7 @@ async function encounterCooldowns(code: string, enc: EncounterRef, opts: Cooldow
   const decoder = new TextDecoder();
   let pending = '';
   let preview: EncounterCooldownPreview | undefined;
-  let complete: EncounterCooldownResponse | undefined;
+  let complete: Sized<EncounterCooldownResponse> | undefined;
   try {
     for (;;) {
       const { value, done } = await reader.read().catch((err) => {
@@ -227,7 +271,7 @@ async function encounterCooldowns(code: string, enc: EncounterRef, opts: Cooldow
           const pulls = frame.timeline.pulls;
           if ('readyPullIds' in frame.timeline || pulls.length !== preview.pulls.length ||
               preview.pulls.some((p, i) => p.pullId !== pulls[i]?.pullId)) throw interrupted;
-          complete = frame.timeline;
+          complete = { value: frame.timeline, size: line.length, snapshot: frame.timeline.snapshot };
         } else {
           throw interrupted;
         }
@@ -245,9 +289,25 @@ async function requestReportPoll(
 ): Promise<ReportMeta | null> {
   const params = new URLSearchParams(query);
   if (catchUp) params.set('catchUp', '1');
-  const res = await request(`/api/reports/${encodeURIComponent(code)}?${params}`, { signal, cache: 'no-store' });
-  return res.status === 204 ? null : readJson(res, signal);
+  return reportRead(code, async () => {
+    const res = await request(`/api/reports/${encodeURIComponent(code)}?${params}`, { signal, cache: 'no-store' });
+    return res.status === 204 ? null : readJson(res, signal);
+  });
 }
+
+function withStatus(message: string, { status }: Response): Error {
+  return Object.assign(new Error(message), { status });
+}
+
+function reportRead<T extends ReportMeta | null>(code: string, read: () => Promise<T>): Promise<T> {
+  return readReport(code, () => read().catch((err: Error & { status?: number }) => {
+    const refused = [401, 403, 404].includes(err.status!) || /^Report not found or not accessible\b/.test(err.message);
+    throw refused ? new ReportRefusedError(err.message) : err;
+  }));
+}
+
+const checkReport = (code: string, snapshot: string, deferred: boolean) =>
+  deferred ? api.pollOverview(code, snapshot) : api.pollReport(code, snapshot);
 
 export const api = {
   report: (code: string, opts: AnalysisRequest & { overview?: boolean } = {}) => {
@@ -255,7 +315,9 @@ export const api = {
     if (opts.fresh) params.set('fresh', '1');
     if (opts.overview) params.set('overview', '1');
     const qs = params.toString();
-    return get<ReportMeta>(`/api/reports/${encodeURIComponent(code)}${qs ? `?${qs}` : ''}`, opts.signal);
+    if (opts.fresh) forgetReport(code);
+    return reportRead(code, () =>
+      get<ReportMeta>(`/api/reports/${encodeURIComponent(code)}${qs ? `?${qs}` : ''}`, opts.signal));
   },
   // `catchUp` asks for a copy at most 20 seconds old, after time spent locked or offline.
   pollReport: (code: string, snapshot: string, signal?: AbortSignal, catchUp?: boolean) =>
@@ -265,19 +327,19 @@ export const api = {
   encounterCooldowns,
   // M2 deaths — list tier (all deaths) and detail tier (one death, by key).
   encounterDeaths: (code: string, enc: EncounterRef, opts: AnalysisRequest = {}) =>
-    get<EncounterDeaths>(encounterPath(code, enc, 'deaths', opts), opts.signal),
+    reusable<EncounterDeaths>(code, encounterPath(code, enc, 'deaths', opts), opts),
   deathDetail: (code: string, enc: EncounterRef, key: string, opts: AnalysisRequest = {}) =>
-    get<DeathReport>(encounterPath(code, enc, `deaths/${encodeURIComponent(key)}`, opts), opts.signal),
+    reusable<DeathReport>(code, encounterPath(code, enc, `deaths/${encodeURIComponent(key)}`, opts), opts),
   // M3.1 damage-taken — Tier 1 (mechanic picker) and Tier 2 (per-pull marks for the chosen ids).
   // `forPull` reads only the hits that pull needs; `readyPullIds` in the answer names the complete pulls.
   damageMechanics: (code: string, enc: EncounterRef, opts: AnalysisRequest = {}) =>
-    get<DamageMechanicsResponse>(encounterPath(code, enc, 'damage-taken/mechanics', opts), opts.signal),
+    reusable<DamageMechanicsResponse>(code, encounterPath(code, enc, 'damage-taken/mechanics', opts), opts),
   damageTimeline: (
     code: string,
     enc: EncounterRef,
     abilityIds: number[],
     opts: AnalysisRequest & { forPull?: number } = {},
-  ) => get<EncounterDamageTimeline>(encounterPath(code, enc, 'damage-taken', { ...opts, abilityIds }), opts.signal),
+  ) => reusable<EncounterDamageTimeline>(code, encounterPath(code, enc, 'damage-taken', { ...opts, abilityIds }), opts),
   // Assignment review tools (docs/SPEC-ULATEK-REVIEW.md). Both 404 for an encounter or difficulty
   // without registered tools, and while the server gate is off. The server resolves window bounds
   // from anchor events; `n` picks an incident (eggLosses only).
@@ -331,5 +393,5 @@ export const api = {
     });
     return get<CompareEntry>(`/api/mplus/pinned-run?${params.toString()}`, signal);
   },
-  abilities: () => get<AbilityDef[]>('/api/abilities'),
+  abilities: () => reusable<AbilityDef[]>(undefined, '/api/abilities'),
 };

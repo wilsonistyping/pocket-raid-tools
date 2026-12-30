@@ -5,6 +5,7 @@ import { SHOW_MPLUS } from './flags.js';
 import { analysisDiagnostic, lostConnection } from './analysisError.js';
 import { api, UNAUTHORIZED_EVENT, type EncounterRef } from './api.js';
 import { recordReport } from './history.js';
+import { lastTapCheck, REPORT_CHECK_EVENT, type ReportCheck } from './reportMemory.js';
 import { AccessGate } from './components/AccessGate.js';
 import { EncounterView, type EncounterRouteNav, type EncounterRouteSub } from './components/EncounterView.js';
 import { Landing } from './components/Landing.js';
@@ -114,6 +115,26 @@ export function App() {
     const onUnauthorized = () => setLocked(true);
     window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
     return () => window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
+  }, []);
+  // A boss reopened from memory is checked behind the page. Refused, it comes off the screen; uploaded
+  // again, the open boss reloads as it does after a live poll.
+  useEffect(() => {
+    const onCheck = (e: Event) => {
+      const { detail } = e as CustomEvent<ReportCheck>;
+      const current = reportRef.current;
+      if (current?.code !== detail.code) return;
+      if ('refused' in detail) {
+        const route = parseAppPath(window.location.pathname, { recoverAnalysis: true }) ?? undefined;
+        setReport(null);
+        setError({ message: detail.refused, code: detail.code, route });
+      } else if (detail.report.snapshot !== current.snapshot) {
+        const meta = visibleMeta(detail.report);
+        setReport(meta);
+        recordReport(meta);
+      }
+    };
+    window.addEventListener(REPORT_CHECK_EVENT, onCheck);
+    return () => window.removeEventListener(REPORT_CHECK_EVENT, onCheck);
   }, []);
 
   /** Apply a parsed route to the view state (the report itself is already loaded). */
@@ -492,6 +513,12 @@ export function App() {
       if (live) hiddenWhileLive = document.hidden;
       if (document.hidden || !navigator.onLine || pollRequest.current || (!live && !hiddenWhileLive)) return;
       if (now >= quietAt) return;
+      // Going back to an opened boss may have checked since. A wake still catches up, and a retry keeps its time.
+      const tapped = lastTapCheck(code);
+      if (tapped > checkedAt) {
+        checkedAt = tapped;
+        if (!lost) nextPollAt = tapped + (catchUp ? CATCH_UP_GAP_MS : LIVE_REPORT_POLL_MS);
+      }
       if (now < nextPollAt) {
         timer = window.setTimeout(schedule, nextPollAt - now);
         return;

@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import { groupFightsByEncounter, findEncounterGroup, detectHeroSpec, resolvePlayerDetails, isKeystoneFight } from '@raid/core';
-import type { ReportMeta, Fight, Actor, AffixRef, DungeonPull, RawTalent, RawPlayerDetailsEntry, RawPlayerDetailsBuckets, Role } from '@raid/core';
+import type { EncounterGroup, ReportMeta, Fight, Actor, AffixRef, DungeonPull, RawTalent, RawPlayerDetailsEntry, RawPlayerDetailsBuckets, Role } from '@raid/core';
 import { wclRequest } from '../wcl/client.js';
+import { currentRequestGate } from '../wcl/requestContext.js';
 import { AFFIXES_QUERY, PLAYER_DETAILS_QUERY, REPORT_QUERY } from '../wcl/queries.js';
 
 interface RawAbility {
@@ -194,7 +195,10 @@ export async function getPlayers(code: string, fightIDs: number[], refresh: bool
     });
     return resolvePlayerDetails(res.reportData.report?.playerDetails?.data?.playerDetails);
   } catch (error) {
-    if (partial && error instanceof Error && error.message === INCOMPLETE_ENRICHMENT) return resolvePlayerDetails(partial);
+    if (partial && error instanceof Error && error.message === INCOMPLETE_ENRICHMENT) {
+      notFinal();
+      return resolvePlayerDetails(partial);
+    }
     throw error;
   }
 }
@@ -240,6 +244,7 @@ async function getPlayerScopeMap(
       }
     }
   } catch {
+    notFinal();
     // best-effort; the UI falls back to class icons / class-spec scoping
   }
   return map;
@@ -377,13 +382,28 @@ export async function getReportSnapshot(
   return { meta, hydrate, players, fightIDs };
 }
 
+/** The encounter, noting on the request which snapshot its answer will be final for. */
+export function encounterOf(meta: ReportMeta, encounterID: number, difficulty?: number): EncounterGroup {
+  const encounter = findEncounterGroup(meta.encounters, encounterID, difficulty);
+  if (!encounter) throw new Error(`Encounter ${encounterID} not found in report ${meta.code}`);
+  const gate = currentRequestGate();
+  // An unfinished pull gains events without the report changing.
+  if (gate) gate.finalFor = encounter.pulls.every((p) => p.inProgress === false) ? meta.snapshot : undefined;
+  return encounter;
+}
+
+/** Something optional failed to load, and the next read may have it. */
+export function notFinal(): void {
+  const gate = currentRequestGate();
+  if (gate) gate.finalFor = undefined;
+}
+
 /** Share player details only when both lists cover the same fights in the same order. */
 export async function getEncounterSnapshot(
   code: string, encounterID: number, opts: EncounterOptions,
 ) {
   const { meta, hydrate, players, fightIDs } = await getReportSnapshot(code, opts);
-  const encounter = findEncounterGroup(meta.encounters, encounterID, opts.difficulty);
-  if (!encounter) throw new Error(`Encounter ${encounterID} not found in report ${code}`);
+  const encounter = encounterOf(meta, encounterID, opts.difficulty);
   const sameScope = encounter.kind === 'raid' && fightIDs.length === encounter.pulls.length &&
     fightIDs.every((id, i) => id === encounter.pulls[i]!.id);
   const roles = sameScope ? players().then((map) => new Map([...map].map(([id, p]) => [id, p.role]))) : undefined;

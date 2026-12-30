@@ -30,6 +30,9 @@ export class RequestAbortedError extends Error {
 }
 
 export class RequestGate {
+  /** The report snapshot this answer is final for (`ReportView` in core). */
+  finalFor?: string;
+
   constructor(private readonly signal: AbortSignal | undefined) {}
 
   /** Contract D: refuse to START a new fetch once the caller has aborted. */

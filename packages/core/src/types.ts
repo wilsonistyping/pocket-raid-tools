@@ -583,10 +583,19 @@ export interface EncounterCooldownPreview extends EncounterCooldownTimeline {
   readyPullIds: number[];
 }
 
+/**
+ * On every answer about one encounter: the report snapshot it is final for. Absent while a pull is still
+ * being uploaded, or when something optional (roles, builds) couldn't be read, because the next read of
+ * the same snapshot can then say more.
+ */
+export interface ReportView {
+  snapshot?: string;
+}
+
 /** A streamed raid load starts with a preview and ends with a complete replacement or an error. */
 export type CooldownFrame =
   | { type: 'preview'; timeline: EncounterCooldownPreview }
-  | { type: 'complete'; timeline: EncounterCooldownResponse }
+  | { type: 'complete'; timeline: EncounterCooldownResponse & ReportView }
   | { type: 'error'; error: string };
 
 // ---------------------------------------------------------------------------

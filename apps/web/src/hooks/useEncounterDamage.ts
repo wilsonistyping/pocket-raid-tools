@@ -9,6 +9,7 @@ import type {
 import { api, type EncounterRef } from '../api.js';
 import { analysisDiagnostic, lostConnection } from '../analysisError.js';
 import { defaultDamageIds } from '../components/DamageMechanicBar.js';
+import { heldDamageSets } from '../reportMemory.js';
 
 export interface EncounterDamage {
   /** The picker list: Tier 1, or the timeline payload's copy while Tier 1 is missing. */
@@ -363,8 +364,12 @@ function createStore(code: string, encounter: EncounterRef, snapshot: string | n
       const missing = [...s.selected]
         .filter((id) => !covers(s, id, true) && !s.inflight.has(id) && !s.failed.has(id))
         .sort((a, b) => a - b);
-      if (missing.length) byPullsRead(s, missing).forEach(requestTimeline);
-      else if (s.timelineGen !== s.gen && !s.inflight.size && !s.skeletonBusy && !s.skeletonError && !s.failed.size)
+      if (missing.length) {
+        const groups = byPullsRead(s, missing);
+        const sets = s.fresh ? groups
+          : groups.flatMap((ids) => heldDamageSets(code, encounter.encounterID, encounter.difficulty, ids));
+        sets.forEach(requestTimeline);
+      } else if (s.timelineGen !== s.gen && !s.inflight.size && !s.skeletonBusy && !s.skeletonError && !s.failed.size)
         requestTimeline([]);
     },
     select(action?: SetStateAction<Set<number>>) {

@@ -16,7 +16,7 @@ import { serveBundles } from './staticBundles.js';
 import { compressAnalysis, compressTimeline } from './timelineCompression.js';
 import { allAbilities, pruneCache } from './cache/db.js';
 import { verifyAuth } from './wcl/auth.js';
-import { runInRequest, RequestAbortedError } from './wcl/requestContext.js';
+import { currentRequestGate, runInRequest, RequestAbortedError } from './wcl/requestContext.js';
 import { getReportSnapshot } from './services/report.js';
 import { assertReportReadable, reportRefusal } from './services/reportAccess.js';
 import { getEncounterCooldowns } from './services/cooldowns.js';
@@ -46,6 +46,7 @@ import {
   MYTHIC_DIFFICULTY,
   reviewToolsFor,
   type CooldownFrame,
+  type ReportView,
   type EncounterCooldownPreview,
 } from '@raid/core';
 
@@ -184,6 +185,11 @@ function abortOr(c: Context, err: unknown) {
   // is already gone, so the body is discarded regardless.
   if (err instanceof RequestAbortedError) return c.body(null, 499 as StatusCode);
   return fail(c, err);
+}
+
+/** Answer about one encounter, naming the snapshot it is final for. */
+function readView<T extends object>(c: Context, read: () => Promise<T>): Promise<T & ReportView> {
+  return runInRequest(c.req.raw.signal, async () => ({ ...await read(), snapshot: currentRequestGate()?.finalFor }));
 }
 
 app.get('/health', (c) =>
@@ -468,7 +474,7 @@ app.get('/api/reports/:code/encounters/:encounterID/cooldowns', compressTimeline
   try {
     const opts = { fresh, difficulty: difficultyParam(c), includeReport: c.req.query('includeReport') === '1' };
     const read = (options: Parameters<typeof getEncounterCooldowns>[2]) =>
-      runInRequest(c.req.raw.signal, () => getEncounterCooldowns(code, encounterID, options));
+      readView(c, () => getEncounterCooldowns(code, encounterID, options));
     if (fresh || c.req.query('stream') !== '1') return c.json(await read(opts));
 
     // Commit headers only when we have something to show. Hits, short encounters and
@@ -531,7 +537,7 @@ app.get('/api/reports/:code/encounters/:encounterID/deaths', compressAnalysis, a
   const freshParam = c.req.query('fresh');
   const fresh = freshParam === '1' || freshParam === 'true';
   try {
-    return c.json(await runInRequest(c.req.raw.signal, () =>
+    return c.json(await readView(c, () =>
       getEncounterDeaths(code, encounterID, { fresh, difficulty: difficultyParam(c) }),
     ));
   } catch (err) {
@@ -551,7 +557,7 @@ app.get('/api/reports/:code/encounters/:encounterID/deaths/:key', async (c) => {
   const freshParam = c.req.query('fresh');
   const fresh = freshParam === '1' || freshParam === 'true';
   try {
-    return c.json(await runInRequest(c.req.raw.signal, () =>
+    return c.json(await readView(c, () =>
       getDeathDetail(code, encounterID, key, { fresh, difficulty: difficultyParam(c) }),
     ));
   } catch (err) {
@@ -571,7 +577,7 @@ app.get('/api/reports/:code/encounters/:encounterID/damage-taken/mechanics', asy
   const freshParam = c.req.query('fresh');
   const fresh = freshParam === '1' || freshParam === 'true';
   try {
-    return c.json(await runInRequest(c.req.raw.signal, () =>
+    return c.json(await readView(c, () =>
       getDamageMechanics(code, encounterID, { fresh, difficulty: difficultyParam(c) }),
     ));
   } catch (err) {
@@ -600,7 +606,7 @@ app.get('/api/reports/:code/encounters/:encounterID/damage-taken', compressAnaly
   }
   const forPull = pullParam == null ? undefined : Number(pullParam);
   try {
-    return c.json(await runInRequest(c.req.raw.signal, () =>
+    return c.json(await readView(c, () =>
       getDamageTimeline(code, encounterID, abilityIds, { fresh, difficulty: difficultyParam(c), forPull }),
     ));
   } catch (err) {
