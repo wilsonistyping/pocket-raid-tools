@@ -235,6 +235,7 @@ function damageHits(
   death: Pick<DeathReport, 'actorId' | 'pullId' | 'offsetMs'>,
   actorName: (id: number) => string | undefined,
   resolve?: SpellLookup,
+  snapshots?: Map<DamageTakenEntry, string>,
 ): DamageTakenEntry[] {
   const hits: DamageTakenEntry[] = [];
   for (const e of events) {
@@ -248,7 +249,7 @@ function damageHits(
         offsetMs < 0 || msBeforeDeath < 0 || msBeforeDeath > PRE_DEATH_WINDOW_MS) continue;
     const meta = resolve?.(id);
     const sourceId = e.sourceID ?? e.source?.id;
-    hits.push({
+    const hit: DamageTakenEntry = {
       offsetMs, msBeforeDeath, abilityId: id,
       abilityName: meta?.name ?? e.ability?.name ?? `#${id}`,
       icon: iconSlug(meta?.icon ?? e.ability?.abilityIcon),
@@ -259,7 +260,9 @@ function damageHits(
       unmitigated: e.unmitigatedAmount,
       absorbed: e.absorbed,
       overkill: e.overkill,
-    });
+    };
+    hits.push(hit);
+    if (e.targetID === death.actorId && typeof e.buffs === 'string') snapshots?.set(hit, e.buffs);
   }
   // A stable display order for tied overkills does not select either one as lethal.
   return hits.sort((a, b) => compareImpacts(a, b) || (a.overkill ? (
@@ -462,7 +465,9 @@ export function buildDeathDetail(args: {
 }): DeathReport {
   const { death, fightStart } = args;
 
-  const windowed = damageHits(args.damageEvents, fightStart, death, args.actorName, args.resolveAbility)
+  // Keep the snapshot with the exact hit. A marker can supply source fields absent on the event.
+  const snapshots = new Map<DamageTakenEntry, string>();
+  const windowed = damageHits(args.damageEvents, fightStart, death, args.actorName, args.resolveAbility, snapshots)
     .filter((h) => h.offsetMs > (death.previousDeathMs ?? -1));
   // Neither stream is guaranteed complete. Missing evidence permits fallback, ambiguity does not.
   const kb = death.killingBlow;
@@ -487,13 +492,6 @@ export function buildDeathDetail(args: {
   const recentDamage = before.sort((a, b) => a.offsetMs - b.offsetMs).slice(-RECENT_DAMAGE_COUNT);
   if (fatal && !recentDamage.includes(fatal)) recentDamage[0] = fatal;
 
-  const impact = killingBlow?.offsetMs;
-  const hit = impact == null || killingBlow?.amount == null ? undefined : args.damageEvents.find((e) =>
-    e.type === 'damage' && e.timestamp === fightStart + impact && e.targetID === death.actorId &&
-    (e.fight == null || e.fight === death.pullId) && e.abilityGameID === killingBlow?.abilityId &&
-    (killingBlow?.sourceId == null || killingBlow.sourceId === e.sourceID) &&
-    (killingBlow?.sourceInstance == null || killingBlow.sourceInstance === e.sourceInstance) &&
-    e.overkill === killingBlow?.overkill && e.amount === killingBlow?.amount);
   const audit = survivalAudit({
     death: { ...death, killingBlow },
     victimCasts: args.victimCasts,
@@ -501,7 +499,7 @@ export function buildDeathDetail(args: {
     kit: args.kit,
     heroSpec: args.heroSpec,
     observedOn: args.observedOn ?? ((_, id) => death.defenses.find((d) => d.abilityId === id)?.observedPull),
-    auras: { fightStart, events: args.buffEvents, snapshot: typeof hit?.buffs === 'string' ? hit.buffs : undefined },
+    auras: { fightStart, events: args.buffEvents, snapshot: fatal && snapshots.get(fatal) },
     actorName: args.actorName,
   });
 
