@@ -1793,6 +1793,13 @@ button:disabled {
   /* paintView (Timeline.tsx) sets the width: the label stays fixed, the track stretches by the zoom. */
   min-width: 100%;
 }
+/* Only the pinned rows read the header's height. Every element below a custom property is restyled
+   when it changes, so stop it here before it reaches the marks. */
+.tl-row:not(.tl-axis, .tl-row--sticky),
+.tl-label,
+.tl-track {
+  --tl-axis-top: initial;
+}
 .tl-row:last-child {
   border-bottom: none;
 }
