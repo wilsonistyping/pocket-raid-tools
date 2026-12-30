@@ -10,7 +10,7 @@ vi.mock('graphql-request', () => ({ GraphQLClient: class { request = requestMock
 vi.mock('../src/wcl/auth.js', () => ({ getAccessToken: vi.fn(async () => 'test-token') }));
 
 const { clearCache } = await import('../src/cache/db.js');
-const { getDamageMechanics, getDamageTimeline, groupPullsByHits } = await import('../src/services/damageTaken.js');
+const { getDamageMechanics, getDamageTimeline, groupPullsByCombat, groupPullsByHits } = await import('../src/services/damageTaken.js');
 const { getReportSnapshot } = await import('../src/services/report.js');
 const { runInRequest } = await import('../src/wcl/requestContext.js');
 
@@ -26,6 +26,7 @@ let upload = { revision: 1, segments: 1 };
 let lastInProgress = false;
 let breakHits: ((fightIDs: number[]) => unknown) | undefined;
 const hitReads: number[][] = [];
+const tableReads: number[][] = [];
 let reading = 0;
 let mostAtOnce = 0;
 
@@ -42,7 +43,7 @@ beforeEach(() => {
   upload = { revision: 1, segments: 1 };
   lastInProgress = false;
   breakHits = undefined;
-  hitReads.length = 0;
+  hitReads.length = tableReads.length = 0;
   reading = mostAtOnce = 0;
   requestMock.mockReset();
   requestMock.mockImplementation(async (query: string, v: { fightIDs: number[]; dataType?: string }) => {
@@ -58,8 +59,11 @@ beforeEach(() => {
       return { reportData: { report: { playerDetails: { data: { playerDetails: fixture.playerDetails } } } } };
     }
     if (op === 'DamageAbilities') {
-      const entries = fixture.tables.scoped.map((r) =>
-        r.guid === SHATTERED_SKY ? { ...r, hitCount: 0, tickCount: hitsPerPull * v.fightIDs.length } : r);
+      tableReads.push(v.fightIDs);
+      const entries = fixture.tables.scoped.map((r) => ({
+        ...r, total: r.total * v.fightIDs.length,
+        ...(r.guid === SHATTERED_SKY && { hitCount: 0, tickCount: hitsPerPull * v.fightIDs.length }),
+      }));
       return { reportData: { report: { table: { data: { entries } } } } };
     }
     if (op === 'EnemyCasts') return page([]);
@@ -255,6 +259,66 @@ describe('reading only the pull on screen', () => {
     expect(reads()).toEqual([]);
     await load(false, 11);
     expect(reads()).toEqual([[11]]);
+  });
+});
+
+describe('the ability totals', () => {
+  const minutes = () => (SOURCE.endTime - SOURCE.startTime) / 60_000;
+
+  it('sums tables of 25 minutes to the totals of one', async () => {
+    pullCount = 30;
+    const summed = await getDamageMechanics(CODE, ENCOUNTER);
+    expect(tableReads.length).toBeGreaterThan(1);
+    expect(tableReads.flat().sort((a, b) => a - b)).toEqual(pullIds());
+    for (const ids of tableReads) expect(ids.length * minutes()).toBeLessThanOrEqual(25);
+    const once = fixture.tables.scoped.find((r) => r.guid === SHATTERED_SKY)!;
+    expect(summed.mechanics.find((m) => m.abilityId === SHATTERED_SKY)!.total).toBe(once.total * 30);
+    expect(new Set(summed.mechanics.map((m) => m.abilityId)).size).toBe(summed.mechanics.length);
+  });
+
+  it('adds hits, and keeps a mechanic that only some pulls have', async () => {
+    pullCount = 30;
+    const original = requestMock.getMockImplementation()!;
+    const row = { ...fixture.tables.scoped[0]!, guid: 77, name: 'Late Mechanic', total: 5 };
+    requestMock.mockImplementation(async (query: string, v: { fightIDs: number[] }) => {
+      const answer = await original(query, v);
+      if (/query DamageAbilities/.test(query) && v.fightIDs.includes(34)) answer.reportData.report.table.data.entries.push(row);
+      return answer;
+    });
+    const { mechanics } = await getDamageMechanics(CODE, ENCOUNTER);
+    expect(mechanics.find((m) => m.abilityId === 77)).toMatchObject({ name: 'Late Mechanic', total: 5 });
+  });
+
+  it('reads only the last table again when a pull lands', async () => {
+    pullCount = 30;
+    await getDamageMechanics(CODE, ENCOUNTER);
+    const last = Math.max(...tableReads.map((ids) => ids[0]!));
+    tableReads.length = 0;
+    pullCount++;
+    await uploadMore();
+    await getDamageMechanics(CODE, ENCOUNTER);
+    expect(tableReads).toHaveLength(1);
+    expect(tableReads[0]![0]).toBeGreaterThanOrEqual(last);
+    expect(tableReads[0]!.at(-1)).toBe(pullIds().at(-1));
+  });
+
+  it('fails rather than showing totals with a table missing', async () => {
+    pullCount = 30;
+    const original = requestMock.getMockImplementation()!;
+    requestMock.mockImplementation(async (query: string, v: { fightIDs: number[] }) => {
+      if (/query DamageAbilities/.test(query) && v.fightIDs.includes(34)) throw new Error('socket hang up');
+      return original(query, v);
+    });
+    await expect(getDamageMechanics(CODE, ENCOUNTER)).rejects.toThrow('socket hang up');
+    requestMock.mockImplementation(original);
+    tableReads.length = 0;
+    await getDamageMechanics(CODE, ENCOUNTER);
+    expect(tableReads).toHaveLength(1);
+  });
+
+  it('groups pulls by combat time, with a longer pull on its own', () => {
+    const night = [5, 5, 30, 4].map((min, i) => ({ id: i, startTime: i * 1e7, endTime: i * 1e7 + min * 60_000 }) as Fight);
+    expect(groupPullsByCombat(night, 20 * 60_000).map((g) => g.map((f) => f.id))).toEqual([[0, 1], [2], [3]]);
   });
 });
 

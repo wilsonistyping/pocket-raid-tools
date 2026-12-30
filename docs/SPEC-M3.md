@@ -103,10 +103,10 @@ Blessing of Dawn). Blessing of Dawn (210380) and the Shadow Word: Death backlash
 the scoped stream tagged Environment, so `buildDamageMechanics` drops both ids
 (`NON_MECHANIC_IDS`).
 
-### Tier 1: mechanic discovery (one aggregate query per encounter)
+### Tier 1: mechanic discovery (one aggregate query per 25 minutes of combat)
 - **`report.table(dataType: DamageTaken, viewBy: Ability, filterExpression: <scope>)`**
-  (`DAMAGE_ABILITIES_QUERY`) over every pull of the encounter in one request (`startTime` to
-  `endTime` spanning the pulls, `fightIDs` = all pulls). Entries are
+  (`DAMAGE_ABILITIES_QUERY`) over groups of pulls that together cover the encounter, four at a time,
+  with the totals and hit counts summed. A new pull changes only the last group. Entries are
   **`{ guid, name, abilityIcon, total }`, one per damage effect**.
 - `[CORRECTED]` The first build read the default per-victim table and aggregated the nested
   `abilities`. WCL caps that nested list at the **top five abilities per victim**, so a mechanic that
@@ -372,7 +372,7 @@ Two-tier, parallel to `.../cooldowns` and `.../deaths`. Both accept `?difficulty
 absent or malformed falls back to the highest difficulty, as for every encounter route).
 
 - **`GET /api/reports/:code/encounters/:encounterID/damage-taken/mechanics`** (Tier 1): the ranked
-  `DamageMechanic[]` with marquee flags, plus `encounterID` and `encounterName`. One table query.
+  `DamageMechanic[]` with marquee flags, plus `encounterID` and `encounterName`. Table queries only.
   `?fresh=1` bypass for live.
 - **`GET /api/reports/:code/encounters/:encounterID/damage-taken?abilities=<id,id,...>`** (Tier 2):
   the `EncounterDamageTimeline` with `pulls[].players[].marks` populated **only** for the requested
@@ -550,7 +550,7 @@ bypass the cache.
 
 **Verified against the live API:**
 6. `[CORRECTED 2026-12-19]` The DamageTaken **table** is read **`viewBy: Ability`**, one entry per
-   damage effect, over all pulls in one request (§3 Tier 1). The 2026-06-29 reading (per-player table
+   damage effect, over all pulls (§3 Tier 1). The 2026-06-29 reading (per-player table
    with nested `abilities[]`) capped each victim at five abilities and hid mechanics.
 7. `[VERIFIED 2026-06-29]` Marks tier hostility is **`Friendlies`, not `Enemies`** (L'ura is an NPC;
    Enemies returns 0). `targetID` = friendly victim. The scope is the literal direction (§3).

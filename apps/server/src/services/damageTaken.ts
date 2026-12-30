@@ -20,7 +20,6 @@ import { DAMAGE_ABILITIES_QUERY, REVIEW_EVENTS_QUERY } from '../wcl/queries.js';
 import { currentRequestGate, runInRequest } from '../wcl/requestContext.js';
 import { getEncounterMeta, getReportSnapshot } from './report.js';
 import { analysisVersion } from './raidEvents.js';
-import type { CacheVersion } from '../cache/db.js';
 import type { RaidBossRow } from './cooldowns.js';
 import { mapLimit } from './deaths.js';
 import { damagePageVars, fetchEvents, getAnalysisStreams, getRoleMap, getRaidBossRow, getRaidBossAbilities, getDeathsByPull, groupByFight } from './cooldowns.js';
@@ -69,16 +68,8 @@ const rangeOf = (pulls: Fight[]) => ({
   end: Math.max(...pulls.map((f) => f.endTime)),
 });
 
-/**
- * Split the pulls of a heavy mechanic into groups of about one page, so they can be read in parallel.
- *
- * Groups fill from the first pull and the combat time each may hold is a power of two, so a new pull
- * changes only the last group. The finished ones keep their cache keys.
- */
-export function groupPullsByHits(pulls: Fight[], hits: number): Fight[][] {
-  if (hits <= GROUP_HITS) return [pulls];
-  const combatMs = pulls.reduce((ms, f) => ms + f.endTime - f.startTime, 0);
-  const limit = 2 ** Math.round(Math.log2((combatMs * GROUP_HITS) / hits));
+/** Fill groups from the first pull, so a new pull changes only the last one. The rest keep their cache keys. */
+export function groupPullsByCombat(pulls: Fight[], limit: number): Fight[][] {
   const groups: Fight[][] = [];
   let ms = 0;
   for (const pull of pulls) {
@@ -91,6 +82,16 @@ export function groupPullsByHits(pulls: Fight[], hits: number): Fight[][] {
     ms += duration;
   }
   return groups;
+}
+
+/**
+ * Split the pulls of a heavy mechanic into groups of about one page, so they can be read in parallel.
+ * The combat time each may hold is a power of two, so it rarely changes as a report grows.
+ */
+export function groupPullsByHits(pulls: Fight[], hits: number): Fight[][] {
+  if (hits <= GROUP_HITS) return [pulls];
+  const combatMs = pulls.reduce((ms, f) => ms + f.endTime - f.startTime, 0);
+  return groupPullsByCombat(pulls, 2 ** Math.round(Math.log2((combatMs * GROUP_HITS) / hits)));
 }
 
 async function readRaidHits(
@@ -162,16 +163,49 @@ const NO_BOSS: RaidBossRow = { abilities: [], usesByPull: new Map() };
 const bossAbilitiesOf = (code: string, encounter: EncounterGroup, meta: ReportMeta, fresh: boolean) =>
   encounter.kind === 'raid' ? getRaidBossAbilities(code, encounter, meta, fresh) : Promise.resolve(NO_BOSS);
 
-/** The encounter-wide damage ability table for the pulls, cached and validated. */
-async function loadDamageTable(
-  code: string, encounter: EncounterGroup, fresh: boolean, version?: CacheVersion,
-): Promise<WclDamageByAbility[]> {
-  const { fightIDs, start, end } = rangeOf(encounter.pulls);
+/**
+ * Combat time one ability table covers. Warcraft Logs took 2 seconds for four tables of 20 minutes read
+ * together, and 4 to 6 seconds for one of a whole night. A long night fits in one round of four.
+ */
+const TABLE_COMBAT_MS = 25 * 60_000;
+
+/** The totals of each mechanic across tables that cover different pulls. */
+function sumTables(tables: WclDamageByAbility[][]): WclDamageByAbility[] {
+  const sums = new Map<number, WclDamageByAbility>();
+  for (const { guid, name, abilityIcon, total, hitCount = 0, tickCount = 0 } of tables.flat()) {
+    const sum = sums.get(guid);
+    if (!sum) {
+      sums.set(guid, { guid, name, abilityIcon, total, hitCount, tickCount });
+      continue;
+    }
+    sum.total += total;
+    sum.hitCount! += hitCount;
+    sum.tickCount! += tickCount;
+  }
+  return [...sums.values()];
+}
+
+/** The encounter-wide damage ability table, read in groups of pulls and summed. */
+async function loadDamageTable(meta: ReportMeta, encounter: EncounterGroup, fresh: boolean): Promise<WclDamageByAbility[]> {
+  const { pulls } = encounter;
+  // Keep reading a table cached before pulls were grouped. Dungeon runs were never grouped.
+  const whole = encounter.kind !== 'raid' || cachedAgeMs(DAMAGE_ABILITIES_QUERY, tableVars(meta.code, pulls)) != null;
+  const groups = whole ? [pulls] : groupPullsByCombat(pulls, TABLE_COMBAT_MS);
+  const tables = await mapLimit(groups, GROUPS_AT_ONCE, (group) => readDamageTable(meta, { ...encounter, pulls: group }, fresh));
+  return tables.length === 1 ? tables[0]! : sumTables(tables);
+}
+
+const tableVars = (code: string, pulls: Fight[]) => {
+  const { fightIDs, start, end } = rangeOf(pulls);
+  return { code, start, end, fightIDs, filter: DAMAGE_SCOPE };
+};
+
+async function readDamageTable(meta: ReportMeta, encounter: EncounterGroup, fresh: boolean): Promise<WclDamageByAbility[]> {
   const res = await wclRequest<DamageTableResult>(
     DAMAGE_ABILITIES_QUERY,
-    { code, start, end, fightIDs, filter: DAMAGE_SCOPE },
+    tableVars(meta.code, encounter.pulls),
     {
-      refresh: fresh, version,
+      refresh: fresh, version: analysisVersion(meta, encounter),
       validate: (r) => {
         const entries = tableEntries(r);
         if (!Array.isArray(entries)) return 'Missing damage ability table';
@@ -206,7 +240,7 @@ export async function getDamageMechanics(
   const encounter = findEncounterGroup(meta.encounters, encounterID, opts.difficulty);
   if (!encounter) throw new Error(`Encounter ${encounterID} not found in report ${code}`);
   const mechanics = await loadMechanics(
-    loadDamageTable(code, encounter, fresh, analysisVersion(meta, encounter)), meta,
+    loadDamageTable(meta, encounter, fresh), meta,
     bossAbilitiesOf(code, encounter, meta, fresh),
   );
   return { encounterID, encounterName: encounter.name, mechanics };
@@ -244,7 +278,7 @@ export async function getDamageTimeline(
   const streams = getAnalysisStreams(meta, encounter, fresh);
   const boss = encounter.kind === 'raid' ? getRaidBossRow(code, encounter, meta, fresh, streams) : Promise.resolve(NO_BOSS);
   const version = analysisVersion(meta, encounter);
-  const table = loadDamageTable(code, encounter, fresh, version);
+  const table = loadDamageTable(meta, encounter, fresh);
   const mechanicsRequest = loadMechanics(table, meta, boss);
   // Which ids exist comes from the table alone, so the hits query starts on its response rather than
   // waiting for the independent boss query.
