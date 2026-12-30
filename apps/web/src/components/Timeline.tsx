@@ -211,10 +211,10 @@ interface DamageSelection {
   key: string;
 }
 
-// Row indices change when an unrelated effect is hidden. Only count duplicates of the
-// same impact, so simultaneous hits remain reachable and the opener keeps its focus.
-function damageKey(mark: DamageTakenMark, startMs: number, seen: Map<string, number>) {
-  const id = `${useKey(pullTime(mark, startMs))}:${mark.sourceId ?? ''}`;
+// Row indices change when an unrelated spell is hidden, and a changed key rebuilds the marker. Only
+// count duplicates of the same mark, so simultaneous ones remain reachable and focus stays put.
+function markKey(mark: TimelineMark, startMs: number, seen: Map<string, number>) {
+  const id = `${useKey(pullTime(mark, startMs))}:${isDamageMark(mark) ? mark.sourceId ?? '' : ''}`;
   const occurrence = seen.get(id) ?? 0;
   seen.set(id, occurrence + 1);
   return `${id}:${occurrence}`;
@@ -234,7 +234,7 @@ function DamageInspector({ selection, row, onClose, onDeathClick, onDamageDeath 
   const startMs = row?.startMs ?? 0;
   for (const mark of row?.uses ?? []) {
     if (isDamageMark(mark) && Math.abs(mark.offsetMs - startMs - selection.centerMs) < selection.radiusMs) {
-      marks.push({ key: damageKey(mark, startMs, seen), mark });
+      marks.push({ key: markKey(mark, startMs, seen), mark });
     }
   }
   const index = marks.findIndex((event) => event.key === key);
@@ -748,19 +748,18 @@ export function Timeline({
    * 4,443 of them were `display: none`, which is 22% of the page's nodes built, styled and
    * reconciled to paint nothing. Same pixels either way, so the branch is free of visual risk.
    */
-  const renderCast = (row: TimelineRow, u: CooldownUse, idx: number, hideTime: boolean) => {
+  const renderCast = (row: TimelineRow, u: CooldownUse, hideTime: boolean, key: string) => {
     const cast = pullTime(u, row.startMs);
-    const key = useKey(cast);
     const source = castSource && u.casterIds
       ? [...new Set(u.casterIds.map((id) => castSource(id) ?? `#${id}`))].sort().join(', ')
       : castSource?.(u.actorId);
     const inspectCast = !!castSource && !onSelectUse;
-    const selected = selectedUseKey === key;
+    const selected = selectedUseKey === useKey(cast);
     const picked = selectedAbilities?.has(u.abilityId) ?? false;
     return (
       <button
         type="button"
-        key={`${key}:${idx}`}
+        key={key}
         className={`tl-cast${selected ? ' is-selected' : ''}${picked ? ' is-picked' : ''}`}
         style={{ left: `${pct(u.offsetMs, maxMs)}%` }}
         aria-label={castSource ? [u.abilityName, source, hitTime(cast.offsetMs)].filter(Boolean).join(', ') : undefined}
@@ -1043,7 +1042,8 @@ export function Timeline({
         // Matches `.tl-dense .tl-cast-time, .tl-row-dense .tl-cast-time { display: none }` exactly,
         // so skipping the node changes node count and nothing else.
         const rowDense = rowIsDense(row.uses);
-        const seenHits = new Map<string, number>();
+        const seen = new Map<string, number>();
+        const keys = row.uses.map((u) => markKey(u, row.startMs ?? 0, seen));
         const hideTime = dense || rowDense;
         const { onLabelClick } = row;
         const activate = rowJump && onLabelClick ? () => {
@@ -1124,7 +1124,7 @@ export function Timeline({
             {row.uses.map((u, wi) =>
               u.durationMs ? (
                 <div
-                  key={`win-${useKey(u)}-${wi}`}
+                  key={`win-${keys[wi]}`}
                   className="tl-window"
                   style={{
                     left: `${pct(u.offsetMs, maxMs)}%`,
@@ -1157,8 +1157,8 @@ export function Timeline({
             {/* markers — cooldown casts (M1) or damage-taken hits (M3.1) */}
             {row.uses.map((u, i) =>
               isDamageMark(u)
-                ? renderDamage(row, u, i, hideTime, damageKey(u, row.startMs ?? 0, seenHits))
-                : renderCast(row, u, i, hideTime),
+                ? renderDamage(row, u, i, hideTime, keys[i]!)
+                : renderCast(row, u, hideTime, keys[i]!),
             )}
             {row.pending ? (
               <div className="tl-pending" aria-hidden="true" style={{
