@@ -36,6 +36,23 @@ const ULATEK = '12.1 Curse of Ula’tek';
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: '2026-12-30',
+    title: 'Bug fixes',
+    sections: [
+      {
+        heading: 'User Interface',
+        items: [
+          'Death details no longer change the killing blow shown in the list.',
+          'Death details now show your own recent defensive when an ally’s copy of it is active.',
+          'Cooldown filters no longer hide casts that load after the first pulls.',
+          'Copied talent builds now keep every point in multi-rank talents.',
+          'Player summaries now show gear from the latest pull when a raid returns to a boss.',
+          'Switching guilds quickly no longer lists the previous guild’s reports.',
+        ],
+      },
+    ],
+  },
+  {
+    date: '2026-12-30',
     title: 'Faster raid reports',
     sections: [
       {
