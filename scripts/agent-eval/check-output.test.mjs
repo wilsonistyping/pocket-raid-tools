@@ -46,6 +46,14 @@ test('distinguishes a failed pnpm workspace suite from a search through earlier 
   ]);
 });
 
+test('recognizes the errors Git Bash prints and ignores prose about them', () => {
+  assert.deepEqual(diagnostics([
+    "/usr/bin/bash: eval: line 1: unexpected EOF while looking for matching `''",
+    'bash: line 3: rgx: command not found',
+    'The guide says bash prints command not found',
+  ].join('\n')).map(d => d.code), ['bash-syntax', 'bash-command']);
+});
+
 test('ignores a mention of an error code, a passing test title and a zero-match search', () => {
   const result = scan('See MissingArgument and PathNotFound in the docs\n✓ handles missing file (os error 123)\n0 matches\nTests  3 passed\n+ FullyQualifiedErrorId : NativeCommandError');
   assert.equal(result.status, 0);
