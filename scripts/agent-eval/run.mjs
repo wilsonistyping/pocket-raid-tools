@@ -9,7 +9,8 @@ import { invoke, localTools, provider } from './providers.mjs';
 const string = { type: 'string' };
 const { values: opt } = parseArgs({ options: {
   live: string, stage: string, profiles: string, cases: string, split: string, repeat: string, jobs: string,
-  config: string, until: string, timeout: string, list: { type: 'boolean' },
+  config: string, until: string, timeout: string, model: string, effort: string,
+  'host-shell': { type: 'boolean' }, list: { type: 'boolean' },
 } });
 const readProfiles = () => JSON.parse(text(opt.config ?? join(lab, 'profiles.json')));
 if ([opt.live, opt.stage, opt.list].filter(Boolean).length > 1) throw new Error('Choose one of --live, --stage or --list');
@@ -18,7 +19,7 @@ const chosen = opt.cases?.split(',') ?? all.map(t => t.id);
 const split = opt.split ?? (opt.live && !opt.cases ? 'dev' : 'all');
 const selected = all.filter(t => chosen.includes(t.id) && (split === 'all' || t.split === split));
 const tasks = selected.filter(t => !opt.live || (!t.requiresShell && !t.windowsShell) ||
-  (opt.live === 'astra' && (!t.windowsShell || process.platform === 'win32')));
+  ((opt.live === 'astra' || opt['host-shell']) && (!t.windowsShell || process.platform === 'win32')));
 for (const task of selected) if (!tasks.includes(task)) console.log('Required shell unavailable:', task.id);
 if (!tasks.length || chosen.some(id => !all.some(t => t.id === id))) throw new Error('Unknown or empty selection. Use --list.');
 if (opt.list) {
@@ -54,8 +55,9 @@ async function trial(client, task, profile, ms) {
     const scoped = localTools(client, cwd, task.windowsShell);
     const before = readTree(cwd);
     const run = await invoke(scoped, cwd, settings, task.prompt, ms);
-    const required = task.windowsShell || (task.requiresShell ? 'node' : null);
-    if (required && run.calls.some(c => c.missing === required)) throw new Error('Missing sandbox command: ' + required);
+    const required = task.windowsShell || (task.requiresShell === true ? 'node' : task.requiresShell);
+    // Claude Code supplies rg to Bash alone, so its absence from PowerShell is part of what we measure.
+    if (required && run.calls.some(c => c.missing === required && !(c.tool === 'PowerShell' && required === 'rg'))) throw new Error('Missing sandbox command: ' + required);
     const after = readTree(cwd);
     const result = grade(task, before, after, run);
     return { ...run, ...result, edits: Object.fromEntries(result.changed.map(f => [f, after[f] ?? null])) };
@@ -73,7 +75,7 @@ async function run() {
   const repeat = Number(opt.repeat ?? 1), jobs = Number(opt.jobs ?? 2), timeout = Number(opt.timeout ?? 180);
   const end = opt.until ? Date.parse(opt.until) : Infinity;
   if (![jobs, repeat, timeout].every(n => Number.isSafeInteger(n) && n > 0) || !(end > Date.now())) throw new Error('Check limits');
-  const client = { ...provider(opt.live), batch: new AbortController() };
+  const client = { ...provider(opt.live, { model: opt.model, effort: opt.effort, hostShell: opt['host-shell'] }), batch: new AbortController() };
   const path = join(root, '.cache/agent-eval', new Date().toISOString().replaceAll(':', '-'));
   mkdirSync(path, { recursive: true });
   const save = (name, data) => writeFileSync(join(path, name + '.json'), JSON.stringify(data, null, 2) + '\n');
@@ -83,8 +85,8 @@ async function run() {
       for (const profile of (r + i) % 2 ? names : names.slice().reverse()) queue.push({ task, profile, r });
     }
   }
-  const { name, version, model, effort } = client;
-  const metadata = { name, version, model, effort, jobs, repeat, timeout, until: opt.until, profiles: prepared,
+  const { name, version, model, effort, hostShell } = client;
+  const metadata = { name, version, model, effort, hostShell, jobs, repeat, timeout, until: opt.until, profiles: prepared,
     platform: process.platform, node: process.version,
     unavailable: selected.filter(t => !tasks.includes(t)).map(t => t.id),
     runner: hash(['run.mjs', 'lab.mjs', 'environment.mjs', 'providers.mjs', '../check-output.mjs'].map(f => text(join(lab, f)))),

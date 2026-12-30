@@ -21,6 +21,27 @@ test('trials preserve the requested agent and isolation settings', () => {
   for (const flag of ['--restricted','--strict-mcp-config','--no-session-persistence','Read,Skill','test-plugin','test-system'])
     assert.ok(claude.includes(flag), flag);
   assert.throws(() => argumentsFor({ name: 'claude' }, { tools: ['Bash'] }), /Unsupported/);
+  assert.ok(!claude.some(a => /Bash|PowerShell/.test(a)));
+  const host = argumentsFor({ name: 'claude', model: 'opus', effort: 'medium', hostShell: true }, { tools: ['Read'], systemFile: 'x' });
+  assert.equal(host[host.indexOf('--tools') + 1], 'Read,Bash,PowerShell');
+  assert.match(host[host.indexOf('--disallowedTools') + 1], /PowerShell\(git push:\*\)/);
+});
+
+test('Claude Code shell calls keep the same evidence as Astra shell calls', async () => {
+  const task = (await loadCases()).find(t => t.id === 'boss-punctuation');
+  const run = (...pairs) => interpret([
+    ...pairs.flatMap(([name, command, content, is_error], i) => [
+      { type: 'assistant', message: { content: [{ type: 'tool_use', id: String(i), name, input: { command } }] } },
+      { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: String(i), content, is_error }] } },
+    ]),
+    { type: 'result', subtype: 'success', result: task.good.answer },
+  ], 'claude');
+  const failed = ['PowerShell', "rg -l 'Ula’tek' docs",
+    [{ type: 'text', text: 'Exit code 1\n    + FullyQualifiedErrorId : TerminatorExpectedAtEndOfString' }], true];
+  const good = ['Bash', "rg -l 'Ula’tek' docs", 'docs/TODO.md', false];
+  assert.equal(replay(task, run(good)).passed, true);
+  const retried = replay(task, run(failed, good));
+  assert.ok(retried.reproduced && retried.recovered && !retried.passed);
 });
 
 test('a successful final command does not erase a failed pnpm invocation', async () => {

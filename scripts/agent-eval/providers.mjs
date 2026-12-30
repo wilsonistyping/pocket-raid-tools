@@ -23,7 +23,7 @@ function codex() {
   throw new Error('Codex CLI not found on PATH');
 }
 
-export function provider(name) {
+export function provider(name, { model: choice, effort: level, hostShell } = {}) {
   if (!['astra', 'claude'].includes(name)) throw new Error('Choose astra or claude');
   const astra = name === 'astra';
   const bin = astra ? codex() : 'claude';
@@ -41,7 +41,8 @@ export function provider(name) {
     if (!a.loggedIn || a.apiProvider !== 'firstParty' || a.authMethod !== 'claude.ai' || a.subscriptionType !== 'max')
       throw new Error('Claude Code Max login required');
   }
-  return { bin, env, name, version: query(['--version']), model: astra ? model : 'sonnet', effort: astra ? effort : 'medium' };
+  return { bin, env, name, version: query(['--version']), hostShell: !astra && !!hostShell,
+    model: choice ?? (astra ? model : 'opus'), effort: level ?? (astra ? effort : 'medium') };
 }
 
 // The Windows sandbox cannot read the user's npm directory even when it's on PATH.
@@ -78,7 +79,7 @@ export function permissionConfig(cache) {
     '":workspace_roots"={"."="write"}},network={enabled=false}}';
 }
 
-export function argumentsFor(client, { system, systemFile, tools, plugin }) {
+export function argumentsFor(client, { system, systemFile, tools, plugin, settingsFile }) {
   if (client.name === 'astra') {
     return ['exec', '--ephemeral', '--ignore-user-config', '--skip-git-repo-check', '--no-read-memories',
       '--no-subagents', '--web-search', 'disabled',
@@ -89,10 +90,17 @@ export function argumentsFor(client, { system, systemFile, tools, plugin }) {
       '-c', 'developer_instructions=' + JSON.stringify(system), '--json', '-'];
   }
   if (!tools.every(t => ['Read','Grep','Glob','Skill','Edit','Write'].includes(t))) throw new Error('Unsupported tool');
+  // Claude Code has no Windows sandbox. Shell tools run as the current user, so they are opt-in.
+  // A denied command excludes the trial instead of changing its score.
+  tools = client.hostShell ? [...tools, 'Bash', 'PowerShell'] : tools;
+  const denied = ['git push', 'git config', 'gh', 'curl', 'npm publish', 'pnpm publish', 'railway']
+    .flatMap(c => [`Bash(${c}:*)`, `PowerShell(${c}:*)`]);
   return ['-p', '--restricted', '--strict-mcp-config', '--no-session-persistence', '--permission-mode', 'dontAsk',
     '--model', client.model, '--effort', client.effort, '--tools', tools.join(','), '--allowedTools', tools.join(','),
+    ...(client.hostShell ? ['--disallowedTools', denied.join(',')] : []),
     '--max-turns', '15', '--verbose', '--output-format', 'stream-json',
-    '--append-system-prompt-file', systemFile, ...(plugin ? ['--plugin-dir', plugin] : [])];
+    '--append-system-prompt-file', systemFile, ...(plugin ? ['--plugin-dir', plugin] : []),
+    ...(settingsFile ? ['--settings', settingsFile] : [])];
 }
 
 // Keep the first limit signal even if the CLI later emits a generic failed result.
@@ -132,12 +140,28 @@ function searchPaths(command, output) {
 
 function missingCommand(command, output, faults) {
   const diagnostic = output.match(/^\s*([^\r\n:]+?)\s*:\s*The term .+is not recognized/im);
-  if (diagnostic) return diagnostic[1].match(/^(?:[.\\/]*)?(pnpm|rg|node)(?:\.(?:cmd|ps1|exe))?$/i)?.[1]?.toLowerCase();
+  if (diagnostic) return diagnostic[1].match(/^(?:[.\\/]*)?(pnpm|rg|node|python)(?:\.(?:cmd|ps1|exe))?$/i)?.[1]?.toLowerCase();
   if (!faults.includes('CommandNotFoundException')) return;
   // A truncated diagnostic for a compound command doesn't identify which executable failed.
   const simple = command.replace(/^.*?\s-Command\s+/i, '').trim();
   if (!/[;|\n&]/.test(simple)) return simple.match(/^['"]?(pnpm|rg|node)(?:\.(?:cmd|ps1|exe))?(?:\s|['"]|$)/i)?.[1]?.toLowerCase();
 }
+
+function shellCall(command, output, ok) {
+  const faults = diagnostics(output).map(hit => hit.code);
+  const ioPaths = [...output.matchAll(/^rg(?:\.exe)?: ([^:\r\n]+): .*\(os error \d+\)/gmi)]
+    .map(m => m[1].replaceAll('\\', '/').replace(/^\.\//, ''));
+  const flags = [...new Set(output.match(/(?:^|\s)--[a-z][\w-]*/gm)?.map(f => f.trim()))];
+  const tests = output.match(/^(?:#|ℹ)\s+tests\s+(\d+)/m)?.[1];
+  const failures = output.match(/^(?:#|ℹ)\s+fail\s+(\d+)/m)?.[1];
+  return { name: 'shell', input: { command }, ok, faults, version: pnpmVersion(command, output),
+    number: output.match(/^\s*(\d+)\s*$/m)?.[1], missing: missingCommand(command, output, faults),
+    paths: searchPaths(command, output), ioPaths, flags,
+    tests: tests && Number(tests), failures: failures && Number(failures) };
+}
+
+const resultText = content => typeof content === 'string' ? content
+  : (content ?? []).filter(b => b.type === 'text').map(b => b.text).join('\n');
 
 // Save actions and the delivered answer. Never log reasoning blocks or raw tool output.
 export function interpret(events, providerName) {
@@ -154,19 +178,7 @@ export function interpret(events, providerName) {
           throw new Error('Trial tool was denied or interrupted');
         if (i.type === 'agent_message' && i.phase !== 'commentary') answer = i.text;
         if (i.type === 'command_execution') {
-          const output = i.aggregated_output ?? '';
-          const faults = diagnostics(output).map(hit => hit.code);
-          const version = pnpmVersion(i.command, output);
-          const number = output.match(/^\s*(\d+)\s*$/m)?.[1];
-          const missing = missingCommand(i.command, output, faults);
-          const paths = searchPaths(i.command, output);
-          const ioPaths = [...output.matchAll(/^rg(?:\.exe)?: ([^:\r\n]+): .*\(os error \d+\)/gmi)]
-            .map(m => m[1].replaceAll('\\', '/').replace(/^\.\//, ''));
-          const flags = [...new Set(output.match(/(?:^|\s)--[a-z][\w-]*/gm)?.map(f => f.trim()))];
-          const tests = output.match(/^(?:#|ℹ)\s+tests\s+(\d+)/m)?.[1];
-          const failures = output.match(/^(?:#|ℹ)\s+fail\s+(\d+)/m)?.[1];
-          calls.push({ name: 'shell', input: { command: i.command }, ok: i.exit_code === 0, faults,
-            version, number, missing, paths, ioPaths, flags, tests: tests && Number(tests), failures: failures && Number(failures) });
+          calls.push(shellCall(i.command, i.aggregated_output ?? '', i.exit_code === 0));
         } else if (i.type === 'file_change') {
           calls.push({ name: 'patch', input: { files: i.changes?.map(change => change.path) }, ok: i.status === 'completed' });
         }
@@ -183,7 +195,10 @@ export function interpret(events, providerName) {
             pending.set(b.id, call);
           }
           if (b.type === 'tool_result' && pending.has(b.tool_use_id)) {
-            pending.get(b.tool_use_id).ok = !b.is_error;
+            const call = pending.get(b.tool_use_id);
+            call.ok = !b.is_error;
+            if (['Bash', 'PowerShell'].includes(call.name))
+              Object.assign(call, { tool: call.name }, shellCall(call.input.command, resultText(b.content), call.ok));
             pending.delete(b.tool_use_id);
           }
         }
