@@ -21,6 +21,9 @@ Open work, in suggested order. `comments.md` stays the feedback queue.
 
 ## Bugs
 
+21. **Pull's class toggles forget later spells.** Hide Paladin on one pull, switch to a pull where
+    Paladins cast something new, and that spell shows. The hide is stored per spell id
+    (`useCooldownFilter.ts`); Player already stores whole-group choices.
 3. **Hero-spec detection is dead in production.** `Actor.heroSpec` is always `undefined`, so every
    hero-gated path silently never runs. Query-level, not content-level.
    `docs/BUG-HERO-SPEC-DETECTION.md`.
