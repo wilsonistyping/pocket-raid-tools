@@ -314,8 +314,10 @@ export function EncounterView({
   const [comparedDeath, setComparedDeath] = useState<{ key: string; actorId: number; abilityId: number }>();
   const {
     mechanics, selectedDmg, setSelectedDmg, resetDamageDefaults, selectionReady, damageTimeline, damageLoading,
-    timelineCurrent, hasSelectionData, damageRefreshing, damageError, damageLost, retryDamage, refreshDamage, unlistedDmg,
-  } = useEncounterDamage(report.code, encounter, section === 'damage' && !metadataError, snapshot);
+    timelineCurrent, hasSelectionData, unreadPulls, damageRefreshing, damageError, damageLost, retryDamage, refreshDamage, unlistedDmg,
+    // Until a link is applied, `pullId` is still the previous pull.
+  } = useEncounterDamage(report.code, encounter, section === 'damage' && !replay, snapshot,
+    dmgMode === 'byPull' ? pullId : undefined);
 
   // Back can target a pull first seen in Damage taken. A timeline retained across a
   // report change can still be displayed while loading, but cannot validate a new link.
@@ -1044,6 +1046,7 @@ export function EncounterView({
         )
         .map((p) => ({
           id: p.actorId,
+          pending: unreadPulls.has(pull.pullId),
           group: p.role ? ROLE_LABEL[p.role] : 'Role unknown',
           labelMain: (
             <span className="row-player">
@@ -1068,6 +1071,7 @@ export function EncounterView({
       const maxPhase = pull.phases.length ? pull.phases[pull.phases.length - 1]!.name : 'P1';
       return {
         id: pull.pullId,
+        pending: unreadPulls.has(pull.pullId),
         labelMain: (
           <span className="pull-head">
             <span className="pull-num">#{pull.pullNumber}</span>
@@ -1093,7 +1097,7 @@ export function EncounterView({
       };
     });
     return withBoss(playerRows, pulls, encounterID, damageTimeline.encounterName, dmgAlignment);
-  }, [damageTimeline, dmgMode, damageSelectedPull, selectedActorId, selectedDmg, encounterID, tier, dmgAlignment, damageComparison, onRouteSync, closeDeath]);
+  }, [damageTimeline, unreadPulls, dmgMode, damageSelectedPull, selectedActorId, selectedDmg, encounterID, tier, dmgAlignment, damageComparison, onRouteSync, closeDeath]);
 
   // Distinct abilities cast in the selected pull (the by-pull spell-selection filter).
   const pullAbilities = useMemo<TrackedAbility[]>(() => {
@@ -1871,7 +1875,11 @@ export function EncounterView({
                   <button className="banner-action" onClick={retryDamage}>Retry</button>
                 </div>
               )}
-              {damagePending && <div className="banner" role="status">Loading damage…</div>}
+              {damagePending && (
+                // An unread pull shows it on every row. A banner would push those rows down on each switch.
+                <div className={damageSelectedPull && dmgMode === 'byPull' && unreadPulls.has(damageSelectedPull.pullId)
+                  ? 'visually-hidden' : 'banner'} role="status">Loading damage…</div>
+              )}
               {!!unlistedDmg.length && !damageError && !damagePending && (
                 <div className="banner" role="status">
                   No matching damage for {unlistedDmg.map((id) =>

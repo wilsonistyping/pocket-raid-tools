@@ -85,7 +85,7 @@ interface Call<T> {
   reject: (e: unknown) => void;
 }
 let mechCalls: Call<DamageMechanicsResponse>[] = [];
-let tlCalls: (Call<EncounterDamageTimeline> & { ids: number[] })[] = [];
+let tlCalls: (Call<EncounterDamageTimeline> & { ids: number[]; forPull?: number })[] = [];
 
 beforeEach(() => {
   mechCalls = [];
@@ -99,7 +99,7 @@ beforeEach(() => {
   vi.mocked(api.damageTimeline).mockImplementation(
     (_code, _enc, ids, opts = {}) =>
       new Promise((resolve, reject) =>
-        tlCalls.push({ ids, fresh: !!opts.fresh, signal: opts.signal!, resolve, reject }),
+        tlCalls.push({ ids, forPull: opts.forPull, fresh: !!opts.fresh, signal: opts.signal!, resolve, reject }),
       ),
   );
 });
@@ -110,10 +110,11 @@ interface Props {
   active: boolean;
   enc?: EncounterRef;
   end?: number;
+  pull?: number;
 }
 const strict = ({ children }: { children: ReactNode }) => <StrictMode>{children}</StrictMode>;
 function setup(initial: Props) {
-  return renderHook(({ active, enc = ENC, end = 1000 }: Props) => useEncounterDamage('tHWrbwRdF68JxNLG', enc, active, end), {
+  return renderHook(({ active, enc = ENC, end = 1000, pull }: Props) => useEncounterDamage('tHWrbwRdF68JxNLG', enc, active, end, pull), {
     initialProps: initial,
     wrapper: strict,
   });
@@ -695,5 +696,156 @@ describe('useEncounterDamage', () => {
     await settle(() => mechCalls[0]!.resolve(listed()));
     expect(result.current).toBe(before);
     expect(tlCalls).toHaveLength(0);
+  });
+
+  describe('with one pull on screen', () => {
+    /** The server read only `ready`: no marks elsewhere and no headcounts. */
+    const partial = (ids: number[], ready: number[], pullIds = [3, 7]): EncounterDamageTimeline => {
+      const tl = serve(ids, pullIds);
+      return {
+        ...tl, readyPullIds: ready, mechanics: TABLE,
+        pulls: tl.pulls.map((p) => ready.includes(p.pullId) ? p
+          : { ...p, players: p.players.filter((x) => x.actorId !== 13).map((x) => ({ ...x, marks: [] })) }),
+      };
+    };
+    const asked = (from = 0) => tlCalls.slice(from).map((c) => [c.ids, c.forPull]);
+    async function onPull(pull: number) {
+      const hook = setup({ active: true, pull });
+      await settle(() => mechCalls[0]!.resolve(listed()));
+      await settle(() => tlCalls[0]!.resolve(partial([SKY], [pull])));
+      return hook;
+    }
+
+    it('reads each pull once, as it comes into view, then the rest for a comparison', async () => {
+      const { result, rerender } = await onPull(3);
+      expect(asked()).toEqual([[[SKY], 3]]);
+      expect(result.current.hasSelectionData).toBe(true);
+      expect(result.current.mechanics[0]!.victimCount).toBeUndefined();
+      expect([...result.current.unreadPulls]).toEqual([7]);
+
+      rerender({ active: true, pull: 7 });
+      expect(asked(1)).toEqual([[[SKY], 7]]);
+      expect(result.current.hasSelectionData).toBe(false);
+      expect(result.current.damageLoading).toBe(true);
+      await settle(() => tlCalls[1]!.resolve(partial([SKY], [7])));
+      expect(result.current.hasSelectionData).toBe(true);
+      expect(marksOf(result.current.damageTimeline, 3, 11)).toEqual([[SKY, 5000]]);
+      expect(marksOf(result.current.damageTimeline, 7, 12)).toEqual([[SKY, 2000]]);
+      expect(result.current.unreadPulls.size).toBe(0);
+
+      rerender({ active: true, pull: 3 });
+      expect(result.current.hasSelectionData).toBe(true);
+      expect(tlCalls).toHaveLength(2);
+    });
+
+    it('never offers a comparison until every pull is read', async () => {
+      const { result, rerender } = await onPull(3);
+      rerender({ active: true });
+      expect(asked(1)).toEqual([[[SKY], undefined]]);
+      expect(result.current.hasSelectionData).toBe(false);
+      expect([...result.current.unreadPulls]).toEqual([7]);
+      await settle(() => tlCalls[1]!.reject(new Error('503 Service Unavailable')));
+      expect(result.current.hasSelectionData).toBe(false);
+      expect([...result.current.unreadPulls]).toEqual([7]);
+      act(() => result.current.retryDamage());
+      await settle(() => tlCalls[2]!.resolve(serve([SKY])));
+      expect(result.current.hasSelectionData).toBe(true);
+      expect(result.current.unreadPulls.size).toBe(0);
+      expect(result.current.mechanics[0]!.victimCount).toBe(2);
+    });
+
+    it('asks again for the same sets of mechanics, whose pages are already stored', async () => {
+      const { result, rerender } = await onPull(3);
+      rerender({ active: true, pull: 7 });
+      await settle(() => tlCalls[1]!.resolve(partial([SKY], [7])));
+      act(() => result.current.setSelectedDmg(toggle(GLAIVES)));
+      expect(asked(2)).toEqual([[[GLAIVES], 7]]);
+      await settle(() => tlCalls[2]!.resolve(partial([GLAIVES], [7])));
+      rerender({ active: true, end: 1000 });
+      expect(asked(3)).toEqual([[[GLAIVES], undefined]]);
+      await settle(() => tlCalls[3]!.resolve(serve([GLAIVES])));
+      expect(result.current.hasSelectionData).toBe(true);
+    });
+
+    it('splits a comparison by which pulls each mechanic was read for', async () => {
+      const hook = setup({ active: true, pull: 3 });
+      await settle(() => mechCalls[0]!.resolve(listed()));
+      await settle(() => tlCalls[0]!.resolve(partial([SKY], [3], [3, 7, 9])));
+      hook.rerender({ active: true, pull: 7 });
+      await settle(() => tlCalls[1]!.resolve(partial([SKY], [7], [3, 7, 9])));
+      act(() => hook.result.current.setSelectedDmg(toggle(GLAIVES)));
+      await settle(() => tlCalls[2]!.resolve(partial([GLAIVES], [7], [3, 7, 9])));
+      hook.rerender({ active: true });
+      expect(asked(3)).toEqual([[[SKY], undefined], [[GLAIVES], undefined]]);
+    });
+
+    it('drops the read and the error of a pull no longer on screen', async () => {
+      const { result, rerender } = await onPull(3);
+      rerender({ active: true, pull: 7 });
+      rerender({ active: true, pull: 3 });
+      expect(tlCalls[1]!.signal.aborted).toBe(true);
+      expect(result.current.damageLoading).toBe(false);
+      await settle(() => tlCalls[1]!.reject(new Error('aborted')));
+      expect(result.current.damageError).toBeNull();
+
+      rerender({ active: true, pull: 7 });
+      await settle(() => tlCalls[2]!.reject(new Error('Could not reach the server.')));
+      expect(result.current.damageError).toBe('Could not reach the server.');
+      expect(result.current.hasSelectionData).toBe(false);
+      expect([...result.current.unreadPulls]).toEqual([7]);
+      rerender({ active: true, pull: 3 });
+      expect(result.current.damageError).toBeNull();
+      rerender({ active: true, pull: 7 });
+      expect(asked(3)).toEqual([[[SKY], 7]]);
+    });
+
+    it('keeps other pulls on screen through a live update and checks each when it is shown', async () => {
+      const { result, rerender } = await onPull(3);
+      rerender({ active: true, pull: 7 });
+      await settle(() => tlCalls[1]!.resolve(partial([SKY], [7])));
+      rerender({ active: true, pull: 7, end: 2000 });
+      expect(asked(2)).toEqual([[[SKY], 7]]);
+      await settle(() => tlCalls[2]!.resolve(partial([SKY], [7], [3, 7, 9])));
+      expect([...result.current.unreadPulls]).toEqual([9]);
+
+      rerender({ active: true, pull: 3, end: 2000 });
+      expect(result.current.hasSelectionData).toBe(true);
+      expect(marksOf(result.current.damageTimeline, 3, 11)).toEqual([[SKY, 5000]]);
+      expect(asked(3)).toEqual([[[SKY], 3]]);
+      await settle(() => tlCalls[3]!.resolve(partial([SKY], [3], [3, 7, 9])));
+      rerender({ active: true, pull: 9, end: 2000 });
+      expect(result.current.hasSelectionData).toBe(false);
+      expect(asked(4)).toEqual([[[SKY], 9]]);
+    });
+
+    it('rereads the pull on screen after Refresh and the others from what is stored', async () => {
+      const { result, rerender } = await onPull(3);
+      act(() => result.current.refreshDamage());
+      expect(tlCalls[1]).toMatchObject({ ids: [SKY], forPull: 3, fresh: true });
+      // Moving on before it lands still owes an uncached read.
+      rerender({ active: true, pull: 7 });
+      expect(tlCalls[2]).toMatchObject({ ids: [SKY], forPull: 7, fresh: true });
+      await settle(() => mechCalls[1]!.resolve(listed()));
+      await settle(() => tlCalls[2]!.resolve(partial([SKY], [7])));
+      expect(result.current.damageRefreshing).toBe(false);
+      rerender({ active: true, pull: 3 });
+      expect(tlCalls[3]).toMatchObject({ ids: [SKY], forPull: 3, fresh: false });
+    });
+
+    it('stops after one more try when the answer leaves out the pull it was asked for', async () => {
+      const { result } = setup({ active: true, pull: 7 });
+      await settle(() => mechCalls[0]!.resolve(listed()));
+      for (const i of [0, 1]) await settle(() => tlCalls[i]!.resolve(partial([SKY], [3])));
+      expect(tlCalls).toHaveLength(2);
+      expect(result.current.hasSelectionData).toBe(false);
+      expect(result.current.damageError).toBeTruthy();
+    });
+
+    it('does not keep asking for a pull the report lacks', async () => {
+      setup({ active: true, pull: 99 });
+      await settle(() => mechCalls[0]!.resolve(listed()));
+      await settle(() => tlCalls[0]!.resolve(partial([SKY], [])));
+      expect(tlCalls).toHaveLength(1);
+    });
   });
 });

@@ -396,7 +396,8 @@ with no matching ids skips this query.
 
 **Client cache tiers** (`hooks/useEncounterDamage.ts`). Opening the section loads the mechanic
 list. A previous selection takes precedence over defaults. The client fetches missing ids as a
-batch. Results for other mechanics are reusable when pull ids and durations match. A change
+batch. Pull mode asks for the pull on screen only (`forPull`) and keeps what each pull already has.
+Player mode asks for every pull. Until a pull is read, its rows are drawn as pending. Results for other mechanics are reusable when pull ids and durations match. A change
 in coverage triggers a bounded retry for selected effects with incomplete results. Counts
 stay hidden until the selection has coverage. A persistent mismatch offers Retry.
 

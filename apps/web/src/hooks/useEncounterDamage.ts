@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useSyncExternalStore } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import type {
   DamageMechanic,
@@ -23,8 +23,10 @@ export interface EncounterDamage {
   damageTimeline: EncounterDamageTimeline | null;
   /** Only a timeline from this report generation can confirm a pending link. */
   timelineCurrent: boolean;
-  /** The displayed pulls have a result for every selection, even during a refresh. */
+  /** The pull in view, or every pull when none is given, has a result for every selection, even during a refresh. */
   hasSelectionData: boolean;
+  /** Pulls whose hits are unknown for a selected mechanic that other pulls do have. */
+  unreadPulls: ReadonlySet<number>;
   damageLoading: boolean;
   damageRefreshing: boolean;
   damageError: string | null;
@@ -45,6 +47,8 @@ export interface EncounterDamage {
  */
 interface State {
   gen: number;
+  /** The only pull on screen, or undefined when the view compares every pull. */
+  pull: number | undefined;
   /**
    * A Refresh bypasses the server cache until the list and timeline have both loaded successfully.
    */
@@ -56,8 +60,11 @@ interface State {
   timeline: EncounterDamageTimeline | null;
   timelineGen: number;
   timelineRequest: number;
-  /** Ids covering every displayed pull at its current duration, including results with no hits. */
-  loaded: ReadonlySet<number>;
+  /**
+   * For each displayed pull at its current duration, the ids that have a result (even no hits) and the
+   * generation it came from. A mark is kept only while its id is in here.
+   */
+  loaded: ReadonlyMap<number, ReadonlyMap<number, number>>;
   /** One automatic catch-up per id until the selection is complete again. */
   catchingUp: ReadonlySet<number>;
   inflight: ReadonlySet<number>;
@@ -72,7 +79,34 @@ interface State {
 
 const NO_MECHANICS: DamageMechanic[] = [];
 const NO_IDS: ReadonlySet<number> = new Set();
-const currentLoaded = (s: State) => s.timelineGen === s.gen ? s.loaded : NO_IDS;
+
+/** Every pull the view needs has a result for this id. `current` asks for this generation's. */
+function covers(s: State, id: number, current: boolean): boolean {
+  const pulls = s.timeline?.pulls;
+  if (!pulls || (current && s.timelineGen !== s.gen)) return false;
+  // The report has no such pull (yet), so there is nothing to read.
+  if (s.pull != null && s.timelineGen === s.gen && !s.loaded.has(s.pull)) return true;
+  return (s.pull != null ? [s.pull] : pulls.map((p) => p.pullId)).every((pull) => {
+    const gen = s.loaded.get(pull)?.get(id);
+    return gen != null && (!current || gen === s.gen);
+  });
+}
+
+/**
+ * Ids that were read for the same pulls go in one request. Their stored pages belong to that exact set,
+ * so mixing in another id would read those pulls again.
+ */
+function byPullsRead(s: State, ids: number[]): number[][] {
+  const groups = new Map<string, number[]>();
+  for (const id of ids) {
+    const read = [...s.loaded].filter(([, of]) => of.get(id) === s.gen).map(([pull]) => pull).join();
+    const group = groups.get(read);
+    if (group) group.push(id);
+    else groups.set(read, [id]);
+  }
+  return [...groups.values()];
+}
+
 const union = (a: ReadonlySet<number>, ids: number[]) => new Set([...a, ...ids]);
 const minus = (a: ReadonlySet<number>, ids: number[]) => new Set([...a].filter((id) => !ids.includes(id)));
 const byMark = (a: DamageTakenMark, b: DamageTakenMark) => a.offsetMs - b.offsetMs || a.abilityId - b.abilityId;
@@ -98,23 +132,23 @@ function withCount(m: DamageMechanic, victimCount: number | undefined): DamageMe
   return victimCount == null ? rest : { ...rest, victimCount };
 }
 
-/** Drop marks and victim counts for ids outside `keep`. Returns `tl` itself when nothing goes. */
-function pruneTimeline(tl: EncounterDamageTimeline | null, keep: (id: number) => boolean) {
+/** Drop marks (asked per pull) and victim counts outside `keep`. Returns `tl` itself when nothing goes. */
+function pruneTimeline(tl: EncounterDamageTimeline | null, keep: (id: number, pull?: number) => boolean) {
   if (!tl) return tl;
-  const stale = (id: number) => !keep(id);
-  const marksGo = tl.pulls.some((p) => p.players.some((pl) => pl.marks.some((m) => stale(m.abilityId))));
-  const countsGo = tl.mechanics.some((m) => m.victimCount != null && stale(m.abilityId));
+  const marksGo = tl.pulls.some((p) => p.players.some((pl) => pl.marks.some((m) => !keep(m.abilityId, p.pullId))));
+  const countsGo = tl.mechanics.some((m) => m.victimCount != null && !keep(m.abilityId));
   if (!marksGo && !countsGo) return tl;
   return {
     ...tl,
     mechanics: countsGo
-      ? tl.mechanics.map((m) => (m.victimCount != null && stale(m.abilityId) ? withCount(m, undefined) : m))
+      ? tl.mechanics.map((m) => (m.victimCount != null && !keep(m.abilityId) ? withCount(m, undefined) : m))
       : tl.mechanics,
     pulls: marksGo
       ? tl.pulls.map((pull) => ({
           ...pull,
           players: pull.players.map((p) =>
-            p.marks.some((m) => stale(m.abilityId)) ? { ...p, marks: p.marks.filter((m) => keep(m.abilityId)) } : p,
+            p.marks.every((m) => keep(m.abilityId, pull.pullId)) ? p
+              : { ...p, marks: p.marks.filter((m) => keep(m.abilityId, pull.pullId)) },
           ),
         }))
       : tl.pulls,
@@ -125,7 +159,7 @@ const busy = (s: State) => s.mechanicsBusy || s.skeletonBusy || s.inflight.size 
 const errored = (s: State) => s.mechanicsError != null || s.skeletonError != null || s.failed.size > 0;
 /** The first list can resolve before the timeline request for its defaults even starts. */
 function settled(s: State): State {
-  if (s.timelineGen !== s.gen || ![...s.selected].every((id) => s.loaded.has(id))) return s;
+  if (s.timelineGen !== s.gen || ![...s.selected].every((id) => covers(s, id, true))) return s;
   const fresh = s.fresh && (busy(s) || errored(s));
   return s.catchingUp.size || fresh !== s.fresh ? { ...s, fresh, catchingUp: NO_IDS } : s;
 }
@@ -133,8 +167,10 @@ function settled(s: State): State {
 /** Drop stale marks and stop forcing fresh reads if the only failure just left the selection.
  * A visible error still keeps Retry uncached. */
 function reconcileSelection(s: State): State {
-  const loaded = s.timelineGen === s.gen ? s.loaded : new Set([...s.loaded].filter((id) => s.selected.has(id)));
-  const timeline = pruneTimeline(s.timeline, (id) => s.selected.has(id) || loaded.has(id));
+  const loaded = new Map([...s.loaded].map(([pull, ids]) =>
+    [pull, new Map([...ids].filter(([id, gen]) => s.selected.has(id) || gen === s.gen))] as const));
+  const timeline = pruneTimeline(s.timeline, (id, pull) =>
+    pull != null ? !!loaded.get(pull)?.has(id) : s.selected.has(id) || [...loaded.values()].some((ids) => ids.has(id)));
   return settled({ ...s, loaded, timeline });
 }
 
@@ -153,7 +189,7 @@ function catchUp(s: State, missing: ReadonlySet<number>): State {
 /** A timeline response covers whole pulls. Only matching pulls can share cached marks. */
 function mergeTimeline(
   s: State,
-  next: EncounterDamageTimeline,
+  { readyPullIds, ...next }: EncounterDamageTimeline,
   ids: ReadonlySet<number>,
   request: number,
 ): State {
@@ -168,15 +204,22 @@ function mergeTimeline(
     const replaced = next.pulls.length === basePulls.size && next.pulls.some((p) => !basePulls.has(p.pullId));
     if (shorter || (replaced && request < s.timelineRequest)) return catchUp(s, ids);
   }
+  const loaded = new Map<number, ReadonlyMap<number, number>>();
   const timeline = {
     ...next,
     mechanics: same ? mergeMechanics(base?.mechanics, next.mechanics, ids) : next.mechanics,
     pulls: next.pulls.map((pull) => {
       const previous = basePulls.get(pull.pullId);
-      if (previous?.durationMs !== pull.durationMs) return pull;
+      const matches = previous?.durationMs === pull.durationMs;
+      // The answer says nothing about a pull it did not read, so what is known about that one stays.
+      const read = !readyPullIds || readyPullIds.includes(pull.pullId) ? ids : NO_IDS;
+      loaded.set(pull.pullId, new Map([
+        ...(matches ? s.loaded.get(pull.pullId) ?? [] : []), ...[...read].map((id) => [id, s.gen] as const),
+      ]));
+      if (!matches) return pull;
       const kept = new Map<number, PlayerPullDamage>();
-      for (const p of previous.players) {
-        const marks = p.marks.filter((m) => !ids.has(m.abilityId));
+      for (const p of previous!.players) {
+        const marks = p.marks.filter((m) => !read.has(m.abilityId));
         if (marks.length) kept.set(p.actorId, { ...p, marks });
       }
       const players = pull.players.map((p) => {
@@ -192,19 +235,16 @@ function mergeTimeline(
       return { ...pull, players };
     }),
   };
-  const loaded = currentLoaded(s);
-  return {
-    ...(same ? s : catchUp(s, loaded)),
-    timeline,
-    timelineGen: s.gen,
-    timelineRequest: Math.max(request, s.timelineRequest),
-    loaded: same ? union(loaded, [...ids]) : ids,
-  };
+  const merged = { ...s, timeline, timelineGen: s.gen, timelineRequest: Math.max(request, s.timelineRequest), loaded };
+  // A changed pull, or an answer that skipped the pull it was asked for, leaves ids to read again.
+  return catchUp(merged, new Set([...s.selected].filter((id) =>
+    (ids.has(id) || covers(s, id, true)) && !covers(merged, id, true))));
 }
 
 function initialState(): State {
   return {
     gen: 0,
+    pull: undefined,
     fresh: false,
     mechanics: null,
     mechanicsGen: -1,
@@ -213,7 +253,7 @@ function initialState(): State {
     timeline: null,
     timelineGen: -1,
     timelineRequest: 0,
-    loaded: new Set(),
+    loaded: new Map(),
     catchingUp: NO_IDS,
     inflight: new Set(),
     skeletonBusy: false,
@@ -229,6 +269,8 @@ function createStore(code: string, encounter: EncounterRef, snapshot: string | n
   let state = initialState();
   let timelineRequest = 0;
   let controller = new AbortController();
+  /** Hit reads have their own, since they end when another pull comes into view. */
+  let hits = new AbortController();
   let attached = false;
   let dead = false;
   const listeners = new Set<() => void>();
@@ -262,16 +304,17 @@ function createStore(code: string, encounter: EncounterRef, snapshot: string | n
   }
 
   function requestTimeline(ids: number[]) {
-    const { gen, fresh } = state;
+    const { gen, fresh, pull } = state;
     const request = ++timelineRequest;
     const skeleton = ids.length === 0;
+    const { signal } = skeleton ? controller : hits;
     // Every timeline includes the rows. Once they land, an older rows-only response is obsolete.
     const landTimeline = (fn: (s: State) => State) => {
-      if (skeleton && state.timelineGen === gen) return;
+      if (signal.aborted || (skeleton && state.timelineGen === gen)) return;
       land(gen, fn);
     };
     set({ ...state, inflight: union(state.inflight, ids), skeletonBusy: state.skeletonBusy || skeleton });
-    api.damageTimeline(code, encounter, ids, { fresh, signal: controller.signal }).then(
+    api.damageTimeline(code, encounter, ids, { fresh, signal, forPull: skeleton ? undefined : pull }).then(
       (tl) =>
         landTimeline((s) =>
           settled(mergeTimeline({
@@ -302,6 +345,14 @@ function createStore(code: string, encounter: EncounterRef, snapshot: string | n
       listeners.add(l);
       return () => listeners.delete(l);
     },
+    /** Show one pull, or all of them. Reads for the previous view stop; the server keeps what they fetched. */
+    show(pull: number | undefined) {
+      if (pull === state.pull) return;
+      hits.abort();
+      hits = new AbortController();
+      // Another pull is a new attempt, so an error from the last one goes with it.
+      set(settled({ ...state, pull, inflight: NO_IDS, failed: new Map(), catchingUp: NO_IDS }));
+    },
     /** Start whatever the active view lacks. Idempotent: a failure waits for retry, never re-requests. */
     sync(active: boolean) {
       if (!active || dead) return;
@@ -309,11 +360,10 @@ function createStore(code: string, encounter: EncounterRef, snapshot: string | n
       // The timeline waits for a settled selection, so the defaults are never fetched just to be replaced.
       if (!state.seeded) return;
       const s = state;
-      const loaded = currentLoaded(s);
       const missing = [...s.selected]
-        .filter((id) => !loaded.has(id) && !s.inflight.has(id) && !s.failed.has(id))
+        .filter((id) => !covers(s, id, true) && !s.inflight.has(id) && !s.failed.has(id))
         .sort((a, b) => a - b);
-      if (missing.length) requestTimeline(missing);
+      if (missing.length) byPullsRead(s, missing).forEach(requestTimeline);
       else if (s.timelineGen !== s.gen && !s.inflight.size && !s.skeletonBusy && !s.skeletonError && !s.failed.size)
         requestTimeline([]);
     },
@@ -334,7 +384,9 @@ function createStore(code: string, encounter: EncounterRef, snapshot: string | n
     },
     invalidate(fresh: boolean) {
       controller.abort();
+      hits.abort();
       controller = new AbortController();
+      hits = new AbortController();
       set(reconcileSelection({
         ...state,
         gen: state.gen + 1,
@@ -360,25 +412,30 @@ function createStore(code: string, encounter: EncounterRef, snapshot: string | n
         if (attached) return;
         dead = true;
         controller.abort();
+        hits.abort();
       });
     },
   };
 }
 
 /**
- * The Damage taken section's data: the mechanic list, the selection and a per-id session cache of
- * marks. Loads only while `active`; a changed `snapshot` reloads with plain reads.
+ * The Damage taken section's data: the mechanic list, the selection and a session cache of marks per
+ * pull and id. Loads only while `active`; a changed `snapshot` reloads with plain reads. With `pull`,
+ * only the hits that pull needs are read.
  */
 export function useEncounterDamage(
   code: string,
   encounter: EncounterRef,
   active: boolean,
   snapshot: string | number,
+  pull?: number,
 ): EncounterDamage {
   const { encounterID, difficulty } = encounter;
   // Keyed on values, so an equivalent `encounter` object reuses the cache.
   const store = useMemo(() => createStore(code, { encounterID, difficulty }, snapshot), [code, encounterID, difficulty]);
-  const s = useSyncExternalStore(store.subscribe, store.get);
+  const shown = useSyncExternalStore(store.subscribe, store.get);
+  // The store learns the new pull right after this render, which must not pass off the old one's state.
+  const s = useMemo(() => shown.pull === pull ? shown : { ...shown, pull }, [shown, pull]);
 
   useEffect(() => {
     store.attach();
@@ -391,6 +448,7 @@ export function useEncounterDamage(
     store.invalidate(false);
   }, [store, snapshot]);
 
+  useLayoutEffect(() => store.show(pull), [store, pull]);
   useEffect(() => store.sync(active), [store, active, s]);
 
   const setSelectedDmg = useCallback<Dispatch<SetStateAction<Set<number>>>>((a) => store.select(a), [store]);
@@ -410,6 +468,11 @@ export function useEncounterDamage(
     return [...s.selected].filter((id) => !listed.has(id)).sort((a, b) => a - b);
   }, [mechanics, s.selected]);
 
+  const unreadPulls = useMemo(() => {
+    const read = [...s.selected].filter((id) => [...s.loaded.values()].some((ids) => ids.has(id)));
+    return new Set([...s.loaded].filter(([, ids]) => read.some((id) => !ids.has(id))).map(([id]) => id));
+  }, [s.selected, s.loaded]);
+
   const failedSelected = [...s.selected].sort((a, b) => a - b).find((id) => s.failed.has(id));
   const damageLoading = s.mechanicsBusy || s.skeletonBusy || [...s.selected].some((id) => s.inflight.has(id));
   const damageError =
@@ -422,7 +485,8 @@ export function useEncounterDamage(
     resetDamageDefaults,
     damageTimeline: s.timeline,
     timelineCurrent: store.snapshot === snapshot && s.timelineGen === s.gen,
-    hasSelectionData: s.seeded && s.timeline != null && [...s.selected].every((id) => s.loaded.has(id)),
+    hasSelectionData: s.seeded && s.timeline != null && [...s.selected].every((id) => covers(s, id, false)),
+    unreadPulls,
     damageLoading,
     // Even a deselected mechanic's pending request can supply the refreshed pull rows.
     damageRefreshing: s.fresh && busy(s),

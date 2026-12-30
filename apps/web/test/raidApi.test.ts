@@ -56,3 +56,12 @@ it.each([
   controller.abort();
   await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
 });
+
+it('names the pull a damage read is for', () => {
+  const fetch = vi.fn(() => new Promise(() => {}));
+  vi.stubGlobal('fetch', fetch);
+  void api.damageTimeline(code, encounter, [1288635], { forPull: 7 });
+  void api.damageTimeline(code, encounter, [1288635]);
+  const asked = (fetch.mock.calls as unknown as [string][]).map(([url]) => new URL(url, 'http://localhost').searchParams.get('forPull'));
+  expect(asked).toEqual(['7', null]);
+});

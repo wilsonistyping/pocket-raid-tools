@@ -692,3 +692,36 @@ it('restores omitted mechanic defaults on Back while an explicit empty filter is
   expect(window.location.pathname).toBe(none);
   expect(screen.getByRole('button', { name: 'Shattered Sky', pressed: false })).toBeTruthy();
 });
+
+it('shows an unread pull as unread, never as a pull without hits', async () => {
+  const full = damage([fracture]);
+  // No one attended both recorded pulls. Give the second pull's victim a first pull without hits.
+  const victim = full.pulls[1]!.players.find((p) => p.actorId === 15)!;
+  full.pulls[0]!.players.push({ ...victim, marks: [], deaths: undefined });
+  const only = (id: number): EncounterDamageTimeline => ({
+    ...full, readyPullIds: [id],
+    pulls: full.pulls.map((p) => p.pullId === id ? p : { ...p, players: p.players.map((x) => ({ ...x, marks: [] })) }),
+  });
+  const second = deferred<EncounterDamageTimeline>();
+  const all = deferred<EncounterDamageTimeline>();
+  vi.mocked(api.damageTimeline).mockImplementation(async (_, __, ___, opts) =>
+    opts?.forPull === 4 ? only(4) : opts?.forPull === 5 ? second.promise : all.promise);
+  const nav = { section: 'damage' as const, pullId: 4, abilityIds: [fracture], seq: 1 };
+  const view = render(<EncounterView {...props} initialSection="damage" routeNav={nav} />);
+  await screen.findByText(/players hit/);
+  const rows = () => [...view.container.querySelectorAll('[data-timeline-row]:not([data-timeline-row="boss"])')];
+  const unread = () => rows().map((row) => row.getAttribute('aria-busy') === 'true');
+  expect(unread()).not.toContain(true);
+
+  fireEvent.click(view.container.querySelectorAll('.pull-row')[1]!);
+  expect(new Set(unread())).toEqual(new Set([true]));
+  expect(screen.queryByText(/players hit/)).toBeNull();
+  expect(screen.getByText('Loading damage…')).toBeTruthy();
+
+  fireEvent.click(view.container.querySelector('[data-timeline-row="15"] .tl-label')!);
+  expect(unread()).toEqual([false, true]);
+  expect(screen.queryByText(/Hit on/)).toBeNull();
+  await all.resolve(full);
+  expect(unread()).toEqual([false, false]);
+  expect(screen.getByText(/Hit on/)).toBeTruthy();
+});
