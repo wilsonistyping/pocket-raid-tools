@@ -45,6 +45,7 @@ export const PATCH_NOTES: PatchNote[] = [
           'Going back to a boss you already opened no longer downloads it again.',
           'Opening a boss now shows the default player with filters already applied.',
           'Timelines now follow your finger more closely while dragging.',
+          'Hiding, showing and selecting spells on busy timelines is now faster.',
           'Older pulls now load sooner the first time a boss is opened.',
           'Live reports now check for new pulls as soon as a phone wakes or reconnects.',
           'Live reports now stop checking for new pulls after 30 minutes without a new pull or a touch.',
