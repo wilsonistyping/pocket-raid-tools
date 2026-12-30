@@ -35,6 +35,25 @@ const ULATEK = '12.1 Curse of Ula’tek';
 
 export const PATCH_NOTES: PatchNote[] = [
   {
+    date: '2026-12-30',
+    title: 'Faster raid reports',
+    sections: [
+      {
+        heading: 'User Interface',
+        items: [
+          'Damage taken by pull now loads only the pull on screen.',
+          'Going back to a boss you already opened no longer downloads it again.',
+          'Opening a boss now shows the default player with filters already applied.',
+          'Timelines now follow your finger more closely while dragging.',
+          'Older pulls now load sooner the first time a boss is opened.',
+          'Live reports now check for new pulls as soon as a phone wakes or reconnects.',
+          'Live reports now stop checking for new pulls after 30 minutes without a new pull or a touch.',
+          'The home page now loads a smaller background image on phones.',
+        ],
+      },
+    ],
+  },
+  {
     date: '2026-12-21',
     title: 'Tooltips',
     sections: [
