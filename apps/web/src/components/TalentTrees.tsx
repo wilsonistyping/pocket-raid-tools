@@ -123,7 +123,6 @@ function NodeIcon({
   style?: React.CSSProperties;
 }) {
   const elRef = useRef<HTMLDivElement>(null);
-  // An unpicked choice node shows both options split; a picked one shows the chosen entry.
   const both = isChoice(n) && n.rank === 0;
   // On phones a tap on a lone talent goes straight to its tooltip: a sheet would have nothing in it.
   const link = onInspect && n.spellId != null && !isChoice(n) && tapOpensTooltip();

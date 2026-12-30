@@ -30,11 +30,6 @@ interface Props {
   raidAnalysis?: boolean;
 }
 
-/**
- * Consistency-style roster: grouped Tanks / Healers / DPS, class-colored names with class
- * icons. Selecting a player drives the across-pulls timeline. In the Deaths section an
- * `allOption` "Everyone" entry sits on top so the list can fall back to the whole raid.
- */
 export function RosterSidebar({ members, selectedActorId, onSelect, allOption, raidAnalysis }: Props) {
   // Dense-timeline parity: on phone the roster drops down over 16px-icon timeline labels, so its
   // class icons match them (20px in the desktop rail and the tablet sheet).

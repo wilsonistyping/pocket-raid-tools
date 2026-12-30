@@ -33,7 +33,6 @@ export interface RankingScan {
   skipped: SkippedRow[];
   /** Rows WCL listed, parsed or not. */
   rowsScanned: number;
-  pagesFetched: number;
   hasMorePages: boolean;
   /** Unexpected same-character/same-bracket pairs. Both rows are KEPT; this is telemetry. */
   sameBracket: SameBracketObservation[];
@@ -89,7 +88,6 @@ export async function scanRankings(
   const rows: RankingMeta[] = [];
   const skipped: SkippedRow[] = [];
   let rowsScanned = 0;
-  let pagesFetched = 0;
   let hasMorePages = false;
   let stopReason: RankingStopReason = 'exhausted';
 
@@ -99,7 +97,6 @@ export async function scanRankings(
       // (docs/SPEC-MPLUS-COMPARE.md §5). A page the board cannot afford throws BoardStopError, which
       // we catch below WITHOUT losing the pages already collected.
       const parsed = await fetchRankingPage(q, page, { fresh: opts.fresh });
-      pagesFetched++;
       rowsScanned += parsed.scanned;
       rows.push(...parsed.rows);
       skipped.push(...parsed.skipped);
@@ -135,7 +132,6 @@ export async function scanRankings(
     rows: deduped.rows,
     skipped,
     rowsScanned,
-    pagesFetched,
     hasMorePages,
     sameBracket: deduped.sameBracket,
     stopReason,

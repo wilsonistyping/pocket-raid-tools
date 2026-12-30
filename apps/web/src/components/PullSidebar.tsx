@@ -37,16 +37,6 @@ function reachedPhase(p: PullRowInfo): { label: string; id: number } {
   return last ? { label: last.name, id: last.id } : { label: 'P1', id: 1 };
 }
 
-/**
- * The by-pull section's left rail: a list of pulls to pick from (the raid-wide counterpart of the
- * roster rail). Each row shows pull #, boss-% (color-coded by progress — data), duration, and
- * phase. A "Phase" toggle additionally groups the pulls by the phase they reached
- * (P1 / P2 / P3 …), so progress tiers cluster together. Selecting a pull drives the raid timeline.
- *
- * Dungeon runs swap the boss-% for the keystone result (+22 Timed, color = result) and list the
- * selected run's pack/boss segments below: tapping one focuses the timeline on that segment
- * (zoom + enemy ability row); tapping it again returns to the full run (SPEC-MPLUS §6).
- */
 export function PullSidebar({
   pulls,
   selectedPullIdx,

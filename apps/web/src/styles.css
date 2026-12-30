@@ -268,14 +268,6 @@ input {
   color: var(--muted);
   font-weight: 600;
 }
-.tag {
-  color: var(--muted);
-  font-size: var(--fs-label);
-  padding: var(--sp-2) 7px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  font-weight: 600;
-}
 .topbar-actions {
   margin-left: auto;
   display: flex;
@@ -287,7 +279,6 @@ input {
   gap: var(--sp-6);
 }
 
-/* ---- Dropdown chrome (the guild browser; was shared with the retired recents menu) ------ */
 .recents {
   position: relative;
 }
@@ -429,7 +420,6 @@ input {
   background: var(--surface-3);
   border-color: var(--border-soft);
 }
-/* Look up any guild by name + realm + region. */
 .gb-lookup {
   display: flex;
   flex-wrap: wrap;
@@ -705,7 +695,6 @@ button:disabled {
   font-weight: 700;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
-/* Pull-card sort (comments.md #25): compact seg sized to the 12px overview-head chrome. */
 .ov-sort {
   align-self: center;
 }
@@ -852,7 +841,6 @@ button:disabled {
   /* Keep grouped and ungrouped pull grids on the same panel surface. */
   background: var(--bg-elev);
 }
-/* Phase section header. */
 .ov-group-head {
   display: flex;
   align-items: baseline;
@@ -1195,13 +1183,6 @@ button:disabled {
   gap: 7px;
   color: var(--muted);
 }
-.picker select {
-  background: var(--bg-elev2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: var(--sp-6) 9px;
-  max-width: 260px;
-}
 
 /* Icon-aware select (deaths "Killed by"): a trigger button + popover list, since a native <option>
    can't render a spell icon. Grayscale chrome, square; the popover is an overlay so it carries a
@@ -1440,7 +1421,6 @@ button:disabled {
   outline-offset: 1px;
 }
 
-/* By-pull single-select tab strip: one category lane shown at a time (#46). */
 .ph-lane-tabs {
   display: flex;
   flex-wrap: wrap;
@@ -1642,7 +1622,6 @@ button:disabled {
 .ph-classgroup .ph-lane-icons {
   flex-wrap: wrap;
 }
-/* Spec-level disclosure rows under a class header (#39). */
 .ph-specgroups {
   display: flex;
   flex-direction: column;
@@ -2448,7 +2427,6 @@ button:disabled {
   font-size: var(--fs-base);
 }
 
-/* Row-label sub-elements */
 .row-player {
   display: inline-flex;
   align-items: center;
@@ -2498,8 +2476,6 @@ button:disabled {
 }
 
 /* ---- Landing (no report loaded) --------------------------------------- */
-/* The load action front and center. The top bar carries the wordmark alone, so this page is the
-   whole entry point: form, guild browser, linked-guild logs and local recents. */
 .landing {
   flex: 1;
   min-height: 0;
@@ -2844,45 +2820,6 @@ button:disabled {
   line-height: 1;
   color: var(--muted);
   padding: var(--sp-4) var(--sp-8);
-}
-.drawer-head {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-12);
-  margin-bottom: 14px;
-}
-.drawer-head .spell-icon {
-  border-radius: var(--radius);
-}
-.drawer-title {
-  font-size: var(--fs-title);
-  font-weight: 700;
-  margin-bottom: 6px;
-}
-.pill {
-  font-size: var(--fs-label);
-  padding: 3px var(--sp-8);
-  border: 1px solid var(--border-strong);
-  color: var(--muted);
-  font-weight: 600;
-}
-.drawer-meta {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 7px var(--sp-14);
-  margin: 0;
-  font-size: var(--fs-ui);
-}
-.drawer-meta dt {
-  color: var(--muted);
-  font-size: var(--fs-label);
-  align-self: center;
-  font-weight: 600;
-}
-.drawer-meta dd {
-  margin: 0;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
 }
 
 /* ---- M2 Deaths view -------------------------------------------------- */
@@ -3274,15 +3211,12 @@ button:disabled {
   z-index: var(--z-sticky-head);
   box-shadow: 0 -8px 0 var(--bg), 0 8px 0 var(--bg);
 }
-/* Primary bar row: tab strip + trailing batch/opener tools. */
 .filter-bar-row {
   display: flex;
   align-items: center;
   gap: var(--sp-10);
   min-height: 40px;
 }
-/* Bar-embedded inline filter (touch by-player): a second row of directly tappable ability icons
-   under the tab strip — the same strip desktop shows, no sheet trip (#user: minimize menus). */
 .filter-bar .ph-lanes.is-inline-bar {
   padding: 0 0 var(--sp-8);
 }
@@ -3445,10 +3379,6 @@ button:disabled {
   gap: var(--sp-10);
   padding: var(--sp-2) var(--sp-12) var(--sp-10);
 }
-.ph-lanes.is-sheet .ph-lane-controls {
-  flex-wrap: wrap;
-  gap: var(--sp-10);
-}
 /* Dense hairline rows (the timeline's rhythm, not a form's): the class column is fixed so the
    icon grids align into a scannable table. Touch targets come from the invisible 40px hit
    expansion on each icon, not from row padding. */
@@ -3489,9 +3419,6 @@ button:disabled {
   }
   .filter-bar .ph-inline {
     gap: var(--sp-8) var(--sp-18);
-  }
-  .filter-bar .ph-inline-group {
-    gap: var(--sp-8);
   }
   .sheet-body .ph-ability,
   .filter-bar .ph-ability {
@@ -4034,7 +3961,6 @@ button:disabled {
   color: var(--muted);
   font-size: var(--fs-ui);
 }
-/* Player switcher dropdown (header). */
 .ps-switch {
   position: relative;
 }
@@ -4128,7 +4054,6 @@ button:disabled {
   color: var(--text);
   font-weight: 600;
 }
-/* Gear: two columns of rows on desktop (WCL reference density), stacking to one when narrow. */
 .ps-gear {
   width: 100%;
   border-collapse: collapse;
@@ -4659,7 +4584,6 @@ button.ph-identity {
 }
 
 /* ---- Keystone Compare (docs/SPEC-MPLUS-COMPARE.md §6) ---------------------- */
-/* Grayscale chrome, sharp surfaces; color is reserved for data (added with the rows in step 8). */
 
 .topbar-link,
 .more-sheet-link {
@@ -4781,49 +4705,12 @@ button.ph-identity {
   flex-direction: column;
   gap: var(--sp-10);
 }
-.compare-rows {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  background: var(--border-soft);
-  border: 1px solid var(--border);
-}
-.compare-row {
-  display: flex;
-  align-items: baseline;
-  gap: var(--sp-12);
-  padding: var(--sp-8) var(--sp-12);
-  background: var(--bg-elev);
-}
-.compare-row-rank {
-  color: var(--muted-dim);
-  font-variant-numeric: tabular-nums;
-  min-width: 3ch;
-}
-.compare-row-name {
-  color: var(--text);
-  flex: 1;
-  min-width: 0;
-}
-.compare-row-key {
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-.compare-row-amount {
-  color: var(--muted-dim);
-  font-size: var(--fs-base);
-  font-variant-numeric: tabular-nums;
-}
 .compare-scan {
   margin: 0;
   color: var(--muted-dim);
   font-size: var(--fs-ui);
 }
 
-/* Compare board: result chip in the row label, ranking-order caption. */
 .compare-result {
   font-size: var(--fs-label);
   white-space: nowrap;
@@ -5353,9 +5240,6 @@ button.ph-identity {
   display: inline-flex;
   align-items: center;
   gap: var(--sp-6);
-}
-.review-legend .legend-hit rect {
-  stroke: var(--muted);
 }
 .review-sub {
   display: flex;

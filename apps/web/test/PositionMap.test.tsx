@@ -48,7 +48,6 @@ describe('PositionMap (synthetic payload)', () => {
       expect(r.getAttribute('width')).toBe(r.getAttribute('height'));
     }
     expect(screen.getByText('Boss')).toBeTruthy();
-    // A yard scale bar.
     expect(container.querySelector('.pm-scale text')?.textContent).toMatch(/^\d+ yd$/);
   });
 

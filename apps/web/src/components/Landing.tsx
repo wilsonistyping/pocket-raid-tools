@@ -84,11 +84,6 @@ function LinkedGuildSection({
   );
 }
 
-/**
- * The no-report-loaded landing: the ONLY place to load a report, browse guilds or resume a recent
- * one — the top bar is the wordmark alone (2026-08-16), so everything that was duplicated up there
- * lives here.
- */
 export function Landing({ isHome, code, onCode, onSubmit, loading, onPick, onSitePage }: Props) {
   const pointerKind = usePointerKind();
   const inputRef = useRef<HTMLInputElement>(null);

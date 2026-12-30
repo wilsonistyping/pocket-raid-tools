@@ -125,7 +125,6 @@ export async function wclRequest<T>(
     return data;
   };
 
-  // 1. Cache.
   if (useCache && !refresh) {
     const hit = getCache(key, opts.ttlMs, opts.version);
     if (hit !== undefined) {

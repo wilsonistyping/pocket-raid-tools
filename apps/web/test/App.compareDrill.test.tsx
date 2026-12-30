@@ -41,11 +41,6 @@ vi.mock('../src/api.js', () => ({
     mplusPinnedRun: vi.fn(),
     abilities: vi.fn(),
     report: vi.fn(),
-    // Present but unused on this path.
-    mplusOwnRuns: vi.fn(),
-    mplusOwnRunPlayers: vi.fn(),
-    guildReports: vi.fn(),
-    lookupGuild: vi.fn(),
   },
   UNAUTHORIZED_EVENT: 'prt:unauthorized',
 }));
@@ -112,7 +107,6 @@ describe('drill-in from a board row + Back restoration (§6)', () => {
       // Address is the ORIGINAL compare route (a replaceState drill-in would have destroyed it).
       expect(window.location.pathname, `back ${cycle}`).toBe('/compare');
       expect(decodeURIComponent(window.location.search)).toContain('pin=MINE0000:9:4');
-      // No board/pin/taxonomy refetch, and pin/lane/focus all survived.
       expect(counts(), `back ${cycle}`).toEqual({ board: 1, pin: 1, tax: 1 });
       expect(pinShown(), `pin ${cycle}`).toBe(true);
       expect(laneOn(), `lane ${cycle}`).toBe(true);

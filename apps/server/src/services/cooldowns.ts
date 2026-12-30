@@ -179,7 +179,6 @@ export async function fetchEvents(
   );
 }
 
-/** Pull enemy (boss/add) cast events across a set of fights, following pagination. */
 export async function fetchEnemyCasts(
   code: string,
   fightIDs: number[],
@@ -327,10 +326,6 @@ function raidBossFilter(seed: BossAbilityDef[]): string | null {
   return seed.length ? `ability.id in (${seed.map((b) => b.spellId).join(', ')})` : null;
 }
 
-/**
- * Build the row from enemy casts already in hand. Derivation reads the same events it renders, so
- * an uncurated encounter costs one unfiltered query rather than a probe and a re-fetch.
- */
 function buildRaidBossRow(
   events: WclEvent[],
   pulls: EncounterGroup['pulls'],
@@ -452,7 +447,6 @@ export async function getRoleMap(
 ): Promise<Map<number, Role>> {
   const map = new Map<number, Role>();
   try {
-    // A role-swapper comes back once per role bucket; keep the role they played most.
     const players = await getPlayers(code, fightIDs, fresh, raid, version);
     for (const [id, { role }] of players) map.set(id, role);
   } catch {
@@ -705,7 +699,6 @@ export async function getEncounterCooldowns(
   encounterID: number,
   opts: PreviewOptions & { fresh?: boolean; difficulty?: number; includeReport?: boolean } = {},
 ): Promise<EncounterCooldownResponse> {
-  // For an in-progress (live) report, `fresh` bypasses cached reads so newly-uploaded pulls show.
   const fresh = opts.fresh ?? false;
   const { meta, encounter, roles, hydratedReport } = await getEncounterSnapshot(code, encounterID, {
     ...opts, includeAffixes: 'hydrate',

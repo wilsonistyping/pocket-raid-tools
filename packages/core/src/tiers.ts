@@ -47,11 +47,6 @@ export interface TierDef {
   note?: string;
 }
 
-/**
- * Midnight Season 1. ARCHIVED 2026-08-16: feature work stopped when patch 12.1 (Curse of Ula'tek)
- * shipped. The curated data for these encounters stays live forever so old reports keep every
- * feature they had; only new development moves on.
- */
 export const MIDNIGHT_S1: TierDef = {
   key: 'midnight-s1',
   name: 'Voidspire / Dream Rift / March on Qual’Danas',

@@ -59,8 +59,6 @@ describe('single-flight coalescing', () => {
   });
 
   it('followers consume NO permit and NO semaphore slot', async () => {
-    // The whole point of the ownership rule: 5 followers of one flight must not occupy 5 of the 2
-    // available slots, nor spend 5 permits for work that happens once.
     const d = deferred<string>();
     const before = upstreamStats().points;
 
@@ -223,7 +221,6 @@ describe('cache:false opts out of coalescing', () => {
 describe('global concurrency semaphore', () => {
   it('caps concurrent upstream work across ALL callers, not per caller', async () => {
     // A per-request cap multiplies under concurrent callers; a global one does not.
-    setup({ maxConcurrent: 2 });
     const gates = Array.from({ length: 5 }, () => deferred<string>());
     let started = 0;
 

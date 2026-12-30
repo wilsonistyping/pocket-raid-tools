@@ -81,7 +81,6 @@ function reportProblem(data: ReportQueryResult, code: string): string | undefine
   if (!complete) return 'Warcraft Logs returned an incomplete report';
 }
 
-/** Normalize a raw fight: flatten gameZone, null -> undefined on keystone fields. */
 function normalizeFight(f: RawFight): Fight {
   const { gameZone, dungeonPulls, keystoneBonus, keystoneTime, ...rest } = f;
   return {
@@ -206,7 +205,6 @@ function classFromIcon(icon?: string): string | undefined {
   return (i >= 0 ? icon.slice(0, i) : icon).replace(/\s+/g, '') || undefined;
 }
 
-/** A player's resolved scope: single spec (raid-night) + detected hero-talent tree. */
 interface PlayerScope {
   spec?: string;
   heroSpec?: string;

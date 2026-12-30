@@ -12,7 +12,6 @@
  * the unfiltered-events cost the spec asks us to measure is measured, not estimated.
  *
  * Run: pnpm --filter @raid/server exec tsx scripts/calibrate-boss-row.ts
- * Verification tooling, not feature code.
  */
 import { GraphQLClient } from 'graphql-request';
 import { writeFileSync, mkdirSync } from 'node:fs';

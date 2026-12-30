@@ -15,8 +15,6 @@ import type {
   CompareBoard,
   CompareEntry,
   CompareMetric,
-  RankingMeta,
-  SkippedRow,
   ReviewIndex,
   ReviewToolKey,
   ReviewWindow,
@@ -291,11 +289,6 @@ export const api = {
   mplusSeason: (signal?: AbortSignal) => get<MplusSeasonInfo>('/api/mplus/season', signal),
   mplusCompare: (q: CompareQuery, signal?: AbortSignal) =>
     get<CompareBoard>(`/api/mplus/compare?${compareParams(q)}`, signal),
-  mplusRankings: (q: CompareQuery & { page?: number }, signal?: AbortSignal) =>
-    get<{ rows: RankingMeta[]; skipped: SkippedRow[]; hasMorePages: boolean; season: { zoneId: number; name: string; difficultyId: number } }>(
-      `/api/mplus/rankings?${compareParams(q)}${q.page ? `&page=${q.page}` : ''}`,
-      signal,
-    ),
   mplusOwnRuns: (code: string, signal?: AbortSignal) =>
     get<OwnRun[]>(`/api/mplus/own-run?code=${encodeURIComponent(code)}`, signal),
   mplusOwnRunPlayers: (code: string, fightID: number, signal?: AbortSignal) =>

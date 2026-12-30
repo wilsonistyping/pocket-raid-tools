@@ -448,7 +448,6 @@ describe('segment focus / jump (§6: one global elapsed window, run-start alignm
     // Pulls are hidden until their run is expanded (accordion rail).
     expect(screen.queryByRole('button', { name: /Dread pack/ })).toBeNull();
 
-    // Expand Alpha, pick its trash pull (250000–362000).
     fireEvent.click(screen.getByRole('button', { name: /Alpha/ }));
     fireEvent.click(screen.getByRole('button', { name: /Dread pack/ }));
     expect(capturedFocus).toEqual({ startMs: 250000, endMs: 362000 });
@@ -460,7 +459,6 @@ describe('segment focus / jump (§6: one global elapsed window, run-start alignm
     expect(capturedRows[0]!.bands?.find((bd) => bd.key === 1)?.active).toBe(false);
     expect(capturedRows[1]!.bands?.every((bd) => !bd.active)).toBe(true);
 
-    // Re-clicking the focused pull returns to the full run.
     fireEvent.click(screen.getByRole('button', { name: /Dread pack/ }));
     expect(capturedFocus == null).toBe(true);
   });
