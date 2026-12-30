@@ -51,7 +51,10 @@ test('recognizes the errors Git Bash prints and ignores prose about them', () =>
     "/usr/bin/bash: eval: line 1: unexpected EOF while looking for matching `''",
     'bash: line 3: rgx: command not found',
     'The guide says bash prints command not found',
-  ].join('\n')).map(d => d.code), ['bash-syntax', 'bash-command']);
+    'cat: comments.md: No such file or directory',
+    "sed: can't read docs/a.md: No such file or directory",
+    "ls: cannot access 'comments.md': No such file or directory",
+  ].join('\n')).map(d => d.code), ['bash-syntax', 'bash-command', 'missing-file', 'missing-file']);
 });
 
 test('ignores a mention of an error code, a passing test title and a zero-match search', () => {

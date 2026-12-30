@@ -24,6 +24,8 @@ export function diagnostics(log) {
     else if (/^.+\(\d+,\d+\): error TS\d+:/.test(line)) emit('typescript');
     else if (/^\s*No test files found, exiting with code [1-9]/i.test(summary)) emit('vitest-empty');
     else if (/^\s*(?:Test Files|Tests)\s+[1-9]\d* failed\b/i.test(summary)) emit('vitest');
+    // ls is left out. Listing a path to see whether it exists is a normal check.
+    else if (/^(?:cat|cut|grep|head|sed|tail|wc): .*No such file or directory\s*$/.test(line)) emit('missing-file');
     else if (/^(?:\/usr\/bin\/)?bash: .*(?:unexpected EOF|syntax error)/i.test(line)) emit('bash-syntax');
     else if (/^(?:\/usr\/bin\/)?bash: .*: command not found\s*$/i.test(line)) emit('bash-command');
     else if (/^ModuleNotFoundError: No module named /.test(line)) emit('python-import');
