@@ -10,6 +10,7 @@ import { api, type EncounterRef } from '../api.js';
 import { analysisDiagnostic, lostConnection } from '../analysisError.js';
 import { defaultDamageIds } from '../components/DamageMechanicBar.js';
 import { heldDamageSets } from '../reportMemory.js';
+import { reuse } from '../reuse.js';
 
 export interface EncounterDamage {
   /** The picker list: Tier 1, or the timeline payload's copy while Tier 1 is missing. */
@@ -236,7 +237,7 @@ function mergeTimeline(
       return { ...pull, players };
     }),
   };
-  const merged = { ...s, timeline, timelineGen: s.gen, timelineRequest: Math.max(request, s.timelineRequest), loaded };
+  const merged = { ...s, timeline: reuse(base, timeline), timelineGen: s.gen, timelineRequest: Math.max(request, s.timelineRequest), loaded };
   // A changed pull, or an answer that skipped the pull it was asked for, leaves ids to read again.
   return catchUp(merged, new Set([...s.selected].filter((id) =>
     (ids.has(id) || covers(s, id, true)) && !covers(merged, id, true))));
@@ -294,7 +295,7 @@ function createStore(code: string, encounter: EncounterRef, snapshot: string | n
         land(gen, (s) =>
           settled({
             ...s,
-            mechanics: res.mechanics,
+            mechanics: reuse(s.mechanics, res.mechanics),
             mechanicsGen: gen,
             mechanicsBusy: false,
             ...(!s.seeded && { selected: new Set(defaultDamageIds(res.mechanics)), seeded: true }),

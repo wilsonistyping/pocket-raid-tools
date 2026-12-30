@@ -27,6 +27,7 @@ import { PlayerHeader, type TrackedAbility } from './PlayerHeader.js';
 import { SpellFilter, CategoryTabs } from './SpellFilter.js';
 import { useCooldownFilter } from '../hooks/useCooldownFilter.js';
 import { SpellIcon } from './SpellIcon.js';
+import { reuse } from '../reuse.js';
 import { useEncounterDeaths } from '../hooks/useEncounterDeaths.js';
 import { useEncounterDamage } from '../hooks/useEncounterDamage.js';
 import { DeathsView, type DeathsViewMemory } from './DeathsView.js';
@@ -368,7 +369,9 @@ export function EncounterView({
       });
       if (request.signal.aborted) return;
       const version = full ? full.snapshot ?? full.endTime : snapshot;
-      setLoaded({ timeline: tl, partial: false, refreshedAt: fresh ? version : undefined });
+      setLoaded((shown) => ({
+        timeline: reuse(shown?.timeline, tl), partial: false, refreshedAt: fresh ? version : undefined,
+      }));
       if (full) {
         // Advancing the app's report from this very response must not reload the same timeline.
         loadedSnapshot.current = version;

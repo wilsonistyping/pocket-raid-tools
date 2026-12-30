@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import type { DeathReport, EncounterDeaths } from '@raid/core';
 import { api, type EncounterRef } from '../api.js';
 import { analysisDiagnostic, isMissingDeath, lostConnection } from '../analysisError.js';
+import { reuse } from '../reuse.js';
 
 export interface EncounterDeathsState {
   /** The list tier, carried over a reload until the next list lands. */
@@ -91,7 +92,7 @@ function createStore(code: string, encounter: EncounterRef, snapshot: string | n
     const fresh = uncached(mode);
     set({ ...state, listRequest: mode, listError: null });
     api.encounterDeaths(code, encounter, { fresh, signal: controller.signal }).then(
-      (list) => land(gen, (s) => ({ ...s, list, listGen: gen, listRequest: null })),
+      (list) => land(gen, (s) => ({ ...s, list: reuse(s.list, list), listGen: gen, listRequest: null })),
       (e) => land(gen, (s) => ({ ...s, listRequest: null, listError: { message: analysisDiagnostic(e), fresh } })),
     );
   }

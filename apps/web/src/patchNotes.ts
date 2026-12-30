@@ -66,6 +66,7 @@ export const PATCH_NOTES: PatchNote[] = [
           'Older pulls now load sooner the first time a boss is opened.',
           'Live reports now check for new pulls as soon as a phone wakes or reconnects.',
           'Live reports now stop checking for new pulls after 30 minutes without a new pull or a touch.',
+          'Live reports no longer build up memory with every new pull.',
           'The home page now loads a smaller background image on phones.',
         ],
       },
