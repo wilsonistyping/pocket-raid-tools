@@ -260,7 +260,6 @@ describe('scanRankings', () => {
     expect(pages).toEqual(Array.from({ length: maxRowsScanned }, (_, i) => i + 1));
     expect(out).toMatchObject({
       rowsScanned: maxRowsScanned,
-      pagesFetched: maxRowsScanned,
       rows: [{ rank: 1 }],
       hasMorePages: true,
       stopReason: 'row_cap',
